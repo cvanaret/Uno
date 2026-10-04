@@ -3,7 +3,7 @@
 
 #include <memory>
 #include <string>
-#include "AMPLModel.hpp"
+#include "NLModel.hpp"
 #include "optimization/Result.hpp"
 #include "options/DefaultOptions.hpp"
 #include "options/Options.hpp"
@@ -23,14 +23,14 @@ void* operator new(size_t size) {
 */
 
 namespace uno {
-   void run_uno_ampl(const AMPLModel& model, const Timer& model_read_timer, Options& options) {
+   void run_uno_ampl(const NLModel& model, const Timer& model_read_timer, Options& options) {
       Uno uno{};
       Result result = uno.solve(model, options);
       // the model was read before the solve (not part of the optimization summary)
       result.timers.model_read = model_read_timer;
       DISCRETE << "Model read time:\t\t\t" << result.timers.model_read.get_duration() << "s\n";
       if (options.get_bool("write_solution_to_file")) {
-         model.write_solution_to_file(result);
+         //model.write_solution_to_file(result);
       }
       // std::cout << "memory_allocation_amount = " << memory_allocation_amount << '\n';
    }
@@ -59,13 +59,13 @@ int main(int argc, char* argv[]) {
       const bool write_solution_to_file = (argc > 2 && std::string(argv[2]) == "-AMPL");
       const size_t offset = write_solution_to_file ? 3 : 2;
       // the model is read first: with -AMPL, a *.sol file is written even if the options are invalid
-      std::unique_ptr<AMPLModel> model{};
+      std::unique_ptr<NLModel> model{};
       try {
          // create the model
          const char* model_name = argv[1];
          Timer model_read_timer;
          model_read_timer.start();
-         model = std::make_unique<AMPLModel>(model_name);
+         model = std::make_unique<NLModel>(model_name);
          model_read_timer.stop();
 
          // get the command line arguments (options start at index offset)
@@ -91,7 +91,7 @@ int main(int argc, char* argv[]) {
          Logger::set_logger(user_options.get_string_optional("logger").value_or(options.get_string("logger")));
 
          user_options.print("User options");
-
+         
          const std::string preset = user_options.get_string_optional("preset").value_or(options.get_string("preset"));
          Presets::set(*model, options, preset);
          options.overwrite(user_options);
