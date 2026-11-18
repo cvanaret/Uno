@@ -9,7 +9,7 @@
 
 namespace uno {
    // a string that comes from the user (e.g. the name of an unknown option) in an error message: it may be arbitrarily
-   // long, so only its first 64 bytes are shown (without cutting a UTF-8 character in half), followed by its length
+   // long, so only its first 64 bytes are shown (without cutting a UTF-8 character in half), followed by its length in bytes
    std::string abbreviate(std::string_view string);
 } // namespace
 
