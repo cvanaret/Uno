@@ -440,6 +440,58 @@ function test_ad_backend(; preset="filtersqp")
     return
 end
 
+struct _CustomAD <: MOI.Nonlinear.AbstractAutomaticDifferentiation end
+
+function MOI.Nonlinear.model(::_CustomAD)
+    return MOI.Nonlinear.ModelWithOracles(
+        MOI.Nonlinear.ModelWithQuad(MOI.Nonlinear.Model()),
+    )
+end
+
+function MOI.Nonlinear.Evaluator(
+    model::MOI.Nonlinear.Model,
+    ::_CustomAD,
+    vars::Vector{MOI.VariableIndex},
+)
+    return MOI.Nonlinear.Evaluator(model, MOI.Nonlinear.SparseReverseMode(), vars)
+end
+
+function test_ad_backend_custom_model(; preset = "filtersqp")
+    model = UnoSolver.Optimizer(preset=preset)
+    attr = MOI.AutomaticDifferentiationBackend()
+    MOI.set(model, MOI.Silent(), true)
+    MOI.set(model, attr, _CustomAD())
+    x = MOI.add_variable(model)
+    f = MOI.ScalarNonlinearFunction(:^, Any[x, 2])
+    MOI.set(model, MOI.ObjectiveFunction{typeof(f)}(), f)
+    MOI.set(model, MOI.ObjectiveSense(), MOI.MIN_SENSE)
+    c = MOI.add_constraint(model, 1.0 * x, MOI.GreaterThan(2.0))
+    MOI.set(model, attr, _CustomAD())
+    MOI.optimize!(model)
+    @test MOI.get(model, MOI.TerminationStatus()) == MOI.LOCALLY_SOLVED
+    @test MOI.get(model, MOI.ObjectiveValue()) ≈ 4.0 atol = 1e-5
+    @test MOI.get(model, MOI.ConstraintPrimal(), c) ≈ 2.0 atol = 1e-5
+    MOI.set(model, MOI.ConstraintSet(), c, MOI.GreaterThan(3.0))
+    MOI.optimize!(model)
+    @test MOI.get(model, MOI.ConstraintPrimal(), c) ≈ 3.0 atol = 1e-5
+    err = ErrorException(
+        "The automatic-differentiation backend must be set before " *
+        "adding model data.",
+    )
+    @test_throws err MOI.set(model, attr, MOI.Nonlinear.SparseReverseMode())
+    @test MOI.get(model, attr) === _CustomAD()
+    @test MOI.get(model, MOI.VariablePrimal(), x) ≈ 3.0 atol = 1e-5
+    MOI.empty!(model)
+    @test MOI.is_empty(model)
+    @test MOI.get(model, attr) === _CustomAD()
+    @test model.model isa MOI.Nonlinear.ModelWithOracles
+    MOI.set(model, attr, MOI.Nonlinear.SparseReverseMode())
+    @test model.model isa MOI.Nonlinear.ModelWithQuad
+    MOI.add_variable(model)
+    @test_throws err MOI.set(model, attr, _CustomAD())
+    return
+end
+
 function test_mixing_new_old_api(; preset = "filtersqp")
     # new then old
     model = UnoSolver.Optimizer(preset = preset)
@@ -980,9 +1032,12 @@ function test_issue_491(; preset="filtersqp")
     g = [MOI.ScalarNonlinearFunction(:log, Any[x[i]]) for i in 1:2]
     c = MOI.add_constraint.(model, g, MOI.LessThan(1.0))
     MOI.set.(model, MOI.ConstraintDualStart(), c, 0.5)
-    @test length(model.mult_g_nlp) == 2
+    @test MOI.get.(model, MOI.ConstraintDualStart(), c) == [0.5, 0.5]
     MOI.empty!(model)
-    @test isempty(model.mult_g_nlp)
+    x = MOI.add_variable(model)
+    f = MOI.ScalarNonlinearFunction(:log, Any[x])
+    c = MOI.add_constraint(model, f, MOI.LessThan(1.0))
+    @test MOI.get(model, MOI.ConstraintDualStart(), c) === nothing
     return
 end
 
