@@ -171,13 +171,12 @@ pub struct Solver {
 
 impl Drop for Solver {
     fn drop(&mut self) {
-        // SAFETY: owned by the Solver; the solver refers to the callbacks, so it is destroyed first
-        locked(|| unsafe {
-            ffi::uno_destroy_solver(self.solver.as_ptr());
-            if let Some(callbacks) = self.callbacks {
-                drop(Box::from_raw(callbacks.as_ptr()));
-            }
-        })
+        // SAFETY: owned by the Solver; the solver refers to the callbacks, so it is destroyed first. The closures are
+        // dropped outside the lock (their Drop may use the API)
+        locked(|| unsafe { ffi::uno_destroy_solver(self.solver.as_ptr()) });
+        if let Some(callbacks) = self.callbacks {
+            drop(unsafe { Box::from_raw(callbacks.as_ptr()) });
+        }
     }
 }
 
@@ -422,7 +421,9 @@ impl Solver {
     /// have failed, e.g. iteration limit) is given by the [`Solution`].
     ///
     /// Solves are serialized: Uno has global state (its logger), so concurrent solves from several threads would
-    /// race. Calling `solve` from a callback during a solve returns [`UnoError::SolveInProgress`].
+    /// race. Calling `solve` from a callback during a solve returns [`UnoError::SolveInProgress`]. The callbacks may
+    /// use the API on the solving thread (the lock is reentrant), but a thread spawned by a callback must not use it
+    /// while the callback waits for it (e.g. joins it, or a parallel iterator): this deadlocks.
     ///
     /// # Panics
     /// If a closure of the problem or of the solver panicked: the optimization is stopped, and the panic is resumed.
@@ -510,7 +511,7 @@ pub fn available_options() -> Vec<(String, OptionType)> {
     // SAFETY: the iterator is created, advanced and destroyed by Uno. The end iterator is null
     // (uno_options_end_iterator): uno_options_next_iterator destroys the iterator and sets it to null when the end is
     // reached. The names are copied right away
-    unsafe {
+    locked(|| unsafe {
         let end = ffi::uno_options_end_iterator();
         let mut iterator = ffi::uno_options_begin_iterator();
         while iterator != end {
@@ -524,7 +525,7 @@ pub fn available_options() -> Vec<(String, OptionType)> {
         }
         // no-op on the end iterator
         ffi::uno_options_destroy_iterator(&mut iterator);
-    }
+    });
     options
 }
 

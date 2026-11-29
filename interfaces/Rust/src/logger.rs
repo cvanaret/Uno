@@ -61,6 +61,9 @@ static LOGGER: Mutex<Option<Logger>> = Mutex::new(None);
 /// Redirects the output of Uno (iteration logs, warnings, ...) to a closure, which receives chunks of text (not
 /// necessarily whole lines). Replaces the previous closure. The output is global, shared by all the solvers.
 ///
+/// The closure must not use the API of this crate: such a call panics, and the panic (as any panic of the closure)
+/// is caught, the output being dropped.
+///
 /// Returns [`UnoError::SolveInProgress`] if called from a callback during a solve, or from the logger closure.
 pub fn set_logger_stream<F>(closure: F) -> Result<()>
 where
@@ -80,20 +83,26 @@ fn replace_logger(closure: Option<Box<LoggerFn>>) -> Result<()> {
     if !can_replace_logger() {
         return Err(UnoError::SolveInProgress);
     }
-    locked(|| {
+    let function = if closure.is_some() { "uno_set_logger_stream_callback" } else { "uno_reset_logger_stream" };
+    let mut new_logger = closure.map(|closure| Logger { closure, pending: Vec::new() });
+    let previous = locked(|| -> Result<Option<Logger>> {
         // the C++ stream is replaced first: the previous stream is flushed (into the previous closure) and destroyed
         // SAFETY: the trampoline matches the callback type; it does not use user_data
         let ok = unsafe {
-            match closure {
-                Some(_) => ffi::uno_set_logger_stream_callback(Some(logger_trampoline), std::ptr::null_mut()),
-                None => ffi::uno_reset_logger_stream(),
+            if new_logger.is_some() {
+                ffi::uno_set_logger_stream_callback(Some(logger_trampoline), std::ptr::null_mut())
+            } else {
+                ffi::uno_reset_logger_stream()
             }
         };
-        check_model(ok, if closure.is_some() { "uno_set_logger_stream_callback" } else { "uno_reset_logger_stream" })?;
+        check_model(ok, function)?;
         let mut logger = LOGGER.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        *logger = closure.map(|closure| Logger { closure, pending: Vec::new() });
-        Ok(())
-    })
+        Ok(std::mem::replace(&mut *logger, new_logger.take()))
+    });
+    // the closures are dropped after the locks are released (their Drop may use the API)
+    drop(new_logger);
+    drop(previous?);
+    Ok(())
 }
 
 // SAFETY: Uno calls it with a buffer of "length" bytes. Called while the global lock is held (by the C function that

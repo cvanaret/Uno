@@ -69,7 +69,10 @@
 //! # Thread safety
 //!
 //! Uno has global state (its logger), so the calls to the C API are serialized by a global lock: concurrent solves
-//! from several threads run one after the other.
+//! from several threads run one after the other. The lock is reentrant on the solving thread, so the callbacks may
+//! use the API (except [`Solver::solve`]); a thread spawned by a callback must not use the API while the callback
+//! waits for it, which would deadlock. [`Problem`] and [`Solver`] are neither `Send` nor `Sync` (their closures need
+//! not be): create them on the thread that uses them.
 
 #![warn(missing_docs)]
 
