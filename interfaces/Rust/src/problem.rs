@@ -61,11 +61,9 @@ pub struct Problem<'a> {
 impl Drop for Problem<'_> {
     fn drop(&mut self) {
         // SAFETY: the model and the callbacks are owned by the Problem; the model refers to the callbacks, so it is
-        // destroyed first
-        locked(|| unsafe {
-            ffi::uno_destroy_model(self.model.as_ptr());
-            drop(Box::from_raw(self.callbacks.as_ptr()));
-        })
+        // destroyed first. The closures are dropped outside the lock (their Drop may use the API)
+        locked(|| unsafe { ffi::uno_destroy_model(self.model.as_ptr()) });
+        drop(unsafe { Box::from_raw(self.callbacks.as_ptr()) });
     }
 }
 
@@ -303,8 +301,8 @@ impl<'a> Problem<'a> {
     /// * `hessian(x, objective_multiplier, multipliers, values)` fills `values` (length `nnz`) in the order of the
     ///   sparsity pattern; `multipliers` has length `m`. It returns `()` or a `Result<(), EvaluationError>`.
     ///
-    /// The Hessian is used when the option `hessian_model` is `exact`. An empty sparsity pattern makes the problem
-    /// linear.
+    /// The Hessian is used when the option `hessian_model` is `exact`. The sparsity pattern must not be empty: for a
+    /// linear problem, do not set a Hessian (or use [`ProblemType::Linear`]).
     pub fn set_lagrangian_hessian<H, S>(
         &mut self,
         triangle: Triangle,
@@ -316,6 +314,13 @@ impl<'a> Problem<'a> {
         H: FnMut(&[f64], f64, &[f64], &mut [f64]) -> S + 'a,
         S: IntoEvaluationResult,
     {
+        if rows.is_empty() && columns.is_empty() {
+            // uno_set_lagrangian_hessian would set the problem type to LINEAR for good, and a Hessian set afterwards
+            // would be ignored
+            return Err(invalid_argument(
+                "Hessian: empty sparsity pattern (do not set a Hessian, or use ProblemType::Linear)",
+            ));
+        }
         let n = self.number_variables;
         let (uno_rows, uno_columns) = convert_sparsity(rows, columns, n, n, "Hessian")?;
         if let Some((row, column)) = rows.iter().zip(columns).find(|&(row, column)| match triangle {
