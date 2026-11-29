@@ -149,7 +149,7 @@ namespace uno {
       options.set_double("SOC_infeasibility_fraction", 0.99);
 
       /* quasi-Newton options */
-      options.set_integer("quasi_newton_memory_size", 6);
+      options.set_integer("quasi_newton_memory_size", 10);
       options.set_double("quasi_newton_delta_lower_bound", 1e-8);
       options.set_double("quasi_newton_delta_upper_bound", 1e8);
       options.set_integer("LBFGS_max_skips_before_reset", 2);

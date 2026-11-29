@@ -356,7 +356,7 @@ iterative_refinement_improvement_factor 0.999999999
 # ---------------------
 
 # Size of the quasi-Newton limited memory (integer)
-quasi_newton_memory_size 6
+quasi_newton_memory_size 10
 
 # Lower bound on delta in quasi-Newton approximations (double)
 quasi_newton_delta_lower_bound 1e-8
