@@ -44,7 +44,9 @@ Uno is currently available as a nonlinear optimization solver in:
 - [pyOptSparse](https://github.com/mdolab/pyoptsparse)
 - [OpenMDAO](https://github.com/OpenMDAO/OpenMDAO)
 - [DNLP](https://github.com/cvxgrp/DNLP), an extension of [CVXPY](https://www.cvxpy.org/) to general nonlinear programming
-- [CUTEst](https://github.com/ralna/cuTEst/), the Constrained and Unconstrained Testing Environment with safe threads (CUTEst) for optimization software 
+- [CUTEst](https://github.com/ralna/cuTEst/), the Constrained and Unconstrained Testing Environment with safe threads (CUTEst) for optimization software
+- [SHOT](https://github.com/coin-or/shot), a solver for mixed-integer nonlinear optimization problems
+- [NEOS server](https://neos-server.org/neos/solvers/nco:Uno/AMPL.html), a free internet-based service for solving numerical optimization problems
 - [Vecchia.jl](https://github.com/cgeoga/Vecchia.jl), a package for Gaussian processes approximation
 - [control-toolbox](https://github.com/control-toolbox), a collection of Julia packages for mathematical control and its applications
 - [FelooPy](https://www.linkedin.com/posts/k-tafakkori_optimization101-operationsresearch-decisionscience-activity-7397646574035697664-AzmK), a user-friendly tool for coding, modeling, and solving decision problems
@@ -54,6 +56,5 @@ and more to come:
 
 - [Pyomo](https://github.com/cvanaret/Uno/issues/319)
 - [Minotaur](https://github.com/cvanaret/Uno/issues/107)
-- [NEOS Server](https://neos-server.org/neos/solvers/)
 
 [^1]: Uno was first introduced at the ISMP 2018 conference under the name Argonot.
