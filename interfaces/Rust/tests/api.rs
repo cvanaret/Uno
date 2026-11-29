@@ -782,3 +782,63 @@ fn version() {
         (uno_rs::ffi::UNO_VERSION_MAJOR, uno_rs::ffi::UNO_VERSION_MINOR, uno_rs::ffi::UNO_VERSION_PATCH)
     );
 }
+
+// the closures are dropped outside the global lock: their Drop may use the API, even from another thread
+#[test]
+fn closure_drop_may_use_the_api_from_another_thread() {
+    struct UsesApiOnDrop;
+    impl Drop for UsesApiOnDrop {
+        fn drop(&mut self) {
+            std::thread::spawn(|| {
+                let mut solver = Solver::new();
+                solver.set_option("max_iterations", 5).unwrap();
+            })
+            .join()
+            .unwrap();
+        }
+    }
+    let on_drop = UsesApiOnDrop;
+    let mut problem = Problem::unbounded(ProblemType::Nonlinear, 1).unwrap();
+    problem
+        .set_objective(
+            Sense::Minimize,
+            move |x| {
+                let _ = &on_drop;
+                x[0] * x[0]
+            },
+            |x, g| g[0] = 2.0 * x[0],
+        )
+        .unwrap();
+    let on_drop = UsesApiOnDrop;
+    let mut solver = quiet_solver("ipopt");
+    solver
+        .set_notify_callback(move |_iterate| {
+            let _ = &on_drop;
+        })
+        .unwrap();
+    assert!(solver.solve(&mut problem).unwrap().is_optimal());
+    drop(problem);
+    drop(solver);
+}
+
+// a Problem and a Solver created and dropped inside a callback
+#[test]
+fn problem_and_solver_dropped_inside_a_callback() {
+    let mut problem = Problem::unbounded(ProblemType::Nonlinear, 1).unwrap();
+    problem
+        .set_objective(
+            Sense::Minimize,
+            |x| {
+                let mut inner = Problem::unbounded(ProblemType::Nonlinear, 1).unwrap();
+                inner.set_objective(Sense::Minimize, |x| x[0], |_x, g| g[0] = 1.0).unwrap();
+                let mut solver = Solver::new();
+                solver.set_notify_callback(|_| {}).unwrap();
+                drop(inner);
+                drop(solver);
+                (x[0] - 1.0).powi(2)
+            },
+            |x, g| g[0] = 2.0 * (x[0] - 1.0),
+        )
+        .unwrap();
+    assert!(quiet_solver("ipopt").solve(&mut problem).unwrap().is_optimal());
+}
