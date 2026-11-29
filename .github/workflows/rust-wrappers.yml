@@ -1,8 +1,7 @@
 name: Rust wrappers
 on:
   push:
-    branches:
-      - main
+    branches: ["main", "develop"]
   pull_request:
     types: [opened, synchronize, reopened]
 jobs:
@@ -26,7 +25,7 @@ jobs:
           julia --color=no --project -e 'using Pkg; Pkg.instantiate()'
           julia --color=no --project wrapper_rust.jl
           cd ../../Rust/src
-          git diff --quiet ffi.rs || {
+          git diff --exit-code ffi.rs || {
           echo "❌ The Rust wrappers in interfaces/Rust/src/ffi.rs are out of date. ❌";
           echo "Please run wrapper_rust.jl in interfaces/Julia/gen to regenerate them:";
           echo "";
@@ -35,6 +34,6 @@ jobs:
           echo "julia --project wrapper_rust.jl";
           echo "";
           echo "You can also find the instructions at:";
-          echo "https://github.com/cvanaret/Uno/blob/master/interfaces/Julia/README.md";
+          echo "https://github.com/cvanaret/Uno/blob/main/interfaces/Julia/gen/README.md";
           exit 1;
           }

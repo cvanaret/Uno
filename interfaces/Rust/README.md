@@ -1,199 +1,346 @@
 ## Uno's Rust interface: how to use Uno from Rust
 
-Uno's Rust interface (`uno_rs`) allows you to solve an optimization model described by callback functions.
+Uno's Rust interface (the `uno_rs` crate) solves optimization models described by Rust closures:
 
-There are two ways to use the crate:
+$$
+\begin{align}
+\min_{x \in \mathbb{R}^n}  & ~f(x) \\
+\text{s.t.}                & ~c_L \le c(x) \le c_U \\
+                           & ~x_L \le x \le x_U \\
+\end{align}
+$$
 
-- **The idiomatic API (recommended)** lets you describe your problem with ordinary Rust closures or functions. The crate handles the FFI layer (function pointers, `user_data`, raw slices) for you. See [example_hs015_idiomatic.rs](example/example_hs015_idiomatic.rs).
-- **The raw API** mirrors the C interface one-to-one: you pass `unsafe extern "C"` callbacks and raw pointers yourself. See [example_hs015.rs](example/example_hs015.rs). Use this only if you need full control over the FFI boundary.
+The crate has two layers:
+- **a safe API** (recommended): build a `Problem` from ordinary closures, and solve it with a `Solver`. The FFI plumbing (function pointers, `user_data`, raw slices, error codes) is handled by the crate. See [examples/hs015.rs](examples/hs015.rs);
+- **the raw bindings** to the C API in `uno_rs::ffi`, generated from [Uno_C_API.h](../C/Uno_C_API.h). They mirror the [C interface](../C/README.md) one-to-one. See [examples/hs015_ffi.rs](examples/hs015_ffi.rs). Use them only if you need full control over the FFI boundary.
 
-Both APIs share the same `Solver`, options, and `Solution` types.
+### Building
 
-### Idiomatic API (closures)
-
-Import the safe builder:
-
-```rust
-use uno_rs::{uno_int, Problem, Solver, UNO_MINIMIZE, UNO_ZERO_BASED_INDEXING};
-```
-
-Build a [`Problem`] and attach an objective, constraints and (optionally) a Hessian using closures. Each closure takes safe `&[f64]` inputs and writes into a `&mut [f64]` (or `&mut f64`) output, returning `Ok(())` on success or `Err(())` to signal an evaluation error at the current point:
-
-```rust
-let var_lb = [f64::NEG_INFINITY, f64::NEG_INFINITY];
-let var_ub = [0.5, f64::INFINITY];
-let mut problem = Problem::new("NLP", &var_lb, &var_ub, UNO_ZERO_BASED_INDEXING)?;
-
-// Objective and its gradient.
-problem.set_objective(
-    UNO_MINIMIZE,
-    |x, obj| { *obj = 100.0 * (x[1] - x[0]*x[0]).powi(2) + (1.0 - x[0]).powi(2); Ok(()) },
-    |x, g| {
-        g[0] = 400.0*x[0].powi(3) - 400.0*x[0]*x[1] + 2.0*x[0] - 2.0;
-        g[1] = 200.0 * (x[1] - x[0]*x[0]);
-        Ok(())
-    },
-)?;
-
-// Constraints c0 = x0*x1, c1 = x0 + x1^2, plus their Jacobian (COO order).
-let con_lb = [1.0, 0.0];
-let con_ub = [f64::INFINITY, f64::INFINITY];
-let jac_rows = [0, 1, 0, 1];
-let jac_cols = [0, 0, 1, 1];
-problem.set_constraints(
-    |x, c| { c[0] = x[0]*x[1]; c[1] = x[0] + x[1]*x[1]; Ok(()) },
-    &con_lb, &con_ub, &jac_rows, &jac_cols,
-    |x, jv| { jv[0] = x[1]; jv[1] = 1.0; jv[2] = x[0]; jv[3] = 2.0*x[1]; Ok(()) },
-)?;
-
-problem.set_initial_primal_iterate(&[-2.0, 1.0])?;
-
-let solver = Solver::new();
-solver.set_preset("ipopt");
-let solution = solver.solve(&problem);   // constraint count is taken from the Problem
-```
-
-Because these are real closures, they may capture state from their environment — something the raw `extern "C"` function-pointer callbacks cannot do.
-
-The builder methods return `Result<&mut Self, UnoError>`, so failures surface as ordinary Rust errors (and the `&mut Self` return makes chaining with `?` convenient). `Solver::solve` takes a `&Problem` and reads the constraint count from it, so dual vectors always come back with the right length.
-
-The rest of this document describes the **raw API**.
-
-Start by importing from the crate:
-
-```rust
-use uno_rs::{uno_int, Model, Solver, UNO_MINIMIZE, UNO_ZERO_BASED_INDEXING};
-use std::os::raw::c_void;
+The crate links the Uno shared library (`libuno`, see the [installation instructions](../../docs/installation.md)). The directory that contains `libuno` is given by the `UNO_LIB_DIR` environment variable (default: `/usr/local/lib`):
+```bash
+cd interfaces/Rust
+UNO_LIB_DIR=/path/to/uno/build cargo test
+UNO_LIB_DIR=/path/to/uno/build cargo run --example hs015
 ```
 
 ### Building an optimization model
 
-Building an optimization model is incremental and starts with the information about the variables:
+All the vectors passed to the closures are slices of the appropriate lengths, and all the indices are 0-based (`usize`). Each setter checks its arguments (lengths, sparsity indices) and returns `Result<&mut Problem, UnoError>`, so that the calls can be chained with `?`.
 
+A model is created with the bounds of its $n$ variables (use `f64::NEG_INFINITY` / `f64::INFINITY` for unbounded variables):
 ```rust
-let model = Model::new(problem_type, &variables_lower_bounds, &variables_upper_bounds, base_indexing);
-```
+use uno_rs::{Problem, ProblemType, Sense, Solver, Triangle};
 
-The following optional elements can be added to the model separately:
-- the objective function (and its gradient). It is 0 otherwise;
-```rust
-model.set_objective(optimization_sense, objective_function, objective_gradient);
-```
-- constraint functions (and their Jacobian);
-```rust
-model.set_constraints(constraint_functions, &constraints_lower_bounds, &constraints_upper_bounds,
-   &jacobian_row_indices, &jacobian_column_indices, jacobian);
-```
-- the Lagrangian Hessian;
-```rust
-model.set_lagrangian_hessian(hessian_triangular_part, &hessian_row_indices, &hessian_column_indices, lagrangian_hessian);
-```
-- a Jacobian operator (performs Jacobian-vector products);
-```rust
-model.set_jacobian_operator(jacobian_operator);
-```
-- a Jacobian-transposed operator (performs Jacobian-transposed-vector products);
-```rust
-model.set_jacobian_transposed_operator(jacobian_transposed_operator);
-```
-- a Hessian operator (performs Hessian-vector products);
-```rust
-model.set_lagrangian_hessian_operator(lagrangian_hessian_operator);
-```
-- a Lagrangian sign convention (default is `UNO_MULTIPLIER_NEGATIVE`);
-```rust
-model.set_lagrangian_sign_convention(lagrangian_sign_convention);
-```
-- user data of an arbitrary type (`*mut c_void`);
-```rust
-model.set_user_data(user_data);
-```
-- an initial primal point;
-```rust
-model.set_initial_primal_iterate(&initial_primal_iterate);
-```
-- an initial dual point.
-```rust
-model.set_initial_dual_iterate(&initial_dual_iterate);
+let inf = f64::INFINITY;
+let mut problem = Problem::new(ProblemType::Nonlinear, &[-inf, -inf], &[0.5, inf])?;
+// or, without bounds:
+let mut problem = Problem::unbounded(ProblemType::Nonlinear, 2)?;
 ```
 
-*Each of these functions returns a `bool` that is `true` upon success and `false` upon failure.*
-
-The memory for the model is allocated by Uno and freed automatically when the `Model` is dropped.
-
-### Creating an instance of the Uno solver
-
-Create an instance of the Uno solver with:
+The following elements can then be added to the model:
+- the objective function and its gradient (they are set together). The objective returns its value, the gradient fills its output slice:
 ```rust
-let solver = Solver::new();
+problem.set_objective(
+    Sense::Minimize,
+    |x| 100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2),
+    |x, gradient| {
+        gradient[0] = 400.0 * x[0].powi(3) - 400.0 * x[0] * x[1] + 2.0 * x[0] - 2.0;
+        gradient[1] = 200.0 * (x[1] - x[0] * x[0]);
+    },
+)?;
+```
+- the $m$ constraints $c_L \le c(x) \le c_U$ and their Jacobian, whose sparsity pattern is given in COOrdinate format (row indices in `0..m`, column indices in `0..n`). The Jacobian closure fills the nonzero values in the order of the pattern:
+```rust
+problem.set_constraints(
+    |x, c| {
+        c[0] = x[0] * x[1];
+        c[1] = x[0] + x[1] * x[1];
+    },
+    &[1.0, 0.0],   // c_L
+    &[inf, inf],   // c_U
+    &[0, 1, 0, 1], // Jacobian row indices
+    &[0, 0, 1, 1], // Jacobian column indices
+    |x, jacobian| jacobian.copy_from_slice(&[x[1], 1.0, x[0], 2.0 * x[1]]),
+)?;
+```
+- the Lagrangian Hessian $\rho \nabla^2 f(x) - \sum_j y_j \nabla^2 c_j(x)$ (lower or upper triangle), used when the option `hessian_model` is `exact`. The closure receives $x$, the objective multiplier $\rho$ and the constraint multipliers $y$ (of length $m$):
+```rust
+problem.set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], |x, rho, y, hessian| {
+    hessian[0] = rho * (1200.0 * x[0] * x[0] - 400.0 * x[1] + 2.0);
+    hessian[1] = -400.0 * rho * x[0] - y[0];
+    hessian[2] = 200.0 * rho - 2.0 * y[1];
+})?;
+```
+- matrix-free operators: Jacobian-vector products, transposed Jacobian-vector products, and Hessian-vector products:
+```rust
+problem.set_jacobian_operator(|x, evaluate_at_x, v, result| { /* result = J(x) v */ })?;
+problem.set_jacobian_transposed_operator(|x, evaluate_at_x, v, result| { /* result = J(x)ᵀ v */ })?;
+problem.set_lagrangian_hessian_operator(|x, evaluate_at_x, rho, y, v, result| { /* result = ∇²L(x, y) v */ })?;
+```
+- the Lagrangian sign convention (default: `LagrangianSignConvention::Negative`, that is $\rho f(x) - y^T c(x)$):
+```rust
+problem.set_lagrangian_sign_convention(LagrangianSignConvention::Positive)?;
+```
+- an initial primal point (default: 0) and an initial dual point (default: 0):
+```rust
+problem.set_initial_primal_iterate(&[-2.0, 1.0])?;
+problem.set_initial_dual_iterate(&[0.0, 0.0])?;
+```
+- the bounds can be modified with `set_variables_lower_bounds`, `set_variable_upper_bound`, `set_constraints_lower_bounds`, `set_constraint_upper_bound`, ..., and the name of the model with `set_name`.
+
+#### Closures
+
+The closures are ordinary Rust closures (or functions): they may capture and borrow data from their environment, for example measurements of a data-fitting problem or an evaluation counter (declared before the `Problem` that borrows them). They are owned by the `Problem`.
+
+A closure may also signal that it cannot evaluate a function at a given point, by returning a `Result`:
+```rust
+use uno_rs::EvaluationError;
+
+problem.set_objective(
+    Sense::Minimize,
+    |x| if x[0] > 0.0 { Ok(x[0] - x[0].ln()) } else { Err(EvaluationError::Failed) },
+    |x, gradient| { gradient[0] = 1.0 - 1.0 / x[0]; },
+)?;
+```
+`EvaluationError::Failed` lets Uno try another point (e.g. a shorter step), while `EvaluationError::Terminate` stops the optimization (status `OptimizationStatus::UserTermination`).
+
+A panic in a closure stops the optimization, and is propagated by `Solver::solve` (it never unwinds into the C++ code).
+
+### Creating and configuring the solver
+
+```rust
+let mut solver = Solver::new();
 ```
 
-The memory for the solver is allocated by Uno and freed automatically when the `Solver` is dropped.
-
-### Passing options to the Uno solver
-
-Options can be passed to the Uno solver:
+Options are set with `set_option`, whose type is that of the value (`uno_int`, `f64`, `bool` or `&str`). Setting a preset has Uno mimic an existing solver. Loading an option file overwrites the options already set:
 ```rust
-solver.set_integer_option("max_iterations", 1000);
-solver.set_double_option("primal_tolerance", 1.0e-6);
-solver.set_bool_option("print_solution", true);
-solver.set_string_option("hessian_model", "exact");
+solver.set_preset("ipopt")?;
+solver.set_option("max_iterations", 1000)?.set_option("primal_tolerance", 1e-6)?;
+solver.set_option("print_solution", true)?.set_option("hessian_model", "exact")?;
+solver.load_option_file("uno.opt")?;
+```
+An invalid option name, type or value is reported as `UnoError::Option`, and leaves the options unchanged.
+
+The value of an option is retrieved with a typed getter. After a solve, it is the value used by the solve (e.g. the Hessian model picked by Uno):
+```rust
+let hessian_model: String = solver.get_string_option("hessian_model")?;
+let max_iterations = solver.get_integer_option("max_iterations")?;
+```
+`uno_rs::available_options()` lists the names and types of all the options.
+
+#### Solver callbacks
+
+A closure can be called at each acceptable iterate, for monitoring, or to stop the optimization by returning `true` (status `OptimizationStatus::UserTermination`):
+```rust
+solver.set_notify_callback(|iterate| println!("x = {:?}", iterate.primals))?;
+solver.set_termination_callback(|iterate| iterate.primal_feasibility < 1e-3)?;
 ```
 
-Loading options from a file (overwrites existing options):
-```rust
-solver.load_option_file("uno.opt");
-```
+#### Logger stream
 
-Getting typed value of an option from the Uno solver:
+The output of Uno (global, shared by all the solvers) can be redirected to a closure, and reset to the standard output:
 ```rust
-solver.get_string_option("hessian_model");
-solver.get_bool_option("print_solution");
-```
-
-Setting a preset has Uno mimic an existing solver:
-```rust
-solver.set_preset("filtersqp");
-```
-
-### Setting solver callbacks
-
-Setting the user callbacks to the Uno solver:
-```rust
-solver.set_callbacks(notify_acceptable_iterate_callback, user_termination_callback, user_data);
-```
-
-Setting the logger stream callback:
-```rust
-Solver::set_logger_stream_callback(logger_stream_callback, user_data);
-```
-
-and reset the logger stream to the standard output:
-```rust
-Solver::reset_logger_stream();
+uno_rs::set_logger_stream(|text| eprint!("{text}"))?;
+uno_rs::reset_logger_stream()?;
 ```
 
 ### Solving the model
 
-The model can then be solved by Uno:
 ```rust
-let solution = solver.optimize(&model);
-// or, to also retrieve dual vectors:
-let solution = solver.optimize_with_nc(&model, number_constraints);
+let solution = solver.solve(&mut problem)?;
 ```
 
-### Inspecting the result
+`solve` returns an error (`UnoError::Optimize`) if the optimization could not be carried out, for example if the model has neither an objective nor constraints. Otherwise, it returns a `Solution`, whose fields describe the result of the optimization:
+- the optimization status (`OptimizationStatus::Success`, `IterationLimit`, `TimeLimit`, `EvaluationError`, `AlgorithmicError`, `UserTermination` or `UserInterruption`): `solution.optimization_status`;
+- the solution status (`SolutionStatus::FeasibleKktPoint`, `FeasibleFjPoint`, `InfeasibleStationaryPoint`, `FeasibleSmallStep`, `InfeasibleSmallStep`, `DivergingIterate`, `UnboundedObjective` or `NotOptimal`): `solution.solution_status`. `solution.is_optimal()` checks for a successful optimization at a feasible KKT point;
+- the objective value: `solution.objective`;
+- the primal solution: `solution.primals`;
+- the dual solutions associated with the constraints, the lower bounds and the upper bounds: `solution.constraint_duals`, `solution.lower_bound_duals`, `solution.upper_bound_duals`;
+- the constraint values: `solution.constraint_values`;
+- the primal feasibility, stationarity and complementarity residuals: `solution.primal_feasibility`, `solution.stationarity`, `solution.complementarity`;
+- the number of iterations and the CPU time (in seconds): `solution.iterations`, `solution.cpu_time`;
+- the numbers of evaluations and subproblems: `solution.objective_evaluations`, `solution.constraint_evaluations`, `solution.objective_gradient_evaluations`, `solution.jacobian_evaluations`, `solution.hessian_evaluations`, `solution.subproblems_solved`;
+- the description of the optimization method: `solution.method_description`.
 
-A `Solution` struct allows you to inspect the result of the optimization:
-- the optimization status (`UNO_SUCCESS`, `UNO_ITERATION_LIMIT`, `UNO_TIME_LIMIT`, `UNO_EVALUATION_ERROR`, `UNO_ALGORITHMIC_ERROR`): `solution.optimization_status`
-- the solution status (`UNO_NOT_OPTIMAL`, `UNO_FEASIBLE_KKT_POINT`, `UNO_FEASIBLE_FJ_POINT`, `UNO_INFEASIBLE_STATIONARY_POINT`, `UNO_FEASIBLE_SMALL_STEP`, `UNO_INFEASIBLE_SMALL_STEP`, `UNO_UNBOUNDED`): `solution.solution_status`
-- the objective value of the solution: `solution.objective`
-- the primal solution: `solution.primals`
-- the dual solution associated with the general constraints: `solution.constraint_duals`
-- the dual solution associated with the lower bounds: `solution.lower_bound_duals`
-- the dual solution associated with the upper bounds: `solution.upper_bound_duals`
-- the primal feasibility residual at the solution: `solution.primal_feasibility`
-- the stationarity residual at the solution: `solution.stationarity`
-- the complementarity residual at the solution: `solution.complementarity`
-- the number of (outer) iterations: `solution.iterations`
-- the CPU time (in seconds): `solution.cpu_time`
+A solver can solve several problems, and a problem can be solved several times.
+
+### Thread safety
+
+Uno has global state (its logger), so all the calls to the C API are serialized by a global lock: solves running in several threads are carried out one after the other. A solve cannot be started from a callback (`UnoError::SolveInProgress`).
+
+### Regenerating the raw bindings
+
+`src/ffi.rs` is generated from the C header by `interfaces/Julia/gen/wrapper_rust.jl`, and must not be modified manually (see [the instructions](../Julia/gen/README.md)).
+## Uno's Rust interface: how to use Uno from Rust
+
+Uno's Rust interface (the `uno_rs` crate) solves optimization models described by Rust closures:
+
+$$
+\begin{align}
+\min_{x \in \mathbb{R}^n}  & ~f(x) \\
+\text{s.t.}                & ~c_L \le c(x) \le c_U \\
+                           & ~x_L \le x \le x_U \\
+\end{align}
+$$
+
+The crate has two layers:
+- **a safe API** (recommended): build a `Problem` from ordinary closures, and solve it with a `Solver`. The FFI plumbing (function pointers, `user_data`, raw slices, error codes) is handled by the crate. See [examples/hs015.rs](examples/hs015.rs);
+- **the raw bindings** to the C API in `uno_rs::ffi`, generated from [Uno_C_API.h](../C/Uno_C_API.h). They mirror the [C interface](../C/README.md) one-to-one. See [examples/hs015_ffi.rs](examples/hs015_ffi.rs). Use them only if you need full control over the FFI boundary.
+
+### Building
+
+The crate links the Uno shared library (`libuno`, see the [installation instructions](../../docs/installation.md)). The directory that contains `libuno` is given by the `UNO_LIB_DIR` environment variable (default: `/usr/local/lib`):
+```bash
+cd interfaces/Rust
+UNO_LIB_DIR=/path/to/uno/build cargo test
+UNO_LIB_DIR=/path/to/uno/build cargo run --example hs015
+```
+
+### Building an optimization model
+
+All the vectors passed to the closures are slices of the appropriate lengths, and all the indices are 0-based (`usize`). Each setter checks its arguments (lengths, sparsity indices) and returns `Result<&mut Problem, UnoError>`, so that the calls can be chained with `?`.
+
+A model is created with the bounds of its $n$ variables (use `f64::NEG_INFINITY` / `f64::INFINITY` for unbounded variables):
+```rust
+use uno_rs::{Problem, ProblemType, Sense, Solver, Triangle};
+
+let inf = f64::INFINITY;
+let mut problem = Problem::new(ProblemType::Nonlinear, &[-inf, -inf], &[0.5, inf])?;
+// or, without bounds:
+let mut problem = Problem::unbounded(ProblemType::Nonlinear, 2)?;
+```
+
+The following elements can then be added to the model:
+- the objective function and its gradient (they are set together). The objective returns its value, the gradient fills its output slice:
+```rust
+problem.set_objective(
+    Sense::Minimize,
+    |x| 100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2),
+    |x, gradient| {
+        gradient[0] = 400.0 * x[0].powi(3) - 400.0 * x[0] * x[1] + 2.0 * x[0] - 2.0;
+        gradient[1] = 200.0 * (x[1] - x[0] * x[0]);
+    },
+)?;
+```
+- the $m$ constraints $c_L \le c(x) \le c_U$ and their Jacobian, whose sparsity pattern is given in COOrdinate format (row indices in `0..m`, column indices in `0..n`). The Jacobian closure fills the nonzero values in the order of the pattern:
+```rust
+problem.set_constraints(
+    |x, c| {
+        c[0] = x[0] * x[1];
+        c[1] = x[0] + x[1] * x[1];
+    },
+    &[1.0, 0.0],   // c_L
+    &[inf, inf],   // c_U
+    &[0, 1, 0, 1], // Jacobian row indices
+    &[0, 0, 1, 1], // Jacobian column indices
+    |x, jacobian| jacobian.copy_from_slice(&[x[1], 1.0, x[0], 2.0 * x[1]]),
+)?;
+```
+- the Lagrangian Hessian $\rho \nabla^2 f(x) - \sum_j y_j \nabla^2 c_j(x)$ (lower or upper triangle), used when the option `hessian_model` is `exact`. The closure receives $x$, the objective multiplier $\rho$ and the constraint multipliers $y$ (of length $m$):
+```rust
+problem.set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], |x, rho, y, hessian| {
+    hessian[0] = rho * (1200.0 * x[0] * x[0] - 400.0 * x[1] + 2.0);
+    hessian[1] = -400.0 * rho * x[0] - y[0];
+    hessian[2] = 200.0 * rho - 2.0 * y[1];
+})?;
+```
+- matrix-free operators: Jacobian-vector products, transposed Jacobian-vector products, and Hessian-vector products:
+```rust
+problem.set_jacobian_operator(|x, evaluate_at_x, v, result| { /* result = J(x) v */ })?;
+problem.set_jacobian_transposed_operator(|x, evaluate_at_x, v, result| { /* result = J(x)ᵀ v */ })?;
+problem.set_lagrangian_hessian_operator(|x, evaluate_at_x, rho, y, v, result| { /* result = ∇²L(x, y) v */ })?;
+```
+- the Lagrangian sign convention (default: `LagrangianSignConvention::Negative`, that is $\rho f(x) - y^T c(x)$):
+```rust
+problem.set_lagrangian_sign_convention(LagrangianSignConvention::Positive)?;
+```
+- an initial primal point (default: 0) and an initial dual point (default: 0):
+```rust
+problem.set_initial_primal_iterate(&[-2.0, 1.0])?;
+problem.set_initial_dual_iterate(&[0.0, 0.0])?;
+```
+- the bounds can be modified with `set_variables_lower_bounds`, `set_variable_upper_bound`, `set_constraints_lower_bounds`, `set_constraint_upper_bound`, ..., and the name of the model with `set_name`.
+
+#### Closures
+
+The closures are ordinary Rust closures (or functions): they may capture and borrow data from their environment, for example measurements of a data-fitting problem or an evaluation counter (declared before the `Problem` that borrows them). They are owned by the `Problem`.
+
+A closure may also signal that it cannot evaluate a function at a given point, by returning a `Result`:
+```rust
+use uno_rs::EvaluationError;
+
+problem.set_objective(
+    Sense::Minimize,
+    |x| if x[0] > 0.0 { Ok(x[0] - x[0].ln()) } else { Err(EvaluationError::Failed) },
+    |x, gradient| { gradient[0] = 1.0 - 1.0 / x[0]; },
+)?;
+```
+`EvaluationError::Failed` lets Uno try another point (e.g. a shorter step), while `EvaluationError::Terminate` stops the optimization (status `OptimizationStatus::UserTermination`).
+
+A panic in a closure stops the optimization, and is propagated by `Solver::solve` (it never unwinds into the C++ code).
+
+### Creating and configuring the solver
+
+```rust
+let mut solver = Solver::new();
+```
+
+Options are set with `set_option`, whose type is that of the value (`uno_int`, `f64`, `bool` or `&str`). Setting a preset has Uno mimic an existing solver. Loading an option file overwrites the options already set:
+```rust
+solver.set_preset("ipopt")?;
+solver.set_option("max_iterations", 1000)?.set_option("primal_tolerance", 1e-6)?;
+solver.set_option("print_solution", true)?.set_option("hessian_model", "exact")?;
+solver.load_option_file("uno.opt")?;
+```
+An invalid option name, type or value is reported as `UnoError::Option`, and leaves the options unchanged.
+
+The value of an option is retrieved with a typed getter. After a solve, it is the value used by the solve (e.g. the Hessian model picked by Uno):
+```rust
+let hessian_model: String = solver.get_string_option("hessian_model")?;
+let max_iterations = solver.get_integer_option("max_iterations")?;
+```
+`uno_rs::available_options()` lists the names and types of all the options.
+
+#### Solver callbacks
+
+A closure can be called at each acceptable iterate, for monitoring, or to stop the optimization by returning `true` (status `OptimizationStatus::UserTermination`):
+```rust
+solver.set_notify_callback(|iterate| println!("x = {:?}", iterate.primals))?;
+solver.set_termination_callback(|iterate| iterate.primal_feasibility < 1e-3)?;
+```
+
+#### Logger stream
+
+The output of Uno (global, shared by all the solvers) can be redirected to a closure, and reset to the standard output:
+```rust
+uno_rs::set_logger_stream(|text| eprint!("{text}"))?;
+uno_rs::reset_logger_stream()?;
+```
+
+### Solving the model
+
+```rust
+let solution = solver.solve(&mut problem)?;
+```
+
+`solve` returns an error (`UnoError::Optimize`) if the optimization could not be carried out, for example if the model has neither an objective nor constraints. Otherwise, it returns a `Solution`, whose fields describe the result of the optimization:
+- the optimization status (`OptimizationStatus::Success`, `IterationLimit`, `TimeLimit`, `EvaluationError`, `AlgorithmicError`, `UserTermination` or `UserInterruption`): `solution.optimization_status`;
+- the solution status (`SolutionStatus::FeasibleKktPoint`, `FeasibleFjPoint`, `InfeasibleStationaryPoint`, `FeasibleSmallStep`, `InfeasibleSmallStep`, `DivergingIterate`, `UnboundedObjective` or `NotOptimal`): `solution.solution_status`. `solution.is_optimal()` checks for a successful optimization at a feasible KKT point;
+- the objective value: `solution.objective`;
+- the primal solution: `solution.primals`;
+- the dual solutions associated with the constraints, the lower bounds and the upper bounds: `solution.constraint_duals`, `solution.lower_bound_duals`, `solution.upper_bound_duals`;
+- the constraint values: `solution.constraint_values`;
+- the primal feasibility, stationarity and complementarity residuals: `solution.primal_feasibility`, `solution.stationarity`, `solution.complementarity`;
+- the number of iterations and the CPU time (in seconds): `solution.iterations`, `solution.cpu_time`;
+- the numbers of evaluations and subproblems: `solution.objective_evaluations`, `solution.constraint_evaluations`, `solution.objective_gradient_evaluations`, `solution.jacobian_evaluations`, `solution.hessian_evaluations`, `solution.subproblems_solved`;
+- the description of the optimization method: `solution.method_description`.
+
+A solver can solve several problems, and a problem can be solved several times.
+
+### Thread safety
+
+Uno has global state (its logger), so all the calls to the C API are serialized by a global lock: solves running in several threads are carried out one after the other. A solve cannot be started from a callback (`UnoError::SolveInProgress`).
+
+### Regenerating the raw bindings
+
+`src/ffi.rs` is generated from the C header by `interfaces/Julia/gen/wrapper_rust.jl`, and must not be modified manually (see [the instructions](../Julia/gen/README.md)).

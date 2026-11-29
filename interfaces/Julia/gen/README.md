@@ -32,7 +32,7 @@ Note that if new constants are added to `Uno_C_API.h`, a manual update of `prolo
 
 ## Fortran
 
-Regenerate the Fortran wrappers (`interfaces/Fortran/src/uno_c.f90` and `interfaces/Fortran/src/uno_fortran.f90`) with the following commands:
+Regenerate the Fortran wrappers (`interfaces/Fortran/uno_c.f90` and `interfaces/Fortran/uno_fortran.f90`) with the following commands:
 ```julia
 julia> include("wrapper_fortran.jl")
 julia> main_fortran()
@@ -58,4 +58,4 @@ If you have already instantiated the environment, you can also run:
 julia --project wrapper_rust.jl
 ```
 
-Note that if new constants or callbacks are added to `Uno_C_API.h`, a manual update of `prologue_rust.rs` is required.
+The constants and the functions are read from `Uno_C_API.h`. Note that if new callbacks are added to `Uno_C_API.h`, a manual update of `prologue_rust.rs` (and of the `CALLBACKS` list in `wrapper_rust.jl`) is required.
