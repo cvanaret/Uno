@@ -1,26 +1,19 @@
-// Regression tests for the safe (closure-based) API. Each test exposes a bug of the initial implementation.
-// Most of them abort the test process or exhibit undefined behavior before the fix, so they are run one at a time:
-// cargo test --test regressions -- --test-threads=1
+// Regression tests for the safe (closure-based) API. Each test exposed a bug of the initial implementation.
 
-use uno_rs::{
-    uno_int, Problem, Solver, UNO_LOWER_TRIANGLE, UNO_MINIMIZE, UNO_SUCCESS, UNO_ZERO_BASED_INDEXING,
-};
+use uno_rs::{OptimizeErrorKind, Problem, ProblemType, Sense, Solver, Triangle, UnoError};
 
-fn rosenbrock_objective(x: &[f64], obj: &mut f64) -> Result<(), ()> {
-    *obj = 100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2);
-    Ok(())
+fn rosenbrock_objective(x: &[f64]) -> f64 {
+    100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2)
 }
 
-fn rosenbrock_gradient(x: &[f64], g: &mut [f64]) -> Result<(), ()> {
+fn rosenbrock_gradient(x: &[f64], g: &mut [f64]) {
     g[0] = -400.0 * x[0] * (x[1] - x[0] * x[0]) - 2.0 * (1.0 - x[0]);
     g[1] = 200.0 * (x[1] - x[0] * x[0]);
-    Ok(())
 }
 
 fn quiet_solver() -> Solver {
-    let solver = Solver::new();
-    assert!(solver.set_preset("ipopt"));
-    assert!(solver.set_string_option("logger", "SILENT"));
+    let mut solver = Solver::new();
+    solver.set_preset("ipopt").unwrap().set_option("logger", "SILENT").unwrap();
     solver
 }
 
@@ -28,109 +21,75 @@ fn quiet_solver() -> Solver {
 // it with std::slice::from_raw_parts, which is undefined behavior (and aborts in debug builds).
 #[test]
 fn unconstrained_problem_with_exact_hessian() {
-    let inf = f64::INFINITY;
-    let mut problem = Problem::new("NLP", &[-inf, -inf], &[inf, inf], UNO_ZERO_BASED_INDEXING).unwrap();
-    problem.set_objective(UNO_MINIMIZE, rosenbrock_objective, rosenbrock_gradient).unwrap();
-    let rows: [uno_int; 3] = [0, 1, 1];
-    let columns: [uno_int; 3] = [0, 0, 1];
+    let mut problem = Problem::unbounded(ProblemType::Nonlinear, 2).unwrap();
+    problem.set_objective(Sense::Minimize, rosenbrock_objective, rosenbrock_gradient).unwrap();
     problem
-        .set_lagrangian_hessian(UNO_LOWER_TRIANGLE, &rows, &columns, |x, rho, _y, h| {
+        .set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], |x, rho, y, h| {
+            assert!(y.is_empty());
             h[0] = rho * (1200.0 * x[0] * x[0] - 400.0 * x[1] + 2.0);
             h[1] = rho * (-400.0 * x[0]);
             h[2] = rho * 200.0;
-            Ok(())
         })
         .unwrap();
     problem.set_initial_primal_iterate(&[-1.2, 1.0]).unwrap();
-    let solver = quiet_solver();
-    assert!(solver.set_string_option("hessian_model", "exact"));
-    let solution = solver.solve(&problem);
-    assert_eq!(solution.optimization_status, UNO_SUCCESS);
+    let mut solver = quiet_solver();
+    solver.set_option("hessian_model", "exact").unwrap();
+    let solution = solver.solve(&mut problem).unwrap();
+    assert!(solution.is_optimal());
     assert!((solution.primals[0] - 1.0).abs() < 1e-6);
     assert!((solution.primals[1] - 1.0).abs() < 1e-6);
+    assert!(solution.constraint_duals.is_empty());
 }
 
 // The C API does not check the sparsity indices: Uno writes out of bounds. The safe API must reject them.
 #[test]
 fn out_of_range_jacobian_index_is_rejected() {
-    let inf = f64::INFINITY;
-    let mut problem = Problem::new("NLP", &[-inf, -inf], &[inf, inf], UNO_ZERO_BASED_INDEXING).unwrap();
-    let rows: [uno_int; 2] = [0, 7]; // there is a single constraint
-    let columns: [uno_int; 2] = [0, 1];
+    let mut problem = Problem::unbounded(ProblemType::Nonlinear, 2).unwrap();
     let result = problem.set_constraints(
-        |x, c| {
-            c[0] = x[0] + x[1];
-            Ok(())
-        },
+        |x, c| c[0] = x[0] + x[1],
         &[1.0],
         &[1.0],
-        &rows,
-        &columns,
-        |_x, j| {
-            j[0] = 1.0;
-            j[1] = 1.0;
-            Ok(())
-        },
+        &[0, 7], // there is a single constraint
+        &[0, 1],
+        |_x, j| j.copy_from_slice(&[1.0, 1.0]),
     );
-    assert!(result.is_err(), "an out-of-range Jacobian row index was accepted");
+    assert!(matches!(result, Err(UnoError::InvalidArgument(_))), "an out-of-range Jacobian row index was accepted");
+    assert_eq!(problem.number_constraints(), 0);
 }
 
 #[test]
 fn out_of_range_hessian_index_is_rejected() {
-    let inf = f64::INFINITY;
-    let mut problem = Problem::new("NLP", &[-inf, -inf], &[inf, inf], UNO_ZERO_BASED_INDEXING).unwrap();
-    let rows: [uno_int; 1] = [5];
-    let columns: [uno_int; 1] = [0];
-    let result = problem.set_lagrangian_hessian(UNO_LOWER_TRIANGLE, &rows, &columns, |_x, _rho, _y, h| {
-        h[0] = 1.0;
-        Ok(())
-    });
-    assert!(result.is_err(), "an out-of-range Hessian index was accepted");
+    let mut problem = Problem::unbounded(ProblemType::Nonlinear, 2).unwrap();
+    let result = problem.set_lagrangian_hessian(Triangle::Lower, &[5], &[0], |_x, _rho, _y, h| h[0] = 1.0);
+    assert!(matches!(result, Err(UnoError::InvalidArgument(_))), "an out-of-range Hessian index was accepted");
 }
 
 // Uno reads "number_constraints" values from the pointer: a shorter slice was read out of bounds.
 #[test]
 fn initial_dual_iterate_of_wrong_length_is_rejected() {
-    let inf = f64::INFINITY;
-    let mut problem = Problem::new("NLP", &[-inf, -inf], &[inf, inf], UNO_ZERO_BASED_INDEXING).unwrap();
-    let rows: [uno_int; 4] = [0, 0, 1, 1];
-    let columns: [uno_int; 4] = [0, 1, 0, 1];
+    let mut problem = Problem::unbounded(ProblemType::Nonlinear, 2).unwrap();
     problem
         .set_constraints(
-            |x, c| {
-                c[0] = x[0];
-                c[1] = x[1];
-                Ok(())
-            },
+            |x, c| c.copy_from_slice(x),
             &[0.0, 0.0],
             &[1.0, 1.0],
-            &rows,
-            &columns,
-            |_x, j| {
-                j.copy_from_slice(&[1.0, 0.0, 0.0, 1.0]);
-                Ok(())
-            },
+            &[0, 1],
+            &[0, 1],
+            |_x, j| j.copy_from_slice(&[1.0, 1.0]),
         )
         .unwrap();
-    // capacity > length, so that the out-of-bounds read stays inside the allocation
-    let mut y0 = Vec::with_capacity(8);
-    y0.push(1.0);
-    assert!(problem.set_initial_dual_iterate(&y0).is_err(), "a dual iterate of wrong length was accepted");
+    assert!(matches!(problem.set_initial_dual_iterate(&[1.0]), Err(UnoError::InvalidArgument(_))));
+    assert!(problem.set_initial_dual_iterate(&[1.0, 2.0]).is_ok());
 }
 
 // A panic in a closure unwound into the C++ code: since Rust 1.81, this aborts the process. It must be propagated
 // to the caller of solve instead.
 #[test]
 fn panic_in_callback_is_propagated() {
-    let inf = f64::INFINITY;
-    let mut problem = Problem::new("NLP", &[-inf, -inf], &[inf, inf], UNO_ZERO_BASED_INDEXING).unwrap();
-    problem
-        .set_objective(UNO_MINIMIZE, |_x, _obj| panic!("user panic"), rosenbrock_gradient)
-        .unwrap();
-    let solver = quiet_solver();
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        solver.solve(&problem);
-    }));
+    let mut problem = Problem::unbounded(ProblemType::Nonlinear, 2).unwrap();
+    problem.set_objective(Sense::Minimize, |_x: &[f64]| -> f64 { panic!("user panic") }, rosenbrock_gradient).unwrap();
+    let mut solver = quiet_solver();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| solver.solve(&mut problem)));
     let payload = result.expect_err("the panic was not propagated");
     assert_eq!(payload.downcast_ref::<&str>(), Some(&"user panic"));
 }
@@ -139,8 +98,7 @@ fn panic_in_callback_is_propagated() {
 // solution (optimization status 0 = UNO_SUCCESS) were returned as if the optimization succeeded.
 #[test]
 fn failed_optimization_is_not_reported_as_success() {
-    let problem = Problem::new("NLP", &[0.0], &[1.0], UNO_ZERO_BASED_INDEXING).unwrap();
-    let solver = quiet_solver();
-    let solution = solver.solve(&problem);
-    assert_ne!(solution.optimization_status, UNO_SUCCESS, "a failed optimization was reported as a success");
+    let mut problem = Problem::new(ProblemType::Nonlinear, &[0.0], &[1.0]).unwrap();
+    let mut solver = quiet_solver();
+    assert_eq!(solver.solve(&mut problem), Err(UnoError::Optimize(OptimizeErrorKind::InvalidModel)));
 }
