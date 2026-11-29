@@ -117,6 +117,7 @@ namespace uno {
 
       // set up the linear system (this overwrites the augmented matrix and its factorization)
       this->factorization_holds_least_squares_system = true;
+      this->low_rank_correction.invalidate();
       auto [hessian, primal_inertia_correction, jacobian, dual_inertia_correction] =
          this->newton_system->block_augmented_matrix(linear_system.matrix_values.view());
       hessian.fill(0.); // no Hessian contribution
@@ -208,6 +209,9 @@ namespace uno {
          this->pivoting_tolerance_increased_for_current_matrix = false;
          if (!this->linear_solver->matrix_is_singular()) {
             this->low_rank_correction.update(subproblem, *this->linear_solver);
+         }
+         else {
+            this->low_rank_correction.invalidate();
          }
 
          // assemble the RHS

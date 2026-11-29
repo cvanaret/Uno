@@ -19,12 +19,14 @@ namespace uno {
    // Policies for EQPSolver. Interface:
    // - uses_explicit_hessian_matrix: whether the augmented matrix contains the full Hessian
    // - update(): called once per numerical factorization of the augmented matrix A
+   // - invalidate(): called when the factorization of A is singular or was overwritten: update() was not called
    // - solve(r, x): solves the system with the full matrix, given the factorization of A
 
    // the augmented matrix contains the full Hessian: plain solve
    struct NoLowRankCorrection {
       static constexpr bool uses_explicit_hessian_matrix = true;
       void update(const Subproblem& /*subproblem*/, DirectSymmetricIndefiniteLinearSolver<double>& /*linear_solver*/) { }
+      void invalidate() { }
       void solve(DirectSymmetricIndefiniteLinearSolver<double>& linear_solver, const Vector<double>& rhs,
          Vector<double>& solution);
    };
@@ -47,11 +49,16 @@ namespace uno {
 
       explicit WoodburyCorrection(const DirectQuasiNewtonHessian& hessian_model);
       void update(const Subproblem& subproblem, DirectSymmetricIndefiniteLinearSolver<double>& linear_solver);
+      // the factorization of A is singular or was overwritten (e.g. least-squares multiplier system): W, Z and T no
+      // longer correspond to it
+      void invalidate() { this->is_up_to_date = false; }
       void solve(DirectSymmetricIndefiniteLinearSolver<double>& linear_solver, const Vector<double>& rhs,
          Vector<double>& solution);
 
    protected:
       const DirectQuasiNewtonHessian& hessian_model;
+      // whether W, Z and T correspond to the current factorization of A
+      bool is_up_to_date{false};
       size_t correction_rank{0};
       // buffers, reallocated only when their dimensions change
       std::optional<DenseMatrix<double>> W{}; // R E
