@@ -1,0 +1,100 @@
+name: Tests of the Rust interface on Linux
+
+on:
+  push:
+    branches: ["main", "develop"]
+    paths-ignore:
+      - '*.md'
+      - 'LICENSE'
+      - '*.cff'
+      - '*.yml'
+      - '*.yaml'
+      - 'docs/**'
+  pull_request:
+    branches: ["main", "develop"]
+    paths-ignore:
+      - '*.md'
+      - 'LICENSE'
+      - '*.cff'
+      - '*.yml'
+      - '*.yaml'
+      - 'docs/**'
+
+env:
+  BUILD_TYPE: Debug
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+        architecture: [x64]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download dependencies
+        shell: bash
+        run: bash dependencies/scripts/download_dependencies.sh
+
+      - name: Configure Uno CMake
+        shell: bash
+        run: |
+          cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} \
+                                               -DMUMPS_INCLUDE_DIR=${{github.workspace}}/dependencies/include \
+                                               -DMETIS_INCLUDE_DIR=${{github.workspace}}/dependencies/include \
+                                               -DHIGHS_INCLUDE_DIR=${{github.workspace}}/dependencies/include/highs \
+                                               -DBQPD=${{github.workspace}}/dependencies/lib/libbqpd.a \
+                                               -DMUMPS_LIBRARY=${{github.workspace}}/dependencies/lib/libdmumps.a \
+                                               -DMUMPS_COMMON_LIBRARY=${{github.workspace}}/dependencies/lib/libmumps_common.a \
+                                               -DMUMPS_PORD_LIBRARY=${{github.workspace}}/dependencies/lib/libpord.a \
+                                               -DMUMPS_MPISEQ_LIBRARY=${{github.workspace}}/dependencies/lib/libmpiseq.a \
+                                               -DHIGHS="${{github.workspace}}/dependencies/lib/libhighs.a;${{github.workspace}}/dependencies/lib/libhighs_extras.a" \
+                                               -DMETIS_LIBRARY=${{github.workspace}}/dependencies/lib/libmetis.a \
+                                               -DBLAS_LIBRARIES="${{github.workspace}}/dependencies/lib/libcblas.a;${{github.workspace}}/dependencies/lib/libblas.a" \
+                                               -DLAPACK_LIBRARIES=${{github.workspace}}/dependencies/lib/liblapack.a \
+                                               -DBUILD_STATIC_LIBS=OFF \
+                                               -DBUILD_SHARED_LIBS=ON .
+
+      - name: Build Uno
+        run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Check formatting
+        working-directory: ${{github.workspace}}/interfaces/Rust
+        run: cargo fmt --check
+
+      - name: Clippy
+        working-directory: ${{github.workspace}}/interfaces/Rust
+        env:
+          UNO_LIB_DIR: ${{github.workspace}}/build
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run the Rust tests
+        working-directory: ${{github.workspace}}/interfaces/Rust
+        env:
+          UNO_LIB_DIR: ${{github.workspace}}/build
+        run: cargo test
+
+      - name: Run the Rust examples
+        working-directory: ${{github.workspace}}/interfaces/Rust
+        env:
+          UNO_LIB_DIR: ${{github.workspace}}/build
+        run: |
+          cargo run --example hs015
+          cargo run --example hs015_ffi
+
+      - name: Install the minimum supported Rust version
+        uses: dtolnay/rust-toolchain@1.77
+
+      - name: Build with the minimum supported Rust version
+        working-directory: ${{github.workspace}}/interfaces/Rust
+        env:
+          UNO_LIB_DIR: ${{github.workspace}}/build
+        run: cargo build --all-targets
