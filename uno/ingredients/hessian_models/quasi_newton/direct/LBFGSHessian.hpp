@@ -43,6 +43,7 @@ namespace uno {
       std::vector<double> invsqrt_D; // diagonal
       DenseMatrix<double> L_invsqrt_D; // strictly lower triangular
       DenseMatrix<double> M;
+      std::vector<double> M_diagonal; // diagonal of M before its Cholesky factorization
       // Hessian representation: Bk = B0 - U Uᵀ + V Vᵀ where B0 = δ I
       DenseMatrix<double> U;
       DenseMatrix<double> V;

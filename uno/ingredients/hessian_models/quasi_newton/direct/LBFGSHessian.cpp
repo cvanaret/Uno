@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include "LBFGSHessian.hpp"
 #include "model/Model.hpp"
@@ -28,6 +29,7 @@ namespace uno {
          invsqrt_D(this->memory_size),
          L_invsqrt_D(this->memory_size, this->memory_size),
          M(this->memory_size, this->memory_size),
+         M_diagonal(this->memory_size),
          U(this->model.number_variables, this->memory_size),
          V(this->model.number_variables, this->memory_size),
          max_skips_before_reset(options.get_unsigned_int("LBFGS_max_skips_before_reset")),
@@ -223,10 +225,24 @@ namespace uno {
       DEBUG3 << "> M: " << this->M;
 
       /* compute the Cholesky factor J of M = J Jᵀ */
+      for (size_t index: Range(this->number_entries_in_memory)) {
+         this->M_diagonal[index] = this->M.entry(index, index);
+      }
       const bool success = Mk.compute_cholesky_factorization(); // J overwrites M
       DEBUG << "Cholesky success: " << success << '\n';
       if (!success) {
          return false;
+      }
+      // the k-th pivot J_kk² = M_kk - Σ_{j<k} J_kj² is computed by cancellation. If it is not significantly larger than
+      // the rounding error on M_kk, the pivot is dominated by rounding errors (its sign and value depend on the floating-
+      // point environment, e.g. fused multiply-adds) and M is numerically singular: the factorization is rejected
+      constexpr double relative_pivot_tolerance = 1e4 * std::numeric_limits<double>::epsilon();
+      for (size_t index: Range(this->number_entries_in_memory)) {
+         const double pivot = this->M.entry(index, index); // J overwrites M
+         if (!std::isfinite(pivot) || pivot * pivot <= relative_pivot_tolerance * this->M_diagonal[index]) {
+            DEBUG << "The Cholesky pivot " << index << " is dominated by rounding errors\n";
+            return false;
+         }
       }
       DEBUG3 << "> J: " << this->M;
 
