@@ -4,6 +4,9 @@ use std::sync::{Arc, Mutex};
 
 use uno_rs::{reset_logger_stream, set_logger_stream, Problem, ProblemType, Sense, Solver, UnoError};
 
+// the logger is global: the tests of this file run one at a time
+static SERIAL: Mutex<()> = Mutex::new(());
+
 fn problem<'a>() -> Problem<'a> {
     let mut problem = Problem::unbounded(ProblemType::Nonlinear, 1).unwrap();
     problem.set_objective(Sense::Minimize, |x| (x[0] - 2.0).powi(2), |x, g| g[0] = 2.0 * (x[0] - 2.0)).unwrap();
@@ -12,6 +15,7 @@ fn problem<'a>() -> Problem<'a> {
 
 #[test]
 fn logger_stream() {
+    let _serial = SERIAL.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let output = Arc::new(Mutex::new(String::new()));
     let captured = Arc::clone(&output);
     set_logger_stream(move |text| captured.lock().unwrap().push_str(text)).unwrap();
@@ -49,4 +53,46 @@ fn logger_stream() {
     output.lock().unwrap().clear();
     solver.solve(&mut self::problem()).unwrap();
     assert!(output.lock().unwrap().is_empty());
+}
+
+// the previous logger closure is dropped after the locks are released: its Drop may replace the logger
+#[test]
+fn logger_closure_drop_may_replace_the_logger() {
+    let _serial = SERIAL.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    struct ResetsOnDrop;
+    impl Drop for ResetsOnDrop {
+        fn drop(&mut self) {
+            reset_logger_stream().unwrap();
+        }
+    }
+    let on_drop = ResetsOnDrop;
+    set_logger_stream(move |_text| {
+        let _ = &on_drop;
+    })
+    .unwrap();
+    set_logger_stream(|_text| {}).unwrap();
+    reset_logger_stream().unwrap();
+}
+
+// A call to the API from the logger closure re-entered the C++ stream while it was flushing (heap corruption): it
+// must be rejected (it panics, the panic is caught by the logger and the output dropped)
+#[test]
+fn logger_closure_cannot_use_the_api() {
+    let _serial = SERIAL.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let outcomes = Arc::new(Mutex::new(Vec::new()));
+    let recorded = Arc::clone(&outcomes);
+    set_logger_stream(move |_text| {
+        let rejected = std::panic::catch_unwind(|| {
+            let mut solver = Solver::new();
+            let _ = solver.set_option("not_an_option", 1);
+        })
+        .is_err();
+        recorded.lock().unwrap().push(rejected);
+    })
+    .unwrap();
+    // writes a warning to the logger
+    assert!(Solver::new().set_option("not_an_option", 1).is_err());
+    reset_logger_stream().unwrap();
+    let outcomes = outcomes.lock().unwrap();
+    assert!(!outcomes.is_empty() && outcomes.iter().all(|&rejected| rejected), "{outcomes:?}");
 }
