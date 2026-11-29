@@ -1,9 +1,16 @@
 # Script to parse Uno headers and generate Rust FFI bindings (ffi.rs).
+#
+# ffi.rs contains:
+#   - the prologue (prologue_rust.rs): the callback type aliases, maintained manually;
+#   - the type of uno_int, read from uno_int.h;
+#   - all the constants of Uno_C_API.h, read from the header (never maintained manually);
+#   - the extern "C" declarations of all the uno_* functions, generated with Clang.jl.
 using Clang
 using Clang.Generators
 using Clang.LibClang
 
-# Callback typedef names — excluded from extern "C" (defined in prologue_rust.rs)
+# Callback typedef names (defined in prologue_rust.rs). C accepts a null function pointer for every callback, so the
+# callbacks are always wrapped in Option<> in the extern "C" declarations (null pointer optimization: same ABI)
 const CALLBACKS = String[
   "uno_objective_callback",
   "uno_objective_gradient_callback",
@@ -18,11 +25,10 @@ const CALLBACKS = String[
   "uno_logger_stream_callback",
 ]
 
-# Callbacks that may be passed as NULL (wrapped in Option<> in Rust)
-const OPTIONAL_CALLBACKS = Set{String}([
-  "uno_notify_acceptable_iterate_callback",
-  "uno_termination_callback",
-])
+# Opaque typedefs (defined in prologue_rust.rs) that are kept by name
+const OPAQUE_TYPEDEFS = String[
+  "uno_options_iterator",
+]
 
 const C_TO_RUST_INT = Dict(
   "int8_t"   => "i8",
@@ -36,6 +42,13 @@ const C_TO_RUST_INT = Dict(
   "int"      => "c_int",
   "long"     => "c_long",
 )
+
+# libclang reports a typedef name (uno_int, the callbacks) as CXType_Elaborated up to LLVM 21, and as
+# CXType_Typedef from LLVM 22 (ElaboratedType was removed from Clang)
+is_typedef_kind(k) = k == Clang.CXType_Elaborated || k == Clang.CXType_Typedef
+
+const INTEGER_KINDS = (Clang.CXType_Int, Clang.CXType_UInt, Clang.CXType_Long, Clang.CXType_ULong,
+  Clang.CXType_LongLong, Clang.CXType_ULongLong)
 
 # ----------------------------------------------------------------
 # Read uno_int.h and return the Rust primitive type for uno_int
@@ -51,125 +64,87 @@ function extract_uno_int_rust(include_dir)
 end
 
 # ----------------------------------------------------------------
+# Read the constants of Uno_C_API.h ("static const <type> <name> = <value>;"), in the order of the header
+# ----------------------------------------------------------------
+function extract_constants_rust(header_path)
+  header = read(header_path, String)
+  constants = String[]
+  for m in eachmatch(r"static\s+const\s+(uno_int|char)\s+(\w+)\s*(\[\])?\s*=\s*([^;]+?)\s*;", header)
+    c_type, name, is_array, value = m[1], m[2], m[3] !== nothing, m[4]
+    if c_type == "uno_int"
+      occursin(r"^-?\d+$", value) || error("Unexpected value '$value' for the constant $name")
+      push!(constants, "pub const $name: uno_int = $value;")
+    elseif is_array
+      occursin(r"^\"[^\"\\]*\"$", value) || error("Unexpected value '$value' for the constant $name")
+      push!(constants, "pub const $name: &CStr = c$value;")
+    else
+      occursin(r"^'[^'\\]'$", value) || error("Unexpected value '$value' for the constant $name")
+      push!(constants, "pub const $name: c_char = b$value as c_char;")
+    end
+  end
+  isempty(constants) && error("No constant found in $header_path")
+  return constants
+end
+
+# ----------------------------------------------------------------
 # Map a Clang type → Rust type string for extern "C" declarations
 # ----------------------------------------------------------------
 function cltype_to_rust(t, spell::String)
   k = Clang.kind(t)
 
-  # Elaborated types: uno_int or callback typedefs
-  if k == Clang.CXType_Elaborated
-    if spell in CALLBACKS
-      return spell in OPTIONAL_CALLBACKS ? "Option<$spell>" : spell
-    end
+  # typedef names: uno_int, callbacks or opaque typedefs
+  if is_typedef_kind(k)
+    spell in CALLBACKS && return "Option<$spell>"
+    spell in OPAQUE_TYPEDEFS && return spell
     ct = Clang.getCanonicalType(t)
     ck = Clang.kind(ct)
-    if ck in (Clang.CXType_Int, Clang.CXType_UInt,
-               Clang.CXType_Long, Clang.CXType_ULong,
-               Clang.CXType_LongLong, Clang.CXType_ULongLong)
-      return "uno_int"
-    end
-    if ck == Clang.CXType_Double;  return "f64";  end
-    if ck == Clang.CXType_Bool;    return "bool"; end
-    if ck == Clang.CXType_Pointer
-      pt = Clang.getPointeeType(ct)
-      Clang.kind(pt) == Clang.CXType_FunctionProto && return spell
-      return "*mut c_void"
-    end
-    return "*mut c_void"
+    ck in INTEGER_KINDS && return "uno_int"
+    ck == Clang.CXType_Double && return "f64"
+    ck == Clang.CXType_Bool && return "bool"
+    error("Unsupported typedef '$spell'")
   end
 
-  # Primitive by-value types
-  if k in (Clang.CXType_Int, Clang.CXType_UInt); return "c_int"; end
-  if k == Clang.CXType_Double;                    return "f64";   end
-  if k == Clang.CXType_Bool;                      return "bool";  end
-  if k in (Clang.CXType_Char_S, Clang.CXType_Char_U); return "c_char"; end
+  # primitive by-value types
+  k in (Clang.CXType_Int, Clang.CXType_UInt) && return "c_int"
+  k == Clang.CXType_Double && return "f64"
+  k == Clang.CXType_Bool && return "bool"
+  k in (Clang.CXType_Char_S, Clang.CXType_Char_U) && return "c_char"
 
-  # Pointer types
+  # pointer types
   if k == Clang.CXType_Pointer
-    pt       = Clang.getPointeeType(t)
-    pk       = Clang.kind(pt)
+    pt = Clang.getPointeeType(t)
+    pk = Clang.kind(pt)
     is_const = occursin("const", spell)
 
-    if pk == Clang.CXType_Void
-      return is_const ? "*const c_void" : "*mut c_void"
+    # pointer to pointer (e.g. const char** output arguments): the outer pointer is written by the C function
+    if pk == Clang.CXType_Pointer
+      return "*mut " * cltype_to_rust(pt, Clang.spelling(pt))
     end
-    if pk == Clang.CXType_Double
-      return is_const ? "*const f64" : "*mut f64"
-    end
-    if pk in (Clang.CXType_Char_S, Clang.CXType_Char_U)
-      return is_const ? "*const c_char" : "*mut c_char"
-    end
-    if pk == Clang.CXType_Bool
-      return is_const ? "*const bool" : "*mut bool"
-    end
-    if pk in (Clang.CXType_Int, Clang.CXType_UInt)
-      return is_const ? "*const c_int" : "*mut c_int"
-    end
-    if pk == Clang.CXType_Elaborated
+    if is_typedef_kind(pk)
       ptspell = Clang.spelling(pt)
-      if ptspell in CALLBACKS
-        return ptspell in OPTIONAL_CALLBACKS ? "Option<$ptspell>" : ptspell
-      end
-      ct  = Clang.getCanonicalType(pt)
-      ck  = Clang.kind(ct)
-      if ck in (Clang.CXType_Int, Clang.CXType_UInt,
-                 Clang.CXType_Long, Clang.CXType_ULong,
-                 Clang.CXType_LongLong, Clang.CXType_ULongLong)
-        return is_const ? "*const uno_int" : "*mut uno_int"
-      end
-      if ck == Clang.CXType_FunctionProto
-        return ptspell in OPTIONAL_CALLBACKS ? "Option<$ptspell>" : ptspell
-      end
+      ptspell in CALLBACKS && error("Unsupported pointer to callback '$ptspell'")
+      ptspell in OPAQUE_TYPEDEFS && return "*mut $ptspell"
+      ck = Clang.kind(Clang.getCanonicalType(pt))
+      ck in INTEGER_KINDS && return is_const ? "*const uno_int" : "*mut uno_int"
+      error("Unsupported pointer to typedef '$ptspell'")
     end
-    if pk == Clang.CXType_FunctionProto
-      return "*mut c_void"  # shouldn't happen for Uno
-    end
-    return is_const ? "*const c_void" : "*mut c_void"
+    pk == Clang.CXType_Void && return is_const ? "*const c_void" : "*mut c_void"
+    pk == Clang.CXType_Double && return is_const ? "*const f64" : "*mut f64"
+    pk in (Clang.CXType_Char_S, Clang.CXType_Char_U) && return is_const ? "*const c_char" : "*mut c_char"
+    pk == Clang.CXType_Bool && return is_const ? "*const bool" : "*mut bool"
+    pk in (Clang.CXType_Int, Clang.CXType_UInt) && return is_const ? "*const c_int" : "*mut c_int"
+    error("Unsupported pointer type '$spell'")
   end
 
-  return "*mut c_void"
+  error("Unsupported type '$spell'")
 end
 
 # ----------------------------------------------------------------
 # Map a Clang return type → Rust return type string (nothing = void)
 # ----------------------------------------------------------------
 function rettype_to_rust(t)
-  k = Clang.kind(t)
-  if k == Clang.CXType_Void;   return nothing; end
-  if k == Clang.CXType_Bool;   return "bool";  end
-  if k == Clang.CXType_Double; return "f64";   end
-  if k in (Clang.CXType_Int, Clang.CXType_UInt); return "c_int"; end
-
-  if k == Clang.CXType_Elaborated
-    ct = Clang.getCanonicalType(t)
-    ck = Clang.kind(ct)
-    if ck in (Clang.CXType_Int, Clang.CXType_UInt,
-               Clang.CXType_Long, Clang.CXType_ULong,
-               Clang.CXType_LongLong, Clang.CXType_ULongLong)
-      return "uno_int"
-    end
-    if ck == Clang.CXType_Bool;   return "bool"; end
-    if ck == Clang.CXType_Double; return "f64";  end
-    if ck == Clang.CXType_Pointer; return "*mut c_void"; end
-  end
-
-  if k == Clang.CXType_Pointer
-    pt       = Clang.getPointeeType(t)
-    pk       = Clang.kind(pt)
-    spell    = Clang.spelling(t)
-    is_const = occursin("const", spell)
-    if pk == Clang.CXType_Void
-      return is_const ? "*const c_void" : "*mut c_void"
-    end
-    if pk in (Clang.CXType_Char_S, Clang.CXType_Char_U)
-      return is_const ? "*const c_char" : "*mut c_char"
-    end
-    if pk == Clang.CXType_Double
-      return is_const ? "*const f64" : "*mut f64"
-    end
-  end
-
-  return "*mut c_void"
+  Clang.kind(t) == Clang.CXType_Void && return nothing
+  return cltype_to_rust(t, Clang.spelling(t))
 end
 
 # ----------------------------------------------------------------
@@ -239,6 +214,19 @@ function gen_one_fn(io, f::RustFuncInfo, trailing_blank::Bool)
 end
 
 # ----------------------------------------------------------------
+# Generate the constants
+# ----------------------------------------------------------------
+function gen_constants(io, constants)
+  println(io, "// ─────────────────────────────────────────────")
+  println(io, "// Constants (from Uno_C_API.h)")
+  println(io, "// ─────────────────────────────────────────────")
+  println(io, "")
+  for c in constants
+    println(io, c)
+  end
+end
+
+# ----------------------------------------------------------------
 # Generate the extern "C" block
 # ----------------------------------------------------------------
 function gen_extern_c(io, funcs)
@@ -262,6 +250,7 @@ function main_rust()
   header_path = joinpath(include_dir, "Uno_C_API.h")
 
   uno_int_rust = extract_uno_int_rust(include_dir)
+  constants = extract_constants_rust(header_path)
 
   args = get_default_args()
   push!(args, "-I$include_dir")
@@ -276,7 +265,7 @@ function main_rust()
   out_path = joinpath(rust_dir, "ffi.rs")
 
   open(out_path, "w") do io
-    # Inject prologue with UnoInt type at the marker
+    # Inject prologue with uno_int type at the marker
     prologue = read(joinpath(@__DIR__, "prologue_rust.rs"), String)
     marker   = "//--- UNO_INT_TYPE ---\n"
     idx      = findfirst(marker, prologue)
@@ -284,6 +273,8 @@ function main_rust()
     print(io, prologue[1:first(idx)-1])
     println(io, "pub type uno_int = $uno_int_rust;")
     print(io, prologue[last(idx)+1:end])
+    println(io, "")
+    gen_constants(io, constants)
     println(io, "")
     gen_extern_c(io, funcs)
   end
