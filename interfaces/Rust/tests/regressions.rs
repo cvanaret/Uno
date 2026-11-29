@@ -102,3 +102,63 @@ fn failed_optimization_is_not_reported_as_success() {
     let mut solver = quiet_solver();
     assert_eq!(solver.solve(&mut problem), Err(UnoError::Optimize(OptimizeErrorKind::InvalidModel)));
 }
+
+// With an empty pattern, uno_set_lagrangian_hessian sets the problem type to LINEAR for good: a Hessian set
+// afterwards was silently ignored (zero Hessian). An empty pattern must be rejected.
+#[test]
+fn empty_hessian_pattern_is_rejected() {
+    let mut problem = Problem::unbounded(ProblemType::Nonlinear, 2).unwrap();
+    let result = problem.set_lagrangian_hessian(Triangle::Lower, &[], &[], |_x, _rho, _y, _h| {});
+    assert!(matches!(result, Err(UnoError::InvalidArgument(_))), "an empty Hessian pattern was accepted");
+}
+
+// set_constraints called twice with a different number of constraints
+#[test]
+fn constraints_can_be_replaced() {
+    let mut problem = Problem::unbounded(ProblemType::Nonlinear, 2).unwrap();
+    problem.set_objective(Sense::Minimize, rosenbrock_objective, rosenbrock_gradient).unwrap();
+    problem
+        .set_constraints(|x, c| c.copy_from_slice(x), &[0.0, 0.0], &[1.0, 1.0], &[0, 1], &[0, 1], |_x, j| j.fill(1.0))
+        .unwrap();
+    assert_eq!(problem.number_constraints(), 2);
+    // x0 + x1 <= 1
+    problem
+        .set_constraints(|x, c| c[0] = x[0] + x[1], &[f64::NEG_INFINITY], &[1.0], &[0, 0], &[0, 1], |_x, j| j.fill(1.0))
+        .unwrap();
+    assert_eq!(problem.number_constraints(), 1);
+    let solution = quiet_solver().solve(&mut problem).unwrap();
+    assert!(solution.is_optimal());
+    assert_eq!(solution.constraint_duals.len(), 1);
+    assert_eq!(solution.constraint_values.len(), 1);
+    assert!(solution.constraint_values[0] <= 1.0 + 1e-8);
+}
+
+// an evaluation failure in the middle of a solve: Uno backtracks and converges
+#[test]
+fn evaluation_failure_during_the_solve_is_recovered() {
+    let evaluations = std::cell::Cell::new(0);
+    let failures = std::cell::Cell::new(0);
+    let mut problem = Problem::unbounded(ProblemType::Nonlinear, 2).unwrap();
+    problem
+        .set_objective(
+            Sense::Minimize,
+            |x| {
+                evaluations.set(evaluations.get() + 1);
+                // the 2nd and 3rd evaluations (trial points) fail
+                if (2..=3).contains(&evaluations.get()) {
+                    failures.set(failures.get() + 1);
+                    Err(uno_rs::EvaluationError::Failed)
+                } else {
+                    Ok(rosenbrock_objective(x))
+                }
+            },
+            rosenbrock_gradient,
+        )
+        .unwrap()
+        .set_initial_primal_iterate(&[-1.2, 1.0])
+        .unwrap();
+    let solution = quiet_solver().solve(&mut problem).unwrap();
+    assert_eq!(failures.get(), 2);
+    assert!(solution.is_optimal(), "{solution:?}");
+    assert!((solution.primals[0] - 1.0).abs() < 1e-5 && (solution.primals[1] - 1.0).abs() < 1e-5);
+}
