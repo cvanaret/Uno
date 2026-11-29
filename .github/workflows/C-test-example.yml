@@ -74,10 +74,10 @@ jobs:
                 -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} \
                 -DUNO=/usr/local/lib/libuno.so .
 
-      - name: Build C example
+      - name: Build example
         working-directory: ${{github.workspace}}/interfaces/C/example
         run: cmake --build ${{github.workspace}}/interfaces/C/example/build --config ${{env.BUILD_TYPE}}
 
-      - name: Run C example
+      - name: Run example
         working-directory: ${{github.workspace}}/interfaces/C/example/build
         run: ./example_hs015
