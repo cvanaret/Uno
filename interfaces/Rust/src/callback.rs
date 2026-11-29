@@ -131,7 +131,12 @@ impl Drop for UnoLock {
 }
 
 /// Runs a function (typically a call to the C API) while holding the global lock.
+///
+/// # Panics
+/// When called from the logger closure: the C++ stream that calls the logger closure is in the middle of a flush,
+/// and any call to the C API may write to it again (which corrupts its buffer). The panic is caught by the logger.
 pub(crate) fn locked<T>(function: impl FnOnce() -> T) -> T {
+    assert!(!IN_LOGGER.with(Cell::get), "the Uno API cannot be used from the logger closure");
     let _lock = UnoLock::acquire();
     function()
 }

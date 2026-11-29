@@ -63,7 +63,7 @@ problem.set_constraints(
     |x, jacobian| jacobian.copy_from_slice(&[x[1], 1.0, x[0], 2.0 * x[1]]),
 )?;
 ```
-- the Lagrangian Hessian $\rho \nabla^2 f(x) - \sum_j y_j \nabla^2 c_j(x)$ (lower or upper triangle), used when the option `hessian_model` is `exact`. The closure receives $x$, the objective multiplier $\rho$ and the constraint multipliers $y$ (of length $m$):
+- the Lagrangian Hessian $\rho \nabla^2 f(x) - \sum_j y_j \nabla^2 c_j(x)$ (lower or upper triangle, nonempty pattern), used when the option `hessian_model` is `exact`. The closure receives $x$, the objective multiplier $\rho$ and the constraint multipliers $y$ (of length $m$):
 ```rust
 problem.set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], |x, rho, y, hessian| {
     hessian[0] = rho * (1200.0 * x[0] * x[0] - 400.0 * x[1] + 2.0);
@@ -166,7 +166,13 @@ A solver can solve several problems, and a problem can be solved several times.
 
 ### Thread safety
 
-Uno has global state (its logger), so all the calls to the C API are serialized by a global lock: solves running in several threads are carried out one after the other. A solve cannot be started from a callback (`UnoError::SolveInProgress`).
+Uno has global state (its logger), so all the calls to the C API are serialized by a global lock: solves running in several threads are carried out one after the other. `Problem` and `Solver` are neither `Send` nor `Sync`: create them on the thread that uses them.
+
+The lock is reentrant on the solving thread, so the closures may use the API (e.g. build and drop another `Problem`), with two exceptions:
+- a solve cannot be started from a callback (`UnoError::SolveInProgress`);
+- a thread spawned by a closure must not use the API while the closure waits for it (e.g. joins it, or a parallel iterator): this deadlocks.
+
+The logger closure must not use the API at all: such a call panics, and the panic is caught by the logger.
 
 ### Regenerating the raw bindings
 
