@@ -2,14 +2,14 @@
 name = "uno_rs"
 version = "0.1.0"
 edition = "2021"
-
-[[bin]]
-name = "hs015"
-path = "example/example_hs015.rs"
-
-[[bin]]
-name = "hs015_idiomatic"
-path = "example/example_hs015_idiomatic.rs"
+rust-version = "1.77"
+description = "Rust interface to Uno, a solver for nonlinearly constrained optimization"
+license = "MIT"
+repository = "https://github.com/cvanaret/Uno"
+readme = "README.md"
+keywords = ["optimization", "nonlinear", "solver", "sqp", "interior-point"]
+categories = ["mathematics", "science", "api-bindings"]
+links = "uno"
 
 [lib]
 name = "uno_rs"
