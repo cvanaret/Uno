@@ -3,77 +3,17 @@
 
 #![allow(non_camel_case_types)]
 
+use std::ffi::CStr;
+#[allow(unused_imports)]
 use std::os::raw::{c_char, c_int, c_void};
 
 //--- UNO_INT_TYPE ---
 
 // ─────────────────────────────────────────────
-// Optimization sense
+// Opaque types
 // ─────────────────────────────────────────────
-pub const UNO_MINIMIZE: uno_int =  1;
-pub const UNO_MAXIMIZE: uno_int = -1;
 
-// ─────────────────────────────────────────────
-// Lagrange multiplier sign convention
-// ─────────────────────────────────────────────
-pub const UNO_MULTIPLIER_POSITIVE: uno_int =  1;
-pub const UNO_MULTIPLIER_NEGATIVE: uno_int = -1;
-
-// ─────────────────────────────────────────────
-// Problem types
-// ─────────────────────────────────────────────
-pub const UNO_PROBLEM_LINEAR:    &[u8] = b"LP\0";
-pub const UNO_PROBLEM_QUADRATIC: &[u8] = b"QP\0";
-pub const UNO_PROBLEM_NONLINEAR: &[u8] = b"NLP\0";
-
-// ─────────────────────────────────────────────
-// Base indexing style
-// ─────────────────────────────────────────────
-pub const UNO_ZERO_BASED_INDEXING: uno_int = 0;
-pub const UNO_ONE_BASED_INDEXING:  uno_int = 1;
-
-// ─────────────────────────────────────────────
-// Triangular part
-// ─────────────────────────────────────────────
-pub const UNO_LOWER_TRIANGLE: c_char = b'L' as c_char;
-pub const UNO_UPPER_TRIANGLE: c_char = b'U' as c_char;
-
-// ─────────────────────────────────────────────
-// Option type
-// ─────────────────────────────────────────────
-pub const UNO_OPTION_TYPE_INTEGER:   uno_int =  0;
-pub const UNO_OPTION_TYPE_DOUBLE:    uno_int =  1;
-pub const UNO_OPTION_TYPE_BOOL:      uno_int =  2;
-pub const UNO_OPTION_TYPE_STRING:    uno_int =  3;
-pub const UNO_OPTION_TYPE_NOT_FOUND: uno_int = -1;
-
-// ─────────────────────────────────────────────
-// Optimization status
-// ─────────────────────────────────────────────
-pub const UNO_SUCCESS:           uno_int = 0;
-pub const UNO_ITERATION_LIMIT:   uno_int = 1;
-pub const UNO_TIME_LIMIT:        uno_int = 2;
-pub const UNO_EVALUATION_ERROR:  uno_int = 3;
-pub const UNO_ALGORITHMIC_ERROR: uno_int = 4;
-pub const UNO_USER_TERMINATION:  uno_int = 5;
-
-// ─────────────────────────────────────────────
-// Solution status
-// ─────────────────────────────────────────────
-pub const UNO_NOT_OPTIMAL:                 uno_int = 0;
-pub const UNO_FEASIBLE_KKT_POINT:          uno_int = 1;
-pub const UNO_FEASIBLE_FJ_POINT:           uno_int = 2;
-pub const UNO_INFEASIBLE_STATIONARY_POINT: uno_int = 3;
-pub const UNO_FEASIBLE_SMALL_STEP:         uno_int = 4;
-pub const UNO_INFEASIBLE_SMALL_STEP:       uno_int = 5;
-pub const UNO_UNBOUNDED:                   uno_int = 6;
-
-// ─────────────────────────────────────────────
-// Version
-// ─────────────────────────────────────────────
-pub const UNO_VERSION_MAJOR: uno_int = 2;
-pub const UNO_VERSION_MINOR: uno_int = 7;
-pub const UNO_VERSION_PATCH: uno_int = 1;
+pub type uno_options_iterator = *mut c_void;
 
 // ─────────────────────────────────────────────
 // Callback type aliases
@@ -178,7 +118,7 @@ pub type uno_termination_callback = unsafe extern "C" fn(
     stationarity_residual: f64,
     complementarity_residual: f64,
     user_data: *mut c_void,
-) -> bool;
+) -> uno_int;
 
 pub type uno_logger_stream_callback = unsafe extern "C" fn(
     buffer: *const c_char,
