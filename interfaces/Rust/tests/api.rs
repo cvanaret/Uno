@@ -3,7 +3,7 @@
 use std::cell::Cell;
 use std::sync::{Arc, Mutex};
 
-use uno_rs::{
+use uno_solver::{
     available_options, EvaluationError, LagrangianSignConvention, OptimizationStatus, OptionErrorKind, OptionType,
     Problem, ProblemType, Sense, SolutionStatus, Solver, Triangle, UnoError,
 };
@@ -743,7 +743,7 @@ fn options() {
 
 #[test]
 fn option_file() {
-    let path = std::env::temp_dir().join(format!("uno_rs_options_{}.opt", std::process::id()));
+    let path = std::env::temp_dir().join(format!("uno_solver_options_{}.opt", std::process::id()));
     std::fs::write(&path, "max_iterations 77\nprimal_tolerance 1e-7\n").unwrap();
     let mut solver = Solver::new();
     solver.load_option_file(&path).unwrap();
@@ -776,10 +776,10 @@ fn available_options_and_their_values() {
 
 #[test]
 fn version() {
-    let (major, minor, patch) = uno_rs::version();
+    let (major, minor, patch) = uno_solver::version();
     assert_eq!(
         (major, minor, patch),
-        (uno_rs::ffi::UNO_VERSION_MAJOR, uno_rs::ffi::UNO_VERSION_MINOR, uno_rs::ffi::UNO_VERSION_PATCH)
+        (uno_solver::ffi::UNO_VERSION_MAJOR, uno_solver::ffi::UNO_VERSION_MINOR, uno_solver::ffi::UNO_VERSION_PATCH)
     );
 }
 

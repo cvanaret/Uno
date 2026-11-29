@@ -1,6 +1,6 @@
 // Regression tests for the safe (closure-based) API. Each test exposed a bug of the initial implementation.
 
-use uno_rs::{OptimizeErrorKind, Problem, ProblemType, Sense, Solver, Triangle, UnoError};
+use uno_solver::{OptimizeErrorKind, Problem, ProblemType, Sense, Solver, Triangle, UnoError};
 
 fn rosenbrock_objective(x: &[f64]) -> f64 {
     100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2)
@@ -147,7 +147,7 @@ fn evaluation_failure_during_the_solve_is_recovered() {
                 // the 2nd and 3rd evaluations (trial points) fail
                 if (2..=3).contains(&evaluations.get()) {
                     failures.set(failures.get() + 1);
-                    Err(uno_rs::EvaluationError::Failed)
+                    Err(uno_solver::EvaluationError::Failed)
                 } else {
                     Ok(rosenbrock_objective(x))
                 }

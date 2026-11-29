@@ -199,7 +199,7 @@ impl<'a> Problem<'a> {
     /// * `gradient(x, g)` fills the gradient `g` (length `n`), and returns `()` or a `Result<(), EvaluationError>`.
     ///
     /// ```no_run
-    /// # use uno_rs::{Problem, ProblemType, Sense};
+    /// # use uno_solver::{Problem, ProblemType, Sense};
     /// # let mut problem = Problem::unbounded(ProblemType::Nonlinear, 2)?;
     /// problem.set_objective(
     ///     Sense::Minimize,
@@ -209,7 +209,7 @@ impl<'a> Problem<'a> {
     ///         gradient[1] = 200.0 * (x[1] - x[0] * x[0]);
     ///     },
     /// )?;
-    /// # Ok::<(), uno_rs::UnoError>(())
+    /// # Ok::<(), uno_solver::UnoError>(())
     /// ```
     pub fn set_objective<F, R, G, S>(&mut self, sense: Sense, mut objective: F, mut gradient: G) -> Result<&mut Self>
     where
