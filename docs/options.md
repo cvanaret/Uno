@@ -218,6 +218,7 @@ See [Linear system scaling](methods.md#linear-system-scaling) for how and when t
 | `quasi_newton_delta_lower_bound` | double  | 1e-8    | Lower bound on delta in quasi-Newton approximations            |
 | `quasi_newton_delta_upper_bound` | double  | 1e8     | Upper bound on delta in quasi-Newton approximations            |
 | `LBFGS_max_skips_before_reset`   | integer | 2       | Number of consecutive skips before the limited memory is reset |
+| `LBFGS_damping_threshold`        | double  | 0.2     | Powell damping of the L-BFGS update: when sᵀy < threshold sᵀBs, y is replaced by θ y + (1 - θ) B s such that sᵀy = threshold sᵀBs, in [0, 1) (0: no damping) |
 | `LSR1_pivot_max_magnitude`       | double  | 1e-7    | Maximum magnitude of allowed pivots in L-SR1                   |
 
 ## Trust region options

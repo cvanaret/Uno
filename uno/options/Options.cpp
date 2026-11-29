@@ -94,6 +94,7 @@ namespace uno {
       {"quasi_newton_delta_lower_bound", OptionType::DOUBLE},
       {"quasi_newton_delta_upper_bound", OptionType::DOUBLE},
       {"LBFGS_max_skips_before_reset", OptionType::INTEGER},
+      {"LBFGS_damping_threshold", OptionType::DOUBLE},
       {"LSR1_pivot_max_magnitude", OptionType::DOUBLE},
       {"regularization_failure_threshold", OptionType::DOUBLE},
       {"regularization_increase_factor", OptionType::DOUBLE},
