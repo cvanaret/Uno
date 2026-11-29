@@ -138,9 +138,11 @@ TEST_F(LBFGSHessianTest, LinearlyDependentStepsDoNotBreakTheRepresentation) {
    EXPECT_LE(hessian.get_correction_rank(), 2 * 6);
 }
 
-// f(x) = exp(x) with the steps -45 -> -44 -> 0: the first pair has a curvature (~1e-20) negligible against that of
-// the second pair, and M = [[δ s0², δ s0 s1], [δ s0 s1, δ s1² + (s1 y0)²/D0]] is singular in floating-point arithmetic
-// (δ = 1/44, s0 = 1, s1 = 44). The oldest pair is dropped and the secant equation of the newest pair holds
+// f(x) = exp(x) with the steps -45 -> -44 -> 0: the first pair has a curvature D0 ~ 2e-20 negligible against that of
+// the second pair, and M = [[δ s0², δ s0 s1], [δ s0 s1, δ s1² + (s1 y0)²/D0]] (δ ≈ 1/44, s0 = 1, s1 = 44) is singular in
+// floating-point arithmetic: its second Cholesky pivot 1936 D0 ~ 3e-17 is far below the rounding error on M_11 = 44.
+// Depending on the platform (rounding, fused multiply-adds), the computed pivot is zero, negative or of the order of
+// the rounding error: in all cases, the oldest pair is dropped and the secant equation of the newest pair holds
 TEST_F(LBFGSHessianTest, NumericallySingularMiddleMatrixDropsOldestPair) {
    // without damping (the damping would give the first pair a curvature s0ᵀr0 = 0.2 s0ᵀBs0 that is not negligible)
    this->options.set_double("LBFGS_damping_threshold", 0.);
@@ -158,6 +160,33 @@ TEST_F(LBFGSHessianTest, NumericallySingularMiddleMatrixDropsOldestPair) {
    ASSERT_NO_THROW(Bs = product(hessian, model, {44.}));
    EXPECT_NEAR(Bs[0], 1. - std::exp(-44.), 1e-12);
    EXPECT_EQ(hessian.get_correction_rank(), 2); // the oldest pair was dropped
+}
+
+// same configuration with other step lengths and positions: whatever the rounding of the second pivot, the
+// factorization is rejected and the oldest pair is dropped
+TEST_F(LBFGSHessianTest, NumericallySingularMiddleMatrixIsDetectedIndependentlyOfRounding) {
+   this->options.set_double("LBFGS_damping_threshold", 0.);
+   const DenseTestModel model("exponential", 1, 0, ProblemType::NONLINEAR,
+      [](const Vector<double>& x) { return std::exp(x[0]); },
+      [](const Vector<double>& x, Vector<double>& g) { g[0] = std::exp(x[0]); },
+      [](const Vector<double>&, Vector<double>&) { }, [](const Vector<double>&, double*) { },
+      [](const Vector<double>&, double, const Vector<double>&, double*) { },
+      {-Inf}, {Inf}, {}, {}, {0.});
+   for (const double x0: {-45., -46., -47., -50.}) {
+      for (const double first_step: {0.5, 1., 1.5, 2., 3.}) {
+         for (const double x2: {0., 0.5, -1., -3.}) {
+            LBFGSHessian hessian(model, 1., this->options);
+            hessian.initialize_statistics(this->statistics);
+            const double x1 = x0 + first_step;
+            notify(hessian, model, this->statistics, {x0}, {x1});
+            notify(hessian, model, this->statistics, {x1}, {x2});
+            Vector<double> Bs(1);
+            ASSERT_NO_THROW(Bs = product(hessian, model, {x2 - x1}));
+            EXPECT_NEAR(Bs[0], std::exp(x2) - std::exp(x1), 1e-12 * std::exp(x2)) << x0 << ' ' << first_step << ' ' << x2;
+            EXPECT_EQ(hessian.get_correction_rank(), 2) << x0 << ' ' << first_step << ' ' << x2;
+         }
+      }
+   }
 }
 
 TEST_F(LBFGSHessianTest, InvalidDampingThresholdIsRejected) {
