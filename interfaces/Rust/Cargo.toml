@@ -1,5 +1,5 @@
 [package]
-name = "uno_rs"
+name = "uno-solver"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.77"
@@ -12,7 +12,7 @@ categories = ["mathematics", "science", "api-bindings"]
 links = "uno"
 
 [lib]
-name = "uno_rs"
+name = "uno_solver"
 path = "src/lib.rs"
 
 [dependencies]
