@@ -297,8 +297,8 @@ impl Problem {
                 ffi::uno_set_objective(
                     self.ptr,
                     sense,
-                    objective_trampoline,
-                    objective_gradient_trampoline,
+                    Some(objective_trampoline),
+                    Some(objective_gradient_trampoline),
                 )
             },
             "uno_set_objective",
@@ -345,13 +345,13 @@ impl Problem {
                 ffi::uno_set_constraints(
                     self.ptr,
                     nc,
-                    constraints_trampoline,
+                    Some(constraints_trampoline),
                     lower_bounds.as_ptr(),
                     upper_bounds.as_ptr(),
                     nnz,
                     jacobian_row_indices.as_ptr(),
                     jacobian_col_indices.as_ptr(),
-                    jacobian_trampoline,
+                    Some(jacobian_trampoline),
                 )
             },
             "uno_set_constraints",
@@ -392,7 +392,7 @@ impl Problem {
                     triangular_part,
                     row_indices.as_ptr(),
                     col_indices.as_ptr(),
-                    hessian_trampoline,
+                    Some(hessian_trampoline),
                 )
             },
             "uno_set_lagrangian_hessian",

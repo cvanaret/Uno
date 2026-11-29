@@ -20,7 +20,8 @@ pub use ffi::{
     UNO_EVALUATION_ERROR, UNO_ALGORITHMIC_ERROR, UNO_USER_TERMINATION,
     UNO_NOT_OPTIMAL, UNO_FEASIBLE_KKT_POINT, UNO_FEASIBLE_FJ_POINT,
     UNO_INFEASIBLE_STATIONARY_POINT, UNO_FEASIBLE_SMALL_STEP,
-    UNO_INFEASIBLE_SMALL_STEP, UNO_UNBOUNDED,
+    UNO_INFEASIBLE_SMALL_STEP, UNO_DIVERGING_ITERATE, UNO_UNBOUNDED_OBJECTIVE,
+    UNO_USER_INTERRUPTION, UNO_OPTIONS_SUCCESS, UNO_OPTIMIZE_SUCCESS,
 };
 
 // version
@@ -106,7 +107,7 @@ impl Model {
         objective_fn: uno_objective_callback,
         gradient_fn: uno_objective_gradient_callback,
     ) -> bool {
-        unsafe { ffi::uno_set_objective(self.ptr, sense, objective_fn, gradient_fn) }
+        unsafe { ffi::uno_set_objective(self.ptr, sense, Some(objective_fn), Some(gradient_fn)) }
     }
 
     // constraints
@@ -131,26 +132,26 @@ impl Model {
             ffi::uno_set_constraints(
                 self.ptr,
                 nc,
-                constraint_fn,
+                Some(constraint_fn),
                 lower_bounds.as_ptr(),
                 upper_bounds.as_ptr(),
                 nnz,
                 jacobian_row_indices.as_ptr(),
                 jacobian_col_indices.as_ptr(),
-                jacobian_fn,
+                Some(jacobian_fn),
             )
         }
     }
 
     pub fn set_jacobian_operator(&mut self, op: uno_constraints_jacobian_operator_callback) -> bool {
-        unsafe { ffi::uno_set_jacobian_operator(self.ptr, op) }
+        unsafe { ffi::uno_set_jacobian_operator(self.ptr, Some(op)) }
     }
 
     pub fn set_jacobian_transposed_operator(
         &mut self,
         op: uno_constraints_jacobian_transposed_operator_callback,
     ) -> bool {
-        unsafe { ffi::uno_set_jacobian_transposed_operator(self.ptr, op) }
+        unsafe { ffi::uno_set_jacobian_transposed_operator(self.ptr, Some(op)) }
     }
 
     // Lagrangian Hessian
@@ -171,7 +172,7 @@ impl Model {
                 triangular_part,
                 row_indices.as_ptr(),
                 col_indices.as_ptr(),
-                hessian_fn,
+                Some(hessian_fn),
             )
         }
     }
@@ -180,7 +181,7 @@ impl Model {
         &mut self,
         op: uno_lagrangian_hessian_operator_callback,
     ) -> bool {
-        unsafe { ffi::uno_set_lagrangian_hessian_operator(self.ptr, op) }
+        unsafe { ffi::uno_set_lagrangian_hessian_operator(self.ptr, Some(op)) }
     }
 
     pub fn set_lagrangian_sign_convention(&mut self, convention: uno_int) -> bool {
@@ -239,6 +240,7 @@ impl Solution {
             UNO_EVALUATION_ERROR => "EVALUATION_ERROR",
             UNO_ALGORITHMIC_ERROR => "ALGORITHMIC_ERROR",
             UNO_USER_TERMINATION => "USER_TERMINATION",
+            UNO_USER_INTERRUPTION => "USER_INTERRUPTION",
             _ => "UNKNOWN",
         }
     }
@@ -251,7 +253,8 @@ impl Solution {
             UNO_INFEASIBLE_STATIONARY_POINT => "INFEASIBLE_STATIONARY_POINT",
             UNO_FEASIBLE_SMALL_STEP => "FEASIBLE_SMALL_STEP",
             UNO_INFEASIBLE_SMALL_STEP => "INFEASIBLE_SMALL_STEP",
-            UNO_UNBOUNDED => "UNBOUNDED",
+            UNO_DIVERGING_ITERATE => "DIVERGING_ITERATE",
+            UNO_UNBOUNDED_OBJECTIVE => "UNBOUNDED_OBJECTIVE",
             _ => "UNKNOWN",
         }
     }
@@ -282,41 +285,42 @@ impl Solver {
 
     pub fn set_integer_option(&self, name: &str, value: uno_int) -> bool {
         let name = CString::new(name).unwrap();
-        unsafe { ffi::uno_set_solver_integer_option(self.ptr, name.as_ptr(), value) }
+        unsafe { ffi::uno_set_solver_integer_option(self.ptr, name.as_ptr(), value) == UNO_OPTIONS_SUCCESS }
     }
 
     pub fn set_double_option(&self, name: &str, value: f64) -> bool {
         let name = CString::new(name).unwrap();
-        unsafe { ffi::uno_set_solver_double_option(self.ptr, name.as_ptr(), value) }
+        unsafe { ffi::uno_set_solver_double_option(self.ptr, name.as_ptr(), value) == UNO_OPTIONS_SUCCESS }
     }
 
     pub fn set_bool_option(&self, name: &str, value: bool) -> bool {
         let name = CString::new(name).unwrap();
-        unsafe { ffi::uno_set_solver_bool_option(self.ptr, name.as_ptr(), value) }
+        unsafe { ffi::uno_set_solver_bool_option(self.ptr, name.as_ptr(), value) == UNO_OPTIONS_SUCCESS }
     }
 
     pub fn set_string_option(&self, name: &str, value: &str) -> bool {
         let name = CString::new(name).unwrap();
         let value = CString::new(value).unwrap();
-        unsafe { ffi::uno_set_solver_string_option(self.ptr, name.as_ptr(), value.as_ptr()) }
+        unsafe { ffi::uno_set_solver_string_option(self.ptr, name.as_ptr(), value.as_ptr()) == UNO_OPTIONS_SUCCESS }
     }
 
     pub fn set_preset(&self, preset: &str) -> bool {
         let preset = CString::new(preset).unwrap();
-        unsafe { ffi::uno_set_solver_preset(self.ptr, preset.as_ptr()) }
+        unsafe { ffi::uno_set_solver_preset(self.ptr, preset.as_ptr()) == UNO_OPTIONS_SUCCESS }
     }
 
     pub fn load_option_file(&self, path: &str) -> bool {
         let path = CString::new(path).unwrap();
-        unsafe { ffi::uno_load_solver_option_file(self.ptr, path.as_ptr()) }
+        unsafe { ffi::uno_load_solver_option_file(self.ptr, path.as_ptr()) == UNO_OPTIONS_SUCCESS }
     }
 
     // option getters
 
     pub fn get_string_option(&self, name: &str) -> String {
         let name = CString::new(name).unwrap();
-        let ptr = unsafe { ffi::uno_get_solver_string_option(self.ptr, name.as_ptr()) };
-        if ptr.is_null() {
+        let mut ptr: *const c_char = std::ptr::null();
+        let status = unsafe { ffi::uno_get_solver_string_option(self.ptr, name.as_ptr(), &mut ptr) };
+        if status != UNO_OPTIONS_SUCCESS || ptr.is_null() {
             String::new()
         } else {
             unsafe { CStr::from_ptr(ptr).to_string_lossy().into_owned() }
@@ -325,7 +329,9 @@ impl Solver {
 
     pub fn get_bool_option(&self, name: &str) -> bool {
         let name = CString::new(name).unwrap();
-        unsafe { ffi::uno_get_solver_bool_option(self.ptr, name.as_ptr()) }
+        let mut value = false;
+        unsafe { ffi::uno_get_solver_bool_option(self.ptr, name.as_ptr(), &mut value) };
+        value
     }
 
     // logger
@@ -334,7 +340,7 @@ impl Solver {
         cb: uno_logger_stream_callback,
         user_data: *mut c_void,
     ) -> bool {
-        unsafe { ffi::uno_set_logger_stream_callback(cb, user_data) }
+        unsafe { ffi::uno_set_logger_stream_callback(Some(cb), user_data) }
     }
 
     pub fn reset_logger_stream() -> bool {
@@ -356,14 +362,14 @@ impl Solver {
 
     /// Optimizes `model` and returns a `Solution`.
     pub fn optimize(&self, model: &Model) -> Solution {
-        unsafe { ffi::uno_optimize(self.ptr, model.ptr) }
+        unsafe { ffi::uno_optimize(self.ptr, model.ptr) };
         self.collect_solution(model.number_variables, 0)
     }
 
     /// Like `optimize` but also collects dual vectors.  Pass the number of
     /// constraints in `number_constraints`.
     pub fn optimize_with_nc(&self, model: &Model, number_constraints: usize) -> Solution {
-        unsafe { ffi::uno_optimize(self.ptr, model.ptr) }
+        unsafe { ffi::uno_optimize(self.ptr, model.ptr) };
         self.collect_solution(model.number_variables, number_constraints as uno_int)
     }
     
@@ -373,7 +379,7 @@ impl Solver {
     /// constraints is taken from the `Problem`, so dual vectors are always
     /// collected with the correct length.
     pub fn solve(&self, problem: &crate::safe::Problem) -> Solution {
-        unsafe { ffi::uno_optimize(self.ptr, problem.as_ptr()) }
+        unsafe { ffi::uno_optimize(self.ptr, problem.as_ptr()) };
         self.collect_solution(
             problem.number_variables() as uno_int,
             problem.number_constraints() as uno_int,
@@ -399,18 +405,18 @@ impl Solver {
         }
 
         Solution {
-            optimization_status: unsafe { ffi::uno_get_optimization_status(self.ptr) },
-            solution_status: unsafe { ffi::uno_get_solution_status(self.ptr) },
-            objective: unsafe { ffi::uno_get_solution_objective(self.ptr) },
+            optimization_status: { let mut v: uno_int = Default::default(); unsafe { ffi::uno_get_optimization_status(self.ptr, &mut v) }; v },
+            solution_status: { let mut v: uno_int = Default::default(); unsafe { ffi::uno_get_solution_status(self.ptr, &mut v) }; v },
+            objective: { let mut v: f64 = Default::default(); unsafe { ffi::uno_get_solution_objective(self.ptr, &mut v) }; v },
             primals,
             constraint_duals,
             lower_bound_duals,
             upper_bound_duals,
-            primal_feasibility: unsafe { ffi::uno_get_solution_primal_feasibility(self.ptr) },
-            stationarity: unsafe { ffi::uno_get_solution_stationarity(self.ptr) },
-            complementarity: unsafe { ffi::uno_get_solution_complementarity(self.ptr) },
-            iterations: unsafe { ffi::uno_get_number_iterations(self.ptr) },
-            cpu_time: unsafe { ffi::uno_get_cpu_time(self.ptr) },
+            primal_feasibility: { let mut v: f64 = Default::default(); unsafe { ffi::uno_get_solution_primal_feasibility(self.ptr, &mut v) }; v },
+            stationarity: { let mut v: f64 = Default::default(); unsafe { ffi::uno_get_solution_stationarity(self.ptr, &mut v) }; v },
+            complementarity: { let mut v: f64 = Default::default(); unsafe { ffi::uno_get_solution_complementarity(self.ptr, &mut v) }; v },
+            iterations: { let mut v: uno_int = Default::default(); unsafe { ffi::uno_get_number_iterations(self.ptr, &mut v) }; v },
+            cpu_time: { let mut v: f64 = Default::default(); unsafe { ffi::uno_get_cpu_time(self.ptr, &mut v) }; v },
         }
     }
 }
