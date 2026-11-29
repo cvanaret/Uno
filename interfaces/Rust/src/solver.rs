@@ -216,12 +216,12 @@ impl Solver {
     /// Sets an option, whose type is that of `value`: [`uno_int`] (integer option), `f64`, `bool` or `&str`.
     ///
     /// ```no_run
-    /// # let mut solver = uno_rs::Solver::new();
+    /// # let mut solver = uno_solver::Solver::new();
     /// solver.set_option("max_iterations", 1000)?;
     /// solver.set_option("primal_tolerance", 1e-6)?;
     /// solver.set_option("print_solution", true)?;
     /// solver.set_option("hessian_model", "exact")?;
-    /// # Ok::<(), uno_rs::UnoError>(())
+    /// # Ok::<(), uno_solver::UnoError>(())
     /// ```
     pub fn set_option(&mut self, name: &str, value: impl OptionValue) -> Result<&mut Self> {
         value.set(self, name)?;

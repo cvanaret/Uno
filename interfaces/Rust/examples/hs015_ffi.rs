@@ -1,4 +1,4 @@
-// HS015 with the raw bindings to the C API (uno_rs::ffi): a port of interfaces/C/example/example_hs015.c.
+// HS015 with the raw bindings to the C API (uno_solver::ffi): a port of interfaces/C/example/example_hs015.c.
 // Prefer the safe API (see hs015.rs); use the raw bindings only if you need full control over the FFI boundary.
 //
 // HS015: min  100 (x1 - x0^2)^2 + (1 - x0)^2
@@ -10,7 +10,7 @@
 use std::ffi::CStr;
 use std::os::raw::{c_char, c_void};
 
-use uno_rs::ffi::{self, uno_int};
+use uno_solver::ffi::{self, uno_int};
 
 // SAFETY (all callbacks): Uno passes vectors of the sizes of the model (2 variables, 2 constraints, 4 Jacobian and 3
 // Hessian nonzeros)

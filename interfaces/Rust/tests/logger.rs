@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use uno_rs::{reset_logger_stream, set_logger_stream, Problem, ProblemType, Sense, Solver, UnoError};
+use uno_solver::{reset_logger_stream, set_logger_stream, Problem, ProblemType, Sense, Solver, UnoError};
 
 // the logger is global: the tests of this file run one at a time
 static SERIAL: Mutex<()> = Mutex::new(());
