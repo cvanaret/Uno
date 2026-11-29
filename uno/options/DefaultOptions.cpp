@@ -50,6 +50,11 @@ namespace uno {
       options.set_double("diverging_iterate_threshold", 1e20);
       // threshold on objective to declare unbounded NLP
       options.set_double("unbounded_objective_threshold", -1e20);
+      // the problem is also declared unbounded when the objective of feasible iterates is lower than that of the first
+      // feasible iterate f_ref by unbounded_objective_relative_decrease * max(1, |f_ref|) (inf: disabled), at
+      // unbounded_objective_iteration_threshold consecutive feasible iterates
+      options.set_double("unbounded_objective_relative_decrease", 1e10);
+      options.set_integer("unbounded_objective_iteration_threshold", 5);
 
       /** main options **/
       options.set_bool("write_solution_to_file", false);
@@ -95,9 +100,11 @@ namespace uno {
       options.set_double("filter_gamma", 0.001);
       options.set_double("filter_ubd", 1e2);
       options.set_double("filter_fact", 1.25);
-      options.set_integer("filter_capacity", 50); // 0: unlimited
+      options.set_integer("filter_capacity", 0); // 0: unlimited, as in the convergence theory
       // used by Waechter filter method
       options.set_double("filter_sufficient_infeasibility_decrease_factor", 0.9);
+      // below this infeasibility, a restoration iterate acceptable to the optimality filter leaves restoration (Fletcher filter)
+      options.set_double("filter_switch_back_infeasibility_threshold", 1e-8);
       options.set_integer("filter_reset_iteration_threshold", 5); // >= 1
       options.set_integer("max_number_filter_resets", 5); // >= 0
       options.set_integer("filter_ubd_raise_trigger", 0); // 0: disabled
@@ -126,6 +133,14 @@ namespace uno {
       options.set_integer("LS_watchdog_shortened_iterations_trigger", 10);
       // watchdog: maximum number of iterations in which the full step is accepted without globalization test
       options.set_integer("LS_watchdog_max_trial_iterations", 3);
+      // soft restoration phase (IPOPT): upon line search failure, try steps that reduce the primal-dual error
+      // before calling the feasibility restoration phase. Requires an inequality handling method that provides the
+      // primal-dual error (interior-point methods)
+      options.set_bool("LS_soft_restoration", false);
+      // soft restoration: required reduction factor of the primal-dual error
+      options.set_double("LS_soft_restoration_error_reduction_factor", 1. - 1e-4);
+      // soft restoration: maximum number of consecutive iterations
+      options.set_integer("LS_soft_restoration_max_iterations", 10);
 
       /** Second-Order Corrections (SOC) options */
       // maximum number of SOC iterations
@@ -181,6 +196,11 @@ namespace uno {
       options.set_double("TR_min_radius", 1e-12);
       // threshold below which the TR radius is reset
       options.set_double("TR_radius_reset_threshold", 1e-4);
+      // if the infeasibility h is at most the small-infeasibility threshold (barrier_small_infeasibility_factor), an h-type
+      // iterate is accepted only if ||d||_inf <= factor * tau^exponent (exponent in (1/2, 1)), where tau is the smallest
+      // infeasibility of the filter (width of the funnel), see TrustRegionStrategy::h_type_step_bound
+      options.set_double("TR_h_type_step_factor", 100.);
+      options.set_double("TR_h_type_step_exponent", 0.75);
 
       /** feasibility restoration options **/
       // test linearized feasibility when switching back to the optimality phase
@@ -213,8 +233,34 @@ namespace uno {
       /** BQPD options **/
       options.set_string("BQPD_kmax_heuristic", "filtersqp");
 
+      /** linear system scaling (applied by the direct linear solvers, see ScalingStrategy) **/
+      // symmetric diagonal scaling of the matrices of the direct linear solver (none|ruiz|matching). The solvers' own scalings
+      // (MA57_use_scaling, MUMPS_use_scaling) are applied on top
+      options.set_string("linear_system_scaling", "ruiz");
+      // scale only when the factorizations seem inaccurate (failed iterative refinement or inertia correction), then until
+      // the end (IPOPT's linear_scaling_on_demand). false: scale all the matrices
+      options.set_bool("linear_system_scaling_on_demand", true);
+      // fraction of delayed pivots in the first factorization of a matrix above which the scaling is switched on (>= 1:
+      // never). Disabled by default: the delayed pivots of KKT matrices are mostly structural (2x2 pivots around the zero
+      // (2, 2) block), e.g. 9% at every iteration on nql180, and do not indicate inaccurate factorizations
+      options.set_double("linear_system_scaling_delayed_pivots_threshold", 1.);
+      // fill growth: when the factors of the first factorization of a matrix have more than this factor times the entries
+      // of the sparsest such factorization so far, the matching-based scaling replaces linear_system_scaling from the next
+      // factorization on (<= 1: disabled). Unlike the
+      // triggers above, it does not test the accuracy: the factorizations of badly scaled KKT matrices may remain
+      // accurate while their delayed pivots, fill-in and cost explode
+      options.set_double("linear_system_scaling_fill_growth_threshold", 2.);
+      // the fill growth trigger only considers factors with at least this number of entries: smaller factorizations are
+      // cheap even with fill growth, and switching the scaling would change the trajectory for no gain
+      options.set_integer("linear_system_scaling_fill_growth_minimum_entries", 1000000);
+
       /** MA57 options **/
+      // MC64 scaling inside MA57, at every factorization (on top of linear_system_scaling)
       options.set_bool("MA57_use_scaling", false);
+
+      /** MUMPS options **/
+      // MUMPS's own scaling (ICNTL(8)), at every factorization (on top of linear_system_scaling)
+      options.set_bool("MUMPS_use_scaling", true);
    }
 
    // determine default subproblem solvers, based on the available external dependencies

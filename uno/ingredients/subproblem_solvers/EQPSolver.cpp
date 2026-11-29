@@ -132,7 +132,10 @@ namespace uno {
          this->analysis_performed = true;
       }
 
-      // factorize the matrix. If the Jacobian is rank deficient, regularize the (2, 2) block (when it is allocated)
+      // factorize the matrix. If the Jacobian is rank deficient, regularize the (2, 2) block (when it is allocated). With
+      // its identity (1, 1) block, the matrix is much sparser to factorize than the KKT matrices: its fill is not
+      // monitored
+      this->linear_solver->begin_new_matrix(false);
       this->linear_solver->do_numerical_factorization(false);
       this->pivoting_tolerance_increased_for_current_matrix = false;
       if (!structurally_singular && this->linear_solver->matrix_is_singular() && !blocks.dual_inertia_correction.empty()) {
@@ -189,11 +192,14 @@ namespace uno {
          // perform the symbolic analysis once and for all
          if (!this->analysis_performed) {
             DEBUG << "Performing symbolic analysis of the indefinite system\n";
+            this->linear_solver->set_expected_inertia(subproblem.problem.get_inertia());
             this->linear_solver->do_symbolic_analysis();
             this->analysis_performed = true;
          }
 
-         // regularize the augmented matrix (this calls the factorization)
+         // regularize the augmented matrix (this calls the factorization). The inertia correction retries are
+         // refactorizations of the same matrix (the linear system scaling, if any, is computed once)
+         this->linear_solver->begin_new_matrix();
          subproblem.regularize_augmented_matrix(statistics, subproblem.dual_regularization_factor(), *this->linear_solver,
             block_augmented_matrix);
          this->pivoting_tolerance_increased_for_current_matrix = false;
@@ -310,7 +316,8 @@ namespace uno {
    // solve the condensed system with the current factorization (RHS: linear_system.rhs, solution: linear_system.solution)
    // and refine the solution iteratively wrt the uncondensed Newton system, following IPOPT's PDFullSpaceSolver::Solve.
    // If the refined solution is not accurate:
-   // 1. the pivoting tolerance of the linear solver is increased (at most once per matrix; it is never decreased) and the
+   // 1. the linear system scaling is switched on (if available and not yet on; it is then kept until the end), otherwise the
+   //    pivoting tolerance of the linear solver is increased (at most once per matrix; it is never decreased), and the
    //    matrix is refactorized. The inertia correction strategy checks the inertia of the new factorization again and
    //    may increase the regularization;
    // 2. otherwise, if the residual ratio is below residual_ratio_singular, the solution is accepted;
@@ -328,16 +335,14 @@ namespace uno {
       this->matrix_deemed_singular = false;
       if (this->iterative_refinement.max_steps == 0) {
          this->residual_ratio = std::numeric_limits<double>::quiet_NaN(); // not computed
-         this->linear_solver->solve_indefinite_system(linear_system.solution.data());
-         this->low_rank_correction.apply(linear_system.solution);
+         this->low_rank_correction.solve(*this->linear_solver, linear_system.rhs, linear_system.solution);
          return;
       }
       this->newton_system->uncondense_rhs(linear_system.rhs.view(), this->uncondensed_rhs.view());
 
       while (true) {
          // solve the condensed system, recover the uncondensed solution and refine it
-         this->linear_solver->solve_indefinite_system(linear_system.solution.data());
-         this->low_rank_correction.apply(linear_system.solution);
+         this->low_rank_correction.solve(*this->linear_solver, linear_system.rhs, linear_system.solution);
          this->newton_system->expand_solution(this->uncondensed_rhs.view(), linear_system.solution.view(), this->uncondensed_solution.view());
          this->residual_ratio = this->compute_uncondensed_residual_ratio();
          DEBUG2 << "Residual ratio: " << this->residual_ratio << '\n';
@@ -352,7 +357,22 @@ namespace uno {
             break;
          }
          const BlockAugmentedMatrix block_augmented_matrix = this->get_block_augmented_matrix();
-         // 2. improve the quality of the factorization
+         // 2a. improve the quality of the factorization: switch on the linear system scaling (on demand, kept until the end)
+         if (this->linear_solver->activate_scaling()) {
+            this->iteration_refinement_flags.emplace_back("scal");
+            DEBUG << "Refactorizing the augmented matrix with scaling\n";
+            subproblem.refactorize_augmented_matrix(statistics, subproblem.dual_regularization_factor(),
+               *this->linear_solver, block_augmented_matrix);
+            if (this->linear_solver->matrix_is_singular()) {
+               // singular and not regularized: the caller handles the singularity
+               DEBUG << "The refactorized augmented matrix is singular\n";
+               this->linear_solver->solve_indefinite_system(linear_system.solution.data());
+               this->report_iterative_refinement(statistics);
+               return;
+            }
+            continue;
+         }
+         // 2b. improve the quality of the factorization: increase the pivoting tolerance
          if (!this->pivoting_tolerance_increased_for_current_matrix && this->linear_solver->increase_pivoting_tolerance()) {
             this->pivoting_tolerance_increased_for_current_matrix = true;
             this->iteration_refinement_flags.emplace_back("piv");
@@ -443,8 +463,7 @@ namespace uno {
    template <typename LowRankCorrection>
    void EQPSolver<LowRankCorrection>::compute_iterative_refinement_correction() {
       this->newton_system->condense_rhs(this->uncondensed_residual.view(), this->condensed_rhs_buffer.view());
-      this->linear_solver->solve_indefinite_system(this->condensed_rhs_buffer.data(), this->condensed_solution_buffer.data(), 1);
-      this->low_rank_correction.apply(this->condensed_solution_buffer);
+      this->low_rank_correction.solve(*this->linear_solver, this->condensed_rhs_buffer, this->condensed_solution_buffer);
       this->newton_system->expand_solution(this->uncondensed_residual.view(), this->condensed_solution_buffer.view(),
          this->uncondensed_correction.view());
    }

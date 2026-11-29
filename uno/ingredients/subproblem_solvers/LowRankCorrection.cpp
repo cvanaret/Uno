@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Charlie Vanaret
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <stdexcept>
@@ -14,7 +15,19 @@
 #include "tools/Logger.hpp"
 
 namespace uno {
+   void NoLowRankCorrection::solve(DirectSymmetricIndefiniteLinearSolver<double>& linear_solver, const Vector<double>& rhs,
+         Vector<double>& solution) {
+      linear_solver.solve_indefinite_system(rhs.data(), solution.data(), 1);
+   }
+
    namespace {
+      // (re)allocate a matrix only when its dimensions change
+      void resize(std::optional<DenseMatrix<double>>& matrix, size_t number_rows, size_t number_columns) {
+         if (!matrix.has_value() || matrix->number_rows != number_rows || matrix->number_columns != number_columns) {
+            matrix.emplace(number_rows, number_columns);
+         }
+      }
+
       Inertia bunch_kaufman_inertia(const DenseMatrix<double>& factors, const std::vector<int>& ipiv) {
          size_t positive = 0, negative = 0, zero = 0;
          for (size_t k = 0; k < ipiv.size();) {
@@ -48,6 +61,7 @@ namespace uno {
          return {positive, negative, zero};
       }
    } // namespace
+
    WoodburyCorrection::WoodburyCorrection(const DirectQuasiNewtonHessian& hessian_model): hessian_model(hessian_model) {
       assert(!this->hessian_model.has_hessian_matrix());
    }
@@ -61,21 +75,27 @@ namespace uno {
       if (this->correction_rank == 0) {
          return;
       }
-      const size_t dimension = subproblem.number_variables + subproblem.number_constraints;
-      // assemble the correction columns into E (E is taller than the correction matrix; the extra rows stay 0)
-      this->E.emplace(dimension, this->correction_rank);
-      this->H.emplace(dimension, this->correction_rank);
+      const size_t dimension = linear_solver.get_linear_system().dimension;
+      resize(this->W, dimension, this->correction_rank);
+      resize(this->Z, dimension, this->correction_rank);
+      resize(this->T, this->correction_rank, this->correction_rank);
+      this->c.resize(this->correction_rank);
+      this->d.resize(this->correction_rank);
+
+      // W = E: the correction columns live in the primal rows, the other rows are 0
+      const size_t number_variables = subproblem.problem.model.number_variables;
       for (size_t column_index: Range(this->correction_rank)) {
-         const auto correction_column = this->hessian_model.get_correction_column(column_index);
-         for (size_t row_index: Range(subproblem.problem.model.number_variables)) {
-            this->E->entry(row_index, column_index) = correction_column[row_index];
-         }
+         auto W_column = this->W->column(column_index);
+         view(W_column, 0, number_variables) = this->hessian_model.get_correction_column(column_index);
+         view(W_column, number_variables, dimension).fill(0.);
       }
-      // solve A H = E with all correction columns as right-hand sides at once (column-major blocks)
-      linear_solver.solve_indefinite_system(this->E->data(), this->H->data(), this->correction_rank);
-      // with the correction E C Eᵀ (C = diag(c_i), c_i the coefficients of the rank-one terms): T = C⁻¹ + Eᵀ H, then
-      // factorize it in place
-      this->T.emplace(this->correction_rank, this->correction_rank);
+      // W = R E, then Z = M W (all correction columns as right-hand sides at once)
+      linear_solver.solve_lower_factor(this->W->data(), this->correction_rank);
+      std::copy(this->W->data(), this->W->data() + dimension * this->correction_rank, this->Z->data());
+      linear_solver.solve_middle_factor(this->Z->data(), this->correction_rank);
+
+      // T = C⁻¹ + Wᵀ Z, then factorize it in place
+      this->T->fill(0.);
       for (size_t column_index: Range(this->correction_rank)) {
          const double coefficient = this->hessian_model.get_correction_column_scaling(column_index);
          const double inverse = 1. / coefficient;
@@ -86,7 +106,7 @@ namespace uno {
          else ++this->scaling_negative;
          this->T->entry(column_index, column_index) = inverse;
       }
-      *this->T += transpose(*this->E) * *this->H;
+      *this->T += transpose(*this->W) * *this->Z;
       for (size_t column: Range(this->correction_rank)) {
          for (size_t row: Range(column, this->correction_rank)) {
             if (!std::isfinite(this->T->entry(row, column))) {
@@ -124,20 +144,24 @@ namespace uno {
       }
    }
 
-   // b := b - H T⁻¹ Eᵀ b
-   void WoodburyCorrection::apply(Vector<double>& b) const {
+   // solution = Rᵀ M (u - W T⁻¹ Zᵀ u) with u = R rhs
+   void WoodburyCorrection::solve(DirectSymmetricIndefiniteLinearSolver<double>& linear_solver, const Vector<double>& rhs,
+         Vector<double>& solution) {
       if (this->correction_rank == 0) {
+         linear_solver.solve_indefinite_system(rhs.data(), solution.data(), 1);
          return;
       }
       if (!this->correction_inertia || 0 < this->correction_inertia->zero) {
          throw std::runtime_error("WoodburyCorrection: the full matrix is singular");
       }
-      Vector<double> c(this->correction_rank);
-      Vector<double> d(this->correction_rank);
-      c = transpose(*this->E) * b;
-      if (!solve_bunch_kaufman(*this->T, c, d, this->ipiv)) {
+      solution = rhs;
+      linear_solver.solve_lower_factor(solution.data(), 1);
+      this->c = transpose(*this->Z) * solution;
+      if (!solve_bunch_kaufman(*this->T, this->c, this->d, this->ipiv)) {
          throw std::runtime_error("WoodburyCorrection: the Bunch-Kaufman solve failed");
       }
-      b -= *this->H * d;
+      solution -= *this->W * this->d;
+      linear_solver.solve_middle_factor(solution.data(), 1);
+      linear_solver.solve_upper_factor(solution.data(), 1);
    }
 } // namespace

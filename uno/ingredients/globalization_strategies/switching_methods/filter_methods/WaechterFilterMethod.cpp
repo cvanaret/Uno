@@ -16,6 +16,7 @@ namespace uno {
    WaechterFilterMethod::WaechterFilterMethod(const Options& options):
          FilterMethod(options),
          sufficient_infeasibility_decrease_factor(options.get_double("filter_sufficient_infeasibility_decrease_factor")),
+         primal_tolerance(options.get_double("primal_tolerance")),
          filter_reset_iteration_threshold(options.get_unsigned_int("filter_reset_iteration_threshold")),
          max_number_filter_resets(options.get_unsigned_int("max_number_filter_resets")),
          upper_bound_raise_trigger(options.get_unsigned_int("filter_ubd_raise_trigger")),
@@ -73,6 +74,12 @@ namespace uno {
             return Decision::reject(RejectionReason::SUFFICIENT_DECREASE);
          }
       }
+      else if (!SwitchingMethod::allows_h_type_iterate(current_progress.infeasibility)) {
+         DEBUG << "Trial iterate rejected: nonpositive predicted reduction at a feasible iterate\n";
+         statistics.set("Status", std::string(symbols::fail) + " (h-type at h=0)");
+         this->last_rejection_due_to_filter = false;
+         return Decision::reject(RejectionReason::SUFFICIENT_DECREASE);
+      }
       else {
          DEBUG << "Switching condition violated\n";
          // IPOPT (obj_max_inc): reject a merit that increases by too many orders of magnitude, otherwise a reduction of
@@ -108,6 +115,16 @@ namespace uno {
       }
       // now filter acceptable
 
+      // trust region: an h-type step (switching condition violated, as in FLT) must be short wrt the infeasibility. Steps
+      // that satisfy the switching condition at a non-small infeasibility are not concerned: FLT's argument only involves
+      // infeasibilities h -> 0, which are eventually small
+      if (!switching && !this->h_type_iterates_allowed) {
+         DEBUG << "Trial iterate rejected: h-type step too long wrt the infeasibility\n";
+         statistics.set("Status", std::string(symbols::fail) + " (h-type, long step)");
+         this->last_rejection_due_to_filter = false;
+         return Decision::reject(RejectionReason::H_TYPE_STEP_TOO_LONG);
+      }
+
       // filter reset heuristic
       if (this->number_filter_resets < this->max_number_filter_resets) {
          if (this->last_rejection_due_to_filter) {
@@ -134,6 +151,39 @@ namespace uno {
          this->filter.add(current_progress.infeasibility, current_merit);
       }
       return Decision::accept();
+   }
+
+   // IPOPT (FilterLSAcceptor::CheckAcceptabilityOfTrialPoint with alpha_primal_test = 0): with zero predicted reduction,
+   // the switching condition does not hold and the h-type tests apply. Unlike is_iterate_acceptable, the filter and the
+   // reset heuristic are left untouched
+   bool WaechterFilterMethod::is_acceptable_without_predicted_reduction(const ProgressMeasures& current_progress,
+         const ProgressMeasures& trial_progress) const {
+      // as in the regular test, no h-type iterate at a feasible current iterate (the merit must decrease sufficiently)
+      if (!SwitchingMethod::allows_h_type_iterate(current_progress.infeasibility)) {
+         return false;
+      }
+      const double current_merit = unconstrained_merit_function(current_progress);
+      const double trial_merit = unconstrained_merit_function(trial_progress);
+      if (!this->filter.acceptable_wrt_infeasibility_upper_bound(trial_progress.infeasibility)) {
+         return false;
+      }
+      // IPOPT (obj_max_inc)
+      if (current_merit < trial_merit) {
+         const double magnitude = (10. < std::abs(current_merit)) ? std::log10(std::abs(current_merit)) : 1.;
+         if (this->merit_max_increase + magnitude < std::log10(trial_merit - current_merit)) {
+            return false;
+         }
+      }
+      return this->filter.acceptable_wrt_current_iterate(current_progress.infeasibility, current_merit,
+            trial_progress.infeasibility, trial_merit) &&
+         this->filter.filter_acceptable(trial_progress.infeasibility, trial_merit);
+   }
+
+   bool WaechterFilterMethod::is_acceptable_wrt_reference_iterate(const ProgressMeasures& reference_progress,
+         const ProgressMeasures& trial_progress) const {
+      return this->filter.acceptable_wrt_current_iterate(reference_progress.infeasibility,
+         unconstrained_merit_function(reference_progress), trial_progress.infeasibility,
+         unconstrained_merit_function(trial_progress));
    }
 
    // a step limited by the upper bound only: its trial iterates were all rejected by the upper bound, except possibly
@@ -167,11 +217,21 @@ namespace uno {
          " consecutive steps limited by the upper bound\n";
    }
 
+   // the restoration iterate is handed back to the optimality phase if
+   // - its primal infeasibility (residual norm, the same measure as the reference infeasibility) is sufficiently reduced,
+   //   or below the primal tolerance: inf_pr <= max(kappa_resto inf_pr_ref, min(tol, constr_viol_tol)) (IPOPT,
+   //   RestoConvergenceCheck; kappa_resto = 0 disables the test);
+   // - its infeasibility does not exceed theta_max: in the theory (Wächter & Biegler), the initial filter is
+   //   F_0 = {theta >= theta_max} and the new iterate must lie outside the filter. IPOPT does not test theta_max here;
+   // - it is acceptable to the optimality filter (IPOPT, RestoFilterConvergenceCheck)
    bool WaechterFilterMethod::is_infeasibility_sufficiently_reduced(const Iterate& trial_iterate, double reference_infeasibility) const {
-      // primal infeasibility (residual norm), the same measure as the reference infeasibility
-      DEBUG << "Testing whether " << trial_iterate.scaled_residuals.primal_infeasibility << " <= " << this->sufficient_infeasibility_decrease_factor
-         << "*" << reference_infeasibility << " = " << this->sufficient_infeasibility_decrease_factor * reference_infeasibility << '\n';
-      return trial_iterate.scaled_residuals.primal_infeasibility <= this->sufficient_infeasibility_decrease_factor * reference_infeasibility &&
+      const double maximum_infeasibility = (this->sufficient_infeasibility_decrease_factor == 0.) ? 0. :
+         std::max(this->sufficient_infeasibility_decrease_factor * reference_infeasibility, this->primal_tolerance);
+      DEBUG << "Testing whether " << trial_iterate.scaled_residuals.primal_infeasibility << " <= max(" <<
+         this->sufficient_infeasibility_decrease_factor << "*" << reference_infeasibility << ", " << this->primal_tolerance <<
+         ") = " << maximum_infeasibility << '\n';
+      return trial_iterate.scaled_residuals.primal_infeasibility <= maximum_infeasibility &&
+         this->filter.acceptable_wrt_infeasibility_upper_bound(trial_iterate.progress.infeasibility) &&
          this->filter.filter_acceptable(trial_iterate.progress.infeasibility, unconstrained_merit_function(trial_iterate.progress));
    }
 

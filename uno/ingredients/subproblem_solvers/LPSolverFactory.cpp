@@ -24,7 +24,8 @@ namespace uno {
          }
 #endif
 #ifdef HAS_HIGHS
-         if (LP_solver_name == "HiGHS") {
+         // two possible cases
+         if (LP_solver_name == "HIGHS" || LP_solver_name == "HiGHS") {
             return std::make_unique<HiGHSSolver>(options);
          }
 #endif

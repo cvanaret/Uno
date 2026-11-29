@@ -33,7 +33,7 @@
 # QP solver (BQPD|HiGHS)
 #LP_solver BQPD
 
-# linear solver (MA57|MA27|MUMPS|SSIDS)
+# linear solver (MA57|MA27|MA86|MUMPS|SSIDS|HIPO)
 #linear_solver MA57
 
 # path to the HSL shared library to dlopen for MA27/MA57/MA86 (empty = platform default libhsl.{so,dylib,dll}) (string)
@@ -96,6 +96,12 @@ diverging_iterate_threshold 1e20
 
 # Objective threshold under which the problem is declared unbounded (double)
 unbounded_objective_threshold -1e20
+
+# Relative objective decrease wrt the first feasible iterate under which the problem is declared unbounded (double)
+unbounded_objective_relative_decrease 1e10
+
+# Number of consecutive feasible iterates below the relative unboundedness threshold before the problem is declared unbounded (integer)
+unbounded_objective_iteration_threshold 5
 
 # -------------
 ## Main options
@@ -205,6 +211,9 @@ filter_capacity 50
 # Infeasibility decrease factor in the infeasibility sufficient decrease condition (double)
 filter_sufficient_infeasibility_decrease_factor 0.9
 
+# Below this infeasibility, a restoration iterate acceptable to the optimality filter leaves restoration (Fletcher filter) (double)
+filter_switch_back_infeasibility_threshold 1e-8
+
 # Number of consecutive filter rejections before the filter is reset (integer)
 filter_reset_iteration_threshold 5
 
@@ -269,6 +278,15 @@ LS_watchdog_shortened_iterations_trigger 10
 
 # Maximum number of watchdog iterations in which the full step is accepted without globalization test (integer)
 LS_watchdog_max_trial_iterations 3
+
+# Upon line search failure, try steps that reduce the primal-dual error before the feasibility restoration phase (interior-point methods) (bool)
+LS_soft_restoration false
+
+# Soft restoration: required reduction factor of the primal-dual error (double)
+LS_soft_restoration_error_reduction_factor 0.9999
+
+# Soft restoration: maximum number of consecutive iterations (integer)
+LS_soft_restoration_max_iterations 10
 
 # --------------------------------------
 ## Second-order correction (SOC) options
@@ -377,6 +395,12 @@ TR_min_radius 1e-12
 # Smallest value to which the radius is reset at the beginning of an iteration (double)
 TR_radius_reset_threshold 1e-4
 
+# If the infeasibility is at most the small-infeasibility threshold, an h-type iterate is accepted only if the step norm is at most factor * tau^exponent, tau being the smallest infeasibility of the filter (width of the funnel) (double)
+TR_h_type_step_factor 100
+
+# Exponent of the h-type step bound, in (1/2, 1) (double)
+TR_h_type_step_exponent 0.75
+
 # --------------------------------
 ## Feasibility restoration options
 # --------------------------------
@@ -459,8 +483,34 @@ bound_relaxation_factor 1e-8
 BQPD_kmax_heuristic filtersqp
 
 # -------------
+## linear system scaling
+# -------------
+
+# Symmetric diagonal scaling of the matrices of the direct linear solver (none|ruiz|matching). MA57_use_scaling and MUMPS_use_scaling are applied on top
+linear_system_scaling ruiz
+
+# Scale only when the factorizations seem inaccurate (failed iterative refinement or inertia correction), then until the end. false: scale all the matrices (bool)
+linear_system_scaling_on_demand true
+
+# Fraction of delayed pivots in the first factorization of a matrix above which the scaling is switched on (>= 1: never) (double)
+linear_system_scaling_delayed_pivots_threshold 1.0
+
+# Fill growth: factor of the entries of the sparsest first factorization of a matrix so far above which the matching-based scaling replaces linear_system_scaling (<= 1: disabled) (double)
+linear_system_scaling_fill_growth_threshold 2.0
+
+# Fill growth: minimum number of entries in the factors for the trigger to be considered (smaller factorizations are cheap) (integer)
+linear_system_scaling_fill_growth_minimum_entries 1000000
+
+# -------------
 ## MA57 options
 # -------------
 
-# Whether the MA57 scaling (MC64) is enabled (bool)
+# Whether the MA57 scaling (MC64) is enabled, on top of linear_system_scaling (bool)
 MA57_use_scaling false
+
+# -------------
+## MUMPS options
+# -------------
+
+# Whether the MUMPS scaling (ICNTL(8)) is enabled, on top of linear_system_scaling (bool)
+MUMPS_use_scaling true

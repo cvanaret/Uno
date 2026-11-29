@@ -29,7 +29,7 @@ Uno breaks down these methods into a set of common building blocks that interact
    <img src="docs/figures/wheel.png" alt="Uno's wheel of strategies" width="40%" />
 </p>
 
-Uno can be used via its [AMPL/nl](interfaces/AMPL/README.md), [Julia](interfaces/Julia/README.md), [Python](interfaces/Python/README.md), [C](interfaces/C/README.md), and [Fortran](interfaces/Fortran/README.md) interfaces.
+Uno can be used via its [AMPL/nl](interfaces/AMPL/README.md), [Julia](interfaces/Julia/README.md), [Python](interfaces/Python/README.md), [GEMSEO](interfaces/Python/README.md#scipy-and-gemseo-interfaces), [C](interfaces/C/README.md), and [Fortran](interfaces/Fortran/README.md) interfaces.
 
 ## How to support Uno
 
@@ -75,6 +75,6 @@ Uno itself was designed and implemented by Charlie Vanaret.
 It is released under the [MIT license](LICENSE).
 
 The contributors are (in alphabetical order):
-[Oscar Dowson](https://github.com/odow), [Joris Gillis](https://github.com/jgillis), [Alasdair Gray](https://github.com/A-CGray), [Ping He](https://github.com/friedenhe), [Marcel Jacobse](https://github.com/mjacobse), [Arnav Kapoor](https://github.com/arnavk23), [David Kiessling](https://github.com/david0oo), [Rujia Liu](https://github.com/rujialiu), [Stefano Lovato](https://github.com/stefphd), [Alexander Neverov](https://github.com/Nevsky12), [Manuel Schaich](https://github.com/worc4021), [Silvio Traversaro](https://github.com/traversaro).
+[Oscar Dowson](https://github.com/odow), [François Gallard](https://github.com/FrancoisGallard), [Joris Gillis](https://github.com/jgillis), [Alasdair Gray](https://github.com/A-CGray), [Ping He](https://github.com/friedenhe), [Marcel Jacobse](https://github.com/mjacobse), [Arnav Kapoor](https://github.com/arnavk23), [David Kiessling](https://github.com/david0oo), [Rujia Liu](https://github.com/rujialiu), [Stefano Lovato](https://github.com/stefphd), [Alexander Neverov](https://github.com/Nevsky12), [Manuel Schaich](https://github.com/worc4021), [Silvio Traversaro](https://github.com/traversaro).
 
 The Uno logo was created by Charlie Vanaret based on a [saddle point icon by luimonts](https://thenounproject.com/icon/saddle-point-258207/) (CC BY 3.0).

@@ -4,6 +4,7 @@
 #ifndef UNO_FEASIBILITYRESTORATION_H
 #define UNO_FEASIBILITYRESTORATION_H
 
+#include <optional>
 #include <memory>
 #include <vector>
 #include "ConstraintRelaxationStrategy.hpp"
@@ -25,6 +26,10 @@ namespace uno {
       FeasibilityRestoration(const Model& model, bool use_trust_region, const Options& options,
          std::vector<OptionOverride>& option_overrides);
       ~FeasibilityRestoration() override;
+
+      // options of the globalization strategy of the restoration phase: the infeasibility upper bound of the filter is
+      // never raised
+      [[nodiscard]] static Options restoration_globalization_options(const Options& options);
 
       void initialize(Statistics& statistics, Iterate& initial_iterate, bool uses_trust_region,
          EvaluationCache& evaluation_cache, const Options& options, std::vector<OptionOverride>& option_overrides) override;
@@ -52,14 +57,27 @@ namespace uno {
          Evaluations& trial_evaluations, const ProgressMeasures& predicted_reductions, WarmstartInformation& warmstart_information,
          UserCallbacks& user_callbacks) override;
       void notify_step_limited_by(RejectionReason sole_rejection_reason) override;
+      void set_h_type_iterates_allowed(bool allowed) override;
       [[nodiscard]] bool accept_iterate_unconditionally(Statistics& statistics, const Model& model, Iterate& current_iterate,
          Iterate& trial_iterate, const Direction& direction, double step_length, bool force_parameterization_update,
          Evaluations& current_evaluations, Evaluations& trial_evaluations, WarmstartInformation& warmstart_information,
          UserCallbacks& user_callbacks) override;
       [[nodiscard]] bool terminate_at_line_search_failure(const Iterate& current_iterate, Iterate& trial_iterate,
          const Evaluations& current_evaluations, Evaluations& trial_evaluations) override;
+      [[nodiscard]] bool reset_elastic_variables(Statistics& statistics, Iterate& current_iterate, Iterate& trial_iterate,
+         Evaluations& current_evaluations, Evaluations& trial_evaluations, WarmstartInformation& warmstart_information,
+         UserCallbacks& user_callbacks) override;
+      [[nodiscard]] bool supports_soft_restoration() const override;
+      void start_soft_restoration(const Iterate& current_iterate) override;
+      void end_soft_restoration() override;
+      [[nodiscard]] SoftRestorationStep take_soft_restoration_step(Statistics& statistics, const Model& model,
+         Iterate& current_iterate, Iterate& trial_iterate, const Direction& direction, double step_length,
+         Evaluations& current_evaluations, Evaluations& trial_evaluations, WarmstartInformation& warmstart_information,
+         UserCallbacks& user_callbacks) override;
 
       [[nodiscard]] double small_infeasibility_threshold() const override;
+      [[nodiscard]] double optimality_small_infeasibility_threshold() const override;
+      [[nodiscard]] double optimality_h_type_reference_infeasibility() const override;
       [[nodiscard]] std::string get_name() const override;
 
    private:
@@ -83,6 +101,12 @@ namespace uno {
       bool first_test_of_switch_back{true};
       const double least_square_multiplier_max_norm;
       const double bound_multiplier_max_norm;
+      const double soft_restoration_error_reduction_factor;
+      // the iterate at which the soft restoration phase started was added to the optimality filter
+      bool soft_restoration_iterate_in_filter{false};
+      // iterate at which the restoration phase started, if it is not in the optimality filter (restoration phase entered
+      // from the soft restoration phase): the exit test checks acceptability wrt this iterate (IPOPT)
+      std::optional<ProgressMeasures> restoration_reference_progress{};
 
       mutable Vector<double> constraints_buffer;
 

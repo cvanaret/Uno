@@ -8,6 +8,7 @@
 #include <optional>
 #include <stdexcept>
 #include <vector>
+#include "UnboundedObjectiveDetector.hpp"
 #include "ingredients/globalization_strategies/Decision.hpp"
 #include "ingredients/globalization_strategies/PredictedReductionModels.hpp"
 #include "linear_algebra/Norm.hpp"
@@ -26,6 +27,15 @@ namespace uno {
    class Statistics;
    class UserCallbacks;
    class WarmstartInformation;
+
+   // outcome of a soft restoration step (see ConstraintRelaxationStrategy::take_soft_restoration_step)
+   enum class SoftRestorationStep {
+      REJECTED,
+      // accepted: the primal-dual error is sufficiently reduced
+      ACCEPTED,
+      // accepted: the trial iterate is acceptable to the globalization strategy (the soft restoration phase ends)
+      ACCEPTED_BY_GLOBALIZATION_STRATEGY
+   };
 
    class ConstraintRelaxationStrategy {
    public:
@@ -59,6 +69,8 @@ namespace uno {
          UserCallbacks& user_callbacks) = 0;
       // forwarded to the globalization strategy that tested the trial iterates of the step
       virtual void notify_step_limited_by(RejectionReason sole_rejection_reason) = 0;
+      // forwarded to the globalization strategy of the optimality phase (see GlobalizationStrategy::set_h_type_iterates_allowed)
+      virtual void set_h_type_iterates_allowed(bool allowed) = 0;
       // accept a trial step without globalization test (IPOPT, Section 3.9), possibly after forcing an update of the
       // parameterization (e.g. a decrease of the barrier parameter). Returns true if the parameterization was updated
       [[nodiscard]] virtual bool accept_iterate_unconditionally(Statistics& statistics, const Model& model, Iterate& current_iterate,
@@ -69,9 +81,38 @@ namespace uno {
       // the last acceptable iterate) instead of switching to (or failing in) the feasibility problem
       [[nodiscard]] virtual bool terminate_at_line_search_failure(const Iterate& current_iterate, Iterate& trial_iterate,
          const Evaluations& current_evaluations, Evaluations& trial_evaluations) = 0;
+      // soft restoration phase of the line search (IPOPT, BacktrackingLineSearch::TrySoftRestoStep): upon line search
+      // failure in the optimality phase, steps that reduce the primal-dual error are accepted before the feasibility
+      // restoration phase is entered. By default, there is no soft restoration phase
+      [[nodiscard]] virtual bool supports_soft_restoration() const { return false; }
+      // the soft restoration phase starts at the current iterate: add it to the filter, as when entering the restoration
+      // phase (IPOPT, PrepareRestoPhaseStart). A restoration phase entered from the soft restoration phase does not add
+      // its current iterate again
+      virtual void start_soft_restoration(const Iterate& /*current_iterate*/) { }
+      // the soft restoration phase ended without entering the restoration phase
+      virtual void end_soft_restoration() { }
+      // test the trial iterate (assembled by the globalization mechanism) and, if accepted, finalize it
+      [[nodiscard]] virtual SoftRestorationStep take_soft_restoration_step(Statistics& /*statistics*/, const Model& /*model*/,
+            Iterate& /*current_iterate*/, Iterate& /*trial_iterate*/, const Direction& /*direction*/, double /*step_length*/,
+            Evaluations& /*current_evaluations*/, Evaluations& /*trial_evaluations*/,
+            WarmstartInformation& /*warmstart_information*/, UserCallbacks& /*user_callbacks*/) {
+         return SoftRestorationStep::REJECTED;
+      }
+      // the line search failed in the feasibility problem: second-level restoration (IPOPT). Returns true if the trial
+      // iterate was set to the current iterate with reset elastic variables, which reduces the infeasibility of the
+      // feasibility problem. By default, there is no second-level restoration
+      [[nodiscard]] virtual bool reset_elastic_variables(Statistics& /*statistics*/, Iterate& /*current_iterate*/,
+            Iterate& /*trial_iterate*/, Evaluations& /*current_evaluations*/, Evaluations& /*trial_evaluations*/,
+            WarmstartInformation& /*warmstart_information*/, UserCallbacks& /*user_callbacks*/) {
+         return false;
+      }
 
       // threshold theta_min of the globalization strategy of the current phase
       [[nodiscard]] virtual double small_infeasibility_threshold() const = 0;
+      // small-infeasibility threshold of the optimality phase, whatever the current phase
+      [[nodiscard]] virtual double optimality_small_infeasibility_threshold() const = 0;
+      // reference infeasibility tau of the optimality phase (see GlobalizationStrategy::h_type_reference_infeasibility)
+      [[nodiscard]] virtual double optimality_h_type_reference_infeasibility() const = 0;
 
       [[nodiscard]] virtual std::string get_name() const = 0;
       [[nodiscard]] size_t get_number_subproblems_solved() const;
@@ -87,7 +128,8 @@ namespace uno {
       const double primal_tolerance;
       const double dual_tolerance;
       const double diverging_iterate_threshold;
-      const double unbounded_objective_threshold;
+      // unbounded objective along feasible iterates (termination heuristic)
+      UnboundedObjectiveDetector unbounded_objective_detector;
       size_t number_subproblems_solved{0};
       size_t number_parameterization_updates{0};
 
@@ -117,7 +159,7 @@ namespace uno {
 
       void compute_residuals(const OptimizationProblem& problem, Iterate& iterate, Evaluations& evaluations) const;
       [[nodiscard]] Decision is_iterate_acceptable(Statistics& statistics, GlobalizationStrategy& globalization_strategy,
-         const OptimizationProblem& problem, const Iterate& current_iterate, Iterate& trial_iterate, const Direction& direction,
+         const OptimizationProblem& problem, Iterate& current_iterate, Iterate& trial_iterate, const Direction& direction,
          Evaluations& trial_evaluations, const ProgressMeasures& predicted_reductions) const;
       [[nodiscard]] bool is_roundoff_feasible_monotone_step(const OptimizationProblem& problem, const Iterate& current_iterate,
          const Iterate& trial_iterate, Evaluations& trial_evaluations, const ProgressMeasures& predicted_reductions) const;

@@ -5,6 +5,7 @@
 #define UNO_GLOBALIZATIONSTRATEGY_H
 
 #include <string>
+#include "tools/Infinity.hpp"
 #include "Decision.hpp"
 
 namespace uno {
@@ -27,6 +28,16 @@ namespace uno {
       virtual void notify_step_limited_by(RejectionReason /*sole_rejection_reason*/) { }
       [[nodiscard]] virtual bool is_infeasibility_sufficiently_reduced(const Iterate& trial_iterate,
          double reference_infeasibility) const = 0;
+      // soft restoration phase (IPOPT, CheckAcceptabilityOfTrialPoint(0)): whether the trial iterate would be accepted
+      // without any predicted reduction (h-type acceptance: sufficient reduction wrt the current iterate and acceptable
+      // to the filter/funnel). No side effect: the strategy is not updated. By default, never acceptable
+      [[nodiscard]] virtual bool is_acceptable_without_predicted_reduction(const ProgressMeasures& /*current_progress*/,
+         const ProgressMeasures& /*trial_progress*/) const { return false; }
+      // exit of the restoration phase (IPOPT, IsAcceptableToCurrentIterate called from the restoration phase): sufficient
+      // reduction of the infeasibility or of the merit wrt the iterate at which the restoration phase started. Needed
+      // when that iterate is not in the filter. No side effect. By default, acceptable
+      [[nodiscard]] virtual bool is_acceptable_wrt_reference_iterate(const ProgressMeasures& /*reference_progress*/,
+         const ProgressMeasures& /*trial_progress*/) const { return true; }
 
       virtual void reset() = 0;
 
@@ -36,6 +47,13 @@ namespace uno {
 
       virtual void avoid_cycling_back_to(const ProgressMeasures& current_progress) = 0;
 
+      // set by the globalization mechanism before testing a trial iterate (trust region: h-type iterates are allowed
+      // only if the step is short wrt the current infeasibility). Strategies without h-type iterates ignore it
+      void set_h_type_iterates_allowed(bool allowed) { this->h_type_iterates_allowed = allowed; }
+      // reference infeasibility tau of FLT's Lemma 4 (smallest infeasibility of the filter, width of the funnel): the
+      // trust region bounds the length of h-type steps by factor tau^nu. Infinite for strategies without h-type iterates
+      [[nodiscard]] virtual double h_type_reference_infeasibility() const { return Inf; }
+
       [[nodiscard]] virtual std::string get_name() const = 0;
 
    protected:
@@ -44,6 +62,7 @@ namespace uno {
       const bool protect_actual_reduction_against_roundoff;
       const double protected_actual_reduction_macheps_coefficient;
       const double small_infeasibility_factor;
+      bool h_type_iterates_allowed{true};
 
       [[nodiscard]] bool armijo_sufficient_decrease(double predicted_reduction, double actual_reduction) const;
       [[nodiscard]] double compute_actual_reduction(double current_measure, double trial_measure) const;

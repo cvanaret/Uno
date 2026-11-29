@@ -58,9 +58,8 @@ namespace {
       DiagonalSolver() { this->system.dimension = 2; this->system.rhs.resize(2); }
       void initialize_memory() override { }
       void do_symbolic_analysis() override { }
-      void do_numerical_factorization(bool) override { }
-      void solve_indefinite_system(double* solution) override { this->solve_indefinite_system(this->system.rhs.data(), solution, 1); }
-      void solve_indefinite_system(const double* rhs, double* solution, size_t nrhs) override {
+      void factorize(bool) override { }
+      void solve(const double* rhs, double* solution, size_t nrhs) override {
          ++this->number_solves;
          for (size_t k = 0; k < nrhs * this->system.dimension; ++k) solution[k] = rhs[k] / this->diagonal[k % this->system.dimension];
       }
@@ -73,6 +72,7 @@ namespace {
       bool matrix_is_singular() const override { return 0 < this->get_inertia().zero; }
       size_t rank() const override { return this->diagonal.size() - this->get_inertia().zero; }
       LinearSystem& get_linear_system() override { return this->system; }
+      COOLinearSystem& get_coo_linear_system() override { return this->system; }
    };
 
    class LowRankCorrectionTest: public testing::Test {
@@ -106,7 +106,7 @@ namespace {
 TEST_F(LowRankCorrectionTest, RankZeroPreservesBaseInertiaAndSolution) {
    EXPECT_TRUE(this->update() == Inertia(2, 0, 0));
    Vector<double> b{1., 2.};
-   this->correction->apply(b);
+   this->correction->solve(this->solver, b, b);
    EXPECT_DOUBLE_EQ(b[0], 1.);
    EXPECT_DOUBLE_EQ(b[1], 2.);
 }
@@ -122,8 +122,8 @@ TEST_F(LowRankCorrectionTest, MatrixViewRefreshesCorrectionForChangedBaseFactors
    this->solver.diagonal = {5., 1.};
    EXPECT_TRUE(blocks.evaluate_inertia(*this->subproblem, this->solver) == Inertia(2, 0, 0));
    EXPECT_EQ(this->solver.number_solves, 2);
-   Vector<double> b{0.2, 2.};
-   this->correction->apply(b);
+   Vector<double> b{1., 2.};
+   this->correction->solve(this->solver, b, b);
    EXPECT_NEAR(b[0], 1., 1e-14);
    EXPECT_DOUBLE_EQ(b[1], 2.);
 }
@@ -143,7 +143,7 @@ TEST_F(LowRankCorrectionTest, NegativeRankOneTermChangesInertia) {
    this->hessian->coefficients = {-1.};
    EXPECT_TRUE(this->update() == Inertia(1, 1, 0));
    Vector<double> b{1., 2.};
-   this->correction->apply(b);
+   this->correction->solve(this->solver, b, b);
    EXPECT_NEAR(b[0], -1. / 3., 1e-14);
    EXPECT_DOUBLE_EQ(b[1], 2.);
    this->hessian->coefficients = {1.};
@@ -162,7 +162,7 @@ TEST_F(LowRankCorrectionTest, SingularCorrectionIsReportedToRegularization) {
    this->hessian->coefficients = {-1.};
    EXPECT_TRUE(this->update() == Inertia(1, 0, 1));
    Vector<double> b{1., 2.};
-   EXPECT_THROW(this->correction->apply(b), std::runtime_error);
+   EXPECT_THROW(this->correction->solve(this->solver, b, b), std::runtime_error);
 }
 
 TEST_F(LowRankCorrectionTest, TwoByTwoPivotHasCorrectInertiaAndSolve) {
@@ -171,7 +171,7 @@ TEST_F(LowRankCorrectionTest, TwoByTwoPivotHasCorrectInertiaAndSolve) {
    // T = [[0, 1], [1, 0]], K = [[-0.5, -0.5], [-0.5, 0.5]].
    EXPECT_TRUE(this->update() == Inertia(1, 1, 0));
    Vector<double> b{1., 2.};
-   this->correction->apply(b);
+   this->correction->solve(this->solver, b, b);
    EXPECT_NEAR(-0.5 * b[0] - 0.5 * b[1], 1., 1e-14);
    EXPECT_NEAR(-0.5 * b[0] + 0.5 * b[1], 2., 1e-14);
 }
