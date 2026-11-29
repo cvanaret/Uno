@@ -29,7 +29,8 @@ namespace uno {
       void update(const Subproblem& /*subproblem*/, DirectSymmetricIndefiniteLinearSolver<double>& /*linear_solver*/) { }
       void solve(DirectSymmetricIndefiniteLinearSolver<double>& linear_solver, const Vector<double>& rhs,
          Vector<double>& solution);
-      void add_matrix_vector_product(View<const double> /*vector*/, View<double> /*result*/) const { }
+      void add_matrix_vector_product(View<const double> /*vector*/, View<double> /*result*/,
+         View<double> /*compensation*/ = {}) const { }
    };
 
    // The Hessian approximation is a low-rank correction to a diagonal part: H = δ I + E C Eᵀ, C = diag(c_i).
@@ -53,7 +54,8 @@ namespace uno {
       void solve(DirectSymmetricIndefiniteLinearSolver<double>& linear_solver, const Vector<double>& rhs,
          Vector<double>& solution);
       // Add E C Eᵀ vector to the original primal entries; the diagonal part is already in the base matrix.
-      void add_matrix_vector_product(View<const double> vector, View<double> result) const;
+      // With compensation, accumulate both projections and rank-one terms without finalizing the residual sum.
+      void add_matrix_vector_product(View<const double> vector, View<double> result, View<double> compensation = {});
       [[nodiscard]] Inertia get_inertia(const Inertia& base_inertia) const;
 
    protected:

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Charlie Vanaret
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
+#include <cassert>
 #include "DirectQuasiNewtonHessian.hpp"
 #include "model/Model.hpp"
 #include "options/Options.hpp"
@@ -54,6 +55,22 @@ namespace uno {
       DEBUG << "Setting diagonal contribution of L-BFGS Hessian\n";
       for (size_t variable_index: Range(this->model.number_variables)) {
          hessian_values[variable_index] = this->delta;
+      }
+   }
+   void DirectQuasiNewtonHessian::add_correction_matrix_vector_product(View<const double> vector, View<double> result,
+         View<double> coefficients) const {
+      const size_t rank = this->get_correction_rank();
+      assert(rank <= coefficients.size());
+      assert(this->model.number_variables <= vector.size() && this->model.number_variables <= result.size());
+      // Consume the input before updating the output, including when the views overlap.
+      for (size_t column_index: Range(rank)) {
+         const auto column = this->get_correction_column(column_index);
+         coefficients[column_index] = this->get_correction_column_scaling(column_index) *
+            dot(column, view(vector.data(), column.size()));
+      }
+      for (size_t column_index: Range(rank)) {
+         const auto column = this->get_correction_column(column_index);
+         blas1::add(column.size(), coefficients[column_index], column.data(), result.data());
       }
    }
 } // namespace

@@ -13,6 +13,8 @@
 #include "DirectSymmetricIndefiniteLinearSolver.hpp"
 #include "SymmetricIndefiniteLinearSolverFactory.hpp"
 #include "LinearSystem.hpp"
+#include "COOLinearSystem.hpp"
+#include "linear_algebra/CompensatedSum.hpp"
 #include "ingredients/subproblem/Subproblem.hpp"
 #include "optimization/Direction.hpp"
 #include "optimization/Evaluations.hpp"
@@ -84,9 +86,9 @@ namespace uno {
       this->uncondensed_rhs.resize(uncondensed_dimension);
       this->uncondensed_solution.resize(uncondensed_dimension);
       this->uncondensed_residual.resize(uncondensed_dimension);
+      this->residual_compensation.resize(uncondensed_dimension);
       this->uncondensed_correction.resize(uncondensed_dimension);
       this->condensed_rhs_buffer.resize(linear_system.dimension);
-      this->condensed_solution_buffer.resize(linear_system.dimension);
    }
 
    template <typename LowRankCorrection>
@@ -440,17 +442,22 @@ namespace uno {
    // complement (no cancellation), completed by the condensed blocks
    template <typename LowRankCorrection>
    double EQPSolver<LowRankCorrection>::compute_uncondensed_residual_ratio() {
-      const auto& linear_system = this->linear_solver->get_linear_system();
+      const auto& linear_system = this->linear_solver->get_coo_linear_system();
       const auto [schur_begin, schur_end] = this->newton_system->schur_complement_nonzeros();
       linear_system.compute_matrix_vector_product(this->uncondensed_solution.data(), this->uncondensed_residual.data(), schur_begin,
-         schur_end);
-      this->newton_system->complete_uncondensed_product(this->uncondensed_solution.view(), this->uncondensed_residual.view());
-      this->low_rank_correction.add_matrix_vector_product(this->uncondensed_solution.view(), this->uncondensed_residual.view());
-      this->uncondensed_residual -= this->uncondensed_rhs;
-
-      const double rhs_norm = norm_inf(this->uncondensed_rhs);
-      const double solution_norm = norm_inf(this->uncondensed_solution);
-      const double residual_norm = norm_inf(this->uncondensed_residual);
+         schur_end, this->residual_compensation.view());
+      this->newton_system->complete_uncondensed_product(this->uncondensed_solution.view(), this->uncondensed_residual.view(),
+         this->residual_compensation.view());
+      this->low_rank_correction.add_matrix_vector_product(this->uncondensed_solution.view(), this->uncondensed_residual.view(),
+         this->residual_compensation.view());
+      double rhs_norm = 0., solution_norm = 0., residual_norm = 0.;
+      for (size_t index: Range(this->uncondensed_residual.size())) {
+         compensated_add(this->uncondensed_residual[index], this->residual_compensation[index], -this->uncondensed_rhs[index]);
+         this->uncondensed_residual[index] += this->residual_compensation[index];
+         rhs_norm = nan_max(rhs_norm, std::abs(this->uncondensed_rhs[index]));
+         solution_norm = nan_max(solution_norm, std::abs(this->uncondensed_solution[index]));
+         residual_norm = nan_max(residual_norm, std::abs(this->uncondensed_residual[index]));
+      }
       DEBUG3 << "||rhs|| = " << rhs_norm << ", ||solution|| = " << solution_norm << ", ||residual|| = " << residual_norm << '\n';
       if (rhs_norm + solution_norm == 0.) {
          return residual_norm;
@@ -463,8 +470,8 @@ namespace uno {
    template <typename LowRankCorrection>
    void EQPSolver<LowRankCorrection>::compute_iterative_refinement_correction() {
       this->newton_system->condense_rhs(this->uncondensed_residual.view(), this->condensed_rhs_buffer.view());
-      this->low_rank_correction.solve(*this->linear_solver, this->condensed_rhs_buffer, this->condensed_solution_buffer);
-      this->newton_system->expand_solution(this->uncondensed_residual.view(), this->condensed_solution_buffer.view(),
+      this->low_rank_correction.solve(*this->linear_solver, this->condensed_rhs_buffer, this->condensed_rhs_buffer);
+      this->newton_system->expand_solution(this->uncondensed_residual.view(), this->condensed_rhs_buffer.view(),
          this->uncondensed_correction.view());
    }
 

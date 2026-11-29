@@ -76,12 +76,14 @@ namespace uno {
    // fill the latest y: y = \nabla L(x_k, y_k, z_k) - \nabla L(x_{k-1}, y_k, z_k)
    void QuasiNewtonHessian::compute_latest_y(const Iterate& current_iterate, const Iterate& trial_iterate,
          Evaluations& current_evaluations, Evaluations& trial_evaluations) {
-      // evaluate Lagrangian gradients at the current and trial iterates, both with the trial multipliers trial_iterate.multipliers
+      // Bound multipliers cancel in the difference; subtracting them first can erase small curvature changes.
+      // Reuse latest_y as the zero bound-multiplier vector until both gradients have been evaluated.
+      this->latest_y.fill(0.);
       this->model.evaluate_lagrangian_gradient(current_iterate.primals, trial_iterate.multipliers.constraints,
-         trial_iterate.multipliers.lower_bounds, trial_iterate.multipliers.upper_bounds, this->fixed_objective_multiplier,
+         this->latest_y, this->latest_y, this->fixed_objective_multiplier,
          current_evaluations, this->current_lagrangian_gradient.view());
       this->model.evaluate_lagrangian_gradient(trial_iterate.primals, trial_iterate.multipliers.constraints,
-         trial_iterate.multipliers.lower_bounds, trial_iterate.multipliers.upper_bounds, this->fixed_objective_multiplier,
+         this->latest_y, this->latest_y, this->fixed_objective_multiplier,
          trial_evaluations, this->trial_lagrangian_gradient.view());
       this->latest_y = this->trial_lagrangian_gradient - this->current_lagrangian_gradient;
    }

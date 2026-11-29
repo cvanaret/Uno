@@ -7,6 +7,8 @@
 #include <gtest/gtest.h>
 #include "../DenseTestModel.hpp"
 #include "ingredients/hessian_models/quasi_newton/direct/DirectQuasiNewtonHessian.hpp"
+#include "ingredients/hessian_models/quasi_newton/direct/LBFGSHessian.hpp"
+#include "ingredients/hessian_models/quasi_newton/direct/LSR1Hessian.hpp"
 #include "ingredients/inertia_correction_strategies/NoInertiaCorrection.hpp"
 #include "ingredients/inertia_correction_strategies/PrimalDualInertiaCorrection.hpp"
 #include "ingredients/subproblem_solvers/EQPSolver.hpp"
@@ -19,6 +21,7 @@
 #include "ingredients/subproblem_solvers/COOLinearSystem.hpp"
 #include "ingredients/subproblem_solvers/DirectSymmetricIndefiniteLinearSolver.hpp"
 #include "ingredients/subproblem_solvers/LowRankCorrection.hpp"
+#include "linear_algebra/CompensatedSum.hpp"
 #include "optimization/OptimizationProblem.hpp"
 #include "options/DefaultOptions.hpp"
 #include "options/Options.hpp"
@@ -73,6 +76,33 @@ namespace {
       size_t rank() const override { return this->diagonal.size() - this->get_inertia().zero; }
       LinearSystem& get_linear_system() override { return this->system; }
       COOLinearSystem& get_coo_linear_system() override { return this->system; }
+   };
+
+   class ProductLBFGS: public LBFGSHessian {
+   public:
+      ProductLBFGS(const Model& model, const Options& options, size_t rank, double diagonal = 1.): LBFGSHessian(model, 1., options) {
+         this->delta = diagonal;
+         this->number_entries_in_memory = rank;
+         for (size_t j: Range(this->memory_size)) {
+            for (size_t i: Range(model.number_variables)) {
+               this->U.entry(i, j) = static_cast<double>(1 + i + j) / 3.;
+               this->V.entry(i, j) = static_cast<double>(2 + 2 * i + j) / 5.;
+            }
+         }
+      }
+   };
+
+   class ProductLSR1: public LSR1Hessian {
+   public:
+      ProductLSR1(const Model& model, const Options& options, size_t rank): LSR1Hessian(model, 1., options) {
+         this->number_entries_in_memory = rank;
+         for (size_t j: Range(this->memory_size)) {
+            this->correction_scaling[j] = (j % 2 == 0) ? 2. : -3.;
+            for (size_t i: Range(model.number_variables)) {
+               this->U.entry(i, j) = static_cast<double>(1 + 2 * i + j) / 3.;
+            }
+         }
+      }
    };
 
    class LowRankCorrectionTest: public testing::Test {
@@ -267,4 +297,107 @@ TEST_F(LowRankCorrectionTest, ResidualProductAddsOnlyLowRankPrimalContribution) 
    EXPECT_DOUBLE_EQ(product[1], 10.5);
    EXPECT_DOUBLE_EQ(product[2], 17.);
    EXPECT_DOUBLE_EQ(product[3], 19.);
+   Vector<double> rhs{1., 2.};
+   this->correction->solve(this->solver, rhs, rhs);
+   EXPECT_NEAR(rhs[0], -3., 1e-14);
+   EXPECT_NEAR(rhs[1], 1., 1e-14);
+}
+
+TEST_F(LowRankCorrectionTest, CorrectionProductDoesNotSubtractTheDiagonalFromAFullProduct) {
+   ProductLBFGS hessian(this->model, this->options, 1, 1e18);
+   const Vector<double> vector{1., -1.};
+   Vector<double> product(2, 0.);
+   Vector<double> coefficients(2);
+   hessian.add_correction_matrix_vector_product(vector.view(), product.view(), coefficients.view());
+   EXPECT_NEAR(product[0], -11. / 225., 1e-14);
+   EXPECT_NEAR(product[1], -22. / 225., 1e-14);
+}
+
+TEST_F(LowRankCorrectionTest, CorrectionProductSupportsOverlappingInputAndOutput) {
+   this->hessian->columns = {{1., 0.}, {1., 1.}};
+   this->hessian->coefficients = {-1., -0.5};
+   this->update();
+   Vector<double> vector{2., 3., 5., 7.};
+   this->correction->add_matrix_vector_product(vector.view(), vector.view());
+   EXPECT_DOUBLE_EQ(vector[0], -2.5);
+   EXPECT_DOUBLE_EQ(vector[1], 0.5);
+   EXPECT_DOUBLE_EQ(vector[2], 5.);
+   EXPECT_DOUBLE_EQ(vector[3], 7.);
+}
+
+TEST_F(LowRankCorrectionTest, DenseCorrectionProductsMatchIndependentRankOneSum) {
+   for (size_t rank: {0, 1, 3, 6}) {
+      ProductLBFGS bfgs(this->model, this->options, rank);
+      ProductLSR1 sr1(this->model, this->options, rank);
+      for (DirectQuasiNewtonHessian* hessian: {static_cast<DirectQuasiNewtonHessian*>(&bfgs),
+            static_cast<DirectQuasiNewtonHessian*>(&sr1)}) {
+         const Vector<double> vector{2., -3., 5., 7.};
+         Vector<double> product{11., 13., 17., 19.};
+         Vector<double> coefficients(2 * 6, std::numeric_limits<double>::quiet_NaN());
+         long double correction[2]{};
+         for (size_t j: Range(hessian->get_correction_rank())) {
+            const auto column = hessian->get_correction_column(j);
+            const long double coefficient = hessian->get_correction_column_scaling(j) *
+               (static_cast<long double>(column[0]) * vector[0] + static_cast<long double>(column[1]) * vector[1]);
+            for (size_t i: Range(2)) correction[i] += coefficient * column[i];
+         }
+         hessian->add_correction_matrix_vector_product(vector.view(), product.view(), coefficients.view());
+         for (size_t i: Range(2)) EXPECT_NEAR(product[i], static_cast<double>(11.L + 2.L * i + correction[i]), 1e-12);
+         EXPECT_DOUBLE_EQ(product[2], 17.);
+         EXPECT_DOUBLE_EQ(product[3], 19.);
+
+         Vector<double> overlapping = vector;
+         hessian->add_correction_matrix_vector_product(overlapping.view(), overlapping.view(), coefficients.view());
+         for (size_t i: Range(2)) EXPECT_NEAR(overlapping[i], static_cast<double>(vector[i] + correction[i]), 1e-12);
+         EXPECT_DOUBLE_EQ(overlapping[2], 5.);
+         EXPECT_DOUBLE_EQ(overlapping[3], 7.);
+
+         hessian->compute_hessian_vector_product({}, vector.view(), 1., Vector<double>(0), product.view());
+         for (size_t i: Range(2)) EXPECT_NEAR(product[i], static_cast<double>(vector[i] + correction[i]), 1e-12);
+         EXPECT_THROW(hessian->compute_hessian_vector_product({}, vector.view(), 2., Vector<double>(0), product.view()),
+            std::runtime_error);
+      }
+   }
+}
+
+TEST_F(LowRankCorrectionTest, CompensatedSparseProductRetainsProductErrorThroughRightHandSideSubtraction) {
+   COOLinearSystem system(0);
+   system.dimension = 2;
+   system.number_nonzeros = 2;
+   system.matrix_row_indices = {0, 1};
+   system.matrix_column_indices = {0, 0};
+   system.matrix_values = Vector<double>{1e12, -1e12};
+   const Vector<double> vector{1. + 5. * std::numeric_limits<double>::epsilon(), 1.};
+   Vector<double> product(2), compensation(2);
+   constexpr double rhs = 0.0010986328125;
+   system.compute_matrix_vector_product(vector.data(), product.data());
+   EXPECT_DOUBLE_EQ(product[0] - rhs, 0.);
+   system.compute_matrix_vector_product(vector.data(), product.data(), 0, 0, compensation.view());
+   compensated_add(product[0], compensation[0], -rhs);
+   const double reference = 5e12 * std::numeric_limits<double>::epsilon() - rhs;
+   EXPECT_NEAR(product[0] + compensation[0], reference, 1e-20);
+   EXPECT_GT(reference, 1e-5);
+}
+
+TEST_F(LowRankCorrectionTest, CompensatedLowRankProductKeepsProjectionLowPartAndRankCancellation) {
+   this->hessian->columns = {{1e12, -1e12}};
+   this->hessian->coefficients = {1.};
+   this->update();
+   const Vector<double> vector{1. + 5. * std::numeric_limits<double>::epsilon(), 1.};
+   Vector<double> product{-1098632812.5, 1098632812.5};
+   Vector<double> compensation(2, 0.);
+   this->correction->add_matrix_vector_product(vector.view(), product.view(), compensation.view());
+   const double reference = 1e12 * (5e12 * std::numeric_limits<double>::epsilon() - 0.0010986328125);
+   EXPECT_NEAR(product[0] + compensation[0], reference, 1e-8);
+   EXPECT_NEAR(product[1] + compensation[1], -reference, 1e-8);
+
+   this->hessian->columns = {{1., 0.}, {1., 0.}, {1., 0.}};
+   this->hessian->coefficients = {1e16, 1., -1e16};
+   this->update();
+   product.fill(0.);
+   compensation.fill(0.);
+   const Vector<double> ones{1., 1.};
+   this->correction->add_matrix_vector_product(ones.view(), product.view(), compensation.view());
+   EXPECT_DOUBLE_EQ(product[0] + compensation[0], 1.);
+   EXPECT_DOUBLE_EQ(product[1] + compensation[1], 0.);
 }

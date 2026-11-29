@@ -9,6 +9,7 @@
 #include "DirectSymmetricIndefiniteLinearSolver.hpp"
 #include "ingredients/hessian_models/quasi_newton/direct/DirectQuasiNewtonHessian.hpp"
 #include "ingredients/subproblem/Subproblem.hpp"
+#include "linear_algebra/CompensatedSum.hpp"
 #include "model/Model.hpp"
 #include "symbolic/Multiplication.hpp"
 #include "symbolic/Transpose.hpp"
@@ -135,12 +136,33 @@ namespace uno {
       return {positive - this->scaling_negative, negative - this->scaling_positive, this->correction_inertia->zero};
    }
 
-   void WoodburyCorrection::add_matrix_vector_product(View<const double> vector, View<double> result) const {
+   void WoodburyCorrection::add_matrix_vector_product(View<const double> vector, View<double> result,
+         View<double> compensation) {
+      if (this->correction_rank == 0) return;
+      if (compensation.empty()) {
+         this->hessian_model.add_correction_matrix_vector_product(vector, result, this->c.view());
+         return;
+      }
+      assert(result.size() <= compensation.size());
       for (size_t column_index: Range(this->correction_rank)) {
          const auto column = this->hessian_model.get_correction_column(column_index);
-         const double coefficient = this->hessian_model.get_correction_column_scaling(column_index) *
-            dot(column, view(vector.data(), column.size()));
-         blas1::add(column.size(), coefficient, column.data(), result.data());
+         double sum = 0., correction = 0.;
+         for (size_t index: Range(column.size())) {
+            compensated_add_product(sum, correction, column[index], vector[index]);
+         }
+         const double scaling = this->hessian_model.get_correction_column_scaling(column_index);
+         this->c[column_index] = scaling * sum;
+         this->d[column_index] = scaling * correction;
+         if (std::isfinite(this->c[column_index])) {
+            this->d[column_index] += std::fma(scaling, sum, -this->c[column_index]);
+         }
+      }
+      for (size_t column_index: Range(this->correction_rank)) {
+         const auto column = this->hessian_model.get_correction_column(column_index);
+         for (size_t index: Range(column.size())) {
+            compensated_add_product(result[index], compensation[index], this->c[column_index], column[index]);
+            compensated_add_product(result[index], compensation[index], this->d[column_index], column[index]);
+         }
       }
    }
 

@@ -90,9 +90,9 @@ namespace uno {
       Vector<double> uncondensed_rhs{};
       Vector<double> uncondensed_solution{};
       Vector<double> uncondensed_residual{};
+      Vector<double> residual_compensation{};
       Vector<double> uncondensed_correction{};
       Vector<double> condensed_rhs_buffer{};
-      Vector<double> condensed_solution_buffer{};
       // whether the pivoting tolerance was increased for the current matrix (IPOPT's augsys_improved_). The tolerance
       // itself is never decreased
       bool pivoting_tolerance_increased_for_current_matrix{false};
