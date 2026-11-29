@@ -14,9 +14,9 @@
 //! # Example: HS015
 //!
 //! ```
-//! use uno_rs::{Problem, ProblemType, Sense, Solver, Triangle};
+//! use uno_solver::{Problem, ProblemType, Sense, Solver, Triangle};
 //!
-//! # fn main() -> Result<(), uno_rs::UnoError> {
+//! # fn main() -> Result<(), uno_solver::UnoError> {
 //! let inf = f64::INFINITY;
 //! let mut problem = Problem::new(ProblemType::Nonlinear, &[-inf, -inf], &[0.5, inf])?;
 //! problem

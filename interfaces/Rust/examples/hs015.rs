@@ -1,4 +1,4 @@
-// HS015 with the safe API of uno_rs: the model is described by ordinary Rust closures.
+// HS015 with the safe API of uno_solver: the model is described by ordinary Rust closures.
 //
 // HS015: min  100 (x1 - x0^2)^2 + (1 - x0)^2
 //        s.t. x0 x1 >= 1
@@ -6,10 +6,10 @@
 //             x0 <= 0.5
 // Solution: x = (0.5, 2)
 
-use uno_rs::{Problem, ProblemType, Sense, Solver, Triangle, UnoError};
+use uno_solver::{Problem, ProblemType, Sense, Solver, Triangle, UnoError};
 
 fn main() -> Result<(), UnoError> {
-    let (major, minor, patch) = uno_rs::version();
+    let (major, minor, patch) = uno_solver::version();
     println!("Uno v{major}.{minor}.{patch}");
 
     let inf = f64::INFINITY;
