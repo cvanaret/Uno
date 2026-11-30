@@ -1435,6 +1435,27 @@ def test_filterslp_nonlinear_constraint(kind):
     assert np.allclose(res.x, [-(0.5**0.5), -(0.5**0.5)], atol=1e-5)
 
 
+@pytest.mark.parametrize("tol", [1e-8, 1e-6])
+def test_filterslp_highs_nonlinear_constraint(tol):
+    """Check that the SLP method with HiGHS reaches tight tolerances on a disk.
+
+    With HiGHS's default feasibility tolerances (1e-7), the stationarity residual levelled off around 5e-6.
+    """
+    res = minimize(
+        lambda x: x[0] + x[1],
+        np.array([0.5, 0.0]),
+        jac=lambda x: np.ones(2),
+        method="filterslp",
+        tol=tol,
+        constraints=NonlinearConstraint(
+            fun=lambda x: x @ x, lb=-np.inf, ub=1.0, jac=lambda x: 2 * x.reshape(1, -1)
+        ),
+        options={"max_iterations": 1000, "LP_solver": "HIGHS"},
+    )
+    assert res.success
+    assert np.allclose(res.x, [-(0.5**0.5), -(0.5**0.5)], atol=1e-6)
+
+
 # --- invalid inputs ---
 
 
