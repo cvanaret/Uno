@@ -275,3 +275,79 @@ TEST(CAPILogger, SolverWithoutStreamUsesTheDefaultStreamWithinAnotherSolver) {
    EXPECT_EQ(count_occurrences(default_stream.output, "option_of_the_other_solver"), 1) << default_stream.output;
    Logger::set_level(level);
 }
+
+// all the warnings of the functions that take a solver as argument go to its stream, including those about the other
+// arguments
+TEST(CAPILogger, AllWarningsOfTheSolverFunctionsGoToItsStream) {
+   if (available_preset() == nullptr) {
+      GTEST_SKIP() << "no subproblem solver available";
+   }
+   const Level level = Logger::level();
+   Logger::set_level(WARNING);
+   DefaultStreamCapture default_stream;
+   const LoggedSolve solve;
+   std::string output{};
+   ASSERT_TRUE(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output));
+   EXPECT_EQ(uno_set_solver_string_option(solve.solver, "logger", nullptr), UNO_OPTIONS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_solver_integer_option(solve.solver, nullptr, 1), UNO_OPTIONS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_solver_preset(solve.solver, nullptr), UNO_OPTIONS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_load_solver_option_file(solve.solver, nullptr), UNO_OPTIONS_INVALID_ARGUMENT);
+   ASSERT_TRUE(uno_set_solver_string_option(solve.solver, "logger", "SILENT") == UNO_OPTIONS_SUCCESS);
+   solve.optimize();
+   double value{};
+   EXPECT_EQ(uno_get_primal_solution_component(solve.solver, 1000, &value), UNO_RESULT_INVALID_INDEX);
+   EXPECT_EQ(uno_get_primal_solution(solve.solver, nullptr), UNO_RESULT_INVALID_ARGUMENT);
+   for (const char* message: {"valid option value", "valid option name", "valid preset", "valid option file name",
+         "The index is not valid", "valid pointer to the values"}) {
+      EXPECT_EQ(count_occurrences(output, message), 1) << message << "\n" << output;
+   }
+   EXPECT_EQ(default_stream.output, "");
+   Logger::set_level(level);
+}
+
+namespace {
+   // tries to replace the logger stream and the callbacks of the solver during its optimization
+   struct Replacement {
+      void* solver{nullptr};
+      std::string other_output{};
+      size_t calls{0};
+      bool set_stream{true};
+      bool reset_stream{true};
+      bool set_callbacks{true};
+   };
+
+   uno_int replace_during_optimization(uno_int, uno_int, const double*, const double*, const double*, const double*,
+         double, double, double, double, void* user_data) {
+      auto* replacement = static_cast<Replacement*>(user_data);
+      if (replacement->calls++ == 0) {
+         replacement->set_stream = uno_set_solver_logger_stream_callback(replacement->solver, append_to_string,
+            &replacement->other_output);
+         replacement->reset_stream = uno_reset_solver_logger_stream(replacement->solver);
+         replacement->set_callbacks = uno_set_solver_callbacks(replacement->solver, nullptr, nullptr, nullptr);
+      }
+      return 0;
+   }
+} // namespace
+
+// the stream and the callbacks of a solver cannot be replaced during its optimization (from a callback): the stream
+// in use would be destroyed
+TEST(CAPILogger, StreamAndCallbacksCannotBeReplacedDuringTheOptimization) {
+   if (available_preset() == nullptr) {
+      GTEST_SKIP() << "no subproblem solver available";
+   }
+   const LoggedSolve solve;
+   std::string output{};
+   ASSERT_TRUE(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output));
+   Replacement replacement{solve.solver};
+   ASSERT_TRUE(uno_set_solver_callbacks(solve.solver, nullptr, replace_during_optimization, &replacement));
+   solve.optimize();
+   EXPECT_GT(replacement.calls, 1u);
+   EXPECT_FALSE(replacement.set_stream);
+   EXPECT_FALSE(replacement.reset_stream);
+   EXPECT_FALSE(replacement.set_callbacks);
+   EXPECT_EQ(count_occurrences(output, optimization_summary), 1) << output;
+   EXPECT_EQ(replacement.other_output, "");
+   // after the optimization, they can be replaced
+   EXPECT_TRUE(uno_reset_solver_logger_stream(solve.solver));
+   EXPECT_TRUE(uno_set_solver_callbacks(solve.solver, nullptr, nullptr, nullptr));
+}

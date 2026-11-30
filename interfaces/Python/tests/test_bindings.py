@@ -177,6 +177,40 @@ def test_logger_streams_are_per_solver():
 	assert "Optimization status" in streams[1].getvalue()
 
 
+
+# the logger stream and the callbacks of a solver cannot be replaced during its optimization (from a callback): the
+# stream in use would be destroyed
+def test_stream_and_callbacks_cannot_be_replaced_during_optimize():
+	stream, other_stream = io.StringIO(), io.StringIO()
+	solver = unopy.UnoSolver()
+	solver.set_preset("ipopt")
+	solver.set_option("linear_solver", "MUMPS")
+	solver.set_option("logger", "INFO")
+	solver.set_logger_stream(stream)
+	errors = []
+
+	def termination(*arguments):
+		if not errors:
+			for replace in (lambda: solver.set_logger_stream(other_stream),
+					lambda: solver.set_termination_callback(lambda *arguments: False),
+					lambda: solver.set_notify_acceptable_iterate_callback(lambda *arguments: None)):
+				try:
+					replace()
+					errors.append(None)
+				except RuntimeError as error:
+					errors.append(str(error))
+		return False
+
+	solver.set_termination_callback(termination)
+	result = solver.optimize(hs015())
+	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
+	assert len(errors) == 3 and all(error is not None and "optimization" in error for error in errors), errors
+	assert stream.getvalue().count("Optimization status") == 1
+	assert other_stream.getvalue() == ""
+	# after the optimization, they can be replaced
+	solver.set_logger_stream(other_stream)
+	solver.set_termination_callback(lambda *arguments: False)
+
 # https://github.com/cvanaret/Uno/issues/1070: a misspelled option value is rejected when it is set
 @pytest.mark.parametrize("option, value", [("logger", "SOLENT"), ("hessian_model", "BFGS"), ("linear_solver", "MA97")])
 def test_invalid_string_option_value(solver, option, value):
