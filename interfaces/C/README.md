@@ -262,7 +262,7 @@ A set of functions allows you to inspect the result of the optimization. They wr
 
 The value is written only if the status is `UNO_RESULT_SUCCESS`.
 
-- the optimization status (`UNO_SUCCESS`, `UNO_ITERATION_LIMIT`, `UNO_TIME_LIMIT`, `UNO_EVALUATION_ERROR`, `UNO_ALGORITHMIC_ERROR`, `UNO_USER_TERMINATION`, `UNO_USER_INTERRUPTION`):
+- the optimization status (`UNO_SUCCESS`, `UNO_ITERATION_LIMIT`, `UNO_TIME_LIMIT`, `UNO_EVALUATION_ERROR`, `UNO_ALGORITHMIC_ERROR`, `UNO_USER_TERMINATION`, `UNO_USER_INTERRUPTION`, `UNO_STAGNATION`). `UNO_STAGNATION` means that Uno could not make progress (round-off steps or too small trust region) before a solution was certified; the solution status (`UNO_FEASIBLE_SMALL_STEP` or `UNO_INFEASIBLE_SMALL_STEP`) then tells whether the final iterate is feasible:
 ```c
 uno_int optimization_status;
 uno_int status = uno_get_optimization_status(solver, &optimization_status);

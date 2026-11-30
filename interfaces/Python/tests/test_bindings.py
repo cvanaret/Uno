@@ -172,3 +172,16 @@ def test_rejected_option_value_leaves_the_solver_usable(ipopt):
 		ipopt.set_option("logger", "SOLENT")
 	result = ipopt.optimize(hs015())
 	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
+
+
+def test_stagnation(ipopt):
+	"""With tolerances that cannot be reached, Uno stagnates at the solution: no solution is certified, the optimization
+	status is STAGNATION (not SUCCESS)"""
+	for option, value in (("primal_tolerance", 0.), ("dual_tolerance", 0.), ("acceptable_tolerance", 0.),
+			("acceptable_iteration_threshold", 0), ("max_iterations", 1000)):
+		ipopt.set_option(option, value)
+	result = ipopt.optimize(hs015())
+	assert result.optimization_status == unopy.OptimizationStatus.STAGNATION
+	assert result.solution_status in (unopy.SolutionStatus.FEASIBLE_SMALL_STEP, unopy.SolutionStatus.INFEASIBLE_SMALL_STEP)
+	assert result.number_iterations < 1000
+	assert int(unopy.OptimizationStatus.STAGNATION) == unopy.STAGNATION == 7

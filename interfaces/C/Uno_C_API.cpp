@@ -18,6 +18,8 @@
 #include "options/Presets.hpp"
 #include "optimization/EvaluationErrors.hpp"
 #include "optimization/Iterate.hpp"
+#include "optimization/OptimizationStatus.hpp"
+#include "optimization/SolutionStatus.hpp"
 #include "optimization/UserTermination.hpp"
 #include "symbolic/IntegerRange.hpp"
 #include "symbolic/Range.hpp"
@@ -27,6 +29,24 @@
 #include "tools/UserCallbacks.hpp"
 
 using namespace uno;
+
+// the statuses of the result are converted to uno_int by value: the C constants must match the enumerations
+static_assert(UNO_SUCCESS == static_cast<uno_int>(OptimizationStatus::SUCCESS));
+static_assert(UNO_ITERATION_LIMIT == static_cast<uno_int>(OptimizationStatus::ITERATION_LIMIT));
+static_assert(UNO_TIME_LIMIT == static_cast<uno_int>(OptimizationStatus::TIME_LIMIT));
+static_assert(UNO_EVALUATION_ERROR == static_cast<uno_int>(OptimizationStatus::EVALUATION_ERROR));
+static_assert(UNO_ALGORITHMIC_ERROR == static_cast<uno_int>(OptimizationStatus::ALGORITHMIC_ERROR));
+static_assert(UNO_USER_TERMINATION == static_cast<uno_int>(OptimizationStatus::USER_TERMINATION));
+static_assert(UNO_USER_INTERRUPTION == static_cast<uno_int>(OptimizationStatus::USER_INTERRUPTION));
+static_assert(UNO_STAGNATION == static_cast<uno_int>(OptimizationStatus::STAGNATION));
+static_assert(UNO_NOT_OPTIMAL == static_cast<uno_int>(SolutionStatus::NOT_OPTIMAL));
+static_assert(UNO_FEASIBLE_KKT_POINT == static_cast<uno_int>(SolutionStatus::FEASIBLE_KKT_POINT));
+static_assert(UNO_FEASIBLE_FJ_POINT == static_cast<uno_int>(SolutionStatus::FEASIBLE_FJ_POINT));
+static_assert(UNO_INFEASIBLE_STATIONARY_POINT == static_cast<uno_int>(SolutionStatus::INFEASIBLE_STATIONARY_POINT));
+static_assert(UNO_FEASIBLE_SMALL_STEP == static_cast<uno_int>(SolutionStatus::FEASIBLE_SMALL_STEP));
+static_assert(UNO_INFEASIBLE_SMALL_STEP == static_cast<uno_int>(SolutionStatus::INFEASIBLE_SMALL_STEP));
+static_assert(UNO_DIVERGING_ITERATE == static_cast<uno_int>(SolutionStatus::DIVERGING_ITERATE));
+static_assert(UNO_UNBOUNDED_OBJECTIVE == static_cast<uno_int>(SolutionStatus::UNBOUNDED_OBJECTIVE));
 
 using OptionIterator = decltype(Options::option_types)::const_iterator;
 
