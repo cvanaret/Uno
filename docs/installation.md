@@ -122,6 +122,11 @@ target_link_libraries(my_target PRIVATE Uno::uno)
 The headers are included as `#include "uno/Uno_C_API.h"`.
 The shared library is self-contained. The static library also requires the libraries Uno was built with, which are referenced by their absolute paths at build time, and the C++ linker (enable `CXX` in your project).
 
+With the shared library (`-DBUILD_SHARED_LIBS=ON`), the installation also includes a pkg-config file, `uno.pc` (set `PKG_CONFIG_PATH` to `<prefix>/lib/pkgconfig` if it is not a default location):
+```console
+cc my_program.c $(pkg-config --cflags --libs uno)
+```
+
 To configure, compile and run the test suite:
 ```console
 cmake -S . -B build -DENABLE_TESTS=ON

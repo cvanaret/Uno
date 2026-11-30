@@ -293,7 +293,7 @@ namespace uno {
          statistics.start_new_line();
          statistics.set("Status", "user termination");
          statistics.set("Time", Timer::format_to_seconds(statistics.timers.solve.get_elapsed_time()));
-         if (Logger::level == INFO) statistics.print_current_line();
+         if (Logger::level() == INFO) statistics.print_current_line();
          DEBUG << exception.what() << '\n';
          optimization_status = OptimizationStatus::USER_TERMINATION;
       }
@@ -302,7 +302,7 @@ namespace uno {
          statistics.start_new_line();
          statistics.set("Status", exception.what());
          statistics.set("Time", Timer::format_to_seconds(statistics.timers.solve.get_elapsed_time()));
-         if (Logger::level == INFO) statistics.print_current_line();
+         if (Logger::level() == INFO) statistics.print_current_line();
          DEBUG << exception.what() << '\n';
          optimization_status = OptimizationStatus::ALGORITHMIC_ERROR;
       }
@@ -387,7 +387,7 @@ namespace uno {
          this->method_description = this->globalization_mechanism->get_name();
 
          statistics.set("Time", Timer::format_to_seconds(statistics.timers.solve.get_elapsed_time()));
-         if (Logger::level == INFO) {
+         if (Logger::level() == INFO) {
             statistics.print_header();
             statistics.print_current_line();
          }

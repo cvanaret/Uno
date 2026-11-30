@@ -47,7 +47,7 @@ TEST(LBFGS, GradientScalingDoesNotAffectConvergence) {
       options.set_string("hessian_model", "LBFGS");
       options.set_bool("use_function_scaling", false);
       options.set_integer("max_iterations", 500);
-      Logger::level = SILENT;
+      Logger::set_level(SILENT);
       Uno uno;
       const Result result = uno.solve(model, options);
       ASSERT_EQ(result.optimization_status, OptimizationStatus::SUCCESS) << "sigma = " << sigma;

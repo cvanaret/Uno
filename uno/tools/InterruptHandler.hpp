@@ -5,6 +5,9 @@
 #define UNO_INTERRUPTHANDLER_H
 
 namespace uno {
+   // installs the SIGINT handler of Uno for the lifetime of the guard (a solve). A Ctrl+C interrupts the solves in
+   // progress. With concurrent solves, the handler is installed by the first guard and the previous handler is restored
+   // by the last one
    class InterruptGuard {
    public:
       InterruptGuard();
@@ -13,10 +16,6 @@ namespace uno {
       InterruptGuard& operator=(const InterruptGuard&) = delete;
 
       [[nodiscard]] static bool interrupt_requested();
-
-   private:
-      using Handler = void (*)(int);
-      Handler previous_handler;
    };
 } // namespace
 

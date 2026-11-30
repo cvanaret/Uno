@@ -94,7 +94,7 @@ namespace {
             evaluations(model),
             direction(this->subproblem.number_variables, this->subproblem.number_constraints),
             initial_point(this->subproblem.number_variables) {
-         Logger::level = SILENT;
+         Logger::set_level(SILENT);
          this->solver.initialize_memory(this->subproblem);
          this->iterate.primals[0] = 0.3;
          this->iterate.primals[1] = 0.4;
@@ -131,7 +131,7 @@ namespace {
       DefaultOptions::load(options);
       Presets::set(options, "filtersqp");
       options.set_string("QP_solver", "BQPD");
-      Logger::level = SILENT;
+      Logger::set_level(SILENT);
       return options;
    }
 } // namespace

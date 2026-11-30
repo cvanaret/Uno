@@ -54,7 +54,7 @@ TEST(BQPDQuadraticProgram, QuadraticFormUsesTheHessianOfTheQP) {
    if (SymmetricIndefiniteLinearSolverFactory::available_solvers().empty()) {
       GTEST_SKIP() << "the primal inertia correction requires a linear solver";
    }
-   Logger::level = SILENT;
+   Logger::set_level(SILENT);
    DenseTestModel model = convex_model();
    model.enable_hessian_operator();
    Options options;

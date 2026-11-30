@@ -13,10 +13,12 @@
 #include "../unopy.hpp"
 
 namespace uno {
+   // a Python exception raised by a solver callback (other than unopy.UserTermination) is stored in "callback_error",
+   // and stops the optimization (uno::UserTermination): optimize raises it once Uno returns
    class UnopyUserCallbacks: public UserCallbacks {
    public:
       UnopyUserCallbacks(std::optional<NotifyAcceptableIterateCallback>& notify_acceptable_iterate_callback,
-         std::optional<TerminationCallback>& termination_callback);
+         std::optional<TerminationCallback>& termination_callback, std::optional<py::error_already_set>& callback_error);
 
       void notify_acceptable_iterate(const Vector<double>& primals, const Multipliers& multipliers, double objective_multiplier,
             double primal_feasibility_residual, double stationarity_residual, double complementarity_residual) override;
@@ -27,6 +29,7 @@ namespace uno {
    protected:
       std::optional<NotifyAcceptableIterateCallback>& notify_acceptable_iterate_callback;
       std::optional<TerminationCallback>& termination_callback;
+      std::optional<py::error_already_set>& callback_error;
    };
 
    class UnoSolverWrapper {
@@ -55,6 +58,11 @@ namespace uno {
       std::unique_ptr<std::ostream> ostream;
       std::optional<NotifyAcceptableIterateCallback> notify_acceptable_iterate_callback{};
       std::optional<TerminationCallback> termination_callback{};
+      // an optimization is in progress: its logger stream and callbacks are in use
+      bool optimizing{false};
+
+      // throws if an optimization is in progress (e.g. if called from a callback)
+      void check_not_optimizing(const char* action) const;
    };
 } // namespace
 

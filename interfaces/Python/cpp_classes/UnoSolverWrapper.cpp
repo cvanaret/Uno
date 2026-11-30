@@ -4,9 +4,11 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include "UnoSolverWrapper.hpp"
 #include "model/Model.hpp"
+#include "optimization/UserTermination.hpp"
 #include "options/DefaultOptions.hpp"
 #include "options/Presets.hpp"
 #include "options/Options.hpp"
@@ -14,8 +16,9 @@
 
 namespace uno {
    UnopyUserCallbacks::UnopyUserCallbacks(std::optional<NotifyAcceptableIterateCallback>& notify_acceptable_iterate_callback,
-         std::optional<TerminationCallback>& termination_callback):
-      UserCallbacks(), notify_acceptable_iterate_callback(notify_acceptable_iterate_callback), termination_callback(termination_callback) { }
+         std::optional<TerminationCallback>& termination_callback, std::optional<py::error_already_set>& callback_error):
+      UserCallbacks(), notify_acceptable_iterate_callback(notify_acceptable_iterate_callback),
+      termination_callback(termination_callback), callback_error(callback_error) { }
 
    void UnopyUserCallbacks::notify_acceptable_iterate(const Vector<double>& primals, const Multipliers& multipliers,
          double objective_multiplier, double primal_feasibility_residual, double stationarity_residual, double complementarity_residual) {
@@ -24,9 +27,16 @@ namespace uno {
          const auto lower_bound_multipliers_py = input_view(multipliers.lower_bounds.data(), multipliers.lower_bounds.size());
          const auto upper_bound_multipliers_py = input_view(multipliers.upper_bounds.data(), multipliers.upper_bounds.size());
          const auto constraint_multipliers_py = input_view(multipliers.constraints.data(), multipliers.constraints.size());
-         (*this->notify_acceptable_iterate_callback)(primals_py, lower_bound_multipliers_py, upper_bound_multipliers_py,
-            constraint_multipliers_py, objective_multiplier, primal_feasibility_residual, stationarity_residual,
-            complementarity_residual);
+         try {
+            (*this->notify_acceptable_iterate_callback)(primals_py, lower_bound_multipliers_py, upper_bound_multipliers_py,
+               constraint_multipliers_py, objective_multiplier, primal_feasibility_residual, stationarity_residual,
+               complementarity_residual);
+         }
+         catch (const py::error_already_set& error) {
+            // raised by optimize
+            this->callback_error = error;
+            throw UserTermination();
+         }
       }
    }
 
@@ -38,9 +48,16 @@ namespace uno {
          const auto lower_bound_multipliers_py = input_view(multipliers.lower_bounds.data(), multipliers.lower_bounds.size());
          const auto upper_bound_multipliers_py = input_view(multipliers.upper_bounds.data(), multipliers.upper_bounds.size());
          const auto constraint_multipliers_py = input_view(multipliers.constraints.data(), multipliers.constraints.size());
-         return (*this->termination_callback)(primals_py, lower_bound_multipliers_py, upper_bound_multipliers_py,
-            constraint_multipliers_py, objective_multiplier, primal_feasibility_residual, stationarity_residual,
-            complementarity_residual);
+         try {
+            return (*this->termination_callback)(primals_py, lower_bound_multipliers_py, upper_bound_multipliers_py,
+               constraint_multipliers_py, objective_multiplier, primal_feasibility_residual, stationarity_residual,
+               complementarity_residual);
+         }
+         catch (const py::error_already_set& error) {
+            // raised by optimize
+            this->callback_error = error;
+            throw UserTermination();
+         }
       }
       return false;
    }
@@ -49,12 +66,8 @@ namespace uno {
       DefaultOptions::load(this->default_options);
    }
 
-   UnoSolverWrapper::~UnoSolverWrapper() {
-      // Logger holds a non-owning reference to *this->ostream. Repoint it at a process-lifetime sink now: the
-      // destructor body runs *before* stream_buffer/ostream are destroyed. Otherwise the next Logger write
-      // dereferences a freed ostream -> SIGSEGV in sentry
-      Logger::set_stream(std::cout);
-   }
+   // the logger refers to *this->ostream only during optimize (LoggerScope): nothing to reset
+   UnoSolverWrapper::~UnoSolverWrapper() = default;
 
    // single entry point for the preset, used by both set_preset and set_option("preset", ...)
    void UnoSolverWrapper::set_preset(std::string preset) {
@@ -78,28 +91,53 @@ namespace uno {
       this->preset_options = std::move(new_preset_options);
    }
 
+   void UnoSolverWrapper::check_not_optimizing(const char* action) const {
+      if (this->optimizing) {
+         throw std::runtime_error(std::string{action} + " cannot be called during the optimization of the solver");
+      }
+   }
+
    void UnoSolverWrapper::set_logger_stream(py::object python_stream) {
+      // the stream in use would be destroyed
+      this->check_not_optimizing("set_logger_stream");
       this->stream_buffer = std::make_unique<PythonStreamBuffer>(python_stream);
       this->stream = std::move(python_stream);  // keep Python object alive
       this->ostream = std::make_unique<std::ostream>(this->stream_buffer.get());
-      uno::Logger::set_stream(*this->ostream);
    }
 
    void UnoSolverWrapper::set_notify_acceptable_iterate_callback(NotifyAcceptableIterateCallback notify_acceptable_iterate_callback) {
+      // the callback in use would be destroyed
+      this->check_not_optimizing("set_notify_acceptable_iterate_callback");
       this->notify_acceptable_iterate_callback = std::move(notify_acceptable_iterate_callback);
    }
 
    void UnoSolverWrapper::set_termination_callback(TerminationCallback termination_callback) {
+      // the callback in use would be destroyed
+      this->check_not_optimizing("set_termination_callback");
       this->termination_callback = std::move(termination_callback);
    }
 
    Result UnoSolverWrapper::optimize(const PythonUserModel& user_model) {
+      this->check_not_optimizing("optimize");
+      // the logger stream and the callbacks cannot be replaced until the end of the optimization
+      struct OptimizingFlag {
+         bool& optimizing;
+         explicit OptimizingFlag(bool& optimizing): optimizing(optimizing) { this->optimizing = true; }
+         ~OptimizingFlag() { this->optimizing = false; }
+         OptimizingFlag(const OptimizingFlag&) = delete;
+         OptimizingFlag& operator=(const OptimizingFlag&) = delete;
+      };
+      const OptimizingFlag optimizing_flag{this->optimizing};
       // create an instance of PythonModel, a subclass of Model
       const PythonModel model{user_model};
 
+      // the output of the optimization goes to the logger stream of this solver (if any), with the logger level of its
+      // options; both are restored at the end of the optimization
+      const LoggerScope logger_scope(Logger::parse_level(this->user_options.get_string_optional("logger").value_or(
+         this->default_options.get_string("logger"))), this->ostream.get());
+
       // defaults -> preset -> user options
       Options full_options = this->default_options;
-      Logger::set_logger(this->user_options.get_string_optional("logger").value_or(this->default_options.get_string("logger")));
       const std::string preset = this->user_options.get_string_optional("preset").value_or(this->default_options.get_string("preset"));
       if (preset == "auto") {
          Presets::set(model, full_options, preset);
@@ -112,9 +150,14 @@ namespace uno {
       this->user_options.print("User options");
 
       // solve the model
-      UnopyUserCallbacks callbacks{this->notify_acceptable_iterate_callback, this->termination_callback};
+      std::optional<py::error_already_set> callback_error{};
+      UnopyUserCallbacks callbacks{this->notify_acceptable_iterate_callback, this->termination_callback, callback_error};
       Result result = this->uno_solver.solve(model, full_options, callbacks);
       Logger::flush(); // push a partial line (if any) to the Python stream
+      // an exception raised by a solver callback is raised by optimize
+      if (callback_error.has_value()) {
+         throw *callback_error;
+      }
       return result;
    }
 

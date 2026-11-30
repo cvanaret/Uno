@@ -85,17 +85,22 @@ namespace uno {
          }
       }, py::arg("option_name"), py::arg("option_value"))
 
-      .def("set_logger_stream", &UnoSolverWrapper::set_logger_stream)
+      .def("set_logger_stream", &UnoSolverWrapper::set_logger_stream, py::arg("stream"),
+         "Redirects the output of the optimizations of this solver to a stream (an object with a write method). Each "
+         "solver has its own stream: the output of solvers that have their own streams and are used concurrently does "
+         "not get mixed up. Raises RuntimeError during the optimization of this solver (e.g. from a callback).")
 
       .def("set_preset", &UnoSolverWrapper::set_preset, py::arg("preset_name"))
 
       .def("set_notify_acceptable_iterate_callback", [](UnoSolverWrapper& solver, NotifyAcceptableIterateCallback callback) {
          solver.set_notify_acceptable_iterate_callback(forward_user_termination(std::move(callback)));
-      })
+      }, "Sets the callback called at each acceptable iterate. Raises RuntimeError during the optimization of this "
+         "solver (e.g. from a callback).")
 
       .def("set_termination_callback", [](UnoSolverWrapper& solver, TerminationCallback callback) {
          solver.set_termination_callback(forward_user_termination(std::move(callback)));
-      })
+      }, "Sets the callback that stops the optimization when it returns True. Raises RuntimeError during the "
+         "optimization of this solver (e.g. from a callback).")
 
       .def("optimize", [](UnoSolverWrapper& solver, const PythonUserModel& user_model) {
          return solver.optimize(user_model);

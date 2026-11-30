@@ -50,7 +50,7 @@ namespace {
       options.set_double("acceptable_tolerance", 0.);
       options.set_integer("acceptable_iteration_threshold", 0);
       options.set_integer("max_iterations", 1000);
-      Logger::level = SILENT;
+      Logger::set_level(SILENT);
       return options;
    }
 
@@ -112,7 +112,7 @@ TEST(Stagnation, ReachableTolerancesStillGiveKKTPoint) {
    Options options;
    DefaultOptions::load(options);
    Presets::set(options, "ipopt");
-   Logger::level = SILENT;
+   Logger::set_level(SILENT);
    Uno uno;
    const Result result = uno.solve(model, options);
    EXPECT_EQ(result.optimization_status, OptimizationStatus::SUCCESS);

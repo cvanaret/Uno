@@ -47,7 +47,7 @@ namespace {
       Options options;
       DefaultOptions::load(options);
       Presets::set(options, preset);
-      Logger::level = SILENT;
+      Logger::set_level(SILENT);
       return options;
    }
 
