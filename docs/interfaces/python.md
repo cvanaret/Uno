@@ -152,7 +152,8 @@ def objective(x):
 ```
 `optimize` then returns the last accepted iterate with the status `OptimizationStatus.USER_TERMINATION`, and the
 callbacks are not called again. Any other exception raised in a model function is an evaluation error: Uno backtracks
-(line search) or reduces the trust-region radius, and evaluates the functions at another point.
+(line search) or reduces the trust-region radius, and evaluates the functions at another point. Any other exception
+raised in a solver callback (notify or termination) stops the optimization, and is raised by `optimize`.
 
 Uno mimics the state-of-the-art solvers filterSQP and IPOPT via presets:
 ```python

@@ -8,6 +8,7 @@
 #include <string>
 #include "UnoSolverWrapper.hpp"
 #include "model/Model.hpp"
+#include "optimization/UserTermination.hpp"
 #include "options/DefaultOptions.hpp"
 #include "options/Presets.hpp"
 #include "options/Options.hpp"
@@ -15,8 +16,9 @@
 
 namespace uno {
    UnopyUserCallbacks::UnopyUserCallbacks(std::optional<NotifyAcceptableIterateCallback>& notify_acceptable_iterate_callback,
-         std::optional<TerminationCallback>& termination_callback):
-      UserCallbacks(), notify_acceptable_iterate_callback(notify_acceptable_iterate_callback), termination_callback(termination_callback) { }
+         std::optional<TerminationCallback>& termination_callback, std::optional<py::error_already_set>& callback_error):
+      UserCallbacks(), notify_acceptable_iterate_callback(notify_acceptable_iterate_callback),
+      termination_callback(termination_callback), callback_error(callback_error) { }
 
    void UnopyUserCallbacks::notify_acceptable_iterate(const Vector<double>& primals, const Multipliers& multipliers,
          double objective_multiplier, double primal_feasibility_residual, double stationarity_residual, double complementarity_residual) {
@@ -25,9 +27,16 @@ namespace uno {
          const auto lower_bound_multipliers_py = input_view(multipliers.lower_bounds.data(), multipliers.lower_bounds.size());
          const auto upper_bound_multipliers_py = input_view(multipliers.upper_bounds.data(), multipliers.upper_bounds.size());
          const auto constraint_multipliers_py = input_view(multipliers.constraints.data(), multipliers.constraints.size());
-         (*this->notify_acceptable_iterate_callback)(primals_py, lower_bound_multipliers_py, upper_bound_multipliers_py,
-            constraint_multipliers_py, objective_multiplier, primal_feasibility_residual, stationarity_residual,
-            complementarity_residual);
+         try {
+            (*this->notify_acceptable_iterate_callback)(primals_py, lower_bound_multipliers_py, upper_bound_multipliers_py,
+               constraint_multipliers_py, objective_multiplier, primal_feasibility_residual, stationarity_residual,
+               complementarity_residual);
+         }
+         catch (const py::error_already_set& error) {
+            // raised by optimize
+            this->callback_error = error;
+            throw UserTermination();
+         }
       }
    }
 
@@ -39,9 +48,16 @@ namespace uno {
          const auto lower_bound_multipliers_py = input_view(multipliers.lower_bounds.data(), multipliers.lower_bounds.size());
          const auto upper_bound_multipliers_py = input_view(multipliers.upper_bounds.data(), multipliers.upper_bounds.size());
          const auto constraint_multipliers_py = input_view(multipliers.constraints.data(), multipliers.constraints.size());
-         return (*this->termination_callback)(primals_py, lower_bound_multipliers_py, upper_bound_multipliers_py,
-            constraint_multipliers_py, objective_multiplier, primal_feasibility_residual, stationarity_residual,
-            complementarity_residual);
+         try {
+            return (*this->termination_callback)(primals_py, lower_bound_multipliers_py, upper_bound_multipliers_py,
+               constraint_multipliers_py, objective_multiplier, primal_feasibility_residual, stationarity_residual,
+               complementarity_residual);
+         }
+         catch (const py::error_already_set& error) {
+            // raised by optimize
+            this->callback_error = error;
+            throw UserTermination();
+         }
       }
       return false;
    }
@@ -134,9 +150,14 @@ namespace uno {
       this->user_options.print("User options");
 
       // solve the model
-      UnopyUserCallbacks callbacks{this->notify_acceptable_iterate_callback, this->termination_callback};
+      std::optional<py::error_already_set> callback_error{};
+      UnopyUserCallbacks callbacks{this->notify_acceptable_iterate_callback, this->termination_callback, callback_error};
       Result result = this->uno_solver.solve(model, full_options, callbacks);
       Logger::flush(); // push a partial line (if any) to the Python stream
+      // an exception raised by a solver callback is raised by optimize
+      if (callback_error.has_value()) {
+         throw *callback_error;
+      }
       return result;
    }
 
