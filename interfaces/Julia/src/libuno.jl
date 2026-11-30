@@ -291,7 +291,7 @@ function uno_reset_solver_logger_stream(solver)
     @ccall libuno.uno_reset_solver_logger_stream(solver::Ptr{Cvoid})::Bool
 end
 
-function uno_optimize(solver, model)
+function _uno_optimize(solver, model)
     @ccall libuno.uno_optimize(solver::Ptr{Cvoid}, model::Ptr{Cvoid})::Int32
 end
 
