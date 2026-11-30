@@ -226,7 +226,7 @@ Both callbacks receive the iterate in the space of the model (its numbers of var
 slack or elastic variables that Uno may introduce), with multipliers in the Lagrangian sign convention of the model, as
 returned by the result getters.
 
-Setting the logger stream callback of the solver: the output of the functions that take this solver as argument (`uno_optimize`, the options and the result functions) goes to this callback. Each solver has its own logger: the output of solvers used concurrently from different threads does not get mixed up:
+Setting the logger stream callback of the solver: the output of the functions that take this solver as argument (`uno_optimize`, the options and the result functions) goes to this callback. Each solver has its own logger: the output of solvers that have their own logger streams and are used concurrently from different threads does not get mixed up:
 ```c
 uno_set_solver_logger_stream_callback(solver, logger_stream_callback, user_data);
 ```
@@ -236,7 +236,9 @@ and reset it (the output of the solver then goes to the default logger stream):
 uno_reset_solver_logger_stream(solver);
 ```
 
-The default logger stream is shared by all the solvers that have no logger stream of their own. Setting the default logger stream callback:
+The logger stream and the callbacks of a solver cannot be replaced during its optimization (e.g. from a callback): the functions fail and return `false`.
+
+The default logger stream is shared by all the solvers that have no logger stream of their own, and is not synchronized: solvers that run concurrently on different threads must have their own logger streams. Setting the default logger stream callback:
 ```c
 uno_set_logger_stream_callback(logger_stream_callback, user_data);
 ```

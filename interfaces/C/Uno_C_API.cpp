@@ -412,13 +412,17 @@ public:
          logger_stream_callback(logger_stream_callback), user_data(user_data) {
       // allocate output buffer and set stream buffer pointer
       this->buffer = new char[buffer_size];
+      this->flushed_output = new char[buffer_size];
       this->setp(this->buffer, this->buffer + buffer_size - 1);
    }
    ~CStreamBuffer() override {
       // flush remaining data and release buffer memory
       this->sync();
       delete[] this->buffer;
+      delete[] this->flushed_output;
    }
+   CStreamBuffer(const CStreamBuffer&) = delete;
+   CStreamBuffer& operator=(const CStreamBuffer&) = delete;
 
 protected:
    // called on buffer overflow
@@ -440,27 +444,42 @@ private:
    uno_logger_stream_callback logger_stream_callback;
    void* user_data;
    char* buffer;
+   // the output passed to the callback by the outermost flush (no allocation, e.g. when flushed by the destructor)
+   char* flushed_output;
+   bool flushing{false};
 
-   // flush buffer to the logger callback
-   int flush_buffer() {
+   // flush buffer to the logger callback. The pending output is taken out of the buffer before the callback is called:
+   // the callback may write to the logger (this stream) again, which must not see or flush the same output
+   int flush_buffer() noexcept {
       // check for invalid stream callback
       if (!this->logger_stream_callback) {
          return -1;
       }
       const std::ptrdiff_t current_used_buffer_size = this->pptr() - this->pbase();
-      if (current_used_buffer_size > 0) {
-         // take the pending output out of the buffer before calling the callback: the callback may write to the logger
-         // (this stream) again, which must not see or flush the same output
-         const std::string output(this->pbase(), static_cast<std::size_t>(current_used_buffer_size));
-         this->pbump(static_cast<int>(-current_used_buffer_size));
-         // call user logger callback
-         const uno_int callback_result = this->logger_stream_callback(output.data(), static_cast<uno_int>(output.size()),
-            this->user_data);
-         if (callback_result != static_cast<uno_int>(output.size())) {
-            return -1;
-         }
+      if (current_used_buffer_size <= 0) {
+         return 0;
       }
-      return 0;
+      const auto size = static_cast<std::size_t>(current_used_buffer_size);
+      if (!this->flushing) {
+         std::copy(this->pbase(), this->pptr(), this->flushed_output);
+         this->pbump(static_cast<int>(-current_used_buffer_size));
+         this->flushing = true;
+         const uno_int callback_result = this->logger_stream_callback(this->flushed_output, static_cast<uno_int>(size),
+            this->user_data);
+         this->flushing = false;
+         return (callback_result == static_cast<uno_int>(size)) ? 0 : -1;
+      }
+      // flush by the callback itself (it writes to the logger): flushed_output is in use
+      try {
+         const std::string output(this->pbase(), size);
+         this->pbump(static_cast<int>(-current_used_buffer_size));
+         const uno_int callback_result = this->logger_stream_callback(output.data(), static_cast<uno_int>(size),
+            this->user_data);
+         return (callback_result == static_cast<uno_int>(size)) ? 0 : -1;
+      }
+      catch (...) {
+         return -1;
+      }
    }
 };
 
@@ -487,6 +506,8 @@ struct Solver {
    std::unique_ptr<COStream> logger_stream{};
    std::unique_ptr<Result> result{}; // the result of the last optimization, if it succeeded
    bool options_consistent_with_solve{false}; // is true only after the solve, false whenever new options are set
+   // an optimization with this solver is in progress (its callbacks and logger stream are in use)
+   bool optimizing{false};
    // the options used by the last solve (defaults -> preset, including the values picked by the "auto" preset -> user).
    // Valid only if options_consistent_with_solve
    Options solve_options{};
@@ -505,6 +526,19 @@ namespace {
       }
       catch (...) {
       }
+   }
+
+   // checks the solver, then runs function(solver) with the logger stream of the solver installed: everything written
+   // by the function (e.g. a warning about another argument) goes to the stream of the solver
+   template <typename Status, typename Function>
+   Status with_solver(void* solver, Status invalid_status, Function&& function) noexcept {
+      if (solver == nullptr) {
+         report_error("Please specify a valid solver.");
+         return invalid_status;
+      }
+      Solver& uno_solver = *static_cast<Solver*>(solver);
+      const LoggerScope logger_scope = solver_logger_scope(uno_solver);
+      return function(uno_solver);
    }
 
    // runs a function and returns its value, or "failure_value" if it throws: no exception crosses the C interface
@@ -1047,63 +1081,60 @@ namespace {
    }
 
    // modifies a copy of the user options, then commits it: if any step fails, the options of the solver are unchanged
+   // (called with the logger stream of the solver installed: see with_solver)
    template <typename Modifier>
-   uno_int modify_user_options(void* solver, Modifier&& modify) noexcept {
-      if (solver == nullptr) {
-         report_error("Please specify a valid solver.");
-         return UNO_OPTIONS_INVALID_ARGUMENT;
-      }
-      Solver* uno_solver = static_cast<Solver*>(solver);
-      const LoggerScope logger_scope = solver_logger_scope(*uno_solver);
+   uno_int modify_user_options(Solver& solver, Modifier&& modify) noexcept {
       return guard_options([&]() {
-         Options user_options = uno_solver->user_options;
+         Options user_options = solver.user_options;
          modify(user_options);
-         Options preset_options = compute_preset_options(user_options, uno_solver->default_options);
+         Options preset_options = compute_preset_options(user_options, solver.default_options);
          // commit
-         uno_solver->user_options = std::move(user_options);
-         uno_solver->preset_options = std::move(preset_options);
-         uno_solver->options_consistent_with_solve = false;
-         uno_solver->solve_options = Options{};
+         solver.user_options = std::move(user_options);
+         solver.preset_options = std::move(preset_options);
+         solver.options_consistent_with_solve = false;
+         solver.solve_options = Options{};
       });
    }
 
-   // sets a particular option
+   // sets a particular option. "option_value_valid" is false for a null option value
    template <typename Setter>
-   uno_int set_user_option(void* solver, const char* option_name, Setter&& setter) noexcept {
-      if (option_name == nullptr) {
-         report_error("Please specify a valid option name.");
-         return UNO_OPTIONS_INVALID_ARGUMENT;
-      }
-      return modify_user_options(solver, [&](Options& options) {
-         setter(options, std::string{option_name});
+   uno_int set_user_option(void* solver, const char* option_name, bool option_value_valid, Setter&& setter) noexcept {
+      return with_solver(solver, UNO_OPTIONS_INVALID_ARGUMENT, [&](Solver& uno_solver) -> uno_int {
+         if (option_name == nullptr) {
+            report_error("Please specify a valid option name.");
+            return UNO_OPTIONS_INVALID_ARGUMENT;
+         }
+         if (!option_value_valid) {
+            report_error("Please specify a valid option value.");
+            return UNO_OPTIONS_INVALID_ARGUMENT;
+         }
+         return modify_user_options(uno_solver, [&](Options& options) {
+            setter(options, std::string{option_name});
+         });
       });
    }
 } // namespace
 
 uno_int uno_set_solver_integer_option(void* solver, const char* option_name, uno_int option_value) UNO_NOEXCEPT {
-   return set_user_option(solver, option_name, [&](Options& options, const std::string& name) {
+   return set_user_option(solver, option_name, true, [&](Options& options, const std::string& name) {
       options.set_integer(name, option_value);
    });
 }
 
 uno_int uno_set_solver_double_option(void* solver, const char* option_name, double option_value) UNO_NOEXCEPT {
-   return set_user_option(solver, option_name, [&](Options& options, const std::string& name) {
+   return set_user_option(solver, option_name, true, [&](Options& options, const std::string& name) {
       options.set_double(name, option_value);
    });
 }
 
 uno_int uno_set_solver_bool_option(void* solver, const char* option_name, bool option_value) UNO_NOEXCEPT {
-   return set_user_option(solver, option_name, [&](Options& options, const std::string& name) {
+   return set_user_option(solver, option_name, true, [&](Options& options, const std::string& name) {
       options.set_bool(name, option_value);
    });
 }
 
 uno_int uno_set_solver_string_option(void* solver, const char* option_name, const char* option_value) UNO_NOEXCEPT {
-   if (option_value == nullptr) {
-      report_error("Please specify a valid option value.");
-      return UNO_OPTIONS_INVALID_ARGUMENT;
-   }
-   return set_user_option(solver, option_name, [&](Options& options, const std::string& name) {
+   return set_user_option(solver, option_name, option_value != nullptr, [&](Options& options, const std::string& name) {
       options.set_string(name, std::string{option_value});
    });
 }
@@ -1186,37 +1217,42 @@ void uno_options_destroy_iterator(uno_options_iterator* iterator) UNO_NOEXCEPT {
 }
 
 uno_int uno_load_solver_option_file(void* solver, const char* file_name) UNO_NOEXCEPT {
-   if (file_name == nullptr) {
-      report_error("Please specify a valid option file name.");
-      return UNO_OPTIONS_INVALID_ARGUMENT;
-   }
-   return modify_user_options(solver, [&](Options& options) {
-      Options::load_option_file(options, file_name);
+   return with_solver(solver, UNO_OPTIONS_INVALID_ARGUMENT, [&](Solver& uno_solver) -> uno_int {
+      if (file_name == nullptr) {
+         report_error("Please specify a valid option file name.");
+         return UNO_OPTIONS_INVALID_ARGUMENT;
+      }
+      return modify_user_options(uno_solver, [&](Options& options) {
+         Options::load_option_file(options, file_name);
+      });
    });
 }
 
 uno_int uno_set_solver_preset(void* solver, const char* preset_name) UNO_NOEXCEPT {
-   if (preset_name == nullptr) {
-      report_error("Please specify a valid preset.");
-      return UNO_OPTIONS_INVALID_ARGUMENT;
-   }
-   return modify_user_options(solver, [&](Options& options) {
-      options.set_string("preset", std::string{preset_name});
+   return with_solver(solver, UNO_OPTIONS_INVALID_ARGUMENT, [&](Solver& uno_solver) -> uno_int {
+      if (preset_name == nullptr) {
+         report_error("Please specify a valid preset.");
+         return UNO_OPTIONS_INVALID_ARGUMENT;
+      }
+      return modify_user_options(uno_solver, [&](Options& options) {
+         options.set_string("preset", std::string{preset_name});
+      });
    });
 }
 
 bool uno_set_solver_callbacks(void* solver, uno_notify_acceptable_iterate_callback notify_acceptable_iterate_callback,
       uno_termination_callback termination_callback, void* user_data) UNO_NOEXCEPT {
-   return guard(false, [&]() -> bool {
-      if (solver == nullptr) {
-         WARNING << "Please specify a valid solver."  << std::endl;
+   return with_solver(solver, false, [&](Solver& uno_solver) -> bool {
+      if (uno_solver.optimizing) {
+         report_error("The callbacks of a solver cannot be replaced during its optimization.");
          return false;
       }
-      Solver* uno_solver = static_cast<Solver*>(solver);
-      // replaces (and deletes) the previous callbacks
-      uno_solver->user_callbacks = std::make_unique<CUserCallbacks>(notify_acceptable_iterate_callback,
-         termination_callback, user_data);
-      return true;
+      return guard(false, [&]() -> bool {
+         // replaces (and deletes) the previous callbacks
+         uno_solver.user_callbacks = std::make_unique<CUserCallbacks>(notify_acceptable_iterate_callback,
+            termination_callback, user_data);
+         return true;
+      });
    });
 }
 
@@ -1246,13 +1282,18 @@ bool uno_set_solver_logger_stream_callback(void* solver, uno_logger_stream_callb
       report_error("Please specify a valid solver.");
       return false;
    }
-   if (logger_stream_callback == nullptr) {
-      report_error("Please specify a valid logger stream callback.");
+   Solver& uno_solver = *static_cast<Solver*>(solver);
+   if (logger_stream_callback == nullptr || uno_solver.optimizing) {
+      const LoggerScope logger_scope = solver_logger_scope(uno_solver);
+      // during the optimization, the stream in use would be destroyed
+      report_error((logger_stream_callback == nullptr) ? "Please specify a valid logger stream callback." :
+         "The logger stream of a solver cannot be replaced during its optimization.");
       return false;
    }
+   // (no logger scope: the stream of the solver is replaced)
    return guard(false, [&]() -> bool {
       // replaces (and flushes and deletes) the previous stream
-      static_cast<Solver*>(solver)->logger_stream = std::make_unique<COStream>(logger_stream_callback, user_data);
+      uno_solver.logger_stream = std::make_unique<COStream>(logger_stream_callback, user_data);
       return true;
    });
 }
@@ -1262,8 +1303,15 @@ bool uno_reset_solver_logger_stream(void* solver) UNO_NOEXCEPT {
       report_error("Please specify a valid solver.");
       return false;
    }
+   Solver& uno_solver = *static_cast<Solver*>(solver);
+   if (uno_solver.optimizing) {
+      // the stream in use would be destroyed
+      const LoggerScope logger_scope = solver_logger_scope(uno_solver);
+      report_error("The logger stream of a solver cannot be replaced during its optimization.");
+      return false;
+   }
    return guard(false, [&]() -> bool {
-      static_cast<Solver*>(solver)->logger_stream.reset();
+      uno_solver.logger_stream.reset();
       return true;
    });
 }
@@ -1277,6 +1325,19 @@ uno_int uno_optimize(void* solver, void* model) UNO_NOEXCEPT {
    // the output of the optimization goes to the logger stream of the solver (if any). The logger level set by the
    // options applies to this optimization only
    const LoggerScope logger_scope = solver_logger_scope(*uno_solver);
+   if (uno_solver->optimizing) {
+      report_error("A solver cannot be used by another optimization during its optimization.");
+      return UNO_OPTIMIZE_INVALID_ARGUMENT;
+   }
+   // the callbacks and the logger stream of the solver cannot be replaced until the end of the optimization
+   struct OptimizingFlag {
+      bool& optimizing;
+      explicit OptimizingFlag(bool& optimizing): optimizing(optimizing) { this->optimizing = true; }
+      ~OptimizingFlag() { this->optimizing = false; }
+      OptimizingFlag(const OptimizingFlag&) = delete;
+      OptimizingFlag& operator=(const OptimizingFlag&) = delete;
+   };
+   const OptimizingFlag optimizing_flag{uno_solver->optimizing};
    // the result of a previous optimization does not correspond to this optimization
    uno_solver->result.reset();
    uno_solver->options_consistent_with_solve = false;
@@ -1437,77 +1498,81 @@ uno_int uno_get_solver_string_option(void* solver, const char* option_name, cons
 namespace {
    // checks the arguments and gets the result of the last optimization. If there is no result (e.g. before the first
    // optimization), returns UNO_RESULT_NOT_AVAILABLE without a message: this is a state, not an error
-   uno_int get_result(void* solver, bool valid_output, const Result*& result) noexcept {
-      if (solver == nullptr) {
-         report_error("Please specify a valid solver.");
-         return UNO_RESULT_INVALID_ARGUMENT;
-      }
+   // (called with the logger stream of the solver installed: see with_solver)
+   uno_int get_result(const Solver& solver, bool valid_output, const Result*& result) noexcept {
       if (!valid_output) {
-         const LoggerScope logger_scope = solver_logger_scope(*static_cast<const Solver*>(solver));
          report_error("Please specify a valid pointer to the value.");
          return UNO_RESULT_INVALID_ARGUMENT;
       }
-      result = static_cast<const Solver*>(solver)->result.get();
+      result = solver.result.get();
       return (result != nullptr) ? UNO_RESULT_SUCCESS : UNO_RESULT_NOT_AVAILABLE;
    }
 
    // gets a member of the result of the last optimization
    template <typename T, typename Member>
    uno_int get_result_value(void* solver, T* value, const Member Result::* member) noexcept {
-      const Result* result{nullptr};
-      const uno_int status = get_result(solver, value != nullptr, result);
-      if (status == UNO_RESULT_SUCCESS) {
-         *value = static_cast<T>(result->*member);
-      }
-      return status;
+      return with_solver(solver, UNO_RESULT_INVALID_ARGUMENT, [&](const Solver& uno_solver) -> uno_int {
+         const Result* result{nullptr};
+         const uno_int status = get_result(uno_solver, value != nullptr, result);
+         if (status == UNO_RESULT_SUCCESS) {
+            *value = static_cast<T>(result->*member);
+         }
+         return status;
+      });
    }
 
    // gets one component of a vector of the result, whose size is "size"
    uno_int get_result_component(void* solver, uno_int index, double* value, Vector<double> Result::* vector,
          const size_t Result::* size) noexcept {
-      const Result* result{nullptr};
-      const uno_int status = get_result(solver, value != nullptr, result);
-      if (status != UNO_RESULT_SUCCESS) {
-         return status;
-      }
-      // shift the index with the base indexing
-      index -= result->base_indexing;
-      if (index < 0 || result->*size <= static_cast<size_t>(index)) {
-         report_error("The index is not valid.");
-         return UNO_RESULT_INVALID_INDEX;
-      }
-      *value = (result->*vector)[static_cast<size_t>(index)];
-      return UNO_RESULT_SUCCESS;
+      return with_solver(solver, UNO_RESULT_INVALID_ARGUMENT, [&](const Solver& uno_solver) -> uno_int {
+         const Result* result{nullptr};
+         const uno_int status = get_result(uno_solver, value != nullptr, result);
+         if (status != UNO_RESULT_SUCCESS) {
+            return status;
+         }
+         // shift the index with the base indexing
+         const uno_int shifted_index = index - result->base_indexing;
+         if (shifted_index < 0 || result->*size <= static_cast<size_t>(shifted_index)) {
+            report_error("The index is not valid.");
+            return UNO_RESULT_INVALID_INDEX;
+         }
+         *value = (result->*vector)[static_cast<size_t>(shifted_index)];
+         return UNO_RESULT_SUCCESS;
+      });
    }
 
    // copies a vector of the result, whose size is "size". A null pointer is allowed for an empty vector
    uno_int get_result_vector(void* solver, double* values, Vector<double> Result::* vector,
          const size_t Result::* size) noexcept {
-      const Result* result{nullptr};
-      const uno_int status = get_result(solver, true, result);
-      if (status != UNO_RESULT_SUCCESS) {
-         return status;
-      }
-      const size_t number_values = result->*size;
-      if (values == nullptr && 0 < number_values) {
-         report_error("Please specify a valid pointer to the values.");
-         return UNO_RESULT_INVALID_ARGUMENT;
-      }
-      const Vector<double>& result_vector = result->*vector;
-      for (size_t index: Range(number_values)) {
-         values[index] = result_vector[index];
-      }
-      return UNO_RESULT_SUCCESS;
+      return with_solver(solver, UNO_RESULT_INVALID_ARGUMENT, [&](const Solver& uno_solver) -> uno_int {
+         const Result* result{nullptr};
+         const uno_int status = get_result(uno_solver, true, result);
+         if (status != UNO_RESULT_SUCCESS) {
+            return status;
+         }
+         const size_t number_values = result->*size;
+         if (values == nullptr && 0 < number_values) {
+            report_error("Please specify a valid pointer to the values.");
+            return UNO_RESULT_INVALID_ARGUMENT;
+         }
+         const Vector<double>& result_vector = result->*vector;
+         for (size_t index: Range(number_values)) {
+            values[index] = result_vector[index];
+         }
+         return UNO_RESULT_SUCCESS;
+      });
    }
 } // namespace
 
 uno_int uno_get_method_description(void* solver, const char** method_description) UNO_NOEXCEPT {
-   const Result* result{nullptr};
-   const uno_int status = get_result(solver, method_description != nullptr, result);
-   if (status == UNO_RESULT_SUCCESS) {
-      *method_description = static_cast<const Solver*>(solver)->solver->get_method_description().c_str();
-   }
-   return status;
+   return with_solver(solver, UNO_RESULT_INVALID_ARGUMENT, [&](const Solver& uno_solver) -> uno_int {
+      const Result* result{nullptr};
+      const uno_int status = get_result(uno_solver, method_description != nullptr, result);
+      if (status == UNO_RESULT_SUCCESS) {
+         *method_description = uno_solver.solver->get_method_description().c_str();
+      }
+      return status;
+   });
 }
 
 uno_int uno_get_optimization_status(void* solver, uno_int* optimization_status) UNO_NOEXCEPT {
@@ -1581,12 +1646,14 @@ uno_int uno_get_number_iterations(void* solver, uno_int* number_iterations) UNO_
 }
 
 uno_int uno_get_cpu_time(void* solver, double* cpu_time) UNO_NOEXCEPT {
-   const Result* result{nullptr};
-   const uno_int status = get_result(solver, cpu_time != nullptr, result);
-   if (status == UNO_RESULT_SUCCESS) {
-      *cpu_time = result->timers.solve.get_duration();
-   }
-   return status;
+   return with_solver(solver, UNO_RESULT_INVALID_ARGUMENT, [&](const Solver& uno_solver) -> uno_int {
+      const Result* result{nullptr};
+      const uno_int status = get_result(uno_solver, cpu_time != nullptr, result);
+      if (status == UNO_RESULT_SUCCESS) {
+         *cpu_time = result->timers.solve.get_duration();
+      }
+      return status;
+   });
 }
 
 uno_int uno_get_number_objective_evaluations(void* solver, uno_int* number_evaluations) UNO_NOEXCEPT {

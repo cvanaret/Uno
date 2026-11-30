@@ -384,14 +384,15 @@ extern "C" {
    uno_int uno_set_solver_preset(void* solver, const char* preset_name) UNO_NOEXCEPT;
 
    // [optional]
-   // sets the user callbacks for solver.
+   // sets the user callbacks for solver. Fails if called during uno_optimize with this solver (e.g. from a callback).
    // returns true if it succeeded, false otherwise.
    bool uno_set_solver_callbacks(void* solver, uno_notify_acceptable_iterate_callback notify_acceptable_iterate_callback,
       uno_termination_callback termination_callback, void* user_data) UNO_NOEXCEPT;
 
    // [optional]
    // sets the default logger stream callback, shared by all the solvers that have no logger stream of their own
-   // (see uno_set_solver_logger_stream_callback).
+   // (see uno_set_solver_logger_stream_callback). The default logger stream is not synchronized: solvers that run
+   // concurrently on different threads must have their own logger streams.
    // returns true if it succeeded, false otherwise.
    bool uno_set_logger_stream_callback(uno_logger_stream_callback logger_stream_callback, void* user_data) UNO_NOEXCEPT;
 
@@ -403,17 +404,19 @@ extern "C" {
    // [optional]
    // sets the logger stream callback of the solver: the output of the functions that take this solver as argument
    // (uno_optimize, the options and the result functions) goes to this callback instead of the default logger stream
-   // (uno_set_logger_stream_callback). Each solver has its own logger: the output of solvers used concurrently from
-   // different threads does not get mixed up. The other functions (e.g. the model functions) write to the stream of the
-   // solver whose function runs on the current thread (e.g. from a callback during uno_optimize), otherwise to the
-   // default logger stream. Must not be called from a callback during uno_optimize with this solver.
+   // (uno_set_logger_stream_callback). Each solver has its own logger: the output of solvers that have their own logger
+   // streams and are used concurrently from different threads does not get mixed up. The other functions (e.g. the
+   // model functions) write to the stream of the solver whose function runs on the current thread (e.g. from a callback
+   // during uno_optimize), otherwise to the default logger stream. A solver without a logger stream of its own writes
+   // to the default logger stream, also when it is used within a function of another solver (e.g. from a callback).
+   // Fails if called during uno_optimize with this solver (e.g. from a callback): the stream in use would be destroyed.
    // returns true if it succeeded, false otherwise.
    bool uno_set_solver_logger_stream_callback(void* solver, uno_logger_stream_callback logger_stream_callback,
       void* user_data) UNO_NOEXCEPT;
 
    // [optional]
    // resets the logger stream of the solver: its output goes to the default logger stream.
-   // Must not be called from a callback during uno_optimize with this solver.
+   // Fails if called during uno_optimize with this solver (e.g. from a callback).
    // returns true if it succeeded, false otherwise.
    bool uno_reset_solver_logger_stream(void* solver) UNO_NOEXCEPT;
 

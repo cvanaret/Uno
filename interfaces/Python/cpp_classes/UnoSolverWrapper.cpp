@@ -4,6 +4,7 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include "UnoSolverWrapper.hpp"
 #include "model/Model.hpp"
@@ -74,21 +75,43 @@ namespace uno {
       this->preset_options = std::move(new_preset_options);
    }
 
+   void UnoSolverWrapper::check_not_optimizing(const char* action) const {
+      if (this->optimizing) {
+         throw std::runtime_error(std::string{action} + " cannot be called during the optimization of the solver");
+      }
+   }
+
    void UnoSolverWrapper::set_logger_stream(py::object python_stream) {
+      // the stream in use would be destroyed
+      this->check_not_optimizing("set_logger_stream");
       this->stream_buffer = std::make_unique<PythonStreamBuffer>(python_stream);
       this->stream = std::move(python_stream);  // keep Python object alive
       this->ostream = std::make_unique<std::ostream>(this->stream_buffer.get());
    }
 
    void UnoSolverWrapper::set_notify_acceptable_iterate_callback(NotifyAcceptableIterateCallback notify_acceptable_iterate_callback) {
+      // the callback in use would be destroyed
+      this->check_not_optimizing("set_notify_acceptable_iterate_callback");
       this->notify_acceptable_iterate_callback = std::move(notify_acceptable_iterate_callback);
    }
 
    void UnoSolverWrapper::set_termination_callback(TerminationCallback termination_callback) {
+      // the callback in use would be destroyed
+      this->check_not_optimizing("set_termination_callback");
       this->termination_callback = std::move(termination_callback);
    }
 
    Result UnoSolverWrapper::optimize(const PythonUserModel& user_model) {
+      this->check_not_optimizing("optimize");
+      // the logger stream and the callbacks cannot be replaced until the end of the optimization
+      struct OptimizingFlag {
+         bool& optimizing;
+         explicit OptimizingFlag(bool& optimizing): optimizing(optimizing) { this->optimizing = true; }
+         ~OptimizingFlag() { this->optimizing = false; }
+         OptimizingFlag(const OptimizingFlag&) = delete;
+         OptimizingFlag& operator=(const OptimizingFlag&) = delete;
+      };
+      const OptimizingFlag optimizing_flag{this->optimizing};
       // create an instance of PythonModel, a subclass of Model
       const PythonModel model{user_model};
 

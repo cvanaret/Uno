@@ -55,6 +55,11 @@ namespace uno {
       std::unique_ptr<std::ostream> ostream;
       std::optional<NotifyAcceptableIterateCallback> notify_acceptable_iterate_callback{};
       std::optional<TerminationCallback> termination_callback{};
+      // an optimization is in progress: its logger stream and callbacks are in use
+      bool optimizing{false};
+
+      // throws if an optimization is in progress (e.g. if called from a callback)
+      void check_not_optimizing(const char* action) const;
    };
 } // namespace
 
