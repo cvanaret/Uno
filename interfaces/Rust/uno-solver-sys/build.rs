@@ -1,0 +1,215 @@
+// Copyright (c) 2026 Charlie Vanaret
+// Licensed under the MIT license. See LICENSE file in the project directory for details.
+
+// Finds the Uno shared library (libuno), in this order:
+// 1. UNO_LIB_DIR: the directory that contains libuno (e.g. your own build of Uno);
+// 2. with the "download" feature (default):
+//    - UNO_BINARIES: a local archive of the Uno binaries (e.g. for an offline build), or
+//    - the prebuilt binaries of the GitHub release whose version is that of the bindings (src/ffi.rs), downloaded
+//      with curl and extracted with tar (or unzip) into OUT_DIR;
+// 3. otherwise: /usr/local/lib.
+//
+// The directory of libuno is passed to the dependent build scripts (DEP_UNO_LIB_DIR) and to the crate
+// (uno_solver_sys::LIBRARY_DIR). `cargo run` and `cargo test` find a downloaded libuno at runtime.
+
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const RELEASES_URL: &str = "https://github.com/cvanaret/Uno/releases/download";
+
+fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=src/ffi.rs");
+    for variable in ["UNO_LIB_DIR", "UNO_BINARIES", "UNO_BINARIES_URL", "DOCS_RS"] {
+        println!("cargo:rerun-if-env-changed={variable}");
+    }
+
+    // docs.rs: no network access, nothing is linked
+    if env::var_os("DOCS_RS").is_some() {
+        return;
+    }
+
+    let lib_dir = match env::var("UNO_LIB_DIR") {
+        Ok(lib_dir) => PathBuf::from(lib_dir),
+        Err(_) if env::var_os("CARGO_FEATURE_DOWNLOAD").is_some() => {
+            prebuilt_binaries().unwrap_or_else(|error| panic!("\n\nuno-solver-sys: {error}\n\n"))
+        }
+        Err(_) => {
+            println!(
+                "cargo:warning=uno-solver-sys: the feature \"download\" is disabled and UNO_LIB_DIR is not set: libuno \
+                 is expected in /usr/local/lib"
+            );
+            PathBuf::from("/usr/local/lib")
+        }
+    };
+
+    println!("cargo:rustc-link-search=native={}", lib_dir.display());
+    // metadata for the dependent build scripts (DEP_UNO_LIB_DIR) and for the crate (LIBRARY_DIR)
+    println!("cargo:lib_dir={}", lib_dir.display());
+    println!("cargo:rustc-env=UNO_SOLVER_SYS_LIBRARY_DIR={}", lib_dir.display());
+    // the examples of this crate find libuno at runtime (does not propagate to dependent crates)
+    if env::var("CARGO_CFG_TARGET_FAMILY").as_deref() == Ok("unix") {
+        println!("cargo:rustc-link-arg=-Wl,-rpath,{}", lib_dir.display());
+    }
+}
+
+// the version of Uno whose header the bindings were generated from
+fn bindings_version() -> Result<String, String> {
+    let ffi = fs::read_to_string("src/ffi.rs").map_err(|error| format!("cannot read src/ffi.rs: {error}"))?;
+    let component = |name: &str| -> Result<String, String> {
+        let prefix = format!("pub const {name}: uno_int = ");
+        ffi.lines()
+            .find_map(|line| line.strip_prefix(&prefix))
+            .and_then(|value| value.strip_suffix(';'))
+            .map(str::to_owned)
+            .ok_or_else(|| format!("cannot find {name} in src/ffi.rs"))
+    };
+    Ok(format!(
+        "{}.{}.{}",
+        component("UNO_VERSION_MAJOR")?,
+        component("UNO_VERSION_MINOR")?,
+        component("UNO_VERSION_PATCH")?
+    ))
+}
+
+// the platform of the release binaries (BinaryBuilder triplet) and the extension of the archive
+fn release_platform() -> Result<(&'static str, &'static str), String> {
+    let arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
+    let os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
+    match (arch.as_str(), os.as_str(), target_env.as_str()) {
+        ("x86_64", "linux", "gnu") => Ok(("x86_64-linux-gnu-cxx11", "tar.gz")),
+        ("aarch64", "linux", "gnu") => Ok(("aarch64-linux-gnu-cxx11", "tar.gz")),
+        ("x86_64", "macos", _) => Ok(("x86_64-apple-darwin-cxx11", "tar.gz")),
+        ("aarch64", "macos", _) => Ok(("aarch64-apple-darwin-cxx11", "tar.gz")),
+        ("x86_64", "windows", _) => Ok(("x86_64-w64-mingw32-cxx11", "zip")),
+        _ => Err(format!(
+            "no prebuilt Uno binaries for the target {}. Build Uno from source and set UNO_LIB_DIR to the directory \
+             that contains libuno",
+            env::var("TARGET").unwrap_or_default()
+        )),
+    }
+}
+
+// downloads (or reuses) and extracts the release binaries; returns the directory that contains libuno
+fn prebuilt_binaries() -> Result<PathBuf, String> {
+    let version = bindings_version()?;
+    let (platform, extension) = release_platform()?;
+    let out_dir = PathBuf::from(env::var("OUT_DIR").map_err(|_| "OUT_DIR is not set".to_string())?);
+    let install_dir = out_dir.join(format!("uno-v{version}-{platform}"));
+    let lib_dir = install_dir.join("lib");
+    // the source of the binaries: reused if already extracted from the same source
+    let source = match env::var("UNO_BINARIES") {
+        Ok(archive) => archive,
+        Err(_) => {
+            let base_url = env::var("UNO_BINARIES_URL").unwrap_or_else(|_| RELEASES_URL.to_string());
+            format!("{base_url}/v{version}/Uno_binaries.v{version}.{platform}.{extension}")
+        }
+    };
+    let complete = install_dir.join(".complete");
+    if fs::read_to_string(&complete).is_ok_and(|previous| previous == source) {
+        return Ok(lib_dir);
+    }
+
+    if Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../CMakeLists.txt").exists() {
+        println!(
+            "cargo:warning=uno-solver-sys: using the binaries of the release v{version}, which may not match the C API \
+             of this development checkout. Set UNO_LIB_DIR to the directory of your build of libuno"
+        );
+    }
+
+    let archive = if env::var("UNO_BINARIES").is_ok() {
+        PathBuf::from(&source)
+    } else {
+        let archive = out_dir.join(format!("Uno_binaries.v{version}.{platform}.{extension}"));
+        download(&source, &archive)?;
+        archive
+    };
+
+    if install_dir.exists() {
+        fs::remove_dir_all(&install_dir).map_err(|error| format!("cannot clean {}: {error}", install_dir.display()))?;
+    }
+    let extracted = out_dir.join("extracted");
+    if extracted.exists() {
+        fs::remove_dir_all(&extracted).map_err(|error| format!("cannot clean {}: {error}", extracted.display()))?;
+    }
+    fs::create_dir_all(&extracted).map_err(|error| format!("cannot create {}: {error}", extracted.display()))?;
+    extract(&archive, &extracted)?;
+
+    // libuno is in lib/ (bin/ for Windows DLLs) and its dependencies in deps/: they are gathered in a single
+    // directory, where libuno finds its dependencies ($ORIGIN, @loader_path, or the directory of the DLL)
+    fs::create_dir_all(&lib_dir).map_err(|error| format!("cannot create {}: {error}", lib_dir.display()))?;
+    for folder in ["lib", "bin", "deps"] {
+        let folder = extracted.join(folder);
+        let Ok(entries) = fs::read_dir(&folder) else { continue };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            // keep the shared libraries only (and the import library of libuno on Windows)
+            let keep =
+                name.contains(".so") || name.ends_with(".dylib") || name.ends_with(".dll") || name == "libuno.dll.a";
+            if keep {
+                fs::rename(entry.path(), lib_dir.join(&*name))
+                    .map_err(|error| format!("cannot move {}: {error}", entry.path().display()))?;
+            }
+        }
+    }
+    let _ = fs::remove_dir_all(&extracted);
+    if env::var("UNO_BINARIES").is_err() {
+        let _ = fs::remove_file(&archive);
+    }
+
+    let library = match env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("macos") => "libuno.dylib",
+        Ok("windows") => "libuno.dll",
+        _ => "libuno.so",
+    };
+    let library_path = lib_dir.join(library);
+    if !library_path.exists() {
+        return Err(format!("{library} not found in the Uno binaries {}", archive.display()));
+    }
+    // macOS: the install name of libuno is @rpath/libuno.dylib. An absolute install name lets the executables find
+    // libuno without rpath or DYLD_LIBRARY_PATH
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        run(Command::new("install_name_tool").arg("-id").arg(&library_path).arg(&library_path))?;
+    }
+
+    fs::write(&complete, &source).map_err(|error| format!("cannot write {}: {error}", complete.display()))?;
+    Ok(lib_dir)
+}
+
+fn run(command: &mut Command) -> Result<(), String> {
+    let description = format!("{command:?}");
+    let status = command.status().map_err(|error| format!("cannot run {description}: {error}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{description} failed ({status})"))
+    }
+}
+
+fn download(url: &str, archive: &Path) -> Result<(), String> {
+    run(Command::new("curl")
+        .args(["--fail", "--location", "--silent", "--show-error", "--retry", "3", "--output"])
+        .arg(archive)
+        .arg(url))
+    .map_err(|error| {
+        format!(
+            "cannot download the Uno binaries from {url}: {error}.\nDownload them manually and set UNO_BINARIES to the \
+             path of the archive, or set UNO_LIB_DIR to the directory that contains libuno"
+        )
+    })
+}
+
+fn extract(archive: &Path, destination: &Path) -> Result<(), String> {
+    let is_zip = archive.extension().is_some_and(|extension| extension == "zip");
+    // bsdtar (macOS, Windows) also extracts zip archives; GNU tar does not
+    let tar = run(Command::new("tar").arg("-xf").arg(archive).arg("-C").arg(destination));
+    match tar {
+        Err(_) if is_zip => run(Command::new("unzip").arg("-q").arg(archive).arg("-d").arg(destination)),
+        result => result,
+    }
+    .map_err(|error| format!("cannot extract the Uno binaries {}: {error}", archive.display()))
+}
