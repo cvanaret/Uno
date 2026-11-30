@@ -95,7 +95,8 @@ TEST(BacktrackingTermination, DescentDirectionBelowResolutionIsEventuallyAccepte
    Logger::level = SILENT;
    Uno uno;
    const Result result = uno.solve(model, options);
-   EXPECT_EQ(result.optimization_status, OptimizationStatus::SUCCESS);
+   // stagnation (no solution is certified) is not a success
+   EXPECT_NE(result.optimization_status, OptimizationStatus::SUCCESS);
    EXPECT_EQ(result.solution_status, SolutionStatus::FEASIBLE_SMALL_STEP);
 }
 

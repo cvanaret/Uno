@@ -176,6 +176,25 @@ TEST_F(CAPIResultTests, SolutionValues) {
    EXPECT_GE(cpu_time, 0.);
 }
 
+// tolerances that cannot be reached: Uno stagnates at the solution (zero steps), which is not a success
+TEST_F(CAPIResultTests, StagnationIsNotSuccess) {
+   ASSERT_EQ(uno_set_solver_double_option(this->solver, "primal_tolerance", 0.), UNO_OPTIONS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_double_option(this->solver, "dual_tolerance", 0.), UNO_OPTIONS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_double_option(this->solver, "acceptable_tolerance", 0.), UNO_OPTIONS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_integer_option(this->solver, "acceptable_iteration_threshold", 0), UNO_OPTIONS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_integer_option(this->solver, "max_iterations", 1000), UNO_OPTIONS_SUCCESS);
+   ASSERT_TRUE(this->optimize());
+   uno_int optimization_status{-1};
+   uno_int solution_status{-1};
+   ASSERT_EQ(uno_get_optimization_status(this->solver, &optimization_status), UNO_RESULT_SUCCESS);
+   ASSERT_EQ(uno_get_solution_status(this->solver, &solution_status), UNO_RESULT_SUCCESS);
+   EXPECT_TRUE(solution_status == UNO_FEASIBLE_SMALL_STEP || solution_status == UNO_INFEASIBLE_SMALL_STEP) << solution_status;
+   EXPECT_NE(optimization_status, UNO_SUCCESS);
+   uno_int number_iterations{0};
+   ASSERT_EQ(uno_get_number_iterations(this->solver, &number_iterations), UNO_RESULT_SUCCESS);
+   EXPECT_LT(number_iterations, 1000);
+}
+
 TEST_F(CAPIResultTests, InvalidIndicesAreRejected) {
    ASSERT_TRUE(this->optimize());
    double value{-1.};
