@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include "CAPITestProblem.hpp"
+#include "ingredients/subproblem_solvers/SymmetricIndefiniteLinearSolverFactory.hpp"
 #include "tools/Logger.hpp"
 
 using namespace uno;
@@ -176,14 +177,19 @@ TEST_F(CAPIResultTests, SolutionValues) {
    EXPECT_GE(cpu_time, 0.);
 }
 
-// tolerances that cannot be reached: Uno stagnates at the solution (zero steps), which is not a success
+// tolerances that cannot be reached: Uno stagnates at the solution (zero steps), which is not a success.
+// The interior-point method cannot reach zero residuals on hs015 (filterSQP solves it exactly, see StagnationTests)
 TEST_F(CAPIResultTests, StagnationIsNotSuccess) {
+   if (SymmetricIndefiniteLinearSolverFactory::available_solvers().empty()) {
+      GTEST_SKIP() << "the interior-point method requires a linear solver";
+   }
+   ASSERT_EQ(uno_set_solver_preset(this->solver, "ipopt"), UNO_OPTIONS_SUCCESS);
    ASSERT_EQ(uno_set_solver_double_option(this->solver, "primal_tolerance", 0.), UNO_OPTIONS_SUCCESS);
    ASSERT_EQ(uno_set_solver_double_option(this->solver, "dual_tolerance", 0.), UNO_OPTIONS_SUCCESS);
    ASSERT_EQ(uno_set_solver_double_option(this->solver, "acceptable_tolerance", 0.), UNO_OPTIONS_SUCCESS);
    ASSERT_EQ(uno_set_solver_integer_option(this->solver, "acceptable_iteration_threshold", 0), UNO_OPTIONS_SUCCESS);
    ASSERT_EQ(uno_set_solver_integer_option(this->solver, "max_iterations", 1000), UNO_OPTIONS_SUCCESS);
-   ASSERT_TRUE(this->optimize());
+   ASSERT_EQ(uno_optimize(this->solver, this->model), UNO_OPTIMIZE_SUCCESS);
    uno_int optimization_status{-1};
    uno_int solution_status{-1};
    ASSERT_EQ(uno_get_optimization_status(this->solver, &optimization_status), UNO_RESULT_SUCCESS);
