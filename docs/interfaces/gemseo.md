@@ -72,6 +72,10 @@ after `acceptable_iteration_threshold` (15 by default) consecutive iterates sati
 (`acceptable_tolerance`, 1e-6 by default, and the `acceptable_unscaled_*` options).
 This guarantees that the `ipopt` preset terminates when it no longer makes progress.
 
+When Uno stops because its steps have become too small to make progress (solution status `FEASIBLE_SMALL_STEP` or `INFEASIBLE_SMALL_STEP`), typically at a point where the tolerances of 1e-15 cannot be reached,
+the optimization status is `STAGNATION`: GEMSEO's result then has status 7 and a message starting with `Optimization status: STAGNATION`.
+GEMSEO does not interpret this status: the optimum and its feasibility are read from GEMSEO's database as usual.
+
 ## Example: the Power2 problem
 
 The Power2 problem of GEMSEO minimizes $x_1^2 + x_2^2 + x_3^2$

@@ -1,5 +1,9 @@
 # Optimization benchmarks
 
+An instance counts as solved when Uno reports the optimization status `Success`.
+Since the introduction of the `Stagnation` status, runs that end on a small step (`Feasible small step` or `Infeasible small step`), formerly reported as `Success`, count as failures:
+results obtained before and after this change are not directly comparable.
+
 ## Mittelmann benchmark
 
 Uno v2.9.0 solves **45/47 instances** in the [Mittelmann benchmark](https://plato.asu.edu/ftp/ampl-nlp.html), in about the same time as IPOPT.
