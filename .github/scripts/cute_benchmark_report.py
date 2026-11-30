@@ -160,8 +160,14 @@ def run_description(meta):
     return " · ".join(parts)
 
 
+def hessian_model(meta):
+    """Hessian model of a run: "preset" (that of the preset) for the runs that predate the hessian_model input."""
+    return meta.get("hessian_model") or "preset"
+
+
 def configuration(meta):
-    return (f"preset `{meta.get('preset')}` · linear solver `{meta.get('linear_solver')}` · "
+    hessian = "" if hessian_model(meta) == "preset" else f"Hessian `{hessian_model(meta)}` · "
+    return (f"preset `{meta.get('preset')}` · {hessian}linear solver `{meta.get('linear_solver')}` · "
             f"time_limit={meta.get('time_limit')}s · {meta.get('selection')}")
 
 
@@ -361,6 +367,9 @@ def build_comparison(title, before, before_meta, after, after_meta, images, chan
     if before_meta.get("linear_solver") != after_meta.get("linear_solver"):
         lines += [f"> Linear solver: before `{before_meta.get('linear_solver')}`, "
                   f"after `{after_meta.get('linear_solver')}`.", ""]
+    if before_meta and hessian_model(before_meta) != hessian_model(after_meta):
+        lines += [f"> Hessian model: before `{hessian_model(before_meta)}`, "
+                  f"after `{hessian_model(after_meta)}`.", ""]
     if PROFILE_FILE in images:
         lines += [f"![Performance profile (objective evaluations)]({PLOT_PREFIX}{PROFILE_FILE})", ""]
     lines += [
