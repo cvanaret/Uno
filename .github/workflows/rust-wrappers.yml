@@ -24,9 +24,9 @@ jobs:
           cd interfaces/Julia/gen
           julia --color=no --project -e 'using Pkg; Pkg.instantiate()'
           julia --color=no --project wrapper_rust.jl
-          cd ../../Rust/src
+          cd ../../Rust/uno-solver-sys/src
           git diff --exit-code ffi.rs || {
-          echo "❌ The Rust wrappers in interfaces/Rust/src/ffi.rs are out of date. ❌";
+          echo "❌ The Rust wrappers in interfaces/Rust/uno-solver-sys/src/ffi.rs are out of date. ❌";
           echo "Please run wrapper_rust.jl in interfaces/Julia/gen to regenerate them:";
           echo "";
           echo "cd interfaces/Julia/gen";
