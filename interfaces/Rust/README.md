@@ -1,6 +1,6 @@
 ## Uno's Rust interface: how to use Uno from Rust
 
-Uno's Rust interface (the [`uno-solver`](https://crates.io/crates/uno-solver) crate, imported as `uno_solver`) solves optimization models described by Rust closures:
+Uno's Rust interface solves optimization models described by Rust closures:
 
 $$
 \begin{align}
@@ -10,17 +10,31 @@ $$
 \end{align}
 $$
 
-The crate has two layers:
-- **a safe API** (recommended): build a `Problem` from ordinary closures, and solve it with a `Solver`. The FFI plumbing (function pointers, `user_data`, raw slices, error codes) is handled by the crate. See [examples/hs015.rs](examples/hs015.rs);
-- **the raw bindings** to the C API in `uno_solver::ffi`, generated from [Uno_C_API.h](../C/Uno_C_API.h). They mirror the [C interface](../C/README.md) one-to-one. See [examples/hs015_ffi.rs](examples/hs015_ffi.rs). Use them only if you need full control over the FFI boundary.
+Uno's Rust interface consists of two crates:
+- **[uno-solver](https://crates.io/crates/uno-solver)** (recommended): a safe API. Build a `Problem` from ordinary closures, and solve it with a `Solver`. The FFI plumbing (function pointers, `user_data`, raw slices, error codes) is handled by the crate. See [hs015.rs](https://github.com/cvanaret/Uno/blob/main/interfaces/Rust/uno-solver/examples/hs015.rs);
+- **[uno-solver-sys](https://crates.io/crates/uno-solver-sys)**: the raw bindings to the C API, generated from [Uno_C_API.h](https://github.com/cvanaret/Uno/blob/main/interfaces/C/Uno_C_API.h). They mirror the [C interface](https://github.com/cvanaret/Uno/blob/main/interfaces/C/README.md) one-to-one, and are re-exported as `uno_solver::ffi`. See [hs015_ffi.rs](https://github.com/cvanaret/Uno/blob/main/interfaces/Rust/uno-solver-sys/examples/hs015_ffi.rs). Use them only if you need full control over the FFI boundary.
 
-### Building
+### Installation
 
-The crate links the Uno shared library (`libuno`, see the [installation instructions](../../docs/installation.md)). The directory that contains `libuno` is given by the `UNO_LIB_DIR` environment variable (default: `/usr/local/lib`):
+```toml
+[dependencies]
+uno-solver = "0.1"
+```
+
+That's it: by default (feature `download`), the prebuilt Uno binaries of the [GitHub release](https://github.com/cvanaret/Uno/releases) that matches the bindings are downloaded at build time (Linux x86_64/aarch64, macOS x86_64/aarch64, Windows x86_64). `cargo run` and `cargo test` find them at runtime.
+
+The Uno shared library (libuno) is found in this order:
+1. `UNO_LIB_DIR`: the directory that contains libuno, for example your own build of Uno (see the [installation instructions](https://github.com/cvanaret/Uno/blob/main/docs/installation.md)), e.g. with HSL linear solvers;
+2. with the `download` feature: the prebuilt binaries, downloaded with `curl`. For an offline build, download the archive `Uno_binaries.<version>.<platform>` of the release manually and set `UNO_BINARIES` to its path;
+3. without the `download` feature (`default-features = false`): `/usr/local/lib`.
+
+To run an executable outside Cargo, the directory of libuno (`uno_solver::ffi::LIBRARY_DIR`) must be in the search path of the dynamic linker: `LD_LIBRARY_PATH` on Linux, `PATH` on Windows (on macOS, the downloaded libuno has an absolute install name).
+
+To build and test the crates of this repository against your build of Uno (the binaries of the last release may not match the C API of the development version):
 ```bash
 cd interfaces/Rust
-UNO_LIB_DIR=/path/to/uno/build cargo test
-UNO_LIB_DIR=/path/to/uno/build cargo run --example hs015
+UNO_LIB_DIR=/path/to/uno/build cargo test --workspace
+UNO_LIB_DIR=/path/to/uno/build cargo run -p uno-solver --example hs015
 ```
 
 ### Building an optimization model
@@ -176,4 +190,4 @@ The logger closure must not use the API at all: such a call panics, and the pani
 
 ### Regenerating the raw bindings
 
-`src/ffi.rs` is generated from the C header by `interfaces/Julia/gen/wrapper_rust.jl`, and must not be modified manually (see [the instructions](../Julia/gen/README.md)).
+`uno-solver-sys/src/ffi.rs` is generated from the C header by `interfaces/Julia/gen/wrapper_rust.jl`, and must not be modified manually (see [the instructions](https://github.com/cvanaret/Uno/blob/main/interfaces/Julia/gen/README.md)).
