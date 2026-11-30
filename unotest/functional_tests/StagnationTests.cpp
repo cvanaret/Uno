@@ -56,7 +56,7 @@ namespace {
 
    // stagnation (no solution is certified) is not a success
    void check_stagnation_termination(const Result& result, const std::string& label) {
-      EXPECT_NE(result.optimization_status, OptimizationStatus::SUCCESS) << label;
+      EXPECT_EQ(result.optimization_status, OptimizationStatus::STAGNATION) << label;
       EXPECT_EQ(result.solution_status, SolutionStatus::FEASIBLE_SMALL_STEP) << label;
       EXPECT_LT(result.number_iterations, 100) << label;
       const double x01 = std::cbrt(0.5), x2 = std::cbrt(0.9);
@@ -97,6 +97,10 @@ TEST(Stagnation, FilterSQPStopsAtZeroStep) {
       EXPECT_LT(result.solution_primal_feasibility, 1e-12) << globalization_mechanism;
    }
 #endif
+}
+
+TEST(Stagnation, StatusMessage) {
+   EXPECT_EQ(optimization_status_to_message(OptimizationStatus::STAGNATION), "Stagnation");
 }
 
 // with reachable tolerances, the termination is unchanged

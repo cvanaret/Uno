@@ -14,7 +14,11 @@ namespace uno {
       EVALUATION_ERROR,
       ALGORITHMIC_ERROR,
       USER_TERMINATION,
-      USER_INTERRUPTION
+      USER_INTERRUPTION,
+      // Uno stopped because it cannot make progress (the trial iterate differs from the current iterate by round-off
+      // only, or the trust region is too small) before a solution could be certified. The solution status
+      // (FEASIBLE_SMALL_STEP or INFEASIBLE_SMALL_STEP) tells whether the final iterate is feasible
+      STAGNATION
    };
 
    std::string optimization_status_to_message(OptimizationStatus status);

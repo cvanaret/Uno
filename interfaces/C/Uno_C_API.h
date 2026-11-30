@@ -85,6 +85,9 @@ extern "C" {
    static const uno_int UNO_ALGORITHMIC_ERROR = 4;
    static const uno_int UNO_USER_TERMINATION = 5;
    static const uno_int UNO_USER_INTERRUPTION = 6;
+   // Uno cannot make progress (round-off steps or too small trust region) before a solution could be certified. The
+   // solution status (UNO_FEASIBLE_SMALL_STEP or UNO_INFEASIBLE_SMALL_STEP) tells whether the final iterate is feasible
+   static const uno_int UNO_STAGNATION = 7;
 
    // Iterate status
    static const uno_int UNO_NOT_OPTIMAL = 0;

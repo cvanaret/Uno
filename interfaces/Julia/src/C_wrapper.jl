@@ -678,6 +678,9 @@ function uno_statistics(model::Model, solver::Solver)
     status = :user
   elseif optimization_status == UNO_USER_INTERRUPTION
     status = :user
+  elseif optimization_status == UNO_STAGNATION
+    # no progress before a solution could be certified (UNO_FEASIBLE_SMALL_STEP or UNO_INFEASIBLE_SMALL_STEP)
+    status = :small_step
   else
     @assert optimization_status == UNO_SUCCESS
     if solution_status == UNO_FEASIBLE_KKT_POINT

@@ -69,10 +69,10 @@
     CHARACTER ( LEN = * ), PARAMETER :: problem_type = UNO_PROBLEM_NONLINEAR
     CHARACTER ( LEN = 1 ), PARAMETER ::                                        &
       hessian_triangular_part = UNO_UPPER_TRIANGLE
-    CHARACTER ( LEN = 17 ), DIMENSION( 0 : 6 ), PARAMETER :: OPT_STAT =        &
+    CHARACTER ( LEN = 17 ), DIMENSION( 0 : 7 ), PARAMETER :: OPT_STAT =        &
       [ 'Success          ', 'Iteration limit  ', 'Time limit       ',         &
         'Evaluation error ', 'Algorithmic error', 'User termination ',         &
-        'User interruption' ]
+        'User interruption', 'Stagnation       ' ]
     CHARACTER ( LEN = 27 ), DIMENSION( 0 : 7 ), PARAMETER :: ITER_STAT =       &
       [ 'Not optimal                ', 'Feasible KKT point         ',          &
         'Feasible FJ point          ', 'Infeasible stationary point',          &

@@ -1990,3 +1990,38 @@ def test_lagrangian_hessian_matrix_linear_operator():
         lambda x, v: _NoDenseOperator(_bilinear_hess(x, v)), np.ones(3)
     )
     assert not is_matrix
+
+
+def test_stagnation_is_not_success():
+    """With tolerances that cannot be reached, Uno stagnates at the solution: success is False."""
+    # GEMSEO's Power2 problem: min |x|^2  s.t.  x0^3 >= 0.5, x1^3 >= 0.5, x2^3 = 0.9, -1 <= x <= 1
+    constraint = NonlinearConstraint(
+        lambda x: x**3,
+        [0.5, 0.5, 0.9],
+        [np.inf, np.inf, 0.9],
+        jac=lambda x: np.diag(3.0 * x**2),
+    )
+    res = minimize(
+        lambda x: float(x @ x),
+        np.ones(3),
+        jac=lambda x: 2.0 * x,
+        method="ipopt",
+        bounds=Bounds(-np.ones(3), np.ones(3)),
+        constraints=[constraint],
+        options={
+            "primal_tolerance": 0.0,
+            "dual_tolerance": 0.0,
+            "acceptable_tolerance": 0.0,
+            "acceptable_iteration_threshold": 0,
+            "max_iterations": 1000,
+        },
+    )
+    assert res.success is False
+    assert res.optimization_status == unopy.OptimizationStatus.STAGNATION
+    assert res.solution_status in (
+        unopy.SolutionStatus.FEASIBLE_SMALL_STEP,
+        unopy.SolutionStatus.INFEASIBLE_SMALL_STEP,
+    )
+    assert "STAGNATION" in res.message
+    assert res.status == 7
+    assert res.nit < 1000

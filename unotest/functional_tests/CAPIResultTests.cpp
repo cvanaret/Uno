@@ -189,7 +189,7 @@ TEST_F(CAPIResultTests, StagnationIsNotSuccess) {
    ASSERT_EQ(uno_get_optimization_status(this->solver, &optimization_status), UNO_RESULT_SUCCESS);
    ASSERT_EQ(uno_get_solution_status(this->solver, &solution_status), UNO_RESULT_SUCCESS);
    EXPECT_TRUE(solution_status == UNO_FEASIBLE_SMALL_STEP || solution_status == UNO_INFEASIBLE_SMALL_STEP) << solution_status;
-   EXPECT_NE(optimization_status, UNO_SUCCESS);
+   EXPECT_EQ(optimization_status, UNO_STAGNATION);
    uno_int number_iterations{0};
    ASSERT_EQ(uno_get_number_iterations(this->solver, &number_iterations), UNO_RESULT_SUCCESS);
    EXPECT_LT(number_iterations, 1000);

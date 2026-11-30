@@ -37,6 +37,7 @@ namespace uno {
       module.attr("ALGORITHMIC_ERROR") = UNO_ALGORITHMIC_ERROR;
       module.attr("USER_TERMINATION") = UNO_USER_TERMINATION;
       module.attr("USER_INTERRUPTION") = UNO_USER_INTERRUPTION;
+      module.attr("STAGNATION") = UNO_STAGNATION;
 
       // Iterate status
       module.attr("NOT_OPTIMAL") = UNO_NOT_OPTIMAL;

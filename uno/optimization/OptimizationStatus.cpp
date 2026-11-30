@@ -26,6 +26,9 @@ namespace uno {
       else if (status == OptimizationStatus::USER_INTERRUPTION) {
          return "User interruption";
       }
+      else if (status == OptimizationStatus::STAGNATION) {
+         return "Stagnation";
+      }
       return "Unknown";
    }
 } // namespace
