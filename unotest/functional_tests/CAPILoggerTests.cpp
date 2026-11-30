@@ -85,7 +85,24 @@ namespace {
    };
 } // namespace
 
-TEST(CAPILogger, InvalidArgumentsAreRejected) {
+// the logger tests solve models (skipped without subproblem solver), and restore the logger level of the thread
+class CAPILogger: public testing::Test {
+protected:
+   void SetUp() override {
+      if (available_preset() == nullptr) {
+         GTEST_SKIP() << "no subproblem solver available";
+      }
+   }
+
+   void TearDown() override {
+      Logger::set_level(this->level);
+   }
+
+private:
+   const Level level{Logger::level()};
+};
+
+TEST_F(CAPILogger, InvalidArgumentsAreRejected) {
    std::string output{};
    EXPECT_FALSE(uno_set_solver_logger_stream_callback(nullptr, append_to_string, &output));
    EXPECT_FALSE(uno_reset_solver_logger_stream(nullptr));
@@ -97,7 +114,7 @@ TEST(CAPILogger, InvalidArgumentsAreRejected) {
 }
 
 // the output of a solve goes to the stream of its solver, not to the default stream
-TEST(CAPILogger, SolverStreamReceivesTheOutputOfItsSolve) {
+TEST_F(CAPILogger, SolverStreamReceivesTheOutputOfItsSolve) {
    DefaultStreamCapture default_stream;
    const LoggedSolve solve;
    std::string output{};
@@ -108,8 +125,7 @@ TEST(CAPILogger, SolverStreamReceivesTheOutputOfItsSolve) {
 }
 
 // the warnings of the option and result functions of a solver go to its stream
-TEST(CAPILogger, SolverStreamReceivesTheWarningsOfItsFunctions) {
-   const Level level = Logger::level();
+TEST_F(CAPILogger, SolverStreamReceivesTheWarningsOfItsFunctions) {
    Logger::set_level(WARNING);
    DefaultStreamCapture default_stream;
    const LoggedSolve solve;
@@ -120,11 +136,10 @@ TEST(CAPILogger, SolverStreamReceivesTheWarningsOfItsFunctions) {
    EXPECT_NE(output.find("not_an_option"), std::string::npos) << output;
    EXPECT_NE(output.find("valid pointer"), std::string::npos) << output;
    EXPECT_EQ(default_stream.output, "");
-   Logger::set_level(level);
 }
 
 // two solvers with their own streams: no output goes to the other stream
-TEST(CAPILogger, SolversHaveTheirOwnStreams) {
+TEST_F(CAPILogger, SolversHaveTheirOwnStreams) {
    DefaultStreamCapture default_stream;
    const LoggedSolve first_solve, second_solve;
    std::string first_output{}, second_output{};
@@ -140,7 +155,7 @@ TEST(CAPILogger, SolversHaveTheirOwnStreams) {
 }
 
 // without its own stream (or after a reset), a solver writes to the default stream
-TEST(CAPILogger, SolverWithoutStreamUsesTheDefaultStream) {
+TEST_F(CAPILogger, SolverWithoutStreamUsesTheDefaultStream) {
    DefaultStreamCapture default_stream;
    const LoggedSolve solve;
    std::string output{};
@@ -154,8 +169,7 @@ TEST(CAPILogger, SolverWithoutStreamUsesTheDefaultStream) {
 }
 
 // the logger level set by the options of a solve does not outlive the solve
-TEST(CAPILogger, SolveLevelIsRestored) {
-   const Level level = Logger::level();
+TEST_F(CAPILogger, SolveLevelIsRestored) {
    Logger::set_level(WARNING);
    {
       const LoggedSolve solve;
@@ -165,11 +179,10 @@ TEST(CAPILogger, SolveLevelIsRestored) {
       solve.optimize();
       EXPECT_EQ(Logger::level(), WARNING);
    }
-   Logger::set_level(level);
 }
 
 // solves on different threads, each with its own stream: each stream receives the output of its solve only
-TEST(CAPILogger, ConcurrentSolvesDoNotInterfere) {
+TEST_F(CAPILogger, ConcurrentSolvesDoNotInterfere) {
    if (!has_thread_safe_configuration()) {
       GTEST_SKIP() << "no thread-safe subproblem solver";
    }
@@ -218,7 +231,7 @@ namespace {
 } // namespace
 
 // a logger callback that writes to the logger again: the output was flushed twice and the buffer was corrupted
-TEST(CAPILogger, ReentrantLoggerCallback) {
+TEST_F(CAPILogger, ReentrantLoggerCallback) {
    const LoggedSolve solve;
    ReentrantLogger logger;
    ASSERT_TRUE(uno_set_solver_logger_stream_callback(solve.solver, reentrant_logger, &logger));
@@ -228,7 +241,7 @@ TEST(CAPILogger, ReentrantLoggerCallback) {
 }
 
 // same with the default logger stream
-TEST(CAPILogger, ReentrantDefaultLoggerCallback) {
+TEST_F(CAPILogger, ReentrantDefaultLoggerCallback) {
    const LoggedSolve solve;
    ReentrantLogger logger;
    ASSERT_TRUE(uno_set_logger_stream_callback(reentrant_logger, &logger));
@@ -261,8 +274,7 @@ namespace {
 // a solver without its own stream writes to the default stream, even when it is used while another solver writes to
 // its stream (here, from its logger callback). Functions that are not those of a solver (e.g. the model functions)
 // write to the current stream
-TEST(CAPILogger, SolverWithoutStreamUsesTheDefaultStreamWithinAnotherSolver) {
-   const Level level = Logger::level();
+TEST_F(CAPILogger, SolverWithoutStreamUsesTheDefaultStreamWithinAnotherSolver) {
    Logger::set_level(WARNING);
    DefaultStreamCapture default_stream;
    const LoggedSolve solve;
@@ -273,16 +285,11 @@ TEST(CAPILogger, SolverWithoutStreamUsesTheDefaultStreamWithinAnotherSolver) {
    EXPECT_EQ(count_occurrences(logger.output, "option_of_the_other_solver"), 0) << logger.output;
    EXPECT_EQ(count_occurrences(logger.output, "Please specify a valid model."), 1) << logger.output;
    EXPECT_EQ(count_occurrences(default_stream.output, "option_of_the_other_solver"), 1) << default_stream.output;
-   Logger::set_level(level);
 }
 
 // all the warnings of the functions that take a solver as argument go to its stream, including those about the other
 // arguments
-TEST(CAPILogger, AllWarningsOfTheSolverFunctionsGoToItsStream) {
-   if (available_preset() == nullptr) {
-      GTEST_SKIP() << "no subproblem solver available";
-   }
-   const Level level = Logger::level();
+TEST_F(CAPILogger, AllWarningsOfTheSolverFunctionsGoToItsStream) {
    Logger::set_level(WARNING);
    DefaultStreamCapture default_stream;
    const LoggedSolve solve;
@@ -302,7 +309,6 @@ TEST(CAPILogger, AllWarningsOfTheSolverFunctionsGoToItsStream) {
       EXPECT_EQ(count_occurrences(output, message), 1) << message << "\n" << output;
    }
    EXPECT_EQ(default_stream.output, "");
-   Logger::set_level(level);
 }
 
 namespace {
@@ -331,10 +337,7 @@ namespace {
 
 // the stream and the callbacks of a solver cannot be replaced during its optimization (from a callback): the stream
 // in use would be destroyed
-TEST(CAPILogger, StreamAndCallbacksCannotBeReplacedDuringTheOptimization) {
-   if (available_preset() == nullptr) {
-      GTEST_SKIP() << "no subproblem solver available";
-   }
+TEST_F(CAPILogger, StreamAndCallbacksCannotBeReplacedDuringTheOptimization) {
    const LoggedSolve solve;
    std::string output{};
    ASSERT_TRUE(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output));
