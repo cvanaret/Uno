@@ -49,12 +49,8 @@ namespace uno {
       DefaultOptions::load(this->default_options);
    }
 
-   UnoSolverWrapper::~UnoSolverWrapper() {
-      // Logger holds a non-owning reference to *this->ostream. Repoint it at a process-lifetime sink now: the
-      // destructor body runs *before* stream_buffer/ostream are destroyed. Otherwise the next Logger write
-      // dereferences a freed ostream -> SIGSEGV in sentry
-      Logger::set_stream(std::cout);
-   }
+   // the logger refers to *this->ostream only during optimize (LoggerScope): nothing to reset
+   UnoSolverWrapper::~UnoSolverWrapper() = default;
 
    // single entry point for the preset, used by both set_preset and set_option("preset", ...)
    void UnoSolverWrapper::set_preset(std::string preset) {
@@ -82,7 +78,6 @@ namespace uno {
       this->stream_buffer = std::make_unique<PythonStreamBuffer>(python_stream);
       this->stream = std::move(python_stream);  // keep Python object alive
       this->ostream = std::make_unique<std::ostream>(this->stream_buffer.get());
-      uno::Logger::set_stream(*this->ostream);
    }
 
    void UnoSolverWrapper::set_notify_acceptable_iterate_callback(NotifyAcceptableIterateCallback notify_acceptable_iterate_callback) {
@@ -97,9 +92,13 @@ namespace uno {
       // create an instance of PythonModel, a subclass of Model
       const PythonModel model{user_model};
 
+      // the output of the optimization goes to the logger stream of this solver (if any), with the logger level of its
+      // options; both are restored at the end of the optimization
+      const LoggerScope logger_scope(Logger::parse_level(this->user_options.get_string_optional("logger").value_or(
+         this->default_options.get_string("logger"))), this->ostream.get());
+
       // defaults -> preset -> user options
       Options full_options = this->default_options;
-      Logger::set_logger(this->user_options.get_string_optional("logger").value_or(this->default_options.get_string("logger")));
       const std::string preset = this->user_options.get_string_optional("preset").value_or(this->default_options.get_string("preset"));
       if (preset == "auto") {
          Presets::set(model, full_options, preset);

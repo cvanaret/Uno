@@ -12,20 +12,49 @@ namespace uno {
        SILENT = 0, DISCRETE, WARNING, INFO, DEBUG, DEBUG2, DEBUG3
    };
 
+   // The logger has a level and a stream:
+   // - the level is that of the current thread (concurrent solves on different threads do not interfere);
+   // - the stream is the stream installed on the current thread by a LoggerScope (e.g. the stream of a solver for the
+   //   duration of its solve), otherwise the default stream, shared by all threads (std::cout by default).
    class Logger {
    public:
-       static Level level;
-       inline static std::ostream* stream = &std::cout;
+       // level of the current thread
+       static thread_local Level level;
+       // sets the level of the current thread
        static void set_logger(const std::string& logger_level);
+       [[nodiscard]] static Level parse_level(const std::string& logger_level);
+
+       // sets the default stream, shared by all threads
        static void set_stream(std::ostream& output_stream);
+       // the stream of the current thread
+       [[nodiscard]] static std::ostream& stream();
        static void flush();
+
+   private:
+       friend class LoggerScope;
+       inline static std::ostream* default_stream = &std::cout;
+       inline static thread_local std::ostream* scoped_stream = nullptr;
+   };
+
+   // installs a level and a stream (if not null) on the current thread for the lifetime of the scope, then restores the
+   // previous ones. Scopes can be nested
+   class LoggerScope {
+   public:
+       LoggerScope(Level level, std::ostream* stream);
+       ~LoggerScope();
+       LoggerScope(const LoggerScope&) = delete;
+       LoggerScope& operator=(const LoggerScope&) = delete;
+
+   private:
+       const Level previous_level;
+       std::ostream* const previous_stream;
    };
 
    // single overload: const T& binds to const/non-const lvalues and rvalues alike.
    template <typename T>
    const Level& operator<<(const Level& level, const T& element) {
       if (level <= Logger::level) {
-         (*Logger::stream) << element;
+         Logger::stream() << element;
       }
       return level;
    }

@@ -390,7 +390,8 @@ extern "C" {
       uno_termination_callback termination_callback, void* user_data) UNO_NOEXCEPT;
 
    // [optional]
-   // sets the logger stream callback.
+   // sets the default logger stream callback, shared by all the solvers that have no logger stream of their own
+   // (see uno_set_solver_logger_stream_callback).
    // returns true if it succeeded, false otherwise.
    bool uno_set_logger_stream_callback(uno_logger_stream_callback logger_stream_callback, void* user_data) UNO_NOEXCEPT;
 
@@ -398,6 +399,21 @@ extern "C" {
    // resets the logger stream to the standard output
    // returns true if it succeeded, false otherwise.
    bool uno_reset_logger_stream(void) UNO_NOEXCEPT;
+
+   // [optional]
+   // sets the logger stream callback of the solver: the output of the functions that take this solver as argument
+   // (uno_optimize, the options and the result functions) goes to this callback instead of the default logger stream
+   // (uno_set_logger_stream_callback). Each solver has its own logger: the output of solvers used concurrently from
+   // different threads does not get mixed up. Must not be called from a callback during uno_optimize with this solver.
+   // returns true if it succeeded, false otherwise.
+   bool uno_set_solver_logger_stream_callback(void* solver, uno_logger_stream_callback logger_stream_callback,
+      void* user_data) UNO_NOEXCEPT;
+
+   // [optional]
+   // resets the logger stream of the solver: its output goes to the default logger stream.
+   // Must not be called from a callback during uno_optimize with this solver.
+   // returns true if it succeeded, false otherwise.
+   bool uno_reset_solver_logger_stream(void* solver) UNO_NOEXCEPT;
 
    // optimizes a given model using the Uno solver and given options.
    // returns UNO_OPTIMIZE_SUCCESS if the optimization was carried out (its outcome is given by

@@ -771,6 +771,34 @@ interface
 end interface
 
 !---------------------------------------------
+! uno_set_solver_logger_stream_callback
+!---------------------------------------------
+interface
+   function uno_set_solver_logger_stream_callback(solver, logger_stream_callback, user_data) &
+      result(success) &
+      bind(C, name="uno_set_solver_logger_stream_callback")
+      import :: c_ptr, c_funptr, c_bool
+      type(c_ptr), value :: solver
+      type(c_funptr), value :: logger_stream_callback
+      type(c_ptr), value :: user_data
+      logical(c_bool) :: success
+   end function uno_set_solver_logger_stream_callback
+end interface
+
+!---------------------------------------------
+! uno_reset_solver_logger_stream
+!---------------------------------------------
+interface
+   function uno_reset_solver_logger_stream(solver) &
+      result(success) &
+      bind(C, name="uno_reset_solver_logger_stream")
+      import :: c_ptr, c_bool
+      type(c_ptr), value :: solver
+      logical(c_bool) :: success
+   end function uno_reset_solver_logger_stream
+end interface
+
+!---------------------------------------------
 ! uno_optimize
 !---------------------------------------------
 interface

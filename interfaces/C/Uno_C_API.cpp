@@ -8,6 +8,7 @@
 #include <memory>
 #include <new>
 #include <streambuf>
+#include <string>
 #include "Uno_C_API.h"
 #include "../UserModel.hpp"
 #include "Uno.hpp"
@@ -446,16 +447,18 @@ private:
       if (!this->logger_stream_callback) {
          return -1;
       }
-      std::ptrdiff_t current_used_buffer_size = this->pptr() - this->pbase();
+      const std::ptrdiff_t current_used_buffer_size = this->pptr() - this->pbase();
       if (current_used_buffer_size > 0) {
+         // take the pending output out of the buffer before calling the callback: the callback may write to the logger
+         // (this stream) again, which must not see or flush the same output
+         const std::string output(this->pbase(), static_cast<std::size_t>(current_used_buffer_size));
+         this->pbump(static_cast<int>(-current_used_buffer_size));
          // call user logger callback
-         const uno_int callback_result = this->logger_stream_callback(this->pbase(), static_cast<uno_int>(current_used_buffer_size),
+         const uno_int callback_result = this->logger_stream_callback(output.data(), static_cast<uno_int>(output.size()),
             this->user_data);
-         if (callback_result != static_cast<uno_int>(current_used_buffer_size)) {
+         if (callback_result != static_cast<uno_int>(output.size())) {
             return -1;
          }
-         // move buffer pointer
-         this->pbump(static_cast<int>(-current_used_buffer_size));
       }
       return 0;
    }
@@ -480,6 +483,8 @@ struct Solver {
    Options preset_options{}; // empty for "auto"
    Options default_options{};
    std::unique_ptr<UserCallbacks> user_callbacks{std::make_unique<NoUserCallbacks>()};
+   // the logger stream of the solver (null: the default logger stream)
+   std::unique_ptr<COStream> logger_stream{};
    std::unique_ptr<Result> result{}; // the result of the last optimization, if it succeeded
    bool options_consistent_with_solve{false}; // is true only after the solve, false whenever new options are set
    // the options used by the last solve (defaults -> preset, including the values picked by the "auto" preset -> user).
@@ -488,6 +493,11 @@ struct Solver {
 };
 
 namespace {
+   // installs the logger stream of the solver (if any) on the current thread, until the end of the scope
+   LoggerScope solver_logger_scope(const Solver& solver) noexcept {
+      return LoggerScope(Logger::level, solver.logger_stream.get());
+   }
+
    // reports an error without throwing
    void report_error(const char* message) noexcept {
       try {
@@ -1044,6 +1054,7 @@ namespace {
          return UNO_OPTIONS_INVALID_ARGUMENT;
       }
       Solver* uno_solver = static_cast<Solver*>(solver);
+      const LoggerScope logger_scope = solver_logger_scope(*uno_solver);
       return guard_options([&]() {
          Options user_options = uno_solver->user_options;
          modify(user_options);
@@ -1229,12 +1240,43 @@ bool uno_reset_logger_stream() UNO_NOEXCEPT {
    });
 }
 
+bool uno_set_solver_logger_stream_callback(void* solver, uno_logger_stream_callback logger_stream_callback,
+      void* user_data) UNO_NOEXCEPT {
+   if (solver == nullptr) {
+      report_error("Please specify a valid solver.");
+      return false;
+   }
+   if (logger_stream_callback == nullptr) {
+      report_error("Please specify a valid logger stream callback.");
+      return false;
+   }
+   return guard(false, [&]() -> bool {
+      // replaces (and flushes and deletes) the previous stream
+      static_cast<Solver*>(solver)->logger_stream = std::make_unique<COStream>(logger_stream_callback, user_data);
+      return true;
+   });
+}
+
+bool uno_reset_solver_logger_stream(void* solver) UNO_NOEXCEPT {
+   if (solver == nullptr) {
+      report_error("Please specify a valid solver.");
+      return false;
+   }
+   return guard(false, [&]() -> bool {
+      static_cast<Solver*>(solver)->logger_stream.reset();
+      return true;
+   });
+}
+
 uno_int uno_optimize(void* solver, void* model) UNO_NOEXCEPT {
    if (solver == nullptr) {
       report_error("Please specify a valid solver.");
       return UNO_OPTIMIZE_INVALID_ARGUMENT;
    }
    Solver* uno_solver = static_cast<Solver*>(solver);
+   // the output of the optimization goes to the logger stream of the solver (if any). The logger level set by the
+   // options applies to this optimization only
+   const LoggerScope logger_scope = solver_logger_scope(*uno_solver);
    // the result of a previous optimization does not correspond to this optimization
    uno_solver->result.reset();
    uno_solver->options_consistent_with_solve = false;
@@ -1268,7 +1310,7 @@ uno_int uno_optimize(void* solver, void* model) UNO_NOEXCEPT {
       }
       full_options.overwrite(uno_solver->user_options);
 
-      // resolve logger
+      // resolve logger (restored at the end of the optimization)
       Logger::set_logger(full_options.get_string("logger"));
 
       uno_solver->user_options.print("User options");
@@ -1314,6 +1356,7 @@ namespace {
          report_error("Please specify a valid solver.");
          return UNO_OPTIONS_INVALID_ARGUMENT;
       }
+      const LoggerScope logger_scope = solver_logger_scope(*static_cast<const Solver*>(solver));
       if (option_name == nullptr) {
          report_error("Please specify a valid option name.");
          return UNO_OPTIONS_INVALID_ARGUMENT;
@@ -1400,6 +1443,7 @@ namespace {
          return UNO_RESULT_INVALID_ARGUMENT;
       }
       if (!valid_output) {
+         const LoggerScope logger_scope = solver_logger_scope(*static_cast<const Solver*>(solver));
          report_error("Please specify a valid pointer to the value.");
          return UNO_RESULT_INVALID_ARGUMENT;
       }

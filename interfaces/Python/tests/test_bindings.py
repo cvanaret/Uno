@@ -160,6 +160,23 @@ def test_logger_stream(ipopt):
 	assert stream.getvalue() == ""
 
 
+# each solver has its own logger stream: destroying a solver used to reset the (global) stream of the others
+def test_logger_streams_are_per_solver():
+	streams = [io.StringIO(), io.StringIO()]
+	solvers = [unopy.UnoSolver(), unopy.UnoSolver()]
+	for solver, stream in zip(solvers, streams):
+		solver.set_preset("ipopt")
+		solver.set_option("linear_solver", "MUMPS")
+		solver.set_option("logger", "INFO")
+		solver.set_logger_stream(stream)
+	solvers[0].optimize(hs015())
+	assert "Optimization status" in streams[0].getvalue()
+	assert streams[1].getvalue() == ""
+	del solvers[0]
+	solvers[0].optimize(hs015())
+	assert "Optimization status" in streams[1].getvalue()
+
+
 # https://github.com/cvanaret/Uno/issues/1070: a misspelled option value is rejected when it is set
 @pytest.mark.parametrize("option, value", [("logger", "SOLENT"), ("hessian_model", "BFGS"), ("linear_solver", "MA97")])
 def test_invalid_string_option_value(solver, option, value):
