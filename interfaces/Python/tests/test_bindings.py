@@ -211,6 +211,34 @@ def test_stream_and_callbacks_cannot_be_replaced_during_optimize():
 	solver.set_logger_stream(other_stream)
 	solver.set_termination_callback(lambda *arguments: False)
 
+
+# an exception raised by a solver callback (other than unopy.UserTermination) stops the optimization, and is raised by
+# optimize, e.g. the misuse of set_logger_stream from a callback
+@pytest.mark.parametrize("callback_setter", ["set_termination_callback", "set_notify_acceptable_iterate_callback"])
+def test_exception_of_a_solver_callback_is_raised_by_optimize(callback_setter):
+	solver = unopy.UnoSolver()
+	solver.set_preset("ipopt")
+	solver.set_option("linear_solver", "MUMPS")
+	solver.set_option("logger", "SILENT")
+	calls = []
+
+	def callback(*arguments):
+		calls.append(None)
+		raise ValueError("error in the callback")
+
+	getattr(solver, callback_setter)(callback)
+	with pytest.raises(ValueError, match="error in the callback"):
+		solver.optimize(hs015())
+	# stopped at the first call
+	assert len(calls) == 1
+	# misuse of the API from a callback: the error is raised by optimize
+	getattr(solver, callback_setter)(lambda *arguments: solver.set_logger_stream(io.StringIO()))
+	with pytest.raises(RuntimeError, match="cannot be called during the optimization"):
+		solver.optimize(hs015())
+	# the solver remains usable
+	getattr(solver, callback_setter)(lambda *arguments: None)
+	assert solver.optimize(hs015()).optimization_status == unopy.OptimizationStatus.SUCCESS
+
 # https://github.com/cvanaret/Uno/issues/1070: a misspelled option value is rejected when it is set
 @pytest.mark.parametrize("option, value", [("logger", "SOLENT"), ("hessian_model", "BFGS"), ("linear_solver", "MA97")])
 def test_invalid_string_option_value(solver, option, value):
