@@ -16,6 +16,11 @@ namespace uno {
          QPSolver(), print_subproblem(options.get_bool("print_subproblem")) {
       INFO << "Running HiGHS v" << highsVersion() << '\n';
       this->highs_solver.setOptionValue("output_flag", "false");
+      // with HiGHS's default feasibility tolerances (1e-7), the subproblem steps may violate the linearized
+      // constraints and the multipliers may vanish within these tolerances: near a solution, the outer iterations
+      // stall with a stationarity residual well above Uno's tolerances (e.g. 5e-6 for SLP on a disk)
+      this->highs_solver.setOptionValue("primal_feasibility_tolerance", 1e-9);
+      this->highs_solver.setOptionValue("dual_feasibility_tolerance", 1e-9);
       // construct an empty HiGHS-native quadratic program so that get_quadratic_program() can be used to
       // build it directly from data (no Subproblem); the full solver instead calls initialize_memory(subproblem)
       this->quadratic_program = std::make_unique<HiGHSQuadraticProgram>();
