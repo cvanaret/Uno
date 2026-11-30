@@ -1,18 +1,11 @@
-[package]
-name = "uno-solver"
-version = "0.1.0"
+[workspace]
+members = ["uno-solver-sys", "uno-solver"]
+resolver = "2"
+
+[workspace.package]
 edition = "2021"
 rust-version = "1.77"
-description = "Rust interface to Uno, a solver for nonlinearly constrained optimization"
+authors = ["Charlie Vanaret"]
 license = "MIT"
 repository = "https://github.com/cvanaret/Uno"
-readme = "README.md"
-keywords = ["optimization", "nonlinear", "solver", "sqp", "interior-point"]
-categories = ["mathematics", "science", "api-bindings"]
-links = "uno"
-
-[lib]
-name = "uno_solver"
-path = "src/lib.rs"
-
-[dependencies]
+homepage = "https://unosolver.readthedocs.io"

@@ -47,7 +47,7 @@ Note that if new constants or callbacks are added to `Uno_C_API.h`, a manual upd
 
 ## Rust
 
-Regenerate the Rust FFI bindings (`interfaces/Rust/src/ffi.rs`) with the following commands:
+Regenerate the Rust FFI bindings (`interfaces/Rust/uno-solver-sys/src/ffi.rs`) with the following commands:
 ```julia
 julia> include("wrapper_rust.jl")
 julia> main_rust()
