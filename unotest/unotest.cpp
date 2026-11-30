@@ -15,7 +15,7 @@ int main(int argc, char **argv) {
    ierr = MPI_Comm_rank(MPI_COMM_WORLD, &myid);
 #endif
 
-   uno::Logger::level = uno::DISCRETE;
+   uno::Logger::set_level(uno::DISCRETE);
    testing::InitGoogleTest(&argc, argv);
    auto result = RUN_ALL_TESTS();
 

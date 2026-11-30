@@ -81,7 +81,7 @@ namespace uno {
          try {
             ++number_iterations;
             DEBUG << "\n\t### Trust-region inner iteration " << number_iterations << " with radius " << this->radius << "\n\n";
-            if (this->print_minor_iterations && 1 < number_iterations && Logger::level == INFO) {
+            if (this->print_minor_iterations && 1 < number_iterations && Logger::level() == INFO) {
                statistics.start_new_line();
             }
             this->set_TR_statistics(statistics, number_iterations);
@@ -192,7 +192,7 @@ namespace uno {
 
          // print the statistics
          statistics.set("Time", Timer::format_to_seconds(statistics.timers.solve.get_elapsed_time()));
-         if ((is_acceptable || this->print_minor_iterations) && Logger::level == INFO) {
+         if ((is_acceptable || this->print_minor_iterations) && Logger::level() == INFO) {
             statistics.print_current_line();
          }
 

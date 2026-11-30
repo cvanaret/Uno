@@ -236,7 +236,7 @@ namespace {
 // an unavailable result is not an error: no message is printed, so that the getters can be used to check whether a
 // result is available
 TEST_F(CAPIResultTests, NotAvailableResultPrintsNothing) {
-   const Level level = Logger::level;
+   const Level level = Logger::level();
    Logger::set_logger("WARNING");
    std::string messages{};
    ASSERT_TRUE(uno_set_logger_stream_callback(append_to_string, &messages));
@@ -247,7 +247,7 @@ TEST_F(CAPIResultTests, NotAvailableResultPrintsNothing) {
    EXPECT_EQ(uno_get_solution_objective(nullptr, &value), UNO_RESULT_INVALID_ARGUMENT);
    const std::string messages_invalid_argument = messages;
    EXPECT_TRUE(uno_reset_logger_stream());
-   Logger::level = level;
+   Logger::set_level(level);
    EXPECT_EQ(messages_not_available, "");
    EXPECT_NE(messages_invalid_argument, "");
 }

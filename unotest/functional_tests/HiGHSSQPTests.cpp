@@ -45,7 +45,7 @@ TEST(HiGHSSQP, PrimalRegularizationOfIndefiniteHessian) {
    options.set_string("globalization_mechanism", "LS");
    options.set_string("inertia_correction_strategy", "primal");
    options.set_string("QP_solver", "HIGHS");
-   Logger::level = SILENT;
+   Logger::set_level(SILENT);
 
    Uno uno;
    const Result result = uno.solve(model, options);

@@ -16,11 +16,14 @@ namespace uno {
    // - the level is that of the current thread (concurrent solves on different threads do not interfere);
    // - the stream is the stream installed on the current thread by a LoggerScope (e.g. the stream of a solver for the
    //   duration of its solve), otherwise the default stream, shared by all threads (std::cout by default).
+   // The thread-local state is defined in Logger.cpp and accessed through functions only: a thread_local variable cannot
+   // be accessed from another module (DLL) on Windows, and MinGW does not link one accessed from other translation units
    class Logger {
    public:
        // level of the current thread
-       static thread_local Level level;
+       [[nodiscard]] static Level level();
        // sets the level of the current thread
+       static void set_level(Level level);
        static void set_logger(const std::string& logger_level);
        [[nodiscard]] static Level parse_level(const std::string& logger_level);
 
@@ -29,11 +32,6 @@ namespace uno {
        // the stream of the current thread
        [[nodiscard]] static std::ostream& stream();
        static void flush();
-
-   private:
-       friend class LoggerScope;
-       inline static std::ostream* default_stream = &std::cout;
-       inline static thread_local std::ostream* scoped_stream = nullptr;
    };
 
    // installs a level and a stream on the current thread for the lifetime of the scope (e.g. that of a solver), then
@@ -54,7 +52,7 @@ namespace uno {
    // single overload: const T& binds to const/non-const lvalues and rvalues alike.
    template <typename T>
    const Level& operator<<(const Level& level, const T& element) {
-      if (level <= Logger::level) {
+      if (level <= Logger::level()) {
          Logger::stream() << element;
       }
       return level;

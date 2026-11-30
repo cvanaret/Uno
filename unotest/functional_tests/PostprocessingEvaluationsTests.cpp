@@ -171,7 +171,7 @@ TEST(Postprocessing, NoUserEvaluationAfterLastAcceptedIterate) {
    Options options;
    DefaultOptions::load(options);
    Presets::set(options, "ipopt"); // function scaling on
-   Logger::level = SILENT;
+   Logger::set_level(SILENT);
 
    EvaluationCountCallbacks callbacks(model);
    Uno uno;

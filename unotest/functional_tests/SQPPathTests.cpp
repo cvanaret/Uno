@@ -25,7 +25,7 @@ namespace {
       options.set_string("globalization_mechanism", globalization_mechanism);
       options.set_string("QP_solver", "BQPD");
       options.set_string("LP_solver", "BQPD");
-      Logger::level = SILENT;
+      Logger::set_level(SILENT);
       return options;
    }
 

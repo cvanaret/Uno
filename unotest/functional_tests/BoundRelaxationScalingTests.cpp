@@ -39,7 +39,7 @@ TEST(BoundRelaxationScaling, OriginalConstraintsAreSatisfiedWithSmallConstraintS
    DefaultOptions::load(options);
    Presets::set(options, "ipopt");
    options.set_integer("max_iterations", 200);
-   Logger::level = SILENT;
+   Logger::set_level(SILENT);
 
    Uno uno;
    const Result result = uno.solve(model, options);

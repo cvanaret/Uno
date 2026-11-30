@@ -495,7 +495,7 @@ struct Solver {
 namespace {
    // installs the logger stream of the solver (if any) on the current thread, until the end of the scope
    LoggerScope solver_logger_scope(const Solver& solver) noexcept {
-      return LoggerScope(Logger::level, solver.logger_stream.get());
+      return LoggerScope(Logger::level(), solver.logger_stream.get());
    }
 
    // reports an error without throwing

@@ -65,7 +65,7 @@ namespace {
       Options options;
       DefaultOptions::load(options);
       Presets::set(options, "ipopt");
-      Logger::level = SILENT;
+      Logger::set_level(SILENT);
       return options;
    }
 } // namespace

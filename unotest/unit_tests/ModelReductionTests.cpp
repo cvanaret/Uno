@@ -76,7 +76,7 @@ TEST(ModelReduction, IsTrivialWithoutFixedVariables) {
 }
 
 TEST(ReducedModel, ReducesDimensionsSparsityAndEvaluations) {
-   Logger::level = SILENT;
+   Logger::set_level(SILENT);
    const SparseTestModel model(fixed_variable_problem());
    const ReducedModel reduced_model(model, ModelReduction::detect(model, feasibility_tolerance));
    ASSERT_EQ(reduced_model.number_variables, size_t{3}); // x0, x2, x3
@@ -121,7 +121,7 @@ TEST(ReducedModel, ReducesDimensionsSparsityAndEvaluations) {
 }
 
 TEST(ReducedModel, RecoversOriginalPrimalDualSolution) {
-   Logger::level = SILENT;
+   Logger::set_level(SILENT);
    const SparseTestModel model(fixed_variable_problem());
    const ReducedModel reduced_model(model, ModelReduction::detect(model, feasibility_tolerance));
    // reduced KKT point: c0 (x0 + 2 <= 3) and c1 (x2 <= 2) are active

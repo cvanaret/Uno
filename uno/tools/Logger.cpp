@@ -5,7 +5,22 @@
 #include "Logger.hpp"
 
 namespace uno {
-   thread_local Level Logger::level = INFO;
+   namespace {
+      // level of the current thread
+      thread_local Level current_level = INFO;
+      // stream installed on the current thread by a LoggerScope (nullptr: the default stream)
+      thread_local std::ostream* scoped_stream = nullptr;
+      // default stream, shared by all threads
+      std::ostream* default_stream = &std::cout;
+   } // namespace
+
+   Level Logger::level() {
+      return current_level;
+   }
+
+   void Logger::set_level(Level level) {
+      current_level = level;
+   }
 
    Level Logger::parse_level(const std::string& logger_level) {
       if (logger_level == "SILENT") {
@@ -33,34 +48,34 @@ namespace uno {
    }
 
    void Logger::set_logger(const std::string& logger_level) {
-      Logger::level = Logger::parse_level(logger_level);
+      current_level = Logger::parse_level(logger_level);
    }
 
    void Logger::set_stream(std::ostream& output_stream) {
-      Logger::default_stream = &output_stream;
+      default_stream = &output_stream;
    }
 
    std::ostream& Logger::stream() {
-      return (Logger::scoped_stream != nullptr) ? *Logger::scoped_stream : *Logger::default_stream;
+      return (scoped_stream != nullptr) ? *scoped_stream : *default_stream;
    }
 
    void Logger::flush() {
       Logger::stream().flush();
    }
 
-   LoggerScope::LoggerScope(Level level, std::ostream* stream): previous_level(Logger::level),
-         previous_stream(Logger::scoped_stream) {
-      Logger::level = level;
-      Logger::scoped_stream = stream;
+   LoggerScope::LoggerScope(Level level, std::ostream* stream): previous_level(current_level),
+         previous_stream(scoped_stream) {
+      current_level = level;
+      scoped_stream = stream;
    }
 
    LoggerScope::~LoggerScope() {
-      Logger::level = this->previous_level;
-      Logger::scoped_stream = this->previous_stream;
+      current_level = this->previous_level;
+      scoped_stream = this->previous_stream;
    }
 
    const Level& operator<<(const Level& level, std::ostream& (*element)(std::ostream&)) {
-      if (level <= Logger::level) {
+      if (level <= current_level) {
          Logger::stream() << element;
       }
       return level;

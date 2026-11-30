@@ -24,7 +24,7 @@ TEST(Subproblem, HessianVectorProductRegularizesTheSameVariablesAsTheMatrix) {
    if (SymmetricIndefiniteLinearSolverFactory::available_solvers().empty()) {
       GTEST_SKIP() << "the primal inertia correction requires a linear solver";
    }
-   Logger::level = SILENT;
+   Logger::set_level(SILENT);
    // min x0^2 + x1^2  s.t.  x0 + x1 <= 1.5
    DenseTestModel model("convex", 2, 1, ProblemType::NONLINEAR,
       [](const Vector<double>& x) { return x[0]*x[0] + x[1]*x[1]; },

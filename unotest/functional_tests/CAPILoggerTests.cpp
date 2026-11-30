@@ -109,8 +109,8 @@ TEST(CAPILogger, SolverStreamReceivesTheOutputOfItsSolve) {
 
 // the warnings of the option and result functions of a solver go to its stream
 TEST(CAPILogger, SolverStreamReceivesTheWarningsOfItsFunctions) {
-   const Level level = Logger::level;
-   Logger::level = WARNING;
+   const Level level = Logger::level();
+   Logger::set_level(WARNING);
    DefaultStreamCapture default_stream;
    const LoggedSolve solve;
    std::string output{};
@@ -120,7 +120,7 @@ TEST(CAPILogger, SolverStreamReceivesTheWarningsOfItsFunctions) {
    EXPECT_NE(output.find("not_an_option"), std::string::npos) << output;
    EXPECT_NE(output.find("valid pointer"), std::string::npos) << output;
    EXPECT_EQ(default_stream.output, "");
-   Logger::level = level;
+   Logger::set_level(level);
 }
 
 // two solvers with their own streams: no output goes to the other stream
@@ -155,17 +155,17 @@ TEST(CAPILogger, SolverWithoutStreamUsesTheDefaultStream) {
 
 // the logger level set by the options of a solve does not outlive the solve
 TEST(CAPILogger, SolveLevelIsRestored) {
-   const Level level = Logger::level;
-   Logger::level = WARNING;
+   const Level level = Logger::level();
+   Logger::set_level(WARNING);
    {
       const LoggedSolve solve;
       std::string output{};
       ASSERT_TRUE(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output));
       ASSERT_EQ(uno_set_solver_string_option(solve.solver, "logger", "DEBUG"), UNO_OPTIONS_SUCCESS);
       solve.optimize();
-      EXPECT_EQ(Logger::level, WARNING);
+      EXPECT_EQ(Logger::level(), WARNING);
    }
-   Logger::level = level;
+   Logger::set_level(level);
 }
 
 // solves on different threads, each with its own stream: each stream receives the output of its solve only
@@ -262,8 +262,8 @@ namespace {
 // its stream (here, from its logger callback). Functions that are not those of a solver (e.g. the model functions)
 // write to the current stream
 TEST(CAPILogger, SolverWithoutStreamUsesTheDefaultStreamWithinAnotherSolver) {
-   const Level level = Logger::level;
-   Logger::level = WARNING;
+   const Level level = Logger::level();
+   Logger::set_level(WARNING);
    DefaultStreamCapture default_stream;
    const LoggedSolve solve;
    NestedSolverLogger logger;
@@ -273,5 +273,5 @@ TEST(CAPILogger, SolverWithoutStreamUsesTheDefaultStreamWithinAnotherSolver) {
    EXPECT_EQ(count_occurrences(logger.output, "option_of_the_other_solver"), 0) << logger.output;
    EXPECT_EQ(count_occurrences(logger.output, "Please specify a valid model."), 1) << logger.output;
    EXPECT_EQ(count_occurrences(default_stream.output, "option_of_the_other_solver"), 1) << default_stream.output;
-   Logger::level = level;
+   Logger::set_level(level);
 }
