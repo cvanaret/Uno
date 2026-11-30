@@ -1014,7 +1014,9 @@ def test_finite_difference_objective_gradient(jac, tol):
     fun, calls = _counting(rosen)
     res = minimize(fun, np.zeros(2), jac=jac, tol=tol)
     assert res.success
-    assert np.allclose(res.x, np.ones(2), atol=1e-4)
+    # the smallest eigenvalue of the Hessian at (1, 1) is about 0.4: a gradient of norm 1e-4 allows an error
+    # of about 2.5e-4 along the valley
+    assert np.allclose(res.x, np.ones(2), atol=1e-3)
     # nfev counts the calls of the finite differences.
     assert res.nfev == len(calls)
 
@@ -1425,14 +1427,15 @@ def test_filterslp_nonlinear_constraint(kind):
         np.array([0.5, 0.0]),
         jac=lambda x: np.ones(2),
         method="filterslp",
-        # SLP converges linearly: around stationarity 1e-8, the LP steps are at round-off level and the run
-        # stagnates (platform-dependent). 1e-6 is reached before (iteration 42 on all platforms)
-        tol=1e-6,
+        # SLP converges linearly and, near the solution, the LP steps reach round-off level at a point that
+        # depends on the LP solver and the platform (the stationarity residual levels off between 1e-8 and
+        # 5e-6): a smaller tolerance may end with STAGNATION
+        tol=1e-5,
         constraints=constraint,
         options={"max_iterations": 1000},
     )
     assert res.success
-    assert np.allclose(res.x, [-(0.5**0.5), -(0.5**0.5)], atol=1e-5)
+    assert np.allclose(res.x, [-(0.5**0.5), -(0.5**0.5)], atol=1e-4)
 
 
 @pytest.mark.parametrize("tol", [1e-8, 1e-6])
