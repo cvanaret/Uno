@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 #include "HiGHSSolver.hpp"
@@ -31,6 +32,10 @@ namespace uno {
       // constraints and the multipliers may vanish within these tolerances: near a solution, the outer iterations
       // stall with a stationarity residual well above Uno's tolerances (e.g. 5e-6 for SLP on a disk)
       const double feasibility_tolerance = options.get_double("HiGHS_feasibility_tolerance");
+      // HiGHS's range check accepts NaN (comparisons with NaN are false)
+      if (!std::isfinite(feasibility_tolerance) || feasibility_tolerance < 1e-10) {
+         throw std::runtime_error("The option HiGHS_feasibility_tolerance must be finite and at least 1e-10");
+      }
       set_highs_option(this->highs_solver, "primal_feasibility_tolerance", feasibility_tolerance);
       set_highs_option(this->highs_solver, "dual_feasibility_tolerance", feasibility_tolerance);
       // construct an empty HiGHS-native quadratic program so that get_quadratic_program() can be used to

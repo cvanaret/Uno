@@ -29,11 +29,19 @@ using namespace uno;
 // constraint Jacobian (row = constraint, column = variable) and a COO Lagrangian Hessian (empty for an LP).
 // HiGHSQuadraticProgram::build() converts the COO matrices into HiGHS' native CSC layout internally.
 
-// an option value rejected by HiGHS (here, below its lower bound 1e-10) is reported instead of being ignored
+// an option value out of bounds (here, below HiGHS's lower bound 1e-10) is reported instead of being ignored
 TEST(HiGHSSolver, RejectedOptionThrows) {
    Options options;
    options.set_bool("print_subproblem", false);
    options.set_double("HiGHS_feasibility_tolerance", 1e-12);
+   EXPECT_THROW(HiGHSSolver{options}, std::runtime_error);
+}
+
+// NaN passes HiGHS's own range check
+TEST(HiGHSSolver, NaNFeasibilityToleranceThrows) {
+   Options options;
+   options.set_bool("print_subproblem", false);
+   options.set_double("HiGHS_feasibility_tolerance", std::numeric_limits<double>::quiet_NaN());
    EXPECT_THROW(HiGHSSolver{options}, std::runtime_error);
 }
 
