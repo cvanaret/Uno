@@ -774,7 +774,8 @@ end interface
 ! uno_set_solver_logger_stream_callback
 !---------------------------------------------
 interface
-   function uno_set_solver_logger_stream_callback(solver, logger_stream_callback, user_data) &
+   function uno_set_solver_logger_stream_callback(solver, logger_stream_callback, &
+                                                  user_data) &
       result(success) &
       bind(C, name="uno_set_solver_logger_stream_callback")
       import :: c_ptr, c_funptr, c_bool
