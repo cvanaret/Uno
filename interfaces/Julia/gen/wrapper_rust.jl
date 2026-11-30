@@ -1,4 +1,4 @@
-# Script to parse Uno headers and generate Rust FFI bindings (ffi.rs).
+# Script to parse Uno headers and generate Rust FFI bindings (uno-solver-sys/src/ffi.rs).
 #
 # ffi.rs contains:
 #   - the prologue (prologue_rust.rs): the callback type aliases, maintained manually;
@@ -234,7 +234,9 @@ function gen_extern_c(io, funcs)
   println(io, "// extern \"C\" declarations")
   println(io, "// ─────────────────────────────────────────────")
   println(io, "")
-  println(io, "#[link(name = \"uno\")]")
+  # Windows: the release binaries contain libuno.dll (MinGW) without an import library usable by MSVC: raw-dylib
+  println(io, "#[cfg_attr(not(windows), link(name = \"uno\"))]")
+  println(io, "#[cfg_attr(windows, link(name = \"libuno\", kind = \"raw-dylib\"))]")
   println(io, "extern \"C\" {")
   for (i, f) in enumerate(funcs)
     gen_one_fn(io, f, i < length(funcs))
@@ -261,7 +263,7 @@ function main_rust()
 
   funcs = GC.@preserve ctx tu collect_funcs(root)
 
-  rust_dir = joinpath(@__DIR__, "..", "..", "Rust", "src")
+  rust_dir = joinpath(@__DIR__, "..", "..", "Rust", "uno-solver-sys", "src")
   out_path = joinpath(rust_dir, "ffi.rs")
 
   open(out_path, "w") do io
