@@ -30,6 +30,8 @@ namespace uno {
    InterruptGuard::InterruptGuard() {
       const std::lock_guard<std::mutex> lock(guards_mutex);
       if (number_guards == 0) {
+         // cleared only when no solve is running: with overlapping solves (e.g. a pool of threads that keeps starting
+         // solves), a Ctrl+C also stops the solves that start afterwards, until all the solves have returned
          interrupted.store(false, std::memory_order_relaxed);
          previous_handler = std::signal(SIGINT, uno_sigint_handler);
       }
