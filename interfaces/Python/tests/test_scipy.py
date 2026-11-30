@@ -1425,7 +1425,9 @@ def test_filterslp_nonlinear_constraint(kind):
         np.array([0.5, 0.0]),
         jac=lambda x: np.ones(2),
         method="filterslp",
-        tol=1e-8,
+        # SLP converges linearly: around stationarity 1e-8, the LP steps are at round-off level and the run
+        # stagnates (platform-dependent). 1e-6 is reached before (iteration 42 on all platforms)
+        tol=1e-6,
         constraints=constraint,
         options={"max_iterations": 1000},
     )
