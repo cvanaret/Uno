@@ -1,0 +1,634 @@
+// Copyright (c) 2026 Charlie Vanaret
+// Licensed under the MIT license. See LICENSE file in the project directory for details.
+
+use std::ffi::{CStr, CString};
+use std::os::raw::{c_char, c_void};
+use std::path::Path;
+use std::ptr::NonNull;
+
+use crate::callback::{locked, slice, PanicSlot, SolveGuard};
+use crate::error::{check_model, check_option, check_result, invalid_argument, Result, UnoError};
+use crate::ffi;
+use crate::ffi::uno_int;
+use crate::problem::Problem;
+use crate::types::{OptimizationStatus, OptionType, SolutionStatus};
+use crate::OptimizeErrorKind;
+
+/// An acceptable iterate, passed to the solver callbacks (see [`Solver::set_notify_callback`] and
+/// [`Solver::set_termination_callback`]).
+///
+/// The iterate is in the space of the model (no slack or elastic variables), and the multipliers follow the
+/// Lagrangian sign convention of the model.
+#[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
+pub struct Iterate<'a> {
+    /// Primal variables (length `n`).
+    pub primals: &'a [f64],
+    /// Multipliers of the variable lower bounds (length `n`).
+    pub lower_bound_multipliers: &'a [f64],
+    /// Multipliers of the variable upper bounds (length `n`).
+    pub upper_bound_multipliers: &'a [f64],
+    /// Multipliers of the constraints (length `m`).
+    pub constraint_multipliers: &'a [f64],
+    /// Objective multiplier (0 in the feasibility restoration phase).
+    pub objective_multiplier: f64,
+    /// Primal feasibility residual.
+    pub primal_feasibility: f64,
+    /// Stationarity residual.
+    pub stationarity: f64,
+    /// Complementarity residual.
+    pub complementarity: f64,
+}
+
+type NotifyFn = dyn FnMut(&Iterate<'_>);
+type TerminationFn = dyn FnMut(&Iterate<'_>) -> bool;
+
+// The closures of a solver. Its address is registered as the user_data of the solver callbacks.
+#[derive(Default)]
+struct SolverCallbacks {
+    notify: Option<Box<NotifyFn>>,
+    termination: Option<Box<TerminationFn>>,
+    panic: PanicSlot,
+}
+
+/// A value that can be passed to [`Solver::set_option`]: [`uno_int`] (integer option), `f64`, `bool` or `&str`.
+pub trait OptionValue: private::Sealed {
+    #[doc(hidden)]
+    fn set(self, solver: &mut Solver, name: &str) -> Result<()>;
+}
+
+mod private {
+    pub trait Sealed {}
+    impl Sealed for super::uno_int {}
+    impl Sealed for f64 {}
+    impl Sealed for bool {}
+    impl Sealed for &str {}
+    impl Sealed for &String {}
+}
+
+impl OptionValue for uno_int {
+    fn set(self, solver: &mut Solver, name: &str) -> Result<()> {
+        solver.set_integer_option(name, self)?;
+        Ok(())
+    }
+}
+
+impl OptionValue for f64 {
+    fn set(self, solver: &mut Solver, name: &str) -> Result<()> {
+        solver.set_double_option(name, self)?;
+        Ok(())
+    }
+}
+
+impl OptionValue for bool {
+    fn set(self, solver: &mut Solver, name: &str) -> Result<()> {
+        solver.set_bool_option(name, self)?;
+        Ok(())
+    }
+}
+
+impl OptionValue for &str {
+    fn set(self, solver: &mut Solver, name: &str) -> Result<()> {
+        solver.set_string_option(name, self)?;
+        Ok(())
+    }
+}
+
+impl OptionValue for &String {
+    fn set(self, solver: &mut Solver, name: &str) -> Result<()> {
+        solver.set_string_option(name, self)?;
+        Ok(())
+    }
+}
+
+/// The result of an optimization that was carried out, returned by [`Solver::solve`].
+///
+/// Check [`optimization_status`](Self::optimization_status) and [`solution_status`](Self::solution_status) before
+/// using the solution: an optimization that was carried out may still have failed (e.g. iteration limit).
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct Solution {
+    /// Outcome of the optimization.
+    pub optimization_status: OptimizationStatus,
+    /// Type of the returned point.
+    pub solution_status: SolutionStatus,
+    /// Objective value at the solution.
+    pub objective: f64,
+    /// Primal solution (length `n`).
+    pub primals: Vec<f64>,
+    /// Dual solution associated with the constraints (length `m`), in the Lagrangian sign convention of the model.
+    pub constraint_duals: Vec<f64>,
+    /// Dual solution associated with the variable lower bounds (length `n`).
+    pub lower_bound_duals: Vec<f64>,
+    /// Dual solution associated with the variable upper bounds (length `n`).
+    pub upper_bound_duals: Vec<f64>,
+    /// Values of the constraints at the solution (length `m`).
+    pub constraint_values: Vec<f64>,
+    /// Primal feasibility residual at the solution.
+    pub primal_feasibility: f64,
+    /// Stationarity residual at the solution.
+    pub stationarity: f64,
+    /// Complementarity residual at the solution.
+    pub complementarity: f64,
+    /// Number of (outer) iterations.
+    pub iterations: usize,
+    /// CPU time of the solve, in seconds.
+    pub cpu_time: f64,
+    /// Number of objective evaluations.
+    pub objective_evaluations: usize,
+    /// Number of constraint evaluations.
+    pub constraint_evaluations: usize,
+    /// Number of objective gradient evaluations.
+    pub objective_gradient_evaluations: usize,
+    /// Number of constraint Jacobian evaluations.
+    pub jacobian_evaluations: usize,
+    /// Number of Lagrangian Hessian evaluations.
+    pub hessian_evaluations: usize,
+    /// Number of subproblems solved.
+    pub subproblems_solved: usize,
+    /// Description of the optimization method, e.g. "LS Waechter-filter restoration primal-dual interior-point
+    /// method with exact Hessian and primal-dual inertia correction".
+    pub method_description: String,
+}
+
+impl Solution {
+    /// Whether the optimization terminated successfully at a feasible KKT point.
+    pub fn is_optimal(&self) -> bool {
+        self.optimization_status == OptimizationStatus::Success
+            && self.solution_status == SolutionStatus::FeasibleKktPoint
+    }
+}
+
+/// The Uno solver: holds the options and the solver callbacks, and solves [`Problem`]s.
+///
+/// A solver can solve several problems, one after the other. The options set by the user take precedence over the
+/// preset, which takes precedence over the default values.
+pub struct Solver {
+    solver: NonNull<c_void>,
+    // owned (Box::into_raw), freed in Drop. Allocated when a solver callback is set
+    callbacks: Option<NonNull<SolverCallbacks>>,
+}
+
+impl Drop for Solver {
+    fn drop(&mut self) {
+        // SAFETY: owned by the Solver; the solver refers to the callbacks, so it is destroyed first. The closures are
+        // dropped outside the lock (their Drop may use the API)
+        locked(|| unsafe { ffi::uno_destroy_solver(self.solver.as_ptr()) });
+        if let Some(callbacks) = self.callbacks {
+            drop(unsafe { Box::from_raw(callbacks.as_ptr()) });
+        }
+    }
+}
+
+impl std::fmt::Debug for Solver {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Solver").finish_non_exhaustive()
+    }
+}
+
+impl Default for Solver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+fn to_c_string(value: &str, what: &str) -> Result<CString> {
+    CString::new(value).map_err(|_| invalid_argument(format!("{what} contains a NUL byte")))
+}
+
+impl Solver {
+    /// Creates a solver with the default options.
+    ///
+    /// # Panics
+    /// If Uno cannot allocate the solver (out of memory).
+    pub fn new() -> Self {
+        // SAFETY: no argument
+        let solver = locked(|| unsafe { ffi::uno_create_solver() });
+        Self { solver: NonNull::new(solver).expect("uno_create_solver failed (out of memory)"), callbacks: None }
+    }
+
+    fn as_ptr(&self) -> *mut c_void {
+        self.solver.as_ptr()
+    }
+
+    // ── options ──────────────────────────────────────────────────────────
+
+    /// Sets an option, whose type is that of `value`: [`uno_int`] (integer option), `f64`, `bool` or `&str`.
+    ///
+    /// ```no_run
+    /// # let mut solver = uno_solver::Solver::new();
+    /// solver.set_option("max_iterations", 1000)?;
+    /// solver.set_option("primal_tolerance", 1e-6)?;
+    /// solver.set_option("print_solution", true)?;
+    /// solver.set_option("hessian_model", "exact")?;
+    /// # Ok::<(), uno_solver::UnoError>(())
+    /// ```
+    pub fn set_option(&mut self, name: &str, value: impl OptionValue) -> Result<&mut Self> {
+        value.set(self, name)?;
+        Ok(self)
+    }
+
+    /// Sets an integer option.
+    pub fn set_integer_option(&mut self, name: &str, value: uno_int) -> Result<&mut Self> {
+        let c_name = to_c_string(name, "the option name")?;
+        // SAFETY: valid solver and C string
+        check_option(
+            locked(|| unsafe { ffi::uno_set_solver_integer_option(self.as_ptr(), c_name.as_ptr(), value) }),
+            name,
+        )?;
+        Ok(self)
+    }
+
+    /// Sets a floating-point option.
+    pub fn set_double_option(&mut self, name: &str, value: f64) -> Result<&mut Self> {
+        let c_name = to_c_string(name, "the option name")?;
+        // SAFETY: valid solver and C string
+        check_option(
+            locked(|| unsafe { ffi::uno_set_solver_double_option(self.as_ptr(), c_name.as_ptr(), value) }),
+            name,
+        )?;
+        Ok(self)
+    }
+
+    /// Sets a boolean option.
+    pub fn set_bool_option(&mut self, name: &str, value: bool) -> Result<&mut Self> {
+        let c_name = to_c_string(name, "the option name")?;
+        // SAFETY: valid solver and C string
+        check_option(
+            locked(|| unsafe { ffi::uno_set_solver_bool_option(self.as_ptr(), c_name.as_ptr(), value) }),
+            name,
+        )?;
+        Ok(self)
+    }
+
+    /// Sets a string option. The value of an option with enumerated values (e.g. `hessian_model`) is checked.
+    pub fn set_string_option(&mut self, name: &str, value: &str) -> Result<&mut Self> {
+        let c_name = to_c_string(name, "the option name")?;
+        let c_value = to_c_string(value, "the option value")?;
+        // SAFETY: valid solver and C strings (copied by Uno)
+        check_option(
+            locked(|| unsafe { ffi::uno_set_solver_string_option(self.as_ptr(), c_name.as_ptr(), c_value.as_ptr()) }),
+            name,
+        )?;
+        Ok(self)
+    }
+
+    /// Sets a preset, which has Uno mimic an existing solver (e.g. `"ipopt"`, `"filtersqp"`).
+    pub fn set_preset(&mut self, preset: &str) -> Result<&mut Self> {
+        let c_preset = to_c_string(preset, "the preset name")?;
+        // SAFETY: valid solver and C string
+        check_option(locked(|| unsafe { ffi::uno_set_solver_preset(self.as_ptr(), c_preset.as_ptr()) }), preset)?;
+        Ok(self)
+    }
+
+    /// Loads the options of an option file (they overwrite the options already set).
+    pub fn load_option_file(&mut self, path: impl AsRef<Path>) -> Result<&mut Self> {
+        let path = path.as_ref();
+        let name = path.to_string_lossy();
+        let c_path = to_c_string(&name, "the option file name")?;
+        // SAFETY: valid solver and C string
+        check_option(locked(|| unsafe { ffi::uno_load_solver_option_file(self.as_ptr(), c_path.as_ptr()) }), &name)?;
+        Ok(self)
+    }
+
+    /// Gets the value of an integer option: the value set by the user, otherwise by the preset, otherwise the
+    /// default value. After a solve (and until the options are modified), the value used by the solve.
+    pub fn get_integer_option(&self, name: &str) -> Result<uno_int> {
+        let c_name = to_c_string(name, "the option name")?;
+        let mut value: uno_int = 0;
+        // SAFETY: valid solver, C string and output pointer
+        check_option(
+            locked(|| unsafe { ffi::uno_get_solver_integer_option(self.as_ptr(), c_name.as_ptr(), &mut value) }),
+            name,
+        )?;
+        Ok(value)
+    }
+
+    /// Gets the value of a floating-point option (see [`get_integer_option`](Self::get_integer_option)).
+    pub fn get_double_option(&self, name: &str) -> Result<f64> {
+        let c_name = to_c_string(name, "the option name")?;
+        let mut value = 0.0;
+        // SAFETY: valid solver, C string and output pointer
+        check_option(
+            locked(|| unsafe { ffi::uno_get_solver_double_option(self.as_ptr(), c_name.as_ptr(), &mut value) }),
+            name,
+        )?;
+        Ok(value)
+    }
+
+    /// Gets the value of a boolean option (see [`get_integer_option`](Self::get_integer_option)).
+    pub fn get_bool_option(&self, name: &str) -> Result<bool> {
+        let c_name = to_c_string(name, "the option name")?;
+        let mut value = false;
+        // SAFETY: valid solver, C string and output pointer
+        check_option(
+            locked(|| unsafe { ffi::uno_get_solver_bool_option(self.as_ptr(), c_name.as_ptr(), &mut value) }),
+            name,
+        )?;
+        Ok(value)
+    }
+
+    /// Gets the value of a string option (see [`get_integer_option`](Self::get_integer_option)). After a solve, an
+    /// option overridden by the solver (e.g. `hessian_model`) has the value used by the solver.
+    pub fn get_string_option(&self, name: &str) -> Result<String> {
+        let c_name = to_c_string(name, "the option name")?;
+        let mut value: *const c_char = std::ptr::null();
+        // SAFETY: valid solver, C string and output pointer
+        check_option(
+            locked(|| unsafe { ffi::uno_get_solver_string_option(self.as_ptr(), c_name.as_ptr(), &mut value) }),
+            name,
+        )?;
+        if value.is_null() {
+            return Err(UnoError::Option { kind: crate::OptionErrorKind::Other, name: name.to_owned() });
+        }
+        // SAFETY: the string is owned by the solver and valid until its options are modified: copied right away
+        Ok(unsafe { CStr::from_ptr(value) }.to_string_lossy().into_owned())
+    }
+
+    /// Gets the type of an option, or `None` if no option has this name.
+    pub fn option_type(&self, name: &str) -> Option<OptionType> {
+        let c_name = CString::new(name).ok()?;
+        // SAFETY: valid solver and C string
+        OptionType::from_c(locked(|| unsafe { ffi::uno_get_solver_option_type(self.as_ptr(), c_name.as_ptr()) }))
+    }
+
+    // ── solver callbacks ─────────────────────────────────────────────────
+
+    fn solver_callbacks(&mut self) -> Result<&mut SolverCallbacks> {
+        let callbacks = match self.callbacks {
+            Some(callbacks) => callbacks,
+            None => {
+                let callbacks = NonNull::from(Box::leak(Box::<SolverCallbacks>::default()));
+                // stored first, so that it is freed by Drop if the registration fails
+                self.callbacks = Some(callbacks);
+                // both trampolines are registered: the termination trampoline also stops the solve after a panic in
+                // the notification closure
+                // SAFETY: valid solver; the callbacks outlive the solver (see Drop); the trampolines match the types
+                check_model(
+                    locked(|| unsafe {
+                        ffi::uno_set_solver_callbacks(
+                            self.as_ptr(),
+                            Some(notify_trampoline),
+                            Some(termination_trampoline),
+                            callbacks.as_ptr().cast(),
+                        )
+                    }),
+                    "uno_set_solver_callbacks",
+                )?;
+                callbacks
+            }
+        };
+        // SAFETY: owned by the Solver; Uno only accesses the callbacks during a solve, which borrows the Solver
+        // mutably, so this is the only reference
+        Ok(unsafe { &mut *callbacks.as_ptr() })
+    }
+
+    /// Sets a closure called at each acceptable iterate (e.g. for monitoring). Replaces the previous one.
+    pub fn set_notify_callback<F>(&mut self, notify: F) -> Result<&mut Self>
+    where
+        F: FnMut(&Iterate<'_>) + 'static,
+    {
+        self.solver_callbacks()?.notify = Some(Box::new(notify));
+        Ok(self)
+    }
+
+    /// Sets a closure called at each acceptable iterate, that returns `true` to stop the optimization (which then
+    /// terminates with [`OptimizationStatus::UserTermination`]). Replaces the previous one.
+    pub fn set_termination_callback<F>(&mut self, termination: F) -> Result<&mut Self>
+    where
+        F: FnMut(&Iterate<'_>) -> bool + 'static,
+    {
+        self.solver_callbacks()?.termination = Some(Box::new(termination));
+        Ok(self)
+    }
+
+    /// Removes the solver callbacks.
+    pub fn clear_callbacks(&mut self) -> Result<&mut Self> {
+        if self.callbacks.is_some() {
+            let callbacks = self.solver_callbacks()?;
+            callbacks.notify = None;
+            callbacks.termination = None;
+        }
+        Ok(self)
+    }
+
+    // ── solve ────────────────────────────────────────────────────────────
+
+    /// Solves `problem` with the current options.
+    ///
+    /// Returns an error if the optimization could not be carried out (e.g. a model without objective and
+    /// constraints, or options that cannot be resolved). Otherwise, the outcome of the optimization (which may
+    /// have failed, e.g. iteration limit) is given by the [`Solution`].
+    ///
+    /// Solves are serialized: Uno has global state (its logger), so concurrent solves from several threads would
+    /// race. Calling `solve` from a callback during a solve returns [`UnoError::SolveInProgress`]. The callbacks may
+    /// use the API on the solving thread (the lock is reentrant), but a thread spawned by a callback must not use it
+    /// while the callback waits for it (e.g. joins it, or a parallel iterator): this deadlocks.
+    ///
+    /// # Panics
+    /// If a closure of the problem or of the solver panicked: the optimization is stopped, and the panic is resumed.
+    pub fn solve(&mut self, problem: &mut Problem<'_>) -> Result<Solution> {
+        let guard = SolveGuard::acquire()?;
+        // SAFETY: valid solver and model, borrowed mutably for the whole optimization
+        let status = locked(|| unsafe { ffi::uno_optimize(self.as_ptr(), problem.as_ptr()) });
+        drop(guard);
+
+        // a panic in a closure takes precedence over the result
+        let model_panic = problem.take_panic();
+        let solver_panic = match self.callbacks {
+            // SAFETY: owned by the Solver, not accessed by Uno outside a solve
+            Some(callbacks) => unsafe { (*callbacks.as_ptr()).panic.take() },
+            None => None,
+        };
+        if let Some(payload) = model_panic.or(solver_panic) {
+            std::panic::resume_unwind(payload);
+        }
+        if status != ffi::UNO_OPTIMIZE_SUCCESS {
+            return Err(UnoError::Optimize(OptimizeErrorKind::from_status(status)));
+        }
+        self.collect_solution(problem.number_variables(), problem.number_constraints())
+    }
+
+    fn collect_solution(&self, n: usize, m: usize) -> Result<Solution> {
+        let solver = self.as_ptr();
+        // SAFETY (all getters): valid solver and output pointers; the vectors have the sizes of the model (n, m)
+        macro_rules! scalar {
+            ($getter:ident, $type:ty) => {{
+                let mut value: $type = Default::default();
+                check_result(locked(|| unsafe { ffi::$getter(solver, &mut value) }), stringify!($getter))?;
+                value
+            }};
+        }
+        macro_rules! vector {
+            ($getter:ident, $size:expr) => {{
+                let mut values = vec![0.0; $size];
+                check_result(locked(|| unsafe { ffi::$getter(solver, values.as_mut_ptr()) }), stringify!($getter))?;
+                values
+            }};
+        }
+        let count = |value: uno_int| usize::try_from(value).unwrap_or(0);
+
+        let mut description: *const c_char = std::ptr::null();
+        check_result(
+            locked(|| unsafe { ffi::uno_get_method_description(solver, &mut description) }),
+            "uno_get_method_description",
+        )?;
+        let method_description = if description.is_null() {
+            String::new()
+        } else {
+            // SAFETY: owned by the solver, valid until the next solve: copied right away
+            unsafe { CStr::from_ptr(description) }.to_string_lossy().into_owned()
+        };
+
+        Ok(Solution {
+            optimization_status: OptimizationStatus::from_c(scalar!(uno_get_optimization_status, uno_int)),
+            solution_status: SolutionStatus::from_c(scalar!(uno_get_solution_status, uno_int)),
+            objective: scalar!(uno_get_solution_objective, f64),
+            primals: vector!(uno_get_primal_solution, n),
+            constraint_duals: vector!(uno_get_constraint_dual_solution, m),
+            lower_bound_duals: vector!(uno_get_lower_bound_dual_solution, n),
+            upper_bound_duals: vector!(uno_get_upper_bound_dual_solution, n),
+            constraint_values: vector!(uno_get_solution_constraints, m),
+            primal_feasibility: scalar!(uno_get_solution_primal_feasibility, f64),
+            stationarity: scalar!(uno_get_solution_stationarity, f64),
+            complementarity: scalar!(uno_get_solution_complementarity, f64),
+            iterations: count(scalar!(uno_get_number_iterations, uno_int)),
+            cpu_time: scalar!(uno_get_cpu_time, f64),
+            objective_evaluations: count(scalar!(uno_get_number_objective_evaluations, uno_int)),
+            constraint_evaluations: count(scalar!(uno_get_number_constraint_evaluations, uno_int)),
+            objective_gradient_evaluations: count(scalar!(uno_get_number_objective_gradient_evaluations, uno_int)),
+            jacobian_evaluations: count(scalar!(uno_get_number_jacobian_evaluations, uno_int)),
+            hessian_evaluations: count(scalar!(uno_get_number_hessian_evaluations, uno_int)),
+            subproblems_solved: count(scalar!(uno_get_number_subproblem_solved_evaluations, uno_int)),
+            method_description,
+        })
+    }
+}
+
+/// Lists the options of Uno, with their types.
+pub fn available_options() -> Vec<(String, OptionType)> {
+    let mut options = Vec::new();
+    // SAFETY: the iterator is created, advanced and destroyed by Uno. The end iterator is null
+    // (uno_options_end_iterator): uno_options_next_iterator destroys the iterator and sets it to null when the end is
+    // reached. The names are copied right away
+    locked(|| unsafe {
+        let end = ffi::uno_options_end_iterator();
+        let mut iterator = ffi::uno_options_begin_iterator();
+        while iterator != end {
+            let name = ffi::uno_options_iterator_name(iterator);
+            if !name.is_null() {
+                if let Some(option_type) = OptionType::from_c(ffi::uno_options_iterator_type(iterator)) {
+                    options.push((CStr::from_ptr(name).to_string_lossy().into_owned(), option_type));
+                }
+            }
+            ffi::uno_options_next_iterator(&mut iterator);
+        }
+        // no-op on the end iterator
+        ffi::uno_options_destroy_iterator(&mut iterator);
+    });
+    options
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Trampolines of the solver callbacks.
+//
+// SAFETY: Uno calls them during uno_optimize with the user_data registered in Solver::solver_callbacks, which points
+// to the SolverCallbacks owned by the Solver. Solver::solve borrows the Solver mutably for the duration of
+// uno_optimize, so the &mut SolverCallbacks is unique.
+// ─────────────────────────────────────────────────────────────────────────
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn make_iterate<'a>(
+    number_variables: uno_int,
+    number_constraints: uno_int,
+    primals: *const f64,
+    lower_bound_multipliers: *const f64,
+    upper_bound_multipliers: *const f64,
+    constraint_multipliers: *const f64,
+    objective_multiplier: f64,
+    primal_feasibility: f64,
+    stationarity: f64,
+    complementarity: f64,
+) -> Iterate<'a> {
+    Iterate {
+        primals: slice(primals, number_variables),
+        lower_bound_multipliers: slice(lower_bound_multipliers, number_variables),
+        upper_bound_multipliers: slice(upper_bound_multipliers, number_variables),
+        constraint_multipliers: slice(constraint_multipliers, number_constraints),
+        objective_multiplier,
+        primal_feasibility,
+        stationarity,
+        complementarity,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn notify_trampoline(
+    number_variables: uno_int,
+    number_constraints: uno_int,
+    primals: *const f64,
+    lower_bound_multipliers: *const f64,
+    upper_bound_multipliers: *const f64,
+    constraint_multipliers: *const f64,
+    objective_multiplier: f64,
+    primal_feasibility: f64,
+    stationarity: f64,
+    complementarity: f64,
+    user_data: *mut c_void,
+) {
+    let callbacks = &mut *user_data.cast::<SolverCallbacks>();
+    let iterate = make_iterate(
+        number_variables,
+        number_constraints,
+        primals,
+        lower_bound_multipliers,
+        upper_bound_multipliers,
+        constraint_multipliers,
+        objective_multiplier,
+        primal_feasibility,
+        stationarity,
+        complementarity,
+    );
+    let SolverCallbacks { notify, panic, .. } = callbacks;
+    if let Some(notify) = notify.as_mut() {
+        panic.run((), || notify(&iterate));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn termination_trampoline(
+    number_variables: uno_int,
+    number_constraints: uno_int,
+    primals: *const f64,
+    lower_bound_multipliers: *const f64,
+    upper_bound_multipliers: *const f64,
+    constraint_multipliers: *const f64,
+    objective_multiplier: f64,
+    primal_feasibility: f64,
+    stationarity: f64,
+    complementarity: f64,
+    user_data: *mut c_void,
+) -> uno_int {
+    let callbacks = &mut *user_data.cast::<SolverCallbacks>();
+    // stop after a panic in a solver closure
+    if callbacks.panic.is_set() {
+        return 1;
+    }
+    let iterate = make_iterate(
+        number_variables,
+        number_constraints,
+        primals,
+        lower_bound_multipliers,
+        upper_bound_multipliers,
+        constraint_multipliers,
+        objective_multiplier,
+        primal_feasibility,
+        stationarity,
+        complementarity,
+    );
+    let SolverCallbacks { termination, panic, .. } = callbacks;
+    match termination.as_mut() {
+        Some(termination) => uno_int::from(panic.run(true, || termination(&iterate))),
+        None => 0,
+    }
+}
