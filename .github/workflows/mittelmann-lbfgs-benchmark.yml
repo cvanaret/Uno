@@ -5,7 +5,7 @@ name: Mittelmann L-BFGS benchmark
 # Mittelmann instances (time_limit=600s per instance), via the reusable
 # Mittelmann benchmark workflow. Unlike mittelmann-lbfgs-benchmark.yml (NARX_CFy
 # and WM_CFy only), results are stored in the artifact
-# `mittelmann-lbfgs-full-[<linear_solver>-]results-pr-<pr_number>` (the solver
+# `mittelmann-lbfgs-[<linear_solver>-]results-pr-<pr_number>` (the solver
 # only when it is not MA57) and posted in their own sticky PR comment; with
 # `compare_pr`, as a before/after table against the latest results of this
 # workflow on that PR obtained with `compare_linear_solver` (default: the same).
@@ -20,7 +20,7 @@ on:
         required: true
         type: string
       compare_pr:
-        description: 'PR number to compare against (optional; uses its latest full L-BFGS benchmark results with compare_linear_solver)'
+        description: 'PR number to compare against (optional; uses its latest L-BFGS benchmark results with compare_linear_solver)'
         required: false
         default: ''
         type: string
@@ -51,8 +51,8 @@ jobs:
       compare_pr: ${{ inputs.compare_pr }}
       # must not start with the title of another Mittelmann report: the comment
       # fallback of benchmark_compare.py finds the reports by their title
-      title: Full Mittelmann L-BFGS benchmark
-      tag: lbfgs-full
+      title: Mittelmann L-BFGS benchmark
+      tag: lbfgs
       options: preset=ipopt hessian_model=LBFGS
       linear_solver: ${{ inputs.linear_solver }}
       compare_linear_solver: ${{ inputs.compare_linear_solver }}
