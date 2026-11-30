@@ -70,6 +70,7 @@ namespace {
 
 // a pair with negative curvature is damped (not skipped): y is replaced by r = θ y + (1 - θ) B s with sᵀr = 0.2 sᵀBs
 TEST_F(LBFGSHessianTest, NegativeCurvatureIsDamped) {
+   this->options.set_double("LBFGS_damping_threshold", 0.2);
    const DenseTestModel model = quadratic_model({-1., 1.});
    LBFGSHessian hessian(model, 1., this->options);
    hessian.initialize_statistics(this->statistics);
@@ -103,6 +104,7 @@ TEST_F(LBFGSHessianTest, NegativeCurvatureIsSkippedWithoutDamping) {
 
 // a pair with sufficient curvature (sᵀy >= 0.2 sᵀBs) is not modified: the exact secant equation holds
 TEST_F(LBFGSHessianTest, PositiveCurvatureIsNotDamped) {
+   this->options.set_double("LBFGS_damping_threshold", 0.2);
    const DenseTestModel model = quadratic_model({3., 1.});
    LBFGSHessian hessian(model, 1., this->options);
    hessian.initialize_statistics(this->statistics);
@@ -115,6 +117,7 @@ TEST_F(LBFGSHessianTest, PositiveCurvatureIsNotDamped) {
 // more pairs than variables: the columns of S are linearly dependent and M may be singular. The oldest pairs are
 // dropped instead of failing, the newest pair is kept (secant equation) and B remains positive definite
 TEST_F(LBFGSHessianTest, LinearlyDependentStepsDoNotBreakTheRepresentation) {
+   this->options.set_double("LBFGS_damping_threshold", 0.2);
    this->options.set_integer("quasi_newton_memory_size", 6);
    const DenseTestModel model = quadratic_model({1., 4.});
    LBFGSHessian hessian(model, 1., this->options);
@@ -187,6 +190,16 @@ TEST_F(LBFGSHessianTest, NumericallySingularMiddleMatrixIsDetectedIndependentlyO
          }
       }
    }
+}
+
+// the damping is disabled by default: a pair with negative curvature is skipped
+TEST_F(LBFGSHessianTest, DampingIsDisabledByDefault) {
+   EXPECT_EQ(this->options.get_double("LBFGS_damping_threshold"), 0.);
+   const DenseTestModel model = quadratic_model({-1., 1.});
+   LBFGSHessian hessian(model, 1., this->options);
+   hessian.initialize_statistics(this->statistics);
+   notify(hessian, model, this->statistics, {1., 0.}, {2., 0.});
+   EXPECT_EQ(hessian.get_correction_rank(), 0);
 }
 
 TEST_F(LBFGSHessianTest, InvalidDampingThresholdIsRejected) {
