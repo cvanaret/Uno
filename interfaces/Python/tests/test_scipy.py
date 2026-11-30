@@ -997,11 +997,22 @@ def test_jac_true():
     assert all(not np.array_equal(p, q) for p, q in zip(calls[:-1], calls[1:]))
 
 
-@pytest.mark.parametrize("jac", [None, False, "2-point", "3-point", "cs"])
-def test_finite_difference_objective_gradient(jac):
+@pytest.mark.parametrize(
+    ("jac", "tol"),
+    [
+        # forward differences (the default) give a gradient accurate to about 4e-6
+        # on this problem: a smaller tolerance cannot be reached and Uno stagnates
+        (None, 1e-4),
+        (False, 1e-4),
+        ("2-point", 1e-4),
+        ("3-point", 1e-8),
+        ("cs", 1e-8),
+    ],
+)
+def test_finite_difference_objective_gradient(jac, tol):
     """Check the objective gradient approximated with finite differences."""
     fun, calls = _counting(rosen)
-    res = minimize(fun, np.zeros(2), jac=jac, tol=1e-8)
+    res = minimize(fun, np.zeros(2), jac=jac, tol=tol)
     assert res.success
     assert np.allclose(res.x, np.ones(2), atol=1e-4)
     # nfev counts the calls of the finite differences.
