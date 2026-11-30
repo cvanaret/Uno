@@ -237,3 +237,41 @@ TEST(CAPILogger, ReentrantDefaultLoggerCallback) {
    EXPECT_EQ(count_occurrences(logger.output, optimization_summary), 1);
    EXPECT_EQ(count_occurrences(logger.output, "Please specify a valid solver."), 1) << logger.output;
 }
+
+namespace {
+   struct NestedSolverLogger {
+      std::string output{};
+      size_t calls{0};
+   };
+
+   // uses, during the first call, another solver without stream and a model function
+   uno_int nested_solver_logger(const char* buffer, uno_int length, void* user_data) {
+      auto* logger = static_cast<NestedSolverLogger*>(user_data);
+      logger->output.append(buffer, static_cast<size_t>(length));
+      if (logger->calls++ == 0) {
+         void* other_solver = uno_create_solver();
+         uno_set_solver_integer_option(other_solver, "option_of_the_other_solver", 1);
+         uno_destroy_solver(other_solver);
+         uno_set_objective(nullptr, UNO_MINIMIZE, nullptr, nullptr); // "Please specify a valid model."
+      }
+      return length;
+   }
+} // namespace
+
+// a solver without its own stream writes to the default stream, even when it is used while another solver writes to
+// its stream (here, from its logger callback). Functions that are not those of a solver (e.g. the model functions)
+// write to the current stream
+TEST(CAPILogger, SolverWithoutStreamUsesTheDefaultStreamWithinAnotherSolver) {
+   const Level level = Logger::level;
+   Logger::level = WARNING;
+   DefaultStreamCapture default_stream;
+   const LoggedSolve solve;
+   NestedSolverLogger logger;
+   ASSERT_TRUE(uno_set_solver_logger_stream_callback(solve.solver, nested_solver_logger, &logger));
+   solve.optimize();
+   EXPECT_EQ(count_occurrences(logger.output, optimization_summary), 1);
+   EXPECT_EQ(count_occurrences(logger.output, "option_of_the_other_solver"), 0) << logger.output;
+   EXPECT_EQ(count_occurrences(logger.output, "Please specify a valid model."), 1) << logger.output;
+   EXPECT_EQ(count_occurrences(default_stream.output, "option_of_the_other_solver"), 1) << default_stream.output;
+   Logger::level = level;
+}
