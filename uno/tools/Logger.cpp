@@ -51,9 +51,7 @@ namespace uno {
    LoggerScope::LoggerScope(Level level, std::ostream* stream): previous_level(Logger::level),
          previous_stream(Logger::scoped_stream) {
       Logger::level = level;
-      if (stream != nullptr) {
-         Logger::scoped_stream = stream;
-      }
+      Logger::scoped_stream = stream;
    }
 
    LoggerScope::~LoggerScope() {

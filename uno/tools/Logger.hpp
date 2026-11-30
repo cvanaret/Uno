@@ -36,8 +36,9 @@ namespace uno {
        inline static thread_local std::ostream* scoped_stream = nullptr;
    };
 
-   // installs a level and a stream (if not null) on the current thread for the lifetime of the scope, then restores the
-   // previous ones. Scopes can be nested
+   // installs a level and a stream on the current thread for the lifetime of the scope (e.g. that of a solver), then
+   // restores the previous ones. A null stream is the default stream, also within the scope of another stream. Scopes
+   // can be nested
    class LoggerScope {
    public:
        LoggerScope(Level level, std::ostream* stream);
