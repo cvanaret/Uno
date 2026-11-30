@@ -39,10 +39,16 @@ namespace {
    protected:
       Options options{};
       Statistics statistics{};
+      // the logger level is that of the thread: restored for the other tests
+      const Level logger_level{Logger::level()};
 
       void SetUp() override {
          DefaultOptions::load(this->options);
-         Logger::level = SILENT;
+         Logger::set_level(SILENT);
+      }
+
+      void TearDown() override {
+         Logger::set_level(this->logger_level);
       }
 
       // notify the Hessian model of the step from x to x_trial
