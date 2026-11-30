@@ -279,6 +279,12 @@ See [Linear system scaling](methods.md#linear-system-scaling) for how and when t
 | :---                  | :---                    | :---        |:--------------------------------------------------------------|
 | `BQPD_kmax_heuristic` | `filtersqp`, `minotaur` | `filtersqp` | Heuristic used to pick upper bound on nullspace size (`kmax`) |
 
+## HiGHS options
+
+| Option                        | Type   | Default | Description                                                                                       |
+| :---                          | :---   | :---    | :---                                                                                              |
+| `HiGHS_feasibility_tolerance` | double | 1e-9    | Primal and dual feasibility tolerances of HiGHS (at least 1e-10). HiGHS's default, 1e-7, makes Uno stall above its own tolerances |
+
 ## MA57 options
 
 | Option             | Type   | Default  | Description                                |

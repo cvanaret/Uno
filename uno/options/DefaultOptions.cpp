@@ -233,6 +233,10 @@ namespace uno {
       /** BQPD options **/
       options.set_string("BQPD_kmax_heuristic", "filtersqp");
 
+      /** HiGHS options **/
+      // primal and dual feasibility tolerances of HiGHS (its default, 1e-7, makes Uno stall above its own tolerances)
+      options.set_double("HiGHS_feasibility_tolerance", 1e-9);
+
       /** linear system scaling (applied by the direct linear solvers, see ScalingStrategy) **/
       // symmetric diagonal scaling of the matrices of the direct linear solver (none|ruiz|matching). The solvers' own scalings
       // (MA57_use_scaling, MUMPS_use_scaling) are applied on top

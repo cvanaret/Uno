@@ -1410,7 +1410,18 @@ def test_filterslp_linear_problem():
 
 
 @pytest.mark.parametrize("kind", ["NonlinearConstraint", "dict"])
-def test_filterslp_nonlinear_constraint(kind):
+@pytest.mark.parametrize(
+    ("lp_solver", "tol", "atol"),
+    [
+        # SLP converges linearly and, near the solution, the LP steps reach round-off level at a point that
+        # depends on the platform (with BQPD, the run may stagnate around a stationarity residual of 1e-8)
+        ("default", 1e-5, 1e-4),
+        # with HiGHS's default feasibility tolerances (1e-7) instead of Uno's HiGHS_feasibility_tolerance, the
+        # stationarity residual levelled off around 5e-6
+        ("HIGHS", 1e-8, 1e-6),
+    ],
+)
+def test_filterslp_nonlinear_constraint(kind, lp_solver, tol, atol):
     """Check that the SLP method solves a linear objective over a disk."""
     if kind == "dict":
         constraint = {
@@ -1422,41 +1433,20 @@ def test_filterslp_nonlinear_constraint(kind):
         constraint = NonlinearConstraint(
             fun=lambda x: x @ x, lb=-np.inf, ub=1.0, jac=lambda x: 2 * x.reshape(1, -1)
         )
-    res = minimize(
-        lambda x: x[0] + x[1],
-        np.array([0.5, 0.0]),
-        jac=lambda x: np.ones(2),
-        method="filterslp",
-        # SLP converges linearly and, near the solution, the LP steps reach round-off level at a point that
-        # depends on the LP solver and the platform (the stationarity residual levels off between 1e-8 and
-        # 5e-6): a smaller tolerance may end with STAGNATION
-        tol=1e-5,
-        constraints=constraint,
-        options={"max_iterations": 1000},
-    )
-    assert res.success
-    assert np.allclose(res.x, [-(0.5**0.5), -(0.5**0.5)], atol=1e-4)
-
-
-@pytest.mark.parametrize("tol", [1e-8, 1e-6])
-def test_filterslp_highs_nonlinear_constraint(tol):
-    """Check that the SLP method with HiGHS reaches tight tolerances on a disk.
-
-    With HiGHS's default feasibility tolerances (1e-7), the stationarity residual levelled off around 5e-6.
-    """
+    options = {"max_iterations": 1000}
+    if lp_solver != "default":
+        options["LP_solver"] = lp_solver
     res = minimize(
         lambda x: x[0] + x[1],
         np.array([0.5, 0.0]),
         jac=lambda x: np.ones(2),
         method="filterslp",
         tol=tol,
-        constraints=NonlinearConstraint(
-            fun=lambda x: x @ x, lb=-np.inf, ub=1.0, jac=lambda x: 2 * x.reshape(1, -1)
-        ),
-        options={"max_iterations": 1000, "LP_solver": "HIGHS"},
+        constraints=constraint,
+        options=options,
     )
     assert res.success
-    assert np.allclose(res.x, [-(0.5**0.5), -(0.5**0.5)], atol=1e-6)
+    assert np.allclose(res.x, [-(0.5**0.5), -(0.5**0.5)], atol=atol)
 
 
 # --- invalid inputs ---

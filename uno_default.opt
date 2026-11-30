@@ -482,6 +482,13 @@ bound_relaxation_factor 1e-8
 # Heuristic used to pick upper bound on nullspace size (kmax) (filtersqp|minotaur)
 BQPD_kmax_heuristic filtersqp
 
+# --------------
+## HiGHS options
+# --------------
+
+# Primal and dual feasibility tolerances of HiGHS (HiGHS's bounds: [1e-10, inf))
+HiGHS_feasibility_tolerance 1e-9
+
 # -------------
 ## linear system scaling
 # -------------

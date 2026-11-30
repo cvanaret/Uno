@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <stdexcept>
+#include <string>
 #include "HiGHSSolver.hpp"
 #include "HiGHSQuadraticProgram.hpp"
 #include "ingredients/subproblem/Subproblem.hpp"
@@ -12,15 +13,26 @@
 #include "tools/Logger.hpp"
 
 namespace uno {
+   namespace {
+      // a rejected option (e.g. renamed in a later HiGHS release, or out of HiGHS's bounds) must not go unnoticed
+      template <typename Value>
+      void set_highs_option(Highs& highs_solver, const std::string& option_name, const Value& value) {
+         if (highs_solver.setOptionValue(option_name, value) != HighsStatus::kOk) {
+            throw std::runtime_error("HiGHS rejected the value of its option " + option_name);
+         }
+      }
+   } // namespace
+
    HiGHSSolver::HiGHSSolver(const Options& options):
          QPSolver(), print_subproblem(options.get_bool("print_subproblem")) {
       INFO << "Running HiGHS v" << highsVersion() << '\n';
-      this->highs_solver.setOptionValue("output_flag", "false");
+      set_highs_option(this->highs_solver, "output_flag", false);
       // with HiGHS's default feasibility tolerances (1e-7), the subproblem steps may violate the linearized
       // constraints and the multipliers may vanish within these tolerances: near a solution, the outer iterations
       // stall with a stationarity residual well above Uno's tolerances (e.g. 5e-6 for SLP on a disk)
-      this->highs_solver.setOptionValue("primal_feasibility_tolerance", 1e-9);
-      this->highs_solver.setOptionValue("dual_feasibility_tolerance", 1e-9);
+      const double feasibility_tolerance = options.get_double("HiGHS_feasibility_tolerance");
+      set_highs_option(this->highs_solver, "primal_feasibility_tolerance", feasibility_tolerance);
+      set_highs_option(this->highs_solver, "dual_feasibility_tolerance", feasibility_tolerance);
       // construct an empty HiGHS-native quadratic program so that get_quadratic_program() can be used to
       // build it directly from data (no Subproblem); the full solver instead calls initialize_memory(subproblem)
       this->quadratic_program = std::make_unique<HiGHSQuadraticProgram>();
