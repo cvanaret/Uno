@@ -7,9 +7,9 @@ Unless you need full control over the FFI boundary, use the safe crate [uno-solv
 ### Linking
 
 The build script finds the Uno shared library (libuno), in this order:
-1. `UNO_LIB_DIR`: the directory that contains libuno (e.g. your own build of Uno);
+1. `UNO_LIB_DIR`: the directory (absolute path) that contains libuno (e.g. your own build of Uno);
 2. pkg-config: an installed Uno (`uno.pc`) whose version is that of the bindings;
-3. with the `download` feature (enabled by default): the prebuilt binaries of the [GitHub release](https://github.com/cvanaret/Uno/releases) whose version is that of the bindings are downloaded (with `curl`) and extracted into the build directory. For an offline build, download the archive manually and set `UNO_BINARIES` to its path.
+3. with the `download` feature (enabled by default): the prebuilt binaries of the [GitHub release](https://github.com/cvanaret/Uno/releases) whose version is that of the bindings are downloaded (with `curl`) and extracted into the build directory. For an offline build, download the archive manually and set `UNO_BINARIES` to its absolute path.
 
 Otherwise, the build fails and explains how to provide libuno. In a checkout of the Uno repository, only `UNO_LIB_DIR` and `UNO_BINARIES` are used.
 
