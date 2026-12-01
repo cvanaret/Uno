@@ -24,9 +24,9 @@ uno-solver = "0.1"
 That's it: by default (feature `download`), the prebuilt Uno binaries of the [GitHub release](https://github.com/cvanaret/Uno/releases) that matches the bindings are downloaded at build time (Linux x86_64/aarch64, macOS x86_64/aarch64, Windows x86_64). `cargo run` and `cargo test` find them at runtime.
 
 The Uno shared library (libuno) is found in this order:
-1. `UNO_LIB_DIR`: the directory that contains libuno, for example your own build of Uno (see the [installation instructions](https://github.com/cvanaret/Uno/blob/main/docs/installation.md)), e.g. with HSL linear solvers;
+1. `UNO_LIB_DIR`: the directory (absolute path) that contains libuno, for example your own build of Uno (see the [installation instructions](https://github.com/cvanaret/Uno/blob/main/docs/installation.md)), e.g. with HSL linear solvers;
 2. pkg-config: an installed Uno (`uno.pc`, installed with the shared library) whose version is that of the bindings. Set `PKG_CONFIG_PATH` if it is installed in a non-standard prefix;
-3. with the `download` feature: the prebuilt binaries, downloaded with `curl`. For an offline build, download the archive `Uno_binaries.<version>.<platform>` of the release manually and set `UNO_BINARIES` to its path.
+3. with the `download` feature: the prebuilt binaries, downloaded with `curl`. For an offline build, download the archive `Uno_binaries.<version>.<platform>` of the release manually and set `UNO_BINARIES` to its absolute path.
 
 Otherwise, the build fails and explains how to provide libuno.
 

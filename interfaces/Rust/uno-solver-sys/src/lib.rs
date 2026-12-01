@@ -12,7 +12,7 @@
 //! # Linking
 //!
 //! The build script finds the Uno shared library (libuno), in this order:
-//! 1. `UNO_LIB_DIR`: the directory that contains libuno (e.g. your own build of Uno);
+//! 1. `UNO_LIB_DIR`: the directory (absolute path) that contains libuno (e.g. your own build of Uno);
 //! 2. pkg-config: an installed Uno (`uno.pc`) whose version is that of the bindings
 //!    ([`UNO_VERSION_MAJOR`].[`UNO_VERSION_MINOR`].[`UNO_VERSION_PATCH`]);
 //! 3. with the `download` feature (default): the prebuilt binaries of the GitHub release with this version, downloaded
