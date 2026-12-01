@@ -74,7 +74,7 @@ fn main() -> Result<(), UnoError> {
         "Primal feasibility = {:e}, stationarity = {:e}, complementarity = {:e}",
         solution.primal_feasibility, solution.stationarity, solution.complementarity
     );
-    println!("Iterations: {}, CPU time: {:.4} s", solution.iterations, solution.cpu_time);
+    println!("Iterations: {}, wall-clock time: {:.4} s", solution.iterations, solution.wall_clock_time);
     assert!(solution.is_optimal());
     assert!((solution.primals[0] - 0.5).abs() < 1e-6 && (solution.primals[1] - 2.0).abs() < 1e-6);
     Ok(())

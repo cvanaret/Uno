@@ -74,9 +74,10 @@
 //!
 //! # Thread safety
 //!
-//! Uno has global state (its logger), so the calls to the C API are serialized by a global lock: concurrent solves
-//! from several threads run one after the other. The lock is reentrant on the solving thread, so the callbacks may
-//! use the API (except [`Solver::solve`]); a thread spawned by a callback must not use the API while the callback
+//! Some subproblem solvers of Uno (BQPD, MUMPS) have global state, so the calls to the C API are serialized by a
+//! global lock: concurrent solves from several threads run one after the other. Each solver has its own logger
+//! stream ([`Solver::set_logger_stream`]), so the output of solvers used from different threads does not get mixed
+//! up. The lock is reentrant on the solving thread, so the callbacks may use the API (except [`Solver::solve`]); a thread spawned by a callback must not use the API while the callback
 //! waits for it, which would deadlock. [`Problem`] and [`Solver`] are neither `Send` nor `Sync` (their closures need
 //! not be): create them on the thread that uses them.
 
@@ -95,7 +96,7 @@ mod types;
 
 pub use error::{OptimizeErrorKind, OptionErrorKind, Result, UnoError};
 pub use ffi::uno_int;
-pub use logger::{reset_logger_stream, set_logger_stream};
+pub use logger::{reset_default_logger_stream, set_default_logger_stream};
 pub use problem::Problem;
 pub use solver::{available_options, Iterate, OptionValue, Solution, Solver};
 pub use types::{

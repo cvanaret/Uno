@@ -152,11 +152,21 @@ solver.set_termination_callback(|iterate| iterate.primal_feasibility < 1e-3)?;
 
 #### Logger stream
 
-The output of Uno (global, shared by all the solvers) can be redirected to a closure, and reset to the standard output:
+The output of a solver (its solves and the warnings of its functions) can be redirected to a closure, which may borrow local variables, and reset to the default stream:
 ```rust
-uno_solver::set_logger_stream(|text| eprint!("{text}"))?;
-uno_solver::reset_logger_stream()?;
+let mut log = String::new();
+solver.set_logger_stream(|text| log.push_str(text))?;
+// ...
+solver.reset_logger_stream()?;
 ```
+The closure may use the API: the output it produces is passed to it once it returns. A panic in the closure is propagated by `solve`.
+
+The default stream (the standard output), used by the solvers without their own stream, can be redirected too:
+```rust
+uno_solver::set_default_logger_stream(|text| eprint!("{text}"))?;
+uno_solver::reset_default_logger_stream()?;
+```
+The output produced by the API from within the default logger closure is dropped.
 
 ### Solving the model
 
@@ -172,7 +182,7 @@ let solution = solver.solve(&mut problem)?;
 - the dual solutions associated with the constraints, the lower bounds and the upper bounds: `solution.constraint_duals`, `solution.lower_bound_duals`, `solution.upper_bound_duals`;
 - the constraint values: `solution.constraint_values`;
 - the primal feasibility, stationarity and complementarity residuals: `solution.primal_feasibility`, `solution.stationarity`, `solution.complementarity`;
-- the number of iterations and the CPU time (in seconds): `solution.iterations`, `solution.cpu_time`;
+- the number of iterations and the wall-clock time (in seconds): `solution.iterations`, `solution.wall_clock_time`;
 - the numbers of evaluations and subproblems: `solution.objective_evaluations`, `solution.constraint_evaluations`, `solution.objective_gradient_evaluations`, `solution.jacobian_evaluations`, `solution.hessian_evaluations`, `solution.subproblems_solved`;
 - the description of the optimization method: `solution.method_description`.
 
@@ -180,13 +190,11 @@ A solver can solve several problems, and a problem can be solved several times.
 
 ### Thread safety
 
-Uno has global state (its logger), so all the calls to the C API are serialized by a global lock: solves running in several threads are carried out one after the other. `Problem` and `Solver` are neither `Send` nor `Sync`: create them on the thread that uses them.
+Some subproblem solvers of Uno (BQPD, MUMPS) have global state, so all the calls to the C API are serialized by a global lock: solves running in several threads are carried out one after the other. Each solver has its own logger stream, so the output of solvers used from different threads does not get mixed up. `Problem` and `Solver` are neither `Send` nor `Sync`: create them on the thread that uses them.
 
 The lock is reentrant on the solving thread, so the closures may use the API (e.g. build and drop another `Problem`), with two exceptions:
 - a solve cannot be started from a callback (`UnoError::SolveInProgress`);
 - a thread spawned by a closure must not use the API while the closure waits for it (e.g. joins it, or a parallel iterator): this deadlocks.
-
-The logger closure must not use the API at all: such a call panics, and the panic is caught by the logger.
 
 ### Regenerating the raw bindings
 
