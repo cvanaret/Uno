@@ -11,7 +11,7 @@ fn rosenbrock_gradient(x: &[f64], g: &mut [f64]) {
     g[1] = 200.0 * (x[1] - x[0] * x[0]);
 }
 
-fn quiet_solver() -> Solver {
+fn quiet_solver<'a>() -> Solver<'a> {
     let mut solver = Solver::new();
     solver.set_preset("ipopt").unwrap().set_option("logger", "SILENT").unwrap();
     solver
