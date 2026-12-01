@@ -7,6 +7,8 @@ keywords = ["optimization", "nonlinear", "solver", "ffi", "bindings"]
 categories = ["external-ffi-bindings", "mathematics", "science"]
 links = "uno"
 build = "build.rs"
+# the generation script of the bindings is not needed to build the crate
+exclude = ["generate_bindings.sh"]
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
