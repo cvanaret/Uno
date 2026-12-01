@@ -5,8 +5,8 @@
 //! optimization.
 //!
 //! The bindings mirror `Uno_C_API.h` one-to-one (see the
-//! [C interface](https://github.com/cvanaret/Uno/blob/main/interfaces/C/README.md)), and are generated from it by
-//! `interfaces/Julia/gen/wrapper_rust.jl`. Unless you need full control over the FFI boundary, use the safe crate
+//! [C interface](https://github.com/cvanaret/Uno/blob/main/interfaces/C/README.md)), and are generated from it with
+//! bindgen (`interfaces/Rust/uno-solver-sys/generate_bindings.sh`). Unless you need full control over the FFI boundary, use the safe crate
 //! [`uno-solver`](https://crates.io/crates/uno-solver) instead.
 //!
 //! # Linking
