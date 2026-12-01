@@ -20,9 +20,13 @@ homepage.workspace = true
 name = "uno_solver_sys"
 path = "src/lib.rs"
 
+[build-dependencies]
+pkg-config = "0.3"
+
 [features]
 default = ["download"]
-# download the prebuilt Uno binaries of the GitHub release matching the bindings, unless UNO_LIB_DIR is set
+# download the prebuilt Uno binaries of the GitHub release matching the bindings, if libuno is not found otherwise
+# (UNO_LIB_DIR, pkg-config)
 download = []
 
 [package.metadata.docs.rs]

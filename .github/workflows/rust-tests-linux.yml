@@ -101,6 +101,35 @@ jobs:
           cargo clean
           UNO_BINARIES="${{runner.temp}}/Uno_binaries.tar.gz" cargo test --workspace
 
+      # an installed Uno found by pkg-config (uno.pc), with the packaged crates outside the repository, as a user gets
+      # them from crates.io
+      - name: Run a user crate with an installed Uno (pkg-config)
+        run: |
+          cmake --install ${{github.workspace}}/build --prefix "${{runner.temp}}/uno-install"
+          cd ${{github.workspace}}/interfaces/Rust
+          cargo package --workspace --no-verify
+          crates="${{runner.temp}}/crates"
+          mkdir -p "$crates"
+          for crate in target/package/*.crate; do tar -xzf "$crate" -C "$crates"; done
+          mkdir -p "${{runner.temp}}/downstream/src"
+          cd "${{runner.temp}}/downstream"
+          cat > Cargo.toml <<EOF
+          [package]
+          name = "downstream"
+          version = "0.1.0"
+          edition = "2021"
+
+          [dependencies]
+          uno-solver = { path = "$(ls -d "$crates"/uno-solver-[0-9]*)", default-features = false }
+
+          [patch.crates-io]
+          uno-solver-sys = { path = "$(ls -d "$crates"/uno-solver-sys-*)" }
+          EOF
+          cp "$(ls -d "$crates"/uno-solver-[0-9]*)/examples/hs015.rs" src/main.rs
+          export PKG_CONFIG_PATH="${{runner.temp}}/uno-install/lib/pkgconfig"
+          cargo build
+          LD_LIBRARY_PATH="${{runner.temp}}/uno-install/lib" cargo run
+
       - name: Check that the crates can be published
         working-directory: ${{github.workspace}}/interfaces/Rust
         env:

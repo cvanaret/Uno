@@ -25,12 +25,14 @@ That's it: by default (feature `download`), the prebuilt Uno binaries of the [Gi
 
 The Uno shared library (libuno) is found in this order:
 1. `UNO_LIB_DIR`: the directory that contains libuno, for example your own build of Uno (see the [installation instructions](https://github.com/cvanaret/Uno/blob/main/docs/installation.md)), e.g. with HSL linear solvers;
-2. with the `download` feature: the prebuilt binaries, downloaded with `curl`. For an offline build, download the archive `Uno_binaries.<version>.<platform>` of the release manually and set `UNO_BINARIES` to its path;
-3. without the `download` feature (`default-features = false`): `/usr/local/lib`.
+2. pkg-config: an installed Uno (`uno.pc`, installed with the shared library) whose version is that of the bindings. Set `PKG_CONFIG_PATH` if it is installed in a non-standard prefix;
+3. with the `download` feature: the prebuilt binaries, downloaded with `curl`. For an offline build, download the archive `Uno_binaries.<version>.<platform>` of the release manually and set `UNO_BINARIES` to its path.
+
+Otherwise, the build fails and explains how to provide libuno.
 
 To run an executable outside Cargo, the directory of libuno (`uno_solver::ffi::LIBRARY_DIR`) must be in the search path of the dynamic linker: `LD_LIBRARY_PATH` on Linux, `PATH` on Windows (on macOS, the downloaded libuno has an absolute install name).
 
-To build and test the crates of this repository against your build of Uno (the binaries of the last release may not match the C API of the development version):
+The crates of this repository are built against your build of Uno: the C API of the development version may differ from that of an installed Uno or of the release with the same version, so pkg-config and the download are disabled (`UNO_BINARIES` is still used):
 ```bash
 cd interfaces/Rust
 UNO_LIB_DIR=/path/to/uno/build cargo test --workspace
