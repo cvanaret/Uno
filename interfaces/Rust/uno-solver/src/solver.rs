@@ -180,11 +180,15 @@ impl Drop for Solver<'_> {
         // the logger closure when destroyed), so it is destroyed first. The closures are dropped outside the lock
         // (their Drop may use the API)
         locked(|| unsafe { ffi::uno_destroy_solver(self.solver.as_ptr()) });
-        if let Some(callbacks) = self.callbacks {
-            drop(unsafe { Box::from_raw(callbacks.as_ptr()) });
-        }
-        if let Some(logger) = self.logger {
-            drop(unsafe { Box::from_raw(logger.as_ptr()) });
+        // both are freed, also if the Drop of a closure panics
+        let logger = self.logger.take().map(|logger| unsafe { Box::from_raw(logger.as_ptr()) });
+        drop(self.callbacks.take().map(|callbacks| unsafe { Box::from_raw(callbacks.as_ptr()) }));
+        // a panic of the logger closure while the remaining output was flushed (unless the thread is already
+        // panicking: the panic is then dropped)
+        if let Some(payload) = logger.and_then(|logger| logger.take_panic()) {
+            if !std::thread::panicking() {
+                std::panic::resume_unwind(payload);
+            }
         }
     }
 }
@@ -224,6 +228,28 @@ impl<'a> Solver<'a> {
         self.solver.as_ptr()
     }
 
+    // calls a function of the C API with the solver, under the lock. A panic of the logger closure of the solver
+    // (stored: it must not unwind into C++) is resumed once the function returns
+    fn call<R>(&self, function: impl FnOnce(*mut c_void) -> R) -> R {
+        let result = locked(|| function(self.as_ptr()));
+        if let Some(logger) = self.logger {
+            // SAFETY: owned by the Solver, not accessed by Uno outside a call
+            if let Some(payload) = unsafe { logger.as_ref() }.take_panic() {
+                std::panic::resume_unwind(payload);
+            }
+        }
+        result
+    }
+
+    // drops a logger that the C solver no longer refers to, then resumes a panic of its closure while the remaining
+    // output was flushed
+    fn drop_logger(logger: Option<Box<SolverLogger<'a>>>) {
+        let panic = logger.and_then(|logger| logger.take_panic());
+        if let Some(payload) = panic {
+            std::panic::resume_unwind(payload);
+        }
+    }
+
     // ── options ──────────────────────────────────────────────────────────
 
     /// Sets an option, whose type is that of `value`: [`uno_int`] (integer option), `f64`, `bool` or `&str`.
@@ -246,7 +272,7 @@ impl<'a> Solver<'a> {
         let c_name = to_c_string(name, "the option name")?;
         // SAFETY: valid solver and C string
         check_option(
-            locked(|| unsafe { ffi::uno_set_solver_integer_option(self.as_ptr(), c_name.as_ptr(), value) }),
+            self.call(|solver| unsafe { ffi::uno_set_solver_integer_option(solver, c_name.as_ptr(), value) }),
             name,
         )?;
         Ok(self)
@@ -257,7 +283,7 @@ impl<'a> Solver<'a> {
         let c_name = to_c_string(name, "the option name")?;
         // SAFETY: valid solver and C string
         check_option(
-            locked(|| unsafe { ffi::uno_set_solver_double_option(self.as_ptr(), c_name.as_ptr(), value) }),
+            self.call(|solver| unsafe { ffi::uno_set_solver_double_option(solver, c_name.as_ptr(), value) }),
             name,
         )?;
         Ok(self)
@@ -268,7 +294,7 @@ impl<'a> Solver<'a> {
         let c_name = to_c_string(name, "the option name")?;
         // SAFETY: valid solver and C string
         check_option(
-            locked(|| unsafe { ffi::uno_set_solver_bool_option(self.as_ptr(), c_name.as_ptr(), value) }),
+            self.call(|solver| unsafe { ffi::uno_set_solver_bool_option(solver, c_name.as_ptr(), value) }),
             name,
         )?;
         Ok(self)
@@ -280,7 +306,7 @@ impl<'a> Solver<'a> {
         let c_value = to_c_string(value, "the option value")?;
         // SAFETY: valid solver and C strings (copied by Uno)
         check_option(
-            locked(|| unsafe { ffi::uno_set_solver_string_option(self.as_ptr(), c_name.as_ptr(), c_value.as_ptr()) }),
+            self.call(|solver| unsafe { ffi::uno_set_solver_string_option(solver, c_name.as_ptr(), c_value.as_ptr()) }),
             name,
         )?;
         Ok(self)
@@ -290,7 +316,7 @@ impl<'a> Solver<'a> {
     pub fn set_preset(&mut self, preset: &str) -> Result<&mut Self> {
         let c_preset = to_c_string(preset, "the preset name")?;
         // SAFETY: valid solver and C string
-        check_option(locked(|| unsafe { ffi::uno_set_solver_preset(self.as_ptr(), c_preset.as_ptr()) }), preset)?;
+        check_option(self.call(|solver| unsafe { ffi::uno_set_solver_preset(solver, c_preset.as_ptr()) }), preset)?;
         Ok(self)
     }
 
@@ -300,7 +326,7 @@ impl<'a> Solver<'a> {
         let name = path.to_string_lossy();
         let c_path = to_c_string(&name, "the option file name")?;
         // SAFETY: valid solver and C string
-        check_option(locked(|| unsafe { ffi::uno_load_solver_option_file(self.as_ptr(), c_path.as_ptr()) }), &name)?;
+        check_option(self.call(|solver| unsafe { ffi::uno_load_solver_option_file(solver, c_path.as_ptr()) }), &name)?;
         Ok(self)
     }
 
@@ -311,7 +337,7 @@ impl<'a> Solver<'a> {
         let mut value: uno_int = 0;
         // SAFETY: valid solver, C string and output pointer
         check_option(
-            locked(|| unsafe { ffi::uno_get_solver_integer_option(self.as_ptr(), c_name.as_ptr(), &mut value) }),
+            self.call(|solver| unsafe { ffi::uno_get_solver_integer_option(solver, c_name.as_ptr(), &mut value) }),
             name,
         )?;
         Ok(value)
@@ -323,7 +349,7 @@ impl<'a> Solver<'a> {
         let mut value = 0.0;
         // SAFETY: valid solver, C string and output pointer
         check_option(
-            locked(|| unsafe { ffi::uno_get_solver_double_option(self.as_ptr(), c_name.as_ptr(), &mut value) }),
+            self.call(|solver| unsafe { ffi::uno_get_solver_double_option(solver, c_name.as_ptr(), &mut value) }),
             name,
         )?;
         Ok(value)
@@ -335,7 +361,7 @@ impl<'a> Solver<'a> {
         let mut value = false;
         // SAFETY: valid solver, C string and output pointer
         check_option(
-            locked(|| unsafe { ffi::uno_get_solver_bool_option(self.as_ptr(), c_name.as_ptr(), &mut value) }),
+            self.call(|solver| unsafe { ffi::uno_get_solver_bool_option(solver, c_name.as_ptr(), &mut value) }),
             name,
         )?;
         Ok(value)
@@ -348,7 +374,7 @@ impl<'a> Solver<'a> {
         let mut value: *const c_char = std::ptr::null();
         // SAFETY: valid solver, C string and output pointer
         check_option(
-            locked(|| unsafe { ffi::uno_get_solver_string_option(self.as_ptr(), c_name.as_ptr(), &mut value) }),
+            self.call(|solver| unsafe { ffi::uno_get_solver_string_option(solver, c_name.as_ptr(), &mut value) }),
             name,
         )?;
         if value.is_null() {
@@ -362,7 +388,7 @@ impl<'a> Solver<'a> {
     pub fn option_type(&self, name: &str) -> Option<OptionType> {
         let c_name = CString::new(name).ok()?;
         // SAFETY: valid solver and C string
-        OptionType::from_c(locked(|| unsafe { ffi::uno_get_solver_option_type(self.as_ptr(), c_name.as_ptr()) }))
+        OptionType::from_c(self.call(|solver| unsafe { ffi::uno_get_solver_option_type(solver, c_name.as_ptr()) }))
     }
 
     // ── solver callbacks ─────────────────────────────────────────────────
@@ -378,9 +404,9 @@ impl<'a> Solver<'a> {
                 // the notification closure
                 // SAFETY: valid solver; the callbacks outlive the solver (see Drop); the trampolines match the types
                 check_model(
-                    locked(|| unsafe {
+                    self.call(|solver| unsafe {
                         ffi::uno_set_solver_callbacks(
-                            self.as_ptr(),
+                            solver,
                             Some(notify_trampoline),
                             Some(termination_trampoline),
                             callbacks.as_ptr().cast(),
@@ -432,8 +458,12 @@ impl<'a> Solver<'a> {
     /// of its own, a solver writes to the default logger stream ([`crate::set_default_logger_stream`]).
     ///
     /// Each solver has its own logger stream: the output of solvers used from different threads does not get mixed
-    /// up. The closure may use the API: its own output (e.g. a warning) is passed to it once it returns. A panic of
-    /// the closure is resumed by the next [`Solver::solve`].
+    /// up. The closure may use the API: the output it writes to this stream (e.g. a warning of a function of the raw
+    /// API) is passed to it once it returns. A solver without stream used by the closure writes to the default stream.
+    ///
+    /// A panic of the closure is propagated by the function of the solver during which it occurred (e.g.
+    /// [`Solver::solve`], [`Solver::set_option`], or the replacement of the closure, which flushes the remaining
+    /// output into it), including the drop of the solver unless the thread is already panicking.
     ///
     /// ```no_run
     /// // the closure borrows the log: declared before the solver
@@ -456,6 +486,7 @@ impl<'a> Solver<'a> {
     {
         let logger = NonNull::from(Box::leak(Box::new(SolverLogger::new(Box::new(closure)))));
         // SAFETY: valid solver; the logger outlives the C stream (see Drop); the trampoline matches the callback type
+        // not self.call: a panic of the previous closure is resumed once it is dropped
         let ok = locked(|| unsafe {
             ffi::uno_set_solver_logger_stream_callback(
                 self.as_ptr(),
@@ -469,10 +500,9 @@ impl<'a> Solver<'a> {
             return Err(UnoError::Model { function: "uno_set_solver_logger_stream_callback" });
         }
         // the previous C stream was flushed into the previous closure and destroyed: the closure can be dropped
-        if let Some(previous) = self.logger.replace(logger) {
-            // SAFETY: owned by the Solver, no longer referred to by the C solver
-            drop(unsafe { Box::from_raw(previous.as_ptr()) });
-        }
+        let previous = self.logger.replace(logger);
+        // SAFETY: owned by the Solver, no longer referred to by the C solver
+        Self::drop_logger(previous.map(|previous| unsafe { Box::from_raw(previous.as_ptr()) }));
         Ok(self)
     }
 
@@ -480,13 +510,12 @@ impl<'a> Solver<'a> {
     pub fn reset_logger_stream(&mut self) -> Result<&mut Self> {
         // SAFETY: valid solver
         check_model(
+            // not self.call: a panic of the previous closure is resumed once it is dropped
             locked(|| unsafe { ffi::uno_reset_solver_logger_stream(self.as_ptr()) }),
             "uno_reset_solver_logger_stream",
         )?;
-        if let Some(previous) = self.logger.take() {
-            // SAFETY: owned by the Solver, no longer referred to by the C solver
-            drop(unsafe { Box::from_raw(previous.as_ptr()) });
-        }
+        // SAFETY: owned by the Solver, no longer referred to by the C solver
+        Self::drop_logger(self.logger.take().map(|previous| unsafe { Box::from_raw(previous.as_ptr()) }));
         Ok(self)
     }
 
@@ -535,19 +564,21 @@ impl<'a> Solver<'a> {
     }
 
     fn collect_solution(&self, n: usize, m: usize) -> Result<Solution> {
-        let solver = self.as_ptr();
         // SAFETY (all getters): valid solver and output pointers; the vectors have the sizes of the model (n, m)
         macro_rules! scalar {
             ($getter:ident, $type:ty) => {{
                 let mut value: $type = Default::default();
-                check_result(locked(|| unsafe { ffi::$getter(solver, &mut value) }), stringify!($getter))?;
+                check_result(self.call(|solver| unsafe { ffi::$getter(solver, &mut value) }), stringify!($getter))?;
                 value
             }};
         }
         macro_rules! vector {
             ($getter:ident, $size:expr) => {{
                 let mut values = vec![0.0; $size];
-                check_result(locked(|| unsafe { ffi::$getter(solver, values.as_mut_ptr()) }), stringify!($getter))?;
+                check_result(
+                    self.call(|solver| unsafe { ffi::$getter(solver, values.as_mut_ptr()) }),
+                    stringify!($getter),
+                )?;
                 values
             }};
         }
@@ -555,7 +586,7 @@ impl<'a> Solver<'a> {
 
         let mut description: *const c_char = std::ptr::null();
         check_result(
-            locked(|| unsafe { ffi::uno_get_method_description(solver, &mut description) }),
+            self.call(|solver| unsafe { ffi::uno_get_method_description(solver, &mut description) }),
             "uno_get_method_description",
         )?;
         let method_description = if description.is_null() {
