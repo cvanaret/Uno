@@ -1,6 +1,6 @@
 ## uno-solver-sys: raw bindings to the C API of Uno
 
-This crate contains the raw FFI bindings to the C API of [Uno](https://github.com/cvanaret/Uno), a solver for nonlinearly constrained optimization. They mirror [Uno_C_API.h](https://github.com/cvanaret/Uno/blob/main/interfaces/C/Uno_C_API.h) one-to-one (see the [C interface](https://github.com/cvanaret/Uno/blob/main/interfaces/C/README.md)), and are generated from it.
+This crate contains the raw FFI bindings to the C API of [Uno](https://github.com/cvanaret/Uno), a solver for nonlinearly constrained optimization. They mirror [Uno_C_API.h](https://github.com/cvanaret/Uno/blob/main/interfaces/C/Uno_C_API.h) one-to-one (see the [C interface](https://github.com/cvanaret/Uno/blob/main/interfaces/C/README.md)), and are generated from it with [bindgen](https://github.com/rust-lang/rust-bindgen) (`generate_bindings.sh` in the repository).
 
 Unless you need full control over the FFI boundary, use the safe crate [uno-solver](https://crates.io/crates/uno-solver) instead: it describes optimization models with Rust closures.
 
