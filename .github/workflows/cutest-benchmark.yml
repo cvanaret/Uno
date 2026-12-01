@@ -2,10 +2,17 @@ name: CUTEst benchmark
 
 # Builds Uno as a shared library (HSL, BQPD), compiles CUTEst (classic
 # ARCHDefs/make build, the one the `runcutest -p uno` interface relies on) and
-# solves test problems in their original SIF format with a given Uno `preset`
-# and `linear_solver` (default MA57; MUMPS, SSIDS and HIPO are linked from the
-# downloaded dependencies only when requested), giving each one a given `time_limit`. Prints a per-instance summary
+# solves test problems in their original SIF format with a given Uno `preset`,
+# `linear_solver` (default MA57; MUMPS, SSIDS and HIPO are linked from the
+# downloaded dependencies only when requested) and `hessian_model` (default:
+# that of the preset; e.g. LBFGS), giving each one a given `time_limit`. Prints a per-instance summary
 # (tickmark = solved, cross = failed) and the number of solved instances.
+#
+# The CUTEst driver (.github/CUTEst/uno_main.F90) always provides the exact
+# Hessian and leaves the Hessian model to the option file: `hessian_model` is
+# written to it unless it is `preset`. Before solving the problems, a smoke test
+# (HS71, otherwise HS11 or HS21) checks that the requested model is the one Uno
+# reports using.
 #
 # The problems come from two collections:
 #  - nlp: the CUTEst nonlinear programs, i.e. the nlpsif directory of the
@@ -22,14 +29,22 @@ name: CUTEst benchmark
 #    Optimization status:             Success
 #
 # Each run uploads its results (results.tsv + meta.json) as the artifact
-# `cutest-results-<preset>-[<linear_solver>-]pr-<pr_number>` (the solver only
-# when it is not MA57). If `compare_pr` is given, the PR comment is a
-# before/after table against the latest results of that PR obtained with the
-# same preset and `compare_linear_solver` (default: the same linear solver).
+# `cutest-results-<preset>-[<hessian_model>-][<linear_solver>-]pr-<pr_number>`
+# (the Hessian model only when it is not that of the preset, the solver only
+# when it is not MA57: the names of the earlier runs are unchanged). If
+# `compare_pr` is given, the PR comment is a before/after table against the
+# latest results of that PR obtained with the same preset,
+# `compare_linear_solver` (default: the same linear solver) and
+# `compare_hessian_model` (default: the same Hessian model).
+#
+# The report is posted in the sticky PR comment `cutest-benchmark`, or
+# `cutest-benchmark-<hessian_model>` with an explicit Hessian model, so that a
+# quasi-Newton run does not replace the report of the preset's Hessian model.
 
 on:
   # Manual trigger: from the Actions tab ("Run workflow") or with
-  # `gh workflow run "CUTEst benchmark" -f pr_number=123 [-f preset=ipopt] [-f linear_solver=HIPO] [-f compare_pr=118] [-f compare_linear_solver=MA57]`
+  # `gh workflow run "CUTEst benchmark" -f pr_number=123 [-f preset=ipopt] [-f linear_solver=HIPO] [-f compare_pr=118]
+  #   [-f compare_linear_solver=MA57] [-f hessian_model=LBFGS] [-f compare_hessian_model=preset]`
   workflow_dispatch:
     inputs:
       pr_number:
@@ -58,6 +73,18 @@ on:
         default: 'same'
         type: choice
         options: [same, MA57, MA27, MA86, MUMPS, SSIDS, HIPO]
+      hessian_model:
+        description: 'Hessian model (preset: that of the preset, not passed to Uno)'
+        required: false
+        default: 'preset'
+        type: choice
+        options: [preset, exact, LBFGS, LSR1]
+      compare_hessian_model:
+        description: 'Hessian model of the compare_pr results'
+        required: false
+        default: 'same'
+        type: choice
+        options: [same, preset, exact, LBFGS, LSR1]
       subset:
         description: 'Problems to solve: nlp (CUTEst nlpsif), qp (Maros-Meszaros), bc (no general constraints), lc (linear constraints), nlc (nonlinear constraints, not in nlpsif) or all'
         required: false
@@ -93,8 +120,12 @@ env:
   OMP_NUM_THREADS: 1
   LINEAR_SOLVER: ${{ inputs.linear_solver || 'MA57' }}
   COMPARE_LINEAR_SOLVER: ${{ (inputs.compare_linear_solver && inputs.compare_linear_solver != 'same') && inputs.compare_linear_solver || inputs.linear_solver || 'MA57' }}
-  # results artifact: the linear solver only when it is not the default (keeps the MA57 names)
-  RESULTS_ARTIFACT: cutest-results-${{ inputs.preset }}-${{ (inputs.linear_solver && inputs.linear_solver != 'MA57') && format('{0}-', inputs.linear_solver) || '' }}pr-
+  # preset: that of the preset (hessian_model is then not passed to Uno)
+  HESSIAN_MODEL: ${{ inputs.hessian_model || 'preset' }}
+  COMPARE_HESSIAN_MODEL: ${{ (inputs.compare_hessian_model && inputs.compare_hessian_model != 'same') && inputs.compare_hessian_model || inputs.hessian_model || 'preset' }}
+  # results artifact: the Hessian model only when it is not that of the preset, the linear solver only when it is
+  # not the default (keeps the names of the earlier runs). Same naming as COMPARE_RESULTS_ARTIFACT below
+  RESULTS_ARTIFACT: cutest-results-${{ inputs.preset }}-${{ (inputs.hessian_model && inputs.hessian_model != 'preset') && format('{0}-', inputs.hessian_model) || '' }}${{ (inputs.linear_solver && inputs.linear_solver != 'MA57') && format('{0}-', inputs.linear_solver) || '' }}pr-
   # CUTEst classic-install layout. The `runcutest -p uno` driver reads
   # packages/$ARCH/$PRECISION and objects/$ARCH/$PRECISION, so it needs the
   # ARCHDefs/make build (not the Meson build) plus SIFDecode + ARCHDefs.
@@ -153,6 +184,19 @@ jobs:
               *) echo "::error::linear solvers must be among MA57, MA27, MA86, MUMPS, SSIDS, HIPO, got '$solver'"; exit 1 ;;
             esac
           done
+          for model in "$HESSIAN_MODEL" "$COMPARE_HESSIAN_MODEL"; do
+            case "$model" in
+              preset|exact|LBFGS|LSR1) ;;
+              *) echo "::error::Hessian models must be among preset, exact, LBFGS, LSR1, got '$model'"; exit 1 ;;
+            esac
+          done
+          # The CUTEst driver is taken from the benchmarked commit. Earlier drivers forced the exact Hessian (option
+          # set after the option file was loaded), which would silently ignore hessian_model: fail now
+          if [ "$HESSIAN_MODEL" != preset ] \
+             && grep -q 'uno_set_solver_string_option.*"hessian_model"' .github/CUTEst/uno_main.F90; then
+            echo "::error::the CUTEst driver of this commit (.github/CUTEst/uno_main.F90) forces the exact Hessian: hessian_model=${HESSIAN_MODEL} would be ignored. Rebase the PR or use hessian_model=preset"
+            exit 1
+          fi
           # SSIDS (SPRAL) refuses to run without OpenMP cancellation
           if [ "$LINEAR_SOLVER" = SSIDS ]; then
             echo "OMP_CANCELLATION=TRUE" >> "$GITHUB_ENV"
@@ -332,9 +376,14 @@ jobs:
           rm -rf "$WORK_DIR" "$LOG_DIR" "$ROWS_DIR"
           mkdir -p "$WORK_DIR" "$LOG_DIR" "$ROWS_DIR" results
 
-          # ---- Uno options: the preset and the linear solver (user options override the preset) ----
+          # ---- Uno options: the preset, the linear solver and the Hessian model unless it is that of the
+          # preset (user options override the preset) ----
           export OPTION_FILE="${{ github.workspace }}/cutest-preset.opt"
           printf 'preset %s\nlinear_solver %s\n' "$PRESET" "$LINEAR_SOLVER" > "$OPTION_FILE"
+          if [ "$HESSIAN_MODEL" != preset ]; then
+            printf 'hessian_model %s\n' "$HESSIAN_MODEL" >> "$OPTION_FILE"
+          fi
+          echo "Option file:"; cat "$OPTION_FILE"
 
           # ---- list of problems (from the manifest built when fetching the collections) ----
           MANIFEST="${{ github.workspace }}/cutest-tools/manifest.tsv"
@@ -359,7 +408,37 @@ jobs:
           for problem in "${INSTANCES[@]}"; do
             [ -n "${FILE_OF[$problem]:-}" ] || { echo "::error::$problem is in neither collection"; exit 1; }
           done
-          echo "Solving ${total} problems (${SELECTION}), preset=${PRESET}, linear_solver=${LINEAR_SOLVER}, time_limit=${TIMELIMIT}s, ${JOBS} in parallel"
+          # ---- smoke test: Uno must report the requested Hessian model (method description printed by the
+          # driver: "... with <model> Hessian and ..."), rather than hours of runs with another model ----
+          if [ "$HESSIAN_MODEL" != preset ]; then
+            case "$HESSIAN_MODEL" in
+              exact) EXPECTED="exact" ;;
+              LBFGS) EXPECTED="L-BFGS" ;;
+              LSR1)  EXPECTED="L-SR1" ;;
+            esac
+            # a small problem with a nonlinear objective and constraints (no LP/unconstrained special case)
+            SMOKE_PROBLEM=""
+            for candidate in HS71 HS11 HS21; do
+              if [ -n "${FILE_OF[$candidate]:-}" ]; then SMOKE_PROBLEM=$candidate; break; fi
+            done
+            if [ -n "$SMOKE_PROBLEM" ]; then
+              SMOKE_DIR="${{ github.workspace }}/cutest-smoke"
+              rm -rf "$SMOKE_DIR"; mkdir -p "$SMOKE_DIR"
+              WORK_DIR="$SMOKE_DIR" LOG_DIR="$SMOKE_DIR" ROWS_DIR="$SMOKE_DIR" \
+                bash "${{ github.workspace }}/.github/CUTEst/benchmark_instance.sh" "$SMOKE_PROBLEM" "${FILE_OF[$SMOKE_PROBLEM]}" || true
+              if ! grep -q "with ${EXPECTED} Hessian" "$SMOKE_DIR/${SMOKE_PROBLEM}.log"; then
+                cat "$SMOKE_DIR/${SMOKE_PROBLEM}.log"
+                echo "::error::hessian_model=${HESSIAN_MODEL}: Uno does not report using a(n) ${EXPECTED} Hessian on ${SMOKE_PROBLEM} (see the log above)"
+                exit 1
+              fi
+              echo "Smoke test: ${SMOKE_PROBLEM} solved with the ${EXPECTED} Hessian model"
+              rm -rf "$SMOKE_DIR"
+            else
+              echo "::warning::none of HS71, HS11, HS21 in the manifest: the Hessian model used by Uno could not be checked"
+            fi
+          fi
+
+          echo "Solving ${total} problems (${SELECTION}), preset=${PRESET}, linear_solver=${LINEAR_SOLVER}, hessian_model=${HESSIAN_MODEL}, time_limit=${TIMELIMIT}s, ${JOBS} in parallel"
 
           # ---- solve ----
           for problem in "${INSTANCES[@]}"; do
@@ -407,6 +486,7 @@ jobs:
           cat > results/meta.json <<EOF
           {"sha": "${BENCHMARK_SHA}", "pr": "${PR_NUMBER}", "time_limit": ${TIMELIMIT},
            "selection": "${SELECTION}", "preset": "${PRESET}", "linear_solver": "${LINEAR_SOLVER}",
+           "hessian_model": "${HESSIAN_MODEL}",
            "mastsif_commit": "${MASTSIF_COMMIT}", "maros_meszaros_commit": "${MM_COMMIT}",
            "run_url": "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"}
           EOF
@@ -430,10 +510,16 @@ jobs:
           echo "Solved ${solved} / ${total} instances (${per_set})"
           echo "=========================================="
 
+          # the Hessian model only when it is not that of the preset
+          if [ "$HESSIAN_MODEL" = preset ]; then
+            HESSIAN_TITLE=""; HESSIAN_DESCRIPTION=""
+          else
+            HESSIAN_TITLE=", hessian_model=${HESSIAN_MODEL}"; HESSIAN_DESCRIPTION=" · Hessian model \`${HESSIAN_MODEL}\`"
+          fi
           header() {
-            echo "## CUTEst benchmark — Uno (preset=${PRESET}, linear_solver=${LINEAR_SOLVER}, time_limit=${TIMELIMIT}s)"
+            echo "## CUTEst benchmark — Uno (preset=${PRESET}, linear_solver=${LINEAR_SOLVER}${HESSIAN_TITLE}, time_limit=${TIMELIMIT}s)"
             echo ""
-            echo "Commit \`${BENCHMARK_SHA:0:7}\` · ${SELECTION} · preset \`${PRESET}\` · linear solver \`${LINEAR_SOLVER}\` · mastsif-mirror \`${MASTSIF_COMMIT}\` · maros-meszaros-mirror \`${MM_COMMIT}\` · [run details](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
+            echo "Commit \`${BENCHMARK_SHA:0:7}\` · ${SELECTION} · preset \`${PRESET}\` · linear solver \`${LINEAR_SOLVER}\`${HESSIAN_DESCRIPTION} · mastsif-mirror \`${MASTSIF_COMMIT}\` · maros-meszaros-mirror \`${MM_COMMIT}\` · [run details](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
             echo ""
             echo "Times are Uno's solve time (wall-clock time of the whole run when Uno did not report it)."
             echo ""
@@ -465,14 +551,14 @@ jobs:
             echo "Per-instance results: run summary and \`${RESULTS_ARTIFACT}${PR_NUMBER}\` artifact."
           } > benchmark-comment.md
 
-          echo "::notice title=CUTEst benchmark::Solved ${solved}/${total} instances (preset ${PRESET}, linear solver ${LINEAR_SOLVER})"
+          echo "::notice title=CUTEst benchmark::Solved ${solved}/${total} instances (preset ${PRESET}, linear solver ${LINEAR_SOLVER}${HESSIAN_TITLE})"
           # an unusable linear solver makes every run fail: flag it instead of reporting 0 solved
           if grep -qE 'The linear solver [A-Za-z0-9]+ (was requested, but|is unknown)|HiPO is not available' "$LOG_DIR"/*.log 2>/dev/null; then
             echo "::error::linear_solver=${LINEAR_SOLVER} is not usable by this build (see the logs)"; exit 1
           fi
 
       # Replaces the report with a before/after table against the latest results
-      # of `compare_pr` with the same preset and `compare_linear_solver` (only the instances whose status or
+      # of `compare_pr` with the same preset, `compare_linear_solver` and `compare_hessian_model` (only the instances whose status or
       # time changed; the full table goes to the run summary). If those results
       # cannot be found, a warning is emitted and the plain report is posted unchanged.
       - name: Compare against another PR
@@ -489,8 +575,15 @@ jobs:
           else
             SOLVERS="linear solver ${COMPARE_LINEAR_SOLVER} → ${LINEAR_SOLVER}"
           fi
+          # the Hessian models only when one of them is not that of the preset
+          if [ "$COMPARE_HESSIAN_MODEL" != "$HESSIAN_MODEL" ]; then
+            SOLVERS+=", Hessian model ${COMPARE_HESSIAN_MODEL} → ${HESSIAN_MODEL}"
+          elif [ "$HESSIAN_MODEL" != preset ]; then
+            SOLVERS+=", Hessian model ${HESSIAN_MODEL}"
+          fi
           # same naming as RESULTS_ARTIFACT
           COMPARE_RESULTS_ARTIFACT="cutest-results-${PRESET}-"
+          [ "$COMPARE_HESSIAN_MODEL" = preset ] || COMPARE_RESULTS_ARTIFACT+="${COMPARE_HESSIAN_MODEL}-"
           [ "$COMPARE_LINEAR_SOLVER" = MA57 ] || COMPARE_RESULTS_ARTIFACT+="${COMPARE_LINEAR_SOLVER}-"
           COMPARE_RESULTS_ARTIFACT+="pr-"
           ${{ env.VENV }}/bin/python .github/scripts/benchmark_compare.py \
@@ -512,10 +605,13 @@ jobs:
       # Posts the report as a sticky comment on the PR. Unlike the Mittelmann
       # benchmark, each run replaces the previous report (no `append`): reports
       # of hundreds of problems would quickly exceed GitHub's comment size.
+      # With an explicit Hessian model, the report goes to a comment of its own
+      # (`cutest-benchmark-<hessian_model>`): it does not replace the report of
+      # the preset's Hessian model.
       - name: Post benchmark results as a PR comment
         uses: marocchino/sticky-pull-request-comment@v2
         with:
-          header: cutest-benchmark
+          header: ${{ (inputs.hessian_model && inputs.hessian_model != 'preset') && format('cutest-benchmark-{0}', inputs.hessian_model) || 'cutest-benchmark' }}
           number: ${{ inputs.pr_number }}
           path: benchmark-comment.md
 
