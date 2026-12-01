@@ -1,27 +1,34 @@
 // Copyright (c) 2026 Charlie Vanaret
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
+// The logger streams of Uno: the logger stream of each solver (Solver::set_logger_stream), and the default logger
+// stream, shared by the solvers without their own (set_default_logger_stream).
+
+use std::cell::{Cell, RefCell, UnsafeCell};
 use std::os::raw::{c_char, c_void};
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::Mutex;
 
-use crate::callback::{can_replace_logger, in_logger, locked};
+use crate::callback::{can_replace_logger, in_logger, locked, PanicPayload, PanicSlot};
 use crate::error::{check_model, Result, UnoError};
 use crate::ffi;
 use crate::ffi::uno_int;
 
-type LoggerFn = dyn FnMut(&str) + Send;
-
-struct Logger {
-    closure: Box<LoggerFn>,
+/// Passes the output of Uno (bytes, possibly cut in the middle of a UTF-8 character) to a closure, as text.
+pub(crate) struct Utf8Writer<C: ?Sized> {
     // bytes of an incomplete UTF-8 character at the end of the previous buffer
     pending: Vec<u8>,
+    closure: Box<C>,
 }
 
-impl Logger {
+impl<C: ?Sized + FnMut(&str)> Utf8Writer<C> {
+    pub(crate) fn new(closure: Box<C>) -> Self {
+        Self { pending: Vec::new(), closure }
+    }
+
     // passes the valid UTF-8 prefix of the pending bytes + buffer to the closure, keeps an incomplete trailing
     // character for the next buffer
-    fn write(&mut self, buffer: &[u8]) {
+    pub(crate) fn write(&mut self, buffer: &[u8]) {
         self.pending.extend_from_slice(buffer);
         let mut start = 0;
         while start < self.pending.len() {
@@ -55,48 +62,121 @@ impl Logger {
     }
 }
 
-// the logger stream of Uno is global
-static LOGGER: Mutex<Option<Logger>> = Mutex::new(None);
+// ─────────────────────────────────────────────────────────────────────────
+// Logger stream of a solver
+// ─────────────────────────────────────────────────────────────────────────
 
-/// Redirects the output of Uno (iteration logs, warnings, ...) to a closure, which receives chunks of text (not
-/// necessarily whole lines). Replaces the previous closure. The output is global, shared by all the solvers.
+type SolverLoggerFn<'a> = dyn FnMut(&str) + 'a;
+
+/// The logger closure of a solver. Its address is the user_data of the C logger stream of the solver.
+pub(crate) struct SolverLogger<'a> {
+    writer: UnsafeCell<Utf8Writer<SolverLoggerFn<'a>>>,
+    // the closure is running: output written meanwhile (e.g. a warning of a function of the C API called by the
+    // closure) is queued and passed to the closure once it returns
+    in_use: Cell<bool>,
+    queued: RefCell<Vec<u8>>,
+    panic: RefCell<PanicSlot>,
+}
+
+impl<'a> SolverLogger<'a> {
+    pub(crate) fn new(closure: Box<SolverLoggerFn<'a>>) -> Self {
+        Self {
+            writer: UnsafeCell::new(Utf8Writer::new(closure)),
+            in_use: Cell::new(false),
+            queued: RefCell::new(Vec::new()),
+            panic: RefCell::new(PanicSlot::default()),
+        }
+    }
+
+    pub(crate) fn take_panic(&self) -> Option<PanicPayload> {
+        self.panic.borrow_mut().take()
+    }
+}
+
+// SAFETY: Uno calls it with a buffer of "length" bytes, and the user_data registered in Solver::set_logger_stream,
+// which points to the SolverLogger owned by the Solver. The closure is called only by the outermost call (in_use): the
+// &mut to the writer is unique
+pub(crate) unsafe extern "C" fn solver_logger_trampoline(
+    buffer: *const c_char,
+    length: uno_int,
+    user_data: *mut c_void,
+) -> uno_int {
+    if buffer.is_null() || length <= 0 {
+        return length.max(0);
+    }
+    let logger = &*user_data.cast::<SolverLogger<'_>>();
+    let bytes = std::slice::from_raw_parts(buffer.cast::<u8>(), length as usize);
+    if logger.in_use.get() {
+        logger.queued.borrow_mut().extend_from_slice(bytes);
+        return length;
+    }
+    logger.in_use.set(true);
+    let writer = &mut *logger.writer.get();
+    // a panic must not unwind into C++: it is stored, and resumed by the Solver once the C function returns
+    logger.panic.borrow_mut().run((), || {
+        writer.write(bytes);
+        loop {
+            let queued = std::mem::take(&mut *logger.queued.borrow_mut());
+            if queued.is_empty() {
+                break;
+            }
+            writer.write(&queued);
+        }
+    });
+    logger.in_use.set(false);
+    // the number of bytes written: anything else makes the C++ stream fail
+    length
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Default logger stream
+// ─────────────────────────────────────────────────────────────────────────
+
+type DefaultLoggerFn = dyn FnMut(&str) + Send;
+
+// the default logger stream of Uno is global
+static DEFAULT_LOGGER: Mutex<Option<Utf8Writer<DefaultLoggerFn>>> = Mutex::new(None);
+
+/// Redirects the output of the solvers without their own logger stream (see [`crate::Solver::set_logger_stream`])
+/// to a closure, which receives chunks of text (not necessarily whole lines). Replaces the previous closure. The
+/// default logger stream is global (standard output by default).
 ///
-/// The closure must not use the API of this crate: such a call panics, and the panic (as any panic of the closure)
-/// is caught, the output being dropped.
+/// A panic of the closure is caught, and its output dropped. Output written by the closure itself (e.g. a warning of
+/// a function of this crate that it calls) is dropped.
 ///
 /// Returns [`UnoError::SolveInProgress`] if called from a callback during a solve, or from the logger closure.
-pub fn set_logger_stream<F>(closure: F) -> Result<()>
+pub fn set_default_logger_stream<F>(closure: F) -> Result<()>
 where
     F: FnMut(&str) + Send + 'static,
 {
-    replace_logger(Some(Box::new(closure)))
+    replace_default_logger(Some(Box::new(closure)))
 }
 
-/// Resets the output of Uno to the standard output.
+/// Resets the default logger stream to the standard output.
 ///
 /// Returns [`UnoError::SolveInProgress`] if called from a callback during a solve, or from the logger closure.
-pub fn reset_logger_stream() -> Result<()> {
-    replace_logger(None)
+pub fn reset_default_logger_stream() -> Result<()> {
+    replace_default_logger(None)
 }
 
-fn replace_logger(closure: Option<Box<LoggerFn>>) -> Result<()> {
+fn replace_default_logger(closure: Option<Box<DefaultLoggerFn>>) -> Result<()> {
     if !can_replace_logger() {
         return Err(UnoError::SolveInProgress);
     }
     let function = if closure.is_some() { "uno_set_logger_stream_callback" } else { "uno_reset_logger_stream" };
-    let mut new_logger = closure.map(|closure| Logger { closure, pending: Vec::new() });
-    let previous = locked(|| -> Result<Option<Logger>> {
+    let mut new_logger = closure.map(Utf8Writer::new);
+    let previous = locked(|| -> Result<Option<Utf8Writer<DefaultLoggerFn>>> {
         // the C++ stream is replaced first: the previous stream is flushed (into the previous closure) and destroyed
         // SAFETY: the trampoline matches the callback type; it does not use user_data
         let ok = unsafe {
             if new_logger.is_some() {
-                ffi::uno_set_logger_stream_callback(Some(logger_trampoline), std::ptr::null_mut())
+                ffi::uno_set_logger_stream_callback(Some(default_logger_trampoline), std::ptr::null_mut())
             } else {
                 ffi::uno_reset_logger_stream()
             }
         };
         check_model(ok, function)?;
-        let mut logger = LOGGER.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut logger = DEFAULT_LOGGER.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         Ok(std::mem::replace(&mut *logger, new_logger.take()))
     });
     // the closures are dropped after the locks are released (their Drop may use the API)
@@ -107,13 +187,17 @@ fn replace_logger(closure: Option<Box<LoggerFn>>) -> Result<()> {
 
 // SAFETY: Uno calls it with a buffer of "length" bytes. Called while the global lock is held (by the C function that
 // writes to the logger)
-unsafe extern "C" fn logger_trampoline(buffer: *const c_char, length: uno_int, _user_data: *mut c_void) -> uno_int {
+unsafe extern "C" fn default_logger_trampoline(
+    buffer: *const c_char,
+    length: uno_int,
+    _user_data: *mut c_void,
+) -> uno_int {
     if buffer.is_null() || length <= 0 {
         return length.max(0);
     }
     let bytes = std::slice::from_raw_parts(buffer.cast::<u8>(), length as usize);
-    // try_lock: a call to the C API from the logger closure writes to the logger again; this output is dropped
-    if let Ok(mut logger) = LOGGER.try_lock() {
+    // try_lock: output written by the closure itself (the lock is held) is dropped
+    if let Ok(mut logger) = DEFAULT_LOGGER.try_lock() {
         if let Some(logger) = logger.as_mut() {
             // a panic must not unwind into C++: the output of a panicking closure is dropped
             let _ = panic::catch_unwind(AssertUnwindSafe(|| in_logger(|| logger.write(bytes))));
@@ -125,45 +209,47 @@ unsafe extern "C" fn logger_trampoline(buffer: *const c_char, length: uno_int, _
 
 #[cfg(test)]
 mod tests {
-    use super::Logger;
+    use super::Utf8Writer;
     use std::sync::{Arc, Mutex};
 
-    fn logger() -> (Logger, Arc<Mutex<Vec<String>>>) {
+    type Writer = Utf8Writer<dyn FnMut(&str)>;
+
+    fn writer() -> (Writer, Arc<Mutex<Vec<String>>>) {
         let chunks = Arc::new(Mutex::new(Vec::new()));
         let recorded = Arc::clone(&chunks);
-        let closure = Box::new(move |text: &str| recorded.lock().unwrap().push(text.to_owned()));
-        (Logger { closure, pending: Vec::new() }, chunks)
+        let closure: Box<dyn FnMut(&str)> = Box::new(move |text: &str| recorded.lock().unwrap().push(text.to_owned()));
+        (Utf8Writer::new(closure), chunks)
     }
 
     #[test]
     fn utf8_character_split_between_buffers() {
-        let (mut logger, chunks) = logger();
+        let (mut writer, chunks) = writer();
         let text = "ρ = 1, ∇f(x) ≤ 1e-8";
         let bytes = text.as_bytes();
         // split inside the 3-byte character ∇
         let split = text.find('∇').unwrap() + 1;
-        logger.write(&bytes[..split]);
-        assert_eq!(logger.pending.len(), 1);
-        logger.write(&bytes[split..]);
-        assert!(logger.pending.is_empty());
+        writer.write(&bytes[..split]);
+        assert_eq!(writer.pending.len(), 1);
+        writer.write(&bytes[split..]);
+        assert!(writer.pending.is_empty());
         assert_eq!(chunks.lock().unwrap().concat(), text);
     }
 
     #[test]
     fn byte_by_byte() {
-        let (mut logger, chunks) = logger();
+        let (mut writer, chunks) = writer();
         let text = "Uno: αβγ ✓\n";
         for byte in text.as_bytes() {
-            logger.write(std::slice::from_ref(byte));
+            writer.write(std::slice::from_ref(byte));
         }
         assert_eq!(chunks.lock().unwrap().concat(), text);
     }
 
     #[test]
     fn invalid_utf8_is_replaced() {
-        let (mut logger, chunks) = logger();
-        logger.write(b"a\xffb");
+        let (mut writer, chunks) = writer();
+        writer.write(b"a\xffb");
         assert_eq!(chunks.lock().unwrap().concat(), "a\u{FFFD}b");
-        assert!(logger.pending.is_empty());
+        assert!(writer.pending.is_empty());
     }
 }

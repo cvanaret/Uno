@@ -37,7 +37,7 @@ pub enum UnoError {
         /// The status code returned by the C function.
         status: uno_int,
     },
-    /// [`crate::Solver::solve`] or [`crate::set_logger_stream`] was called from a callback, during a solve.
+    /// [`crate::Solver::solve`] or [`crate::set_default_logger_stream`] was called from a callback, during a solve.
     SolveInProgress,
 }
 
