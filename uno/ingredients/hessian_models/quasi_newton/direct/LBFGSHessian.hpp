@@ -59,6 +59,7 @@ namespace uno {
       [[nodiscard]] bool compute_compact_representation();
       void drop_oldest_memory_entry();
       [[nodiscard]] double compute_delta() const;
+      [[nodiscard]] double compute_reset_delta(double sTy) const;
       // damp the candidate pair (Powell); returns the (possibly damped) sᵀy
       [[nodiscard]] double damp_candidate_pair(double sTy);
    };

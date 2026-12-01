@@ -69,6 +69,8 @@ namespace uno {
             DEBUG << "Update was skipped " << this->max_skips_before_reset << " consecutive times, resetting the limited memory\n";
             this->number_entries_in_memory = 0;
             this->consecutive_skips = 0;
+            this->delta = this->compute_reset_delta(sTy);
+            DEBUG << "Identity multiple after the reset: " << this->delta << '\n';
             // nothing to recompute: an empty memory yields Bk = δ I
             this->hessian_recomputation_required = false;
          }
@@ -286,6 +288,22 @@ namespace uno {
          this->latest_y[variable_index] = theta * this->latest_y[variable_index] + (1. - theta) * this->Bs[variable_index];
       }
       return dot(this->latest_s, this->latest_y);
+   }
+
+   // δ of the initial approximation Bk = δ I after a reset of the memory. δ is otherwise computed from the newest entry of
+   // the memory, which no longer exists: keeping its value would make Bk depend on a stale (and arbitrary) pair, whereas
+   // the latest (rejected) pair carries the only up-to-date curvature information. Its Rayleigh quotient sᵀy / sᵀs is
+   // nonpositive or negligible (the pair was rejected), so its magnitude |sᵀy| / sᵀs is used: δ I convexifies the observed
+   // curvature (as the absolute value of a negative eigenvalue in saddle-free Newton methods), and δ hits its lower bound
+   // when no curvature is observed along s (e.g. bilinear terms whose other factor sits at a bound). Bk stays positive
+   // definite and bounded (δ is safeguarded), as the global convergence theory requires. A non-finite pair carries no
+   // information: δ is unchanged
+   double LBFGSHessian::compute_reset_delta(double sTy) const {
+      const double sTs = dot(this->latest_s, this->latest_s);
+      if (!std::isfinite(sTy) || !std::isfinite(sTs) || sTs == 0.) {
+         return this->delta;
+      }
+      return std::max(this->delta_lower_bound, std::min(this->delta_upper_bound, std::abs(sTy)/sTs));
    }
 
    // compute (guarded) δ = sᵀy / sᵀs at the newest (last) entry
