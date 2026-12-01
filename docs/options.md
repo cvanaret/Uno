@@ -214,7 +214,7 @@ See [Linear system scaling](methods.md#linear-system-scaling) for how and when t
 
 | Option                           | Type    | Default | Description                                                    |
 |:---------------------------------|:--------|:--------|:---------------------------------------------------------------|
-| `quasi_newton_memory_size`       | integer | 10      | Size of the quasi-Newton limited memory                        |
+| `quasi_newton_memory_size`       | integer | 6      | Size of the quasi-Newton limited memory                        |
 | `quasi_newton_delta_lower_bound` | double  | 1e-8    | Lower bound on delta in quasi-Newton approximations            |
 | `quasi_newton_delta_upper_bound` | double  | 1e8     | Upper bound on delta in quasi-Newton approximations            |
 | `LBFGS_max_skips_before_reset`   | integer | 2       | Number of consecutive skips before the limited memory is reset |
