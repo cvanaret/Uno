@@ -1,0 +1,131 @@
+name: Tests of the Rust crates with the release binaries
+
+# Tests the crates as their users get them: the packaged crates (cargo package), outside the repository, with the
+# default "download" feature, i.e. with the prebuilt binaries of the GitHub release downloaded by uno-solver-sys.
+# Called by release.yml once the binaries are uploaded; can also be run manually on a release tag.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v3.0.0)'
+        required: true
+        type: string
+      run-tests:
+        description: 'Also run the test suite and the examples (requires that the C API of the tag is that of the release binaries)'
+        required: false
+        type: boolean
+        default: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v3.0.0)'
+        required: true
+        type: string
+      run-tests:
+        description: 'Also run the test suite and the examples (requires that the C API of the tag is that of the release binaries)'
+        required: false
+        type: boolean
+        default: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux x86_64 and aarch64, macOS arm64 and x86_64, Windows x86_64
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Check that the bindings are those of the release
+        run: |
+          ffi=interfaces/Rust/uno-solver-sys/src/ffi.rs
+          component() { sed -n "s/^pub const UNO_VERSION_$1: uno_int = \([0-9]*\);.*/\1/p" "$ffi"; }
+          version="$(component MAJOR).$(component MINOR).$(component PATCH)"
+          echo "Bindings: v$version, tag: ${{ inputs.tag }}"
+          [ "v$version" = "${{ inputs.tag }}" ] || { echo "::error::the bindings (v$version) do not match the tag ${{ inputs.tag }}"; exit 1; }
+          echo "UNO_EXPECTED_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Package the crates
+        working-directory: interfaces/Rust
+        run: cargo package --workspace --no-verify
+
+      # outside the repository, as a user gets them from crates.io. uno-solver-sys is not on crates.io yet: the packaged
+      # uno-solver uses the packaged uno-solver-sys ([patch.crates-io])
+      - name: Extract the packaged crates
+        run: |
+          native() { if [ "$RUNNER_OS" = Windows ]; then cygpath -m "$1"; else echo "$1"; fi; }
+          temp="$RUNNER_TEMP"; [ "$RUNNER_OS" = Windows ] && temp="$(cygpath -u "$RUNNER_TEMP")"
+          crates="$temp/crates"
+          mkdir -p "$crates"
+          for crate in interfaces/Rust/target/package/*.crate; do tar -xzf "$crate" -C "$crates"; done
+          sys_dir="$(ls -d "$crates"/uno-solver-sys-*)"
+          solver_dir="$(ls -d "$crates"/uno-solver-[0-9]*)"
+          echo "SYS_DIR=$sys_dir" >> "$GITHUB_ENV"
+          echo "SOLVER_DIR=$solver_dir" >> "$GITHUB_ENV"
+          echo "SYS_DIR_NATIVE=$(native "$sys_dir")" >> "$GITHUB_ENV"
+          echo "SOLVER_DIR_NATIVE=$(native "$solver_dir")" >> "$GITHUB_ENV"
+          echo "DOWNSTREAM_DIR=$temp/downstream" >> "$GITHUB_ENV"
+          ls "$crates"
+
+      # a user crate without build script: `cargo run` downloads the binaries and finds libuno at runtime
+      - name: Download and run (user crate)
+        run: |
+          mkdir -p "$DOWNSTREAM_DIR/src"
+          cd "$DOWNSTREAM_DIR"
+          cat > Cargo.toml <<EOF
+          [package]
+          name = "downstream"
+          version = "0.1.0"
+          edition = "2021"
+
+          [dependencies]
+          uno-solver = { path = "$SOLVER_DIR_NATIVE" }
+
+          [patch.crates-io]
+          uno-solver-sys = { path = "$SYS_DIR_NATIVE" }
+          EOF
+          cat > src/main.rs <<'EOF'
+          fn main() {
+              let (major, minor, patch) = uno_solver::version();
+              let version = format!("{major}.{minor}.{patch}");
+              println!("libuno v{version} in {:?}", uno_solver::ffi::LIBRARY_DIR);
+              assert_eq!(version, std::env::var("UNO_EXPECTED_VERSION").unwrap(), "unexpected version of libuno");
+          }
+          EOF
+          cargo run
+
+      - name: Solve HS015 (user crate)
+        if: inputs.run-tests
+        run: |
+          cd "$DOWNSTREAM_DIR"
+          cp "$SOLVER_DIR/examples/hs015.rs" src/main.rs
+          cargo run
+
+      - name: Run the tests of the packaged uno-solver
+        if: inputs.run-tests
+        run: |
+          cd "$SOLVER_DIR"
+          rm -f Cargo.lock
+          cargo test --config "patch.crates-io.uno-solver-sys.path='$SYS_DIR_NATIVE'"
+          cargo run --example hs015 --config "patch.crates-io.uno-solver-sys.path='$SYS_DIR_NATIVE'"
+
+      - name: Run the example of the packaged uno-solver-sys
+        if: inputs.run-tests
+        run: |
+          cd "$SYS_DIR"
+          cargo run --example hs015_ffi
