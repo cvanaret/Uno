@@ -90,10 +90,10 @@ impl PanicSlot {
     }
 }
 
-// Uno has global state: the logger (level and stream), set by uno_optimize and used by every function of the C API
-// that reports an error. Concurrent calls from several threads would race in the C++ code: all the calls to the C
-// API are therefore serialized by a global lock. The lock is reentrant on the thread that holds it, so that the
-// closures called during a solve can use the API (e.g. build another problem).
+// Uno has global state: some subproblem solvers (BQPD: common blocks, MUMPS: module variables) and the default logger
+// stream, shared by the solvers without their own stream. Concurrent solves from several threads would race in this
+// code: all the calls to the C API are therefore serialized by a global lock. The lock is reentrant on the thread that
+// holds it, so that the closures called during a solve can use the API (e.g. build another problem).
 static UNO_LOCK: Mutex<()> = Mutex::new(());
 
 thread_local! {
@@ -131,12 +131,7 @@ impl Drop for UnoLock {
 }
 
 /// Runs a function (typically a call to the C API) while holding the global lock.
-///
-/// # Panics
-/// When called from the logger closure: the C++ stream that calls the logger closure is in the middle of a flush,
-/// and any call to the C API may write to it again (which corrupts its buffer). The panic is caught by the logger.
 pub(crate) fn locked<T>(function: impl FnOnce() -> T) -> T {
-    assert!(!IN_LOGGER.with(Cell::get), "the Uno API cannot be used from the logger closure");
     let _lock = UnoLock::acquire();
     function()
 }
@@ -163,13 +158,13 @@ impl Drop for SolveGuard {
     }
 }
 
-/// Whether the logger stream can be replaced: not during a solve, nor from the logger closure (the C++ stream in use
-/// would be destroyed).
+/// Whether the default logger stream can be replaced: not during a solve, nor from the default logger closure (the
+/// C++ stream in use would be destroyed).
 pub(crate) fn can_replace_logger() -> bool {
     !IN_SOLVE.with(Cell::get) && !IN_LOGGER.with(Cell::get)
 }
 
-/// Marks the current thread as running the logger closure.
+/// Marks the current thread as running the default logger closure.
 pub(crate) fn in_logger<T>(function: impl FnOnce() -> T) -> T {
     struct Reset;
     impl Drop for Reset {

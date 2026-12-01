@@ -10,6 +10,7 @@ use crate::callback::{locked, slice, PanicSlot, SolveGuard};
 use crate::error::{check_model, check_option, check_result, invalid_argument, Result, UnoError};
 use crate::ffi;
 use crate::ffi::uno_int;
+use crate::logger::{solver_logger_trampoline, SolverLogger};
 use crate::problem::Problem;
 use crate::types::{OptimizationStatus, OptionType, SolutionStatus};
 use crate::OptimizeErrorKind;
@@ -40,21 +41,21 @@ pub struct Iterate<'a> {
     pub complementarity: f64,
 }
 
-type NotifyFn = dyn FnMut(&Iterate<'_>);
-type TerminationFn = dyn FnMut(&Iterate<'_>) -> bool;
+type NotifyFn<'a> = dyn FnMut(&Iterate<'_>) + 'a;
+type TerminationFn<'a> = dyn FnMut(&Iterate<'_>) -> bool + 'a;
 
 // The closures of a solver. Its address is registered as the user_data of the solver callbacks.
 #[derive(Default)]
-struct SolverCallbacks {
-    notify: Option<Box<NotifyFn>>,
-    termination: Option<Box<TerminationFn>>,
+struct SolverCallbacks<'a> {
+    notify: Option<Box<NotifyFn<'a>>>,
+    termination: Option<Box<TerminationFn<'a>>>,
     panic: PanicSlot,
 }
 
 /// A value that can be passed to [`Solver::set_option`]: [`uno_int`] (integer option), `f64`, `bool` or `&str`.
 pub trait OptionValue: private::Sealed {
     #[doc(hidden)]
-    fn set(self, solver: &mut Solver, name: &str) -> Result<()>;
+    fn set(self, solver: &mut Solver<'_>, name: &str) -> Result<()>;
 }
 
 mod private {
@@ -67,35 +68,35 @@ mod private {
 }
 
 impl OptionValue for uno_int {
-    fn set(self, solver: &mut Solver, name: &str) -> Result<()> {
+    fn set(self, solver: &mut Solver<'_>, name: &str) -> Result<()> {
         solver.set_integer_option(name, self)?;
         Ok(())
     }
 }
 
 impl OptionValue for f64 {
-    fn set(self, solver: &mut Solver, name: &str) -> Result<()> {
+    fn set(self, solver: &mut Solver<'_>, name: &str) -> Result<()> {
         solver.set_double_option(name, self)?;
         Ok(())
     }
 }
 
 impl OptionValue for bool {
-    fn set(self, solver: &mut Solver, name: &str) -> Result<()> {
+    fn set(self, solver: &mut Solver<'_>, name: &str) -> Result<()> {
         solver.set_bool_option(name, self)?;
         Ok(())
     }
 }
 
 impl OptionValue for &str {
-    fn set(self, solver: &mut Solver, name: &str) -> Result<()> {
+    fn set(self, solver: &mut Solver<'_>, name: &str) -> Result<()> {
         solver.set_string_option(name, self)?;
         Ok(())
     }
 }
 
 impl OptionValue for &String {
-    fn set(self, solver: &mut Solver, name: &str) -> Result<()> {
+    fn set(self, solver: &mut Solver<'_>, name: &str) -> Result<()> {
         solver.set_string_option(name, self)?;
         Ok(())
     }
@@ -132,8 +133,8 @@ pub struct Solution {
     pub complementarity: f64,
     /// Number of (outer) iterations.
     pub iterations: usize,
-    /// CPU time of the solve, in seconds.
-    pub cpu_time: f64,
+    /// Wall-clock time of the solve, in seconds.
+    pub wall_clock_time: f64,
     /// Number of objective evaluations.
     pub objective_evaluations: usize,
     /// Number of constraint evaluations.
@@ -159,34 +160,42 @@ impl Solution {
     }
 }
 
-/// The Uno solver: holds the options and the solver callbacks, and solves [`Problem`]s.
+/// The Uno solver: holds the options, the solver callbacks and the logger stream, and solves [`Problem`]s.
 ///
 /// A solver can solve several problems, one after the other. The options set by the user take precedence over the
 /// preset, which takes precedence over the default values.
-pub struct Solver {
+///
+/// The closures of the solver (callbacks, logger stream) may borrow data from their environment (the lifetime `'a`).
+pub struct Solver<'a> {
     solver: NonNull<c_void>,
     // owned (Box::into_raw), freed in Drop. Allocated when a solver callback is set
-    callbacks: Option<NonNull<SolverCallbacks>>,
+    callbacks: Option<NonNull<SolverCallbacks<'a>>>,
+    // owned (Box::into_raw), freed in Drop or when replaced. Set by set_logger_stream
+    logger: Option<NonNull<SolverLogger<'a>>>,
 }
 
-impl Drop for Solver {
+impl Drop for Solver<'_> {
     fn drop(&mut self) {
-        // SAFETY: owned by the Solver; the solver refers to the callbacks, so it is destroyed first. The closures are
-        // dropped outside the lock (their Drop may use the API)
+        // SAFETY: owned by the Solver; the solver refers to the callbacks and to the logger (its stream is flushed into
+        // the logger closure when destroyed), so it is destroyed first. The closures are dropped outside the lock
+        // (their Drop may use the API)
         locked(|| unsafe { ffi::uno_destroy_solver(self.solver.as_ptr()) });
         if let Some(callbacks) = self.callbacks {
             drop(unsafe { Box::from_raw(callbacks.as_ptr()) });
         }
+        if let Some(logger) = self.logger {
+            drop(unsafe { Box::from_raw(logger.as_ptr()) });
+        }
     }
 }
 
-impl std::fmt::Debug for Solver {
+impl std::fmt::Debug for Solver<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Solver").finish_non_exhaustive()
     }
 }
 
-impl Default for Solver {
+impl Default for Solver<'_> {
     fn default() -> Self {
         Self::new()
     }
@@ -196,7 +205,7 @@ fn to_c_string(value: &str, what: &str) -> Result<CString> {
     CString::new(value).map_err(|_| invalid_argument(format!("{what} contains a NUL byte")))
 }
 
-impl Solver {
+impl<'a> Solver<'a> {
     /// Creates a solver with the default options.
     ///
     /// # Panics
@@ -204,7 +213,11 @@ impl Solver {
     pub fn new() -> Self {
         // SAFETY: no argument
         let solver = locked(|| unsafe { ffi::uno_create_solver() });
-        Self { solver: NonNull::new(solver).expect("uno_create_solver failed (out of memory)"), callbacks: None }
+        Self {
+            solver: NonNull::new(solver).expect("uno_create_solver failed (out of memory)"),
+            callbacks: None,
+            logger: None,
+        }
     }
 
     fn as_ptr(&self) -> *mut c_void {
@@ -354,11 +367,11 @@ impl Solver {
 
     // ── solver callbacks ─────────────────────────────────────────────────
 
-    fn solver_callbacks(&mut self) -> Result<&mut SolverCallbacks> {
+    fn solver_callbacks(&mut self) -> Result<&mut SolverCallbacks<'a>> {
         let callbacks = match self.callbacks {
             Some(callbacks) => callbacks,
             None => {
-                let callbacks = NonNull::from(Box::leak(Box::<SolverCallbacks>::default()));
+                let callbacks = NonNull::from(Box::leak(Box::<SolverCallbacks<'a>>::default()));
                 // stored first, so that it is freed by Drop if the registration fails
                 self.callbacks = Some(callbacks);
                 // both trampolines are registered: the termination trampoline also stops the solve after a panic in
@@ -386,7 +399,7 @@ impl Solver {
     /// Sets a closure called at each acceptable iterate (e.g. for monitoring). Replaces the previous one.
     pub fn set_notify_callback<F>(&mut self, notify: F) -> Result<&mut Self>
     where
-        F: FnMut(&Iterate<'_>) + 'static,
+        F: FnMut(&Iterate<'_>) + 'a,
     {
         self.solver_callbacks()?.notify = Some(Box::new(notify));
         Ok(self)
@@ -396,7 +409,7 @@ impl Solver {
     /// terminates with [`OptimizationStatus::UserTermination`]). Replaces the previous one.
     pub fn set_termination_callback<F>(&mut self, termination: F) -> Result<&mut Self>
     where
-        F: FnMut(&Iterate<'_>) -> bool + 'static,
+        F: FnMut(&Iterate<'_>) -> bool + 'a,
     {
         self.solver_callbacks()?.termination = Some(Box::new(termination));
         Ok(self)
@@ -412,6 +425,63 @@ impl Solver {
         Ok(self)
     }
 
+    // ── logger stream ────────────────────────────────────────────────────
+
+    /// Redirects the output of this solver (iteration logs, warnings of its functions, ...) to a closure, which
+    /// receives chunks of text (not necessarily whole lines). Replaces the previous closure. Without a logger stream
+    /// of its own, a solver writes to the default logger stream ([`crate::set_default_logger_stream`]).
+    ///
+    /// Each solver has its own logger stream: the output of solvers used from different threads does not get mixed
+    /// up. The closure may use the API: its own output (e.g. a warning) is passed to it once it returns. A panic of
+    /// the closure is resumed by the next [`Solver::solve`].
+    ///
+    /// ```no_run
+    /// // the closure borrows the log: declared before the solver
+    /// let mut log = String::new();
+    /// let mut solver = uno_solver::Solver::new();
+    /// solver.set_logger_stream(|text| log.push_str(text))?;
+    /// # Ok::<(), uno_solver::UnoError>(())
+    /// ```
+    pub fn set_logger_stream<F>(&mut self, closure: F) -> Result<&mut Self>
+    where
+        F: FnMut(&str) + 'a,
+    {
+        let logger = NonNull::from(Box::leak(Box::new(SolverLogger::new(Box::new(closure)))));
+        // SAFETY: valid solver; the logger outlives the C stream (see Drop); the trampoline matches the callback type
+        let ok = locked(|| unsafe {
+            ffi::uno_set_solver_logger_stream_callback(
+                self.as_ptr(),
+                Some(solver_logger_trampoline),
+                logger.as_ptr().cast(),
+            )
+        });
+        if !ok {
+            // SAFETY: not registered
+            drop(unsafe { Box::from_raw(logger.as_ptr()) });
+            return Err(UnoError::Model { function: "uno_set_solver_logger_stream_callback" });
+        }
+        // the previous C stream was flushed into the previous closure and destroyed: the closure can be dropped
+        if let Some(previous) = self.logger.replace(logger) {
+            // SAFETY: owned by the Solver, no longer referred to by the C solver
+            drop(unsafe { Box::from_raw(previous.as_ptr()) });
+        }
+        Ok(self)
+    }
+
+    /// Removes the logger stream of this solver: its output goes to the default logger stream.
+    pub fn reset_logger_stream(&mut self) -> Result<&mut Self> {
+        // SAFETY: valid solver
+        check_model(
+            locked(|| unsafe { ffi::uno_reset_solver_logger_stream(self.as_ptr()) }),
+            "uno_reset_solver_logger_stream",
+        )?;
+        if let Some(previous) = self.logger.take() {
+            // SAFETY: owned by the Solver, no longer referred to by the C solver
+            drop(unsafe { Box::from_raw(previous.as_ptr()) });
+        }
+        Ok(self)
+    }
+
     // ── solve ────────────────────────────────────────────────────────────
 
     /// Solves `problem` with the current options.
@@ -420,13 +490,15 @@ impl Solver {
     /// constraints, or options that cannot be resolved). Otherwise, the outcome of the optimization (which may
     /// have failed, e.g. iteration limit) is given by the [`Solution`].
     ///
-    /// Solves are serialized: Uno has global state (its logger), so concurrent solves from several threads would
-    /// race. Calling `solve` from a callback during a solve returns [`UnoError::SolveInProgress`]. The callbacks may
+    /// Solves are serialized: some subproblem solvers (BQPD, MUMPS) have global state, so concurrent solves from
+    /// several threads would race. Calling `solve` from a callback during a solve returns
+    /// [`UnoError::SolveInProgress`]. The callbacks may
     /// use the API on the solving thread (the lock is reentrant), but a thread spawned by a callback must not use it
     /// while the callback waits for it (e.g. joins it, or a parallel iterator): this deadlocks.
     ///
     /// # Panics
     /// If a closure of the problem or of the solver panicked: the optimization is stopped, and the panic is resumed.
+    /// A panic of the logger closure (which does not stop the optimization) is also resumed.
     pub fn solve(&mut self, problem: &mut Problem<'_>) -> Result<Solution> {
         let guard = SolveGuard::acquire()?;
         // SAFETY: valid solver and model, borrowed mutably for the whole optimization
@@ -440,7 +512,12 @@ impl Solver {
             Some(callbacks) => unsafe { (*callbacks.as_ptr()).panic.take() },
             None => None,
         };
-        if let Some(payload) = model_panic.or(solver_panic) {
+        let logger_panic = match self.logger {
+            // SAFETY: owned by the Solver, not accessed by Uno outside a call
+            Some(logger) => unsafe { logger.as_ref() }.take_panic(),
+            None => None,
+        };
+        if let Some(payload) = model_panic.or(solver_panic).or(logger_panic) {
             std::panic::resume_unwind(payload);
         }
         if status != ffi::UNO_OPTIMIZE_SUCCESS {
@@ -493,7 +570,8 @@ impl Solver {
             stationarity: scalar!(uno_get_solution_stationarity, f64),
             complementarity: scalar!(uno_get_solution_complementarity, f64),
             iterations: count(scalar!(uno_get_number_iterations, uno_int)),
-            cpu_time: scalar!(uno_get_cpu_time, f64),
+            // uno_get_cpu_time measures the wall-clock time of the solve (steady clock)
+            wall_clock_time: scalar!(uno_get_cpu_time, f64),
             objective_evaluations: count(scalar!(uno_get_number_objective_evaluations, uno_int)),
             constraint_evaluations: count(scalar!(uno_get_number_constraint_evaluations, uno_int)),
             objective_gradient_evaluations: count(scalar!(uno_get_number_objective_gradient_evaluations, uno_int)),
