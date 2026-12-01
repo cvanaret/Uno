@@ -13,10 +13,13 @@
 //!
 //! The build script finds the Uno shared library (libuno), in this order:
 //! 1. `UNO_LIB_DIR`: the directory that contains libuno (e.g. your own build of Uno);
-//! 2. with the `download` feature (default): the prebuilt binaries of the GitHub release whose version is that of
-//!    the bindings ([`UNO_VERSION_MAJOR`].[`UNO_VERSION_MINOR`].[`UNO_VERSION_PATCH`]), downloaded with `curl`; or a
-//!    local archive of these binaries given by `UNO_BINARIES` (e.g. for an offline build);
-//! 3. otherwise: `/usr/local/lib`.
+//! 2. pkg-config: an installed Uno (`uno.pc`) whose version is that of the bindings
+//!    ([`UNO_VERSION_MAJOR`].[`UNO_VERSION_MINOR`].[`UNO_VERSION_PATCH`]);
+//! 3. with the `download` feature (default): the prebuilt binaries of the GitHub release with this version, downloaded
+//!    with `curl`; or a local archive of these binaries given by `UNO_BINARIES` (e.g. for an offline build).
+//!
+//! Otherwise, the build fails. In a checkout of the Uno repository, whose C API may differ from that of a release with
+//! the same version, only `UNO_LIB_DIR` and `UNO_BINARIES` are used.
 //!
 //! `cargo run` and `cargo test` find a downloaded libuno at runtime. To run an executable outside Cargo, the
 //! directory [`LIBRARY_DIR`] must be in the search path of the dynamic linker (e.g. `LD_LIBRARY_PATH` on Linux; on
