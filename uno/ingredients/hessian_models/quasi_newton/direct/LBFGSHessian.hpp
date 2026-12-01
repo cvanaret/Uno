@@ -43,15 +43,24 @@ namespace uno {
       std::vector<double> invsqrt_D; // diagonal
       DenseMatrix<double> L_invsqrt_D; // strictly lower triangular
       DenseMatrix<double> M;
+      std::vector<double> M_diagonal; // diagonal of M before its Cholesky factorization
       // Hessian representation: Bk = B0 - U Uᵀ + V Vᵀ where B0 = δ I
       DenseMatrix<double> U;
       DenseMatrix<double> V;
       size_t consecutive_skips{0};
       const size_t max_skips_before_reset;
+      // Powell damping (Procedure 18.2 in Nocedal & Wright): when sᵀy < damping_threshold sᵀBs, y is replaced by
+      // θ y + (1 - θ) B s with θ such that sᵀy = damping_threshold sᵀBs > 0 (0: no damping)
+      const double damping_threshold;
+      Vector<double> Bs; // B s for the damping
 
       void shift_memory_entries() override;
       void recompute_hessian_representation() override;
+      [[nodiscard]] bool compute_compact_representation();
+      void drop_oldest_memory_entry();
       [[nodiscard]] double compute_delta() const;
+      // damp the candidate pair (Powell); returns the (possibly damped) sᵀy
+      [[nodiscard]] double damp_candidate_pair(double sTy);
    };
 } // namespace
 

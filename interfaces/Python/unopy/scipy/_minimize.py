@@ -430,6 +430,7 @@ def minimize(
         "quasi_newton_delta_lower_bound" : float
         "quasi_newton_delta_upper_bound" : float
         "LBFGS_max_skips_before_reset" : int
+        "LBFGS_damping_threshold" : float
         "LSR1_pivot_max_magnitude" : float
         "regularization_failure_threshold" : float
         "regularization_increase_factor" : float

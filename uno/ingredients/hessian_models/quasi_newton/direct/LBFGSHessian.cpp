@@ -2,6 +2,8 @@
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
 #include <cassert>
+#include <cmath>
+#include <limits>
 #include <stdexcept>
 #include "LBFGSHessian.hpp"
 #include "model/Model.hpp"
@@ -27,9 +29,15 @@ namespace uno {
          invsqrt_D(this->memory_size),
          L_invsqrt_D(this->memory_size, this->memory_size),
          M(this->memory_size, this->memory_size),
+         M_diagonal(this->memory_size),
          U(this->model.number_variables, this->memory_size),
          V(this->model.number_variables, this->memory_size),
-         max_skips_before_reset(options.get_unsigned_int("LBFGS_max_skips_before_reset")) {
+         max_skips_before_reset(options.get_unsigned_int("LBFGS_max_skips_before_reset")),
+         damping_threshold(options.get_double("LBFGS_damping_threshold")),
+         Bs(0 < this->damping_threshold ? this->model.number_variables : 0) {
+      if (!(0. <= this->damping_threshold && this->damping_threshold < 1.)) {
+         throw std::runtime_error("The option LBFGS_damping_threshold should be in [0, 1)");
+      }
    }
 
    bool LBFGSHessian::is_positive_definite() const {
@@ -46,10 +54,13 @@ namespace uno {
       // compute the candidate pair (s, y) WITHOUT modifying the memory yet, so that a skipped update is a true no-op
       this->compute_candidate_pair(current_iterate, trial_iterate, current_evaluations, trial_evaluations);
 
+      // Powell damping: the Lagrangian Hessian is generally indefinite (in particular in barrier methods, where the
+      // curvature of the bound constraints is carried by the exact barrier term, not by the L-BFGS approximation).
+      // Without damping, the updates with negative curvature are skipped and the memory is repeatedly reset
+      const double sTy = this->damp_candidate_pair(dot(this->latest_s, this->latest_y));
+
       // safeguard: skip the update if the pair is not finite or if dot(sk, yk) is too small relative to ||sk|| ||yk||
       // (a non-finite pair committed to the memory would poison every subsequent product)
-      // TODO compare against Procedure 18.2 (Damped BFGS Updating) from Numerical Optimization
-      const double sTy = dot(this->latest_s, this->latest_y);
       if (!this->is_candidate_pair_acceptable(sTy)) {
          DEBUG << "The (s, y) pair is not finite or dot(sk, yk) is too small, skipping the update\n";
          ++this->consecutive_skips;
@@ -160,16 +171,32 @@ namespace uno {
    void LBFGSHessian::recompute_hessian_representation() {
       assert(0 < this->number_entries_in_memory);
 
+      /* update the initial Hessian approximation δ I (from the newest entry, which is never dropped below) */
+      this->delta = this->compute_delta();
+      DEBUG << "Initial identity multiple: " << this->delta << "\n";
+
+      // M = L D⁻¹ Lᵀ + δ Sᵀ S is positive definite in exact arithmetic when S has full column rank, but is (numerically)
+      // singular when the columns of S are (nearly) linearly dependent, e.g. when the memory size exceeds the number of
+      // variables. In that case, the oldest entries are dropped until the Cholesky factorization of M succeeds
+      while (!this->compute_compact_representation()) {
+         DEBUG << "The Cholesky factorization of M failed, dropping the oldest entry of the limited memory\n";
+         this->drop_oldest_memory_entry();
+         if (this->number_entries_in_memory == 0) {
+            // an empty memory yields Bk = δ I
+            return;
+         }
+      }
+   }
+
+   // compute the matrices V and U of the compact representation from the current memory. Returns false if the
+   // Cholesky factorization of M fails (the representation is then invalid)
+   bool LBFGSHessian::compute_compact_representation() {
       DEBUG << "\n*** Recomputing the Hessian representation with " << this->number_entries_in_memory << " entries\n";
       // some matrices were allocated with the maximum memory size. We will work with submatrices instead (of size
       // this->number_entries_in_memory, not this->memory_size)
       const auto Sk = this->S.submatrix(this->model.number_variables, this->number_entries_in_memory);
       const auto L_invsqrt_Dk = this->L_invsqrt_D.submatrix(this->number_entries_in_memory, this->number_entries_in_memory);
       auto Mk = this->M.submatrix(this->number_entries_in_memory, this->number_entries_in_memory);
-
-      /* update the initial Hessian approximation δ I */
-      this->delta = this->compute_delta();
-      DEBUG << "Initial identity multiple: " << this->delta << "\n";
 
       /* recompute the diagonal scaling invsqrt_D = D^{-1/2} */
       for (size_t index: Range(this->number_entries_in_memory)) {
@@ -198,10 +225,24 @@ namespace uno {
       DEBUG3 << "> M: " << this->M;
 
       /* compute the Cholesky factor J of M = J Jᵀ */
+      for (size_t index: Range(this->number_entries_in_memory)) {
+         this->M_diagonal[index] = this->M.entry(index, index);
+      }
       const bool success = Mk.compute_cholesky_factorization(); // J overwrites M
       DEBUG << "Cholesky success: " << success << '\n';
       if (!success) {
-         throw std::runtime_error("L-BFGSHessian: the Cholesky factorization failed");
+         return false;
+      }
+      // the k-th pivot J_kk² = M_kk - Σ_{j<k} J_kj² is computed by cancellation. If it is not significantly larger than
+      // the rounding error on M_kk, the pivot is dominated by rounding errors (its sign and value depend on the floating-
+      // point environment, e.g. fused multiply-adds) and M is numerically singular: the factorization is rejected
+      constexpr double relative_pivot_tolerance = 1e4 * std::numeric_limits<double>::epsilon();
+      for (size_t index: Range(this->number_entries_in_memory)) {
+         const double pivot = this->M.entry(index, index); // J overwrites M
+         if (!std::isfinite(pivot) || pivot * pivot <= relative_pivot_tolerance * this->M_diagonal[index]) {
+            DEBUG << "The Cholesky pivot " << index << " is dominated by rounding errors\n";
+            return false;
+         }
       }
       DEBUG3 << "> J: " << this->M;
 
@@ -214,8 +255,37 @@ namespace uno {
       Uk *= transpose(inverse(lower_triangular(Jk)));
       DEBUG3 << "> U: " << this->U;
       DEBUG3 << "> V: " << this->V << '\n';
-
       // note: the newest entry already lives at slot (number_entries_in_memory - 1); there is no circular index to advance
+      return true;
+   }
+
+   // drop the oldest entry (slot 0) of a (possibly partially filled) memory
+   void LBFGSHessian::drop_oldest_memory_entry() {
+      assert(0 < this->number_entries_in_memory);
+      // shift_memory_entries shifts all the slots; the slots beyond the valid entries are never read
+      this->shift_memory_entries();
+      --this->number_entries_in_memory;
+   }
+
+   // Powell damping (Procedure 18.2 in Nocedal & Wright): if sᵀy < η sᵀBs (η = damping_threshold) where B is the
+   // current approximation, y is replaced by r = θ y + (1 - θ) B s with θ = (1 - η) sᵀBs / (sᵀBs - sᵀy) in (0, 1), so
+   // that sᵀr = η sᵀBs > 0. Since B is positive definite, the damped pair always has positive curvature. A non-finite
+   // pair is left untouched (it is rejected by the safeguard)
+   double LBFGSHessian::damp_candidate_pair(double sTy) {
+      if (this->damping_threshold == 0. || !std::isfinite(sTy)) {
+         return sTy;
+      }
+      this->compute_hessian_vector_product({}, this->latest_s.view(), this->fixed_objective_multiplier, Vector<double>(0), this->Bs.view());
+      const double sBs = dot(this->latest_s, this->Bs);
+      if (!std::isfinite(sBs) || sBs <= 0. || this->damping_threshold * sBs <= sTy) {
+         return sTy;
+      }
+      const double theta = (1. - this->damping_threshold) * sBs / (sBs - sTy);
+      DEBUG << "Damping the L-BFGS update: sᵀy = " << sTy << ", sᵀBs = " << sBs << ", θ = " << theta << '\n';
+      for (size_t variable_index: Range(this->model.number_variables)) {
+         this->latest_y[variable_index] = theta * this->latest_y[variable_index] + (1. - theta) * this->Bs[variable_index];
+      }
+      return dot(this->latest_s, this->latest_y);
    }
 
    // compute (guarded) δ = sᵀy / sᵀs at the newest (last) entry

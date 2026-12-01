@@ -105,6 +105,7 @@ class BaseUnoSettings(BaseOptimizerSettings, BaseGradientBasedAlgorithmSettings)
     quasi_newton_delta_lower_bound: float | None = None
     quasi_newton_delta_upper_bound: float | None = None
     LBFGS_max_skips_before_reset: int | None = None
+    LBFGS_damping_threshold: float | None = None
     LSR1_pivot_max_magnitude: float | None = None
     regularization_failure_threshold: float | None = None
     regularization_increase_factor: float | None = None

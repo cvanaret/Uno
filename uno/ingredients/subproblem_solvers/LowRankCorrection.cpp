@@ -34,6 +34,7 @@ namespace uno {
 
    // precondition: the augmented matrix A has been factorized and is nonsingular
    void WoodburyCorrection::update(const Subproblem& subproblem, DirectSymmetricIndefiniteLinearSolver<double>& linear_solver) {
+      this->is_up_to_date = false;
       this->correction_rank = this->hessian_model.get_correction_rank();
       DEBUG << "Correction rank: " << this->correction_rank << '\n';
       if (this->correction_rank == 0) {
@@ -70,11 +71,20 @@ namespace uno {
          throw std::runtime_error("WoodburyCorrection: the Bunch-Kaufman factorization failed");
       }
       this->ipiv = std::move(ipiv);
+      this->is_up_to_date = true;
    }
 
    // solution = Rᵀ M (u - W T⁻¹ Zᵀ u) with u = R rhs
    void WoodburyCorrection::solve(DirectSymmetricIndefiniteLinearSolver<double>& linear_solver, const Vector<double>& rhs,
          Vector<double>& solution) {
+      if (!this->is_up_to_date) {
+         // update() was not called after the last factorization of A (singular or overwritten): W, Z and T are those
+         // of a previous factorization. Without correction, the full matrix is A (plain solve)
+         if (0 < this->hessian_model.get_correction_rank()) {
+            throw std::runtime_error("WoodburyCorrection: the correction is not up to date with the factorization");
+         }
+         this->correction_rank = 0;
+      }
       if (this->correction_rank == 0) {
          linear_solver.solve_indefinite_system(rhs.data(), solution.data(), 1);
          return;

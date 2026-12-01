@@ -367,6 +367,9 @@ quasi_newton_delta_upper_bound 1e8
 # Number of consecutive skips before the limited memory is reset (integer)
 LBFGS_max_skips_before_reset 2
 
+# Powell damping of the L-BFGS update: y is damped when sᵀy < threshold sᵀBs, in [0, 1) (0: no damping) (double)
+LBFGS_damping_threshold 0
+
 # Maximum magnitude of allowed pivots in L-SR1 (double)
 LSR1_pivot_max_magnitude 1e-7
 
