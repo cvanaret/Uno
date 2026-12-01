@@ -2,12 +2,20 @@ name: Rust wrappers
 on:
   push:
     branches: ["main", "develop"]
+    paths:
+      - 'interfaces/C/Uno_C_API.h'
+      - 'interfaces/Rust/**'
+      - '.github/workflows/rust-wrappers.yml'
   pull_request:
     types: [opened, synchronize, reopened]
+    paths:
+      - 'interfaces/C/Uno_C_API.h'
+      - 'interfaces/Rust/**'
+      - '.github/workflows/rust-wrappers.yml'
 jobs:
   build:
     name: Check for updates
-    # the bindings depend on the versions of bindgen and libclang: both are pinned
+    # the bindings depend on the versions of bindgen, libclang and rustfmt: they are pinned
     runs-on: ubuntu-24.04
     env:
       BINDGEN_VERSION: 0.73.2
@@ -15,6 +23,12 @@ jobs:
     steps:
       - name: Checkout Uno
         uses: actions/checkout@v4
+
+      # rustfmt formats the bindings
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: rustfmt
 
       - name: Install libclang
         run: sudo apt-get install -y libclang-18-dev
@@ -28,7 +42,7 @@ jobs:
           interfaces/Rust/uno-solver-sys/generate_bindings.sh
           git diff --exit-code interfaces/Rust/uno-solver-sys/src/ffi.rs || {
           echo "❌ The Rust bindings in interfaces/Rust/uno-solver-sys/src/ffi.rs are out of date. ❌";
-          echo "Please regenerate them with bindgen ${{ env.BINDGEN_VERSION }} and libclang 18:";
+          echo "Please regenerate them with bindgen ${{ env.BINDGEN_VERSION }}, libclang 18 and rustfmt (Rust 1.97.0):";
           echo "";
           echo "cargo install bindgen-cli --version ${{ env.BINDGEN_VERSION }} --locked";
           echo "interfaces/Rust/uno-solver-sys/generate_bindings.sh";

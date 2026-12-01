@@ -42,15 +42,18 @@ fn main() {
     println!("cargo:lib_dir={}", lib_dir.display());
     println!("cargo:rustc-env=UNO_SOLVER_SYS_LIBRARY_DIR={}", lib_dir.display());
     // the examples of this crate find libuno at runtime (does not propagate to dependent crates)
+    // (-Xlinker: the directory may contain commas)
     if env::var("CARGO_CFG_TARGET_FAMILY").as_deref() == Ok("unix") {
-        println!("cargo:rustc-link-arg=-Wl,-rpath,{}", lib_dir.display());
+        for argument in ["-Xlinker", "-rpath", "-Xlinker", &lib_dir.display().to_string()] {
+            println!("cargo:rustc-link-arg={argument}");
+        }
     }
 }
 
 // the directory that contains libuno
 fn find_libuno() -> Result<PathBuf, String> {
-    if let Ok(lib_dir) = env::var("UNO_LIB_DIR") {
-        return Ok(PathBuf::from(lib_dir));
+    if let Some(lib_dir) = absolute_path_variable("UNO_LIB_DIR")? {
+        return Ok(lib_dir);
     }
     let version = bindings_version()?;
     let download = env::var_os("CARGO_FEATURE_DOWNLOAD").is_some();
@@ -60,7 +63,8 @@ fn find_libuno() -> Result<PathBuf, String> {
         }
         return Err(format!(
             "this crate is built from a checkout of the Uno repository, whose C API may differ from that of an \
-             installed Uno or of the release v{version}. Set UNO_LIB_DIR to the directory of your build of libuno"
+             installed Uno or of the release v{version}. Set UNO_LIB_DIR to the directory of your build of libuno \
+             (or UNO_BINARIES to an archive of the binaries, with the feature \"download\")"
         ));
     }
     if let Some(lib_dir) = pkg_config(&version) {
@@ -75,15 +79,41 @@ fn find_libuno() -> Result<PathBuf, String> {
     ))
 }
 
-// whether the crate is built from a checkout of the Uno repository (interfaces/Rust/uno-solver-sys)
-fn in_uno_repository() -> bool {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../CMakeLists.txt").exists()
+// the value of an environment variable that contains a path, which must be absolute: a relative path would be relative
+// to the directory of this crate, not to the current directory of the user
+fn absolute_path_variable(variable: &str) -> Result<Option<PathBuf>, String> {
+    match env::var_os(variable) {
+        Some(path) if Path::new(&path).is_absolute() => Ok(Some(PathBuf::from(path))),
+        Some(path) => Err(format!("{variable} must be an absolute path (it is {})", Path::new(&path).display())),
+        None => Ok(None),
+    }
 }
 
-// the directory of libuno installed with uno.pc, if its version is that of the bindings
+// whether the crate is built from a checkout of the Uno repository (interfaces/Rust/uno-solver-sys)
+fn in_uno_repository() -> bool {
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    manifest_dir.join("../../C/Uno_C_API.h").exists() && manifest_dir.join("../../../uno/Uno.hpp").exists()
+}
+
+// the directory of libuno installed with uno.pc, if its version is that of the bindings. Its environment variables
+// (PKG_CONFIG_PATH, UNO_NO_PKG_CONFIG, ...) are tracked (env_metadata)
 fn pkg_config(version: &str) -> Option<PathBuf> {
-    match pkg_config::Config::new().cargo_metadata(false).env_metadata(false).probe("uno") {
-        Ok(library) if library.version == version => library.link_paths.into_iter().next(),
+    match pkg_config::Config::new().cargo_metadata(false).env_metadata(true).probe("uno") {
+        Ok(library) if library.version == version => {
+            let lib_dir = library.link_paths.into_iter().next().or_else(|| {
+                pkg_config::get_variable("uno", "libdir").ok().filter(|dir| !dir.is_empty()).map(PathBuf::from)
+            });
+            match lib_dir {
+                // without "..": uno.pc is relocatable (its prefix is relative to its directory)
+                Some(lib_dir) => Some(fs::canonicalize(&lib_dir).unwrap_or(lib_dir)),
+                None => {
+                    println!(
+                        "cargo:warning=uno-solver-sys: ignoring the Uno found by pkg-config: uno.pc has no libdir"
+                    );
+                    None
+                }
+            }
+        }
         Ok(library) => {
             println!(
                 "cargo:warning=uno-solver-sys: ignoring Uno v{} found by pkg-config: the bindings are those of v{version}",
@@ -140,9 +170,9 @@ fn prebuilt_binaries(version: &str) -> Result<PathBuf, String> {
     let install_dir = out_dir.join(format!("uno-v{version}-{platform}"));
     let lib_dir = install_dir.join("lib");
     // the source of the binaries: reused if already extracted from the same source
-    let source = match env::var("UNO_BINARIES") {
-        Ok(archive) => archive,
-        Err(_) => {
+    let source = match absolute_path_variable("UNO_BINARIES")? {
+        Some(archive) => archive.display().to_string(),
+        None => {
             let base_url = env::var("UNO_BINARIES_URL").unwrap_or_else(|_| RELEASES_URL.to_string());
             format!("{base_url}/v{version}/Uno_binaries.v{version}.{platform}.{extension}")
         }
