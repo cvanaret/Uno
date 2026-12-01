@@ -859,3 +859,23 @@ fn solver_callbacks_borrow_their_environment() {
     drop(solver);
     assert_eq!(iterates.into_inner().len(), stop_after);
 }
+
+// with tolerances that cannot be reached, Uno stagnates at the solution: no solution is certified, the status is
+// stagnation (not success)
+#[test]
+fn stagnation() {
+    let mut solver = quiet_solver("ipopt");
+    for option in ["primal_tolerance", "dual_tolerance", "acceptable_tolerance"] {
+        solver.set_option(option, 0.0).unwrap();
+    }
+    solver.set_option("acceptable_iteration_threshold", 0).unwrap().set_option("max_iterations", 1000).unwrap();
+    let solution = solver.solve(&mut hs015(LagrangianSignConvention::Negative, false)).unwrap();
+    assert_eq!(solution.optimization_status, OptimizationStatus::Stagnation, "{solution:?}");
+    assert_eq!(solution.optimization_status.to_string(), "stagnation");
+    assert!(
+        matches!(solution.solution_status, SolutionStatus::FeasibleSmallStep | SolutionStatus::InfeasibleSmallStep),
+        "{solution:?}"
+    );
+    assert!(solution.iterations < 1000);
+    assert!(!solution.is_optimal());
+}
