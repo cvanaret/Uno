@@ -136,11 +136,12 @@ fn concurrent_solvers_with_their_own_streams() {
     assert_eq!(default.text(), "");
 }
 
-// the closure may use the API: its own output (here, the warning of another solver without stream, which goes to the
-// current stream) is passed to it once it returns
+// the closure may use the API. A solver without stream writes to the default stream, also from the closure of another
+// solver
 #[test]
 fn solver_logger_closure_can_use_the_api() {
     let _serial = serial();
+    let default = DefaultCapture::new();
     let log = RefCell::new(String::new());
     let first_call = std::cell::Cell::new(true);
     let mut solver = logged_solver();
@@ -149,7 +150,7 @@ fn solver_logger_closure_can_use_the_api() {
             log.borrow_mut().push_str(text);
             if first_call.replace(false) {
                 let mut other = Solver::new();
-                assert!(other.set_option("option_set_from_the_logger", 1).is_err());
+                assert!(other.set_option("option_of_the_other_solver", 1).is_err());
             }
         })
         .unwrap();
@@ -157,7 +158,67 @@ fn solver_logger_closure_can_use_the_api() {
     drop(solver);
     let log = log.into_inner();
     assert_eq!(log.matches(SUMMARY).count(), 1);
-    assert_eq!(log.matches("option_set_from_the_logger").count(), 1, "{log}");
+    assert!(!log.contains("option_of_the_other_solver"), "{log}");
+    assert_eq!(default.text().matches("option_of_the_other_solver").count(), 1, "{}", default.text());
+}
+
+// the output written to the stream of a solver by its own closure (here, a function of the raw API that is not a
+// function of a solver: it writes to the current stream) is passed to the closure once it returns
+#[test]
+fn output_of_the_solver_logger_closure_is_queued() {
+    let _serial = serial();
+    let default = DefaultCapture::new();
+    let log = RefCell::new(String::new());
+    let first_call = std::cell::Cell::new(true);
+    let mut solver = logged_solver();
+    solver
+        .set_logger_stream(|text| {
+            log.borrow_mut().push_str(text);
+            if first_call.replace(false) {
+                // invalid number of variables: "Please specify a positive number of variables."
+                // SAFETY: the C API checks its arguments; no model is created
+                let model = unsafe {
+                    uno_solver::ffi::uno_create_model(c"NLP".as_ptr(), 0, std::ptr::null(), std::ptr::null(), 0)
+                };
+                assert!(model.is_null());
+            }
+        })
+        .unwrap();
+    solver.solve(&mut problem()).unwrap();
+    drop(solver);
+    let log = log.into_inner();
+    assert_eq!(log.matches(SUMMARY).count(), 1);
+    assert_eq!(log.matches("positive number of variables").count(), 1, "{log}");
+    assert!(!default.text().contains("positive number of variables"));
+}
+
+// a panic of the logger closure is propagated by the function of the solver during which it occurred
+#[test]
+fn panic_in_solver_logger_is_propagated_by_the_function() {
+    let _serial = serial();
+    let log = RefCell::new(String::new());
+    let panicked = std::cell::Cell::new(false);
+    let mut solver = Solver::new();
+    solver
+        .set_logger_stream(|text| {
+            if !panicked.replace(true) {
+                panic!("panic in logger");
+            }
+            log.borrow_mut().push_str(text);
+        })
+        .unwrap();
+    let payload = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = solver.set_option("first_option", 1);
+    }))
+    .expect_err("the panic was not propagated");
+    assert_eq!(payload.downcast_ref::<&str>(), Some(&"panic in logger"));
+    // the following output is delivered, and the output passed to the closure that panicked is not delivered again
+    assert!(solver.set_option("second_option", 1).is_err());
+    assert!(solver.solve(&mut problem()).unwrap().is_optimal());
+    drop(solver);
+    let log = log.into_inner();
+    assert!(log.contains("second_option"), "{log}");
+    assert!(!log.contains("first_option"), "{log}");
 }
 
 #[test]
