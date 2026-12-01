@@ -2,6 +2,9 @@
 ! Adapted to the status codes of the Uno C API: the option setters (including
 ! uno_load_solver_option_file and uno_set_solver_preset), the option getters and
 ! the result getters and uno_optimize return a status code.
+! The exact Hessian is always provided, but the Hessian model is no longer forced
+! to "exact": it is that of uno.opt, otherwise that of the preset (e.g. "zero"
+! for filterslp), so that quasi-Newton models (LBFGS, LSR1) can be used.
 
 #include "cutest_modules.h"
 #include "cutest_routines.h"
@@ -65,7 +68,6 @@
     CHARACTER ( LEN = 200 ) :: method_name
     CHARACTER ( : ), ALLOCATABLE :: method_description
     CHARACTER ( LEN = * ), PARAMETER :: options_file_name = "uno.opt"
-    CHARACTER ( LEN = * ), PARAMETER :: hessian_model = "exact"
     CHARACTER ( LEN = * ), PARAMETER :: problem_type = UNO_PROBLEM_NONLINEAR
     CHARACTER ( LEN = 1 ), PARAMETER ::                                        &
       hessian_triangular_part = UNO_UPPER_TRIANGLE
@@ -231,15 +233,14 @@
     CALL CHECK_UNO_STATUS( uno_status, UNO_OPTIONS_SUCCESS,                    &
                            'uno_load_solver_option_file' )
 
-!  how to solve with exact Hessian
+!  provide the exact Hessian. The Hessian model is not set here: an option set
+!  through the API would override both uno.opt and the preset (the options are
+!  resolved as defaults -> preset -> user options). It is therefore that of
+!  uno.opt ("hessian_model LBFGS"), otherwise that of the preset
 
     success =                                                                  &
       uno_set_lagrangian_hessian( model, nnz_h_c, hessian_triangular_part,     &
                                   H_row, H_col, lagrangian_hessian )
-    uno_status =                                                               &
-      uno_set_solver_string_option( solver, "hessian_model", hessian_model )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_OPTIONS_SUCCESS,                    &
-                           'uno_set_solver_string_option' )
     success =                                                                  &
       uno_set_lagrangian_sign_convention( model, lagrangian_sign_convention )
 
