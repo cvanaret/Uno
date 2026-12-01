@@ -210,6 +210,54 @@ unsafe extern "C" fn default_logger_trampoline(
 #[cfg(test)]
 mod tests {
     use super::Utf8Writer;
+
+    // output queued while the closure runs is not inserted in the middle of a character of the previous buffer
+    #[test]
+    fn queued_output_does_not_split_characters() {
+        use super::{solver_logger_trampoline, SolverLogger};
+        use std::cell::{Cell, RefCell};
+        use std::os::raw::c_void;
+
+        let output = RefCell::new(String::new());
+        let logger_address: Cell<*mut c_void> = Cell::new(std::ptr::null_mut());
+        let nested = Cell::new(true);
+        let logger = Box::new(SolverLogger::new(Box::new(|text: &str| {
+            output.borrow_mut().push_str(text);
+            if nested.replace(false) {
+                let text = b"[nested]";
+                // SAFETY: the logger is alive; reentrant call, as from a function of the C API called by the closure
+                unsafe { solver_logger_trampoline(text.as_ptr().cast(), text.len() as _, logger_address.get()) };
+            }
+        })));
+        logger_address.set((&*logger as *const SolverLogger<'_>).cast_mut().cast());
+        // "é" (0xC3 0xA9) split between two buffers
+        for buffer in [&b"ab\xC3"[..], &b"\xA9cd"[..]] {
+            // SAFETY: the logger is alive
+            unsafe { solver_logger_trampoline(buffer.as_ptr().cast(), buffer.len() as _, logger_address.get()) };
+        }
+        drop(logger);
+        let output = output.into_inner();
+        assert!(!output.contains(char::REPLACEMENT_CHARACTER), "{output:?}");
+        assert_eq!(output.replace("[nested]", ""), "ab\u{e9}cd");
+        assert_eq!(output.matches("[nested]").count(), 1);
+    }
+
+    // the bytes passed to the closure are not passed again if it panics
+    #[test]
+    fn writer_does_not_write_again_after_a_panic() {
+        let output = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+        let captured = std::rc::Rc::clone(&output);
+        let mut writer: Utf8Writer<dyn FnMut(&str)> = Utf8Writer::new(Box::new(move |text: &str| {
+            if text.contains("panic") {
+                panic!("panic in closure");
+            }
+            captured.borrow_mut().push_str(text);
+        }));
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| writer.write(b"panic")));
+        assert!(result.is_err());
+        writer.write(b"next");
+        assert_eq!(*output.borrow(), "next");
+    }
     use std::sync::{Arc, Mutex};
 
     type Writer = Utf8Writer<dyn FnMut(&str)>;
