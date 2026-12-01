@@ -10,9 +10,10 @@ name: CUTEst benchmark
 #
 # The CUTEst driver (.github/CUTEst/uno_main.F90) always provides the exact
 # Hessian and leaves the Hessian model to the option file: `hessian_model` is
-# written to it unless it is `preset`. Before solving the problems, a smoke test
-# (HS71, otherwise HS11 or HS21) checks that the requested model is the one Uno
-# reports using.
+# written to it unless it is `preset`. The drivers of older PRs forced the exact
+# Hessian: that override is removed from the copy compiled into CUTEst. Before
+# solving the problems, a smoke test (HS71, otherwise HS11 or HS21) checks that
+# the requested model is the one Uno reports using.
 #
 # The problems come from two collections:
 #  - nlp: the CUTEst nonlinear programs, i.e. the nlpsif directory of the
@@ -190,13 +191,6 @@ jobs:
               *) echo "::error::Hessian models must be among preset, exact, LBFGS, LSR1, got '$model'"; exit 1 ;;
             esac
           done
-          # The CUTEst driver is taken from the benchmarked commit. Earlier drivers forced the exact Hessian (option
-          # set after the option file was loaded), which would silently ignore hessian_model: fail now
-          if [ "$HESSIAN_MODEL" != preset ] \
-             && grep -q 'uno_set_solver_string_option.*"hessian_model"' .github/CUTEst/uno_main.F90; then
-            echo "::error::the CUTEst driver of this commit (.github/CUTEst/uno_main.F90) forces the exact Hessian: hessian_model=${HESSIAN_MODEL} would be ignored. Rebase the PR or use hessian_model=preset"
-            exit 1
-          fi
           # SSIDS (SPRAL) refuses to run without OpenMP cancellation
           if [ "$LINEAR_SOLVER" = SSIDS ]; then
             echo "OMP_CANCELLATION=TRUE" >> "$GITHUB_ENV"
@@ -322,10 +316,28 @@ jobs:
       # CUTEst's src/uno contains a copy of Uno's Fortran interface and a driver written for the C API of
       # Uno 2.x. Until it is updated for the status codes of the C API (Uno 3.0), compile CUTEst with the
       # Fortran interface of this commit and the adapted driver .github/CUTEst/uno_main.F90.
+      #
+      # The drivers of the PRs that predate #1107 set hessian_model to "exact" after loading uno.opt, which overrides
+      # both the option file and the preset (e.g. "zero" for filterslp). That statement is removed from the copy, so
+      # that the Hessian model is that of uno.opt, otherwise that of the preset, whichever PR is benchmarked.
       - name: Use Uno's Fortran interface and the adapted CUTEst driver
         run: |
+          set -euo pipefail
           cp -v interfaces/Fortran/uno_c.f90 interfaces/Fortran/uno_fortran.f90 "$CUTEST/src/uno/"
           cp -v .github/CUTEst/uno_main.F90 "$CUTEST/src/uno/"
+          DRIVER="$CUTEST/src/uno/uno_main.F90"
+          if grep -q 'uno_set_solver_string_option.*"hessian_model"' "$DRIVER"; then
+            #    uno_status =                                                               &
+            #      uno_set_solver_string_option( solver, "hessian_model", hessian_model )
+            #    CALL CHECK_UNO_STATUS( uno_status, UNO_OPTIONS_SUCCESS,                    &
+            #                           'uno_set_solver_string_option' )
+            perl -0pi -e 's/^[ \t]*uno_status[ \t]*=[ \t]*&[ \t]*\n[ \t]*uno_set_solver_string_option\([^\n]*"hessian_model"[^\n]*\n[ \t]*CALL[ \t]+CHECK_UNO_STATUS\([^\n]*&[ \t]*\n[^\n]*\n//m' "$DRIVER"
+            if grep -q '"hessian_model"' "$DRIVER"; then
+              echo "::error::the CUTEst driver of this commit forces a Hessian model in a form that could not be removed"
+              exit 1
+            fi
+            echo "::notice title=CUTEst driver::the driver of this commit forced the exact Hessian: override removed (Hessian model of uno.opt, otherwise of the preset)"
+          fi
 
       - name: Compile CUTEst (double precision)
         run: |
