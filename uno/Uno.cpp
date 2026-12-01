@@ -293,7 +293,7 @@ namespace uno {
          statistics.start_new_line();
          statistics.set("Status", "user termination");
          statistics.set("Time", Timer::format_to_seconds(statistics.timers.solve.get_elapsed_time()));
-         if (Logger::level == INFO) statistics.print_current_line();
+         if (Logger::level() == INFO) statistics.print_current_line();
          DEBUG << exception.what() << '\n';
          optimization_status = OptimizationStatus::USER_TERMINATION;
       }
@@ -302,7 +302,7 @@ namespace uno {
          statistics.start_new_line();
          statistics.set("Status", exception.what());
          statistics.set("Time", Timer::format_to_seconds(statistics.timers.solve.get_elapsed_time()));
-         if (Logger::level == INFO) statistics.print_current_line();
+         if (Logger::level() == INFO) statistics.print_current_line();
          DEBUG << exception.what() << '\n';
          optimization_status = OptimizationStatus::ALGORITHMIC_ERROR;
       }
@@ -310,8 +310,10 @@ namespace uno {
       // after a termination request, the user functions are not called again
       const bool valid_final_evaluations = this->postprocess_solution(user_model, model, current_iterate,
          evaluation_cache.current_evaluations, optimization_status != OptimizationStatus::USER_TERMINATION);
-      // a successful solve whose function values could not be evaluated at the final iterate is not a success
-      if (!valid_final_evaluations && optimization_status == OptimizationStatus::SUCCESS) {
+      // a successful (or stagnating) solve whose function values could not be evaluated at the final iterate is an
+      // evaluation error
+      if (!valid_final_evaluations && (optimization_status == OptimizationStatus::SUCCESS ||
+            optimization_status == OptimizationStatus::STAGNATION)) {
          optimization_status = OptimizationStatus::EVALUATION_ERROR;
       }
       statistics.timers.solve.stop();
@@ -385,7 +387,7 @@ namespace uno {
          this->method_description = this->globalization_mechanism->get_name();
 
          statistics.set("Time", Timer::format_to_seconds(statistics.timers.solve.get_elapsed_time()));
-         if (Logger::level == INFO) {
+         if (Logger::level() == INFO) {
             statistics.print_header();
             statistics.print_current_line();
          }
@@ -443,6 +445,11 @@ namespace uno {
    bool Uno::check_termination(const Iterate& trial_iterate, size_t iteration, size_t max_iterations, double current_time,
          double time_limit, bool user_interruption, OptimizationStatus& optimization_status, UserCallbacks& user_callbacks) {
       if (trial_iterate.status != SolutionStatus::NOT_OPTIMAL) {
+         // a small step (stagnation) does not certify a solution
+         if (trial_iterate.status == SolutionStatus::FEASIBLE_SMALL_STEP ||
+               trial_iterate.status == SolutionStatus::INFEASIBLE_SMALL_STEP) {
+            optimization_status = OptimizationStatus::STAGNATION;
+         }
          return true;
       }
       else if (max_iterations <= iteration) {

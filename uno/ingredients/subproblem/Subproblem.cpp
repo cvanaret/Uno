@@ -21,7 +21,11 @@ namespace uno {
    Inertia BlockAugmentedMatrix::evaluate_inertia(const Subproblem& subproblem,
          DirectSymmetricIndefiniteLinearSolver<double>& linear_solver) const {
       const Inertia base_inertia = linear_solver.get_inertia();
-      if (this->low_rank_correction == nullptr || linear_solver.matrix_is_singular()) {
+      if (this->low_rank_correction == nullptr) {
+         return base_inertia;
+      }
+      if (linear_solver.matrix_is_singular()) {
+         this->low_rank_correction->invalidate();
          return base_inertia;
       }
       this->low_rank_correction->update(subproblem, linear_solver);

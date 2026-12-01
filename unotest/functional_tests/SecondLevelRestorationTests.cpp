@@ -46,7 +46,7 @@ namespace {
       DefaultOptions::load(options);
       Presets::set(options, "ipopt");
       options.set_integer("max_iterations", 500);
-      Logger::level = SILENT;
+      Logger::set_level(SILENT);
       Uno uno;
       return uno.solve(model, options);
    }

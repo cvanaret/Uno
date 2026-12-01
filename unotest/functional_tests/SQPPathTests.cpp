@@ -25,7 +25,7 @@ namespace {
       options.set_string("globalization_mechanism", globalization_mechanism);
       options.set_string("QP_solver", "BQPD");
       options.set_string("LP_solver", "BQPD");
-      Logger::level = SILENT;
+      Logger::set_level(SILENT);
       return options;
    }
 
@@ -134,7 +134,8 @@ TEST(SQPPath, TrustRegionSmallStepTerminationUsesComputedResiduals) {
 
    Uno uno;
    const Result result = uno.solve(model, options);
-   ASSERT_EQ(result.optimization_status, OptimizationStatus::SUCCESS);
+   // stagnation (no solution is certified) is not a success
+   ASSERT_EQ(result.optimization_status, OptimizationStatus::STAGNATION);
    EXPECT_EQ(result.solution_status, SolutionStatus::FEASIBLE_SMALL_STEP);
    EXPECT_EQ(result.number_iterations, 2);
    // the reported point is the last accepted iterate, and its reported residuals are its own

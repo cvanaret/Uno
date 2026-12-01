@@ -160,6 +160,85 @@ def test_logger_stream(ipopt):
 	assert stream.getvalue() == ""
 
 
+# each solver has its own logger stream: destroying a solver used to reset the (global) stream of the others
+def test_logger_streams_are_per_solver():
+	streams = [io.StringIO(), io.StringIO()]
+	solvers = [unopy.UnoSolver(), unopy.UnoSolver()]
+	for solver, stream in zip(solvers, streams):
+		solver.set_preset("ipopt")
+		solver.set_option("linear_solver", "MUMPS")
+		solver.set_option("logger", "INFO")
+		solver.set_logger_stream(stream)
+	solvers[0].optimize(hs015())
+	assert "Optimization status" in streams[0].getvalue()
+	assert streams[1].getvalue() == ""
+	del solvers[0]
+	solvers[0].optimize(hs015())
+	assert "Optimization status" in streams[1].getvalue()
+
+
+
+# the logger stream and the callbacks of a solver cannot be replaced during its optimization (from a callback): the
+# stream in use would be destroyed
+def test_stream_and_callbacks_cannot_be_replaced_during_optimize():
+	stream, other_stream = io.StringIO(), io.StringIO()
+	solver = unopy.UnoSolver()
+	solver.set_preset("ipopt")
+	solver.set_option("linear_solver", "MUMPS")
+	solver.set_option("logger", "INFO")
+	solver.set_logger_stream(stream)
+	errors = []
+
+	def termination(*arguments):
+		if not errors:
+			for replace in (lambda: solver.set_logger_stream(other_stream),
+					lambda: solver.set_termination_callback(lambda *arguments: False),
+					lambda: solver.set_notify_acceptable_iterate_callback(lambda *arguments: None)):
+				try:
+					replace()
+					errors.append(None)
+				except RuntimeError as error:
+					errors.append(str(error))
+		return False
+
+	solver.set_termination_callback(termination)
+	result = solver.optimize(hs015())
+	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
+	assert len(errors) == 3 and all(error is not None and "optimization" in error for error in errors), errors
+	assert stream.getvalue().count("Optimization status") == 1
+	assert other_stream.getvalue() == ""
+	# after the optimization, they can be replaced
+	solver.set_logger_stream(other_stream)
+	solver.set_termination_callback(lambda *arguments: False)
+
+
+# an exception raised by a solver callback (other than unopy.UserTermination) stops the optimization, and is raised by
+# optimize, e.g. the misuse of set_logger_stream from a callback
+@pytest.mark.parametrize("callback_setter", ["set_termination_callback", "set_notify_acceptable_iterate_callback"])
+def test_exception_of_a_solver_callback_is_raised_by_optimize(callback_setter):
+	solver = unopy.UnoSolver()
+	solver.set_preset("ipopt")
+	solver.set_option("linear_solver", "MUMPS")
+	solver.set_option("logger", "SILENT")
+	calls = []
+
+	def callback(*arguments):
+		calls.append(None)
+		raise ValueError("error in the callback")
+
+	getattr(solver, callback_setter)(callback)
+	with pytest.raises(ValueError, match="error in the callback"):
+		solver.optimize(hs015())
+	# stopped at the first call
+	assert len(calls) == 1
+	# misuse of the API from a callback: the error is raised by optimize
+	getattr(solver, callback_setter)(lambda *arguments: solver.set_logger_stream(io.StringIO()))
+	with pytest.raises(RuntimeError, match="cannot be called during the optimization"):
+		solver.optimize(hs015())
+	# the solver remains usable
+	getattr(solver, callback_setter)(lambda *arguments: None)
+	assert solver.optimize(hs015()).optimization_status == unopy.OptimizationStatus.SUCCESS
+
 # https://github.com/cvanaret/Uno/issues/1070: a misspelled option value is rejected when it is set
 @pytest.mark.parametrize("option, value", [("logger", "SOLENT"), ("hessian_model", "BFGS"), ("linear_solver", "MA97")])
 def test_invalid_string_option_value(solver, option, value):
@@ -172,3 +251,16 @@ def test_rejected_option_value_leaves_the_solver_usable(ipopt):
 		ipopt.set_option("logger", "SOLENT")
 	result = ipopt.optimize(hs015())
 	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
+
+
+def test_stagnation(ipopt):
+	"""With tolerances that cannot be reached, Uno stagnates at the solution: no solution is certified, the optimization
+	status is STAGNATION (not SUCCESS)"""
+	for option, value in (("primal_tolerance", 0.), ("dual_tolerance", 0.), ("acceptable_tolerance", 0.),
+			("acceptable_iteration_threshold", 0), ("max_iterations", 1000)):
+		ipopt.set_option(option, value)
+	result = ipopt.optimize(hs015())
+	assert result.optimization_status == unopy.OptimizationStatus.STAGNATION
+	assert result.solution_status in (unopy.SolutionStatus.FEASIBLE_SMALL_STEP, unopy.SolutionStatus.INFEASIBLE_SMALL_STEP)
+	assert result.number_iterations < 1000
+	assert int(unopy.OptimizationStatus.STAGNATION) == unopy.STAGNATION == 7

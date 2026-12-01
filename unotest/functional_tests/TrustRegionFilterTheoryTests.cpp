@@ -27,7 +27,7 @@ namespace {
       Presets::set(options, "filtersqp");
       options.set_string("QP_solver", "BQPD");
       options.set_string("LP_solver", "BQPD");
-      Logger::level = SILENT;
+      Logger::set_level(SILENT);
       return options;
    }
 } // namespace
@@ -66,7 +66,7 @@ namespace {
       Presets::set(options, preset);
       options.set_string("QP_solver", "BQPD");
       options.set_string("LP_solver", "BQPD");
-      Logger::level = SILENT;
+      Logger::set_level(SILENT);
       return options;
    }
 

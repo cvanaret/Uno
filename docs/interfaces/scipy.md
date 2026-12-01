@@ -207,8 +207,8 @@ The user functions are no longer called once one of them has raised an exception
 |-----------|-------------|
 | `x` | the solution |
 | `fun` | the objective value at `x` |
-| `success` | whether Uno returned the optimization status `SUCCESS` with a feasible solution (`FEASIBLE_KKT_POINT`, `FEASIBLE_FJ_POINT` or `FEASIBLE_SMALL_STEP`) |
-| `status` | the optimization status as an int: 0 when Uno terminated normally (`success` can still be False at an infeasible point), the value of `unopy.OptimizationStatus` otherwise (e.g. 1 for `ITERATION_LIMIT`), and 99 when the callback raised `StopIteration` |
+| `success` | whether Uno returned the optimization status `SUCCESS` with a feasible solution (`FEASIBLE_KKT_POINT` or `FEASIBLE_FJ_POINT`). It is False when Uno stagnates (`STAGNATION`) |
+| `status` | the optimization status as an int: 0 when Uno terminated normally (`success` can still be False at an infeasible point), the value of `unopy.OptimizationStatus` otherwise (e.g. 1 for `ITERATION_LIMIT`, 7 for `STAGNATION`), and 99 when the callback raised `StopIteration` |
 | `message` | the optimization status and the solution status |
 | `nit` | the number of iterations |
 | `nfev` | the number of calls to `fun`, finite differences included |

@@ -40,7 +40,7 @@ namespace {
       if (0 <= max_iterations) {
          options.set_integer("max_iterations", max_iterations);
       }
-      Logger::level = SILENT;
+      Logger::set_level(SILENT);
       Uno uno;
       return uno.solve(model, options);
    }

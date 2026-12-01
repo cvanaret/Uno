@@ -1,8 +1,9 @@
 name: CUTE-AMPL benchmark
 
 # Compiles uno_ampl on the fly (ASL + libhsl [+ MUMPS, SPRAL or HiGHS]) and solves
-# the CUTE .nl instances with a given Uno `preset` and `linear_solver` (default
-# MA57), one instance at a time, giving each one a given `time_limit`.
+# the CUTE .nl instances with a given Uno `preset`, `linear_solver` (default
+# MA57) and `hessian_model` (default: that of the preset; e.g. LBFGS), one
+# instance at a time, giving each one a given `time_limit`.
 #
 # The instances are the compressed archives of .github/CUTE (.tar.gz, .tgz,
 # .tar.xz, .txz, .tar.bz2, .tbz2, .tar, .zip, or single .nl[.gz|.bz2|.xz]
@@ -17,10 +18,12 @@ name: CUTE-AMPL benchmark
 #    Objective evaluations:          <n>
 #
 # Each run uploads its results (results.tsv + meta.json) as the artifact
-# `cute-results-<preset>-[<linear_solver>-]pr-<pr_number>` (the solver only when
-# it is not MA57), and posts its report in a sticky PR comment of its own
-# (`cute-benchmark-<preset>[-<linear_solver>]`): runs of the same PR with
-# different presets (or linear solvers) do not overwrite each other. A run on an
+# `cute-results-<preset>-[<hessian_model>-][<linear_solver>-]pr-<pr_number>` (the
+# Hessian model only when it is not that of the preset, the solver only when it
+# is not MA57), and posts its report in a sticky PR comment of its own
+# (`cute-benchmark-<preset>[-<hessian_model>][-<linear_solver>]`): runs of the
+# same PR with different presets (or Hessian models, or linear solvers) do not
+# overwrite each other. A run on an
 # explicit `instances` list gets a `-subset` configuration of its own, so that it
 # neither cancels nor replaces the full results of the same configuration.
 #
@@ -32,16 +35,20 @@ name: CUTE-AMPL benchmark
 #    comparison against the reference solver of the preset, if any, with a
 #    performance profile with respect to the objective evaluations;
 #  - with `compare_pr`: a before/after comparison against the latest results of
-#    that PR with the same preset and `compare_linear_solver` (default: the same
-#    linear solver), with two performance profiles with respect to the objective
+#    that PR with the same preset, `compare_linear_solver` (default: the same
+#    linear solver) and `compare_hessian_model` (default: the same Hessian
+#    model), with two performance profiles with respect to the objective
 #    evaluations: before vs after, and before vs after vs the reference solver of
 #    the preset, if any (.github/CUTE/reference/<preset>.tsv: IPOPT for ipopt,
-#    filterSQP for filtersqp). The profiles (PNG) are committed to the `benchmark-plots` branch
+#    filterSQP for filtersqp; with an explicit hessian_model,
+#    .github/CUTE/reference/<preset>-<hessian_model>.tsv, e.g. IPOPT with
+#    limited-memory BFGS for ipopt-LBFGS). The profiles (PNG) are committed to the `benchmark-plots` branch
 #    (created on first use) and embedded in the comment via its raw URL at that
 #    commit. Deleting or squashing that branch breaks the images of older comments.
 #
 #   gh workflow run cute-benchmark.yml -f pr_number=123 [-f preset=filtersqp] [-f compare_pr=118]
-#     [-f linear_solver=MUMPS] [-f compare_linear_solver=MA57] [-f time_limit=60] [-f instances="hs071 rosenbr"]
+#     [-f linear_solver=MUMPS] [-f compare_linear_solver=MA57] [-f hessian_model=LBFGS]
+#     [-f compare_hessian_model=preset] [-f time_limit=60] [-f instances="hs071 rosenbr"]
 
 on:
   workflow_dispatch:
@@ -72,6 +79,18 @@ on:
         default: 'same'
         type: choice
         options: [same, MA57, MA27, MA86, MUMPS, SSIDS, HIPO]
+      hessian_model:
+        description: 'Hessian model (preset: that of the preset, not passed to Uno)'
+        required: false
+        default: 'preset'
+        type: choice
+        options: [preset, exact, LBFGS, LSR1]
+      compare_hessian_model:
+        description: 'Hessian model of the compare_pr results'
+        required: false
+        default: 'same'
+        type: choice
+        options: [same, preset, exact, LBFGS, LSR1]
       time_limit:
         description: 'Time limit per instance (seconds)'
         required: false
@@ -92,14 +111,16 @@ env:
   COMPARE_PR: ${{ inputs.compare_pr }}
   LINEAR_SOLVER: ${{ inputs.linear_solver || 'MA57' }}
   COMPARE_LINEAR_SOLVER: ${{ inputs.compare_linear_solver || 'same' }}
+  HESSIAN_MODEL: ${{ inputs.hessian_model || 'preset' }}
+  COMPARE_HESSIAN_MODEL: ${{ inputs.compare_hessian_model || 'same' }}
   TIME_LIMIT: ${{ inputs.time_limit || '60' }}
   INSTANCES: ${{ inputs.instances }}
   PLOTS_BRANCH: benchmark-plots
 
 # a new run of the same configuration on the same PR replaces the running one;
-# other presets/linear solvers, and runs on an explicit instance list, run independently
+# other presets/Hessian models/linear solvers, and runs on an explicit instance list, run independently
 concurrency:
-  group: ${{ github.workflow }}-${{ inputs.pr_number }}-${{ inputs.preset || 'ipopt' }}-${{ inputs.linear_solver || 'MA57' }}-${{ inputs.instances != '' && 'subset' || 'all' }}
+  group: ${{ github.workflow }}-${{ inputs.pr_number }}-${{ inputs.preset || 'ipopt' }}-${{ inputs.hessian_model || 'preset' }}-${{ inputs.linear_solver || 'MA57' }}-${{ inputs.instances != '' && 'subset' || 'all' }}
   cancel-in-progress: true
 
 jobs:
@@ -168,10 +189,30 @@ jobs:
               *) echo "::error::linear solvers must be among MA57, MA27, MA86, MUMPS, SSIDS, HIPO, got '$solver'"; exit 1 ;;
             esac
           done
-          # <preset>[-<solver>], the solver only when it is not MA57
-          config_of() { if [ "$1" = MA57 ]; then echo "$PRESET"; else echo "${PRESET}-$1"; fi; }
-          CONFIG=$(config_of "$LINEAR_SOLVER")
-          TITLE="CUTE benchmark (preset ${PRESET}, ${LINEAR_SOLVER})"
+          [ "$COMPARE_HESSIAN_MODEL" != same ] || COMPARE_HESSIAN_MODEL=$HESSIAN_MODEL
+          for model in "$HESSIAN_MODEL" "$COMPARE_HESSIAN_MODEL"; do
+            case "$model" in
+              preset|exact|LBFGS|LSR1) ;;
+              *) echo "::error::Hessian models must be among preset, exact, LBFGS, LSR1, got '$model'"; exit 1 ;;
+            esac
+          done
+          # <preset>[-<hessian model>][-<solver>], the Hessian model only when it is not that of the preset
+          # (unchanged names for the runs that predate the hessian_model input), the solver only when it is not MA57
+          config_of() {
+            local config=$PRESET
+            [ "$2" = preset ] || config="${config}-$2"
+            [ "$1" = MA57 ] || config="${config}-$1"
+            echo "$config"
+          }
+          CONFIG=$(config_of "$LINEAR_SOLVER" "$HESSIAN_MODEL")
+          if [ "$HESSIAN_MODEL" = preset ]; then
+            TITLE="CUTE benchmark (preset ${PRESET}, ${LINEAR_SOLVER})"
+            # reference results of the configuration: .github/CUTE/reference/<name>.tsv
+            REFERENCE_NAME=$PRESET
+          else
+            TITLE="CUTE benchmark (preset ${PRESET}, ${LINEAR_SOLVER}, ${HESSIAN_MODEL} Hessian)"
+            REFERENCE_NAME="${PRESET}-${HESSIAN_MODEL}"
+          fi
           # a run on an explicit instance list must not replace the full results of its configuration
           # (comparisons are always against full results)
           if [ -n "$INSTANCES" ]; then
@@ -180,12 +221,14 @@ jobs:
           fi
           {
             echo "COMPARE_LINEAR_SOLVER=${COMPARE_LINEAR_SOLVER}"
+            echo "COMPARE_HESSIAN_MODEL=${COMPARE_HESSIAN_MODEL}"
             echo "CONFIG=${CONFIG}"
+            echo "REFERENCE_NAME=${REFERENCE_NAME}"
             echo "TITLE=${TITLE}"
             # workflow-command properties are split on ',' and ':'
             echo "ANNOTATION_TITLE=$(printf '%s' "$TITLE" | sed 's/%/%25/g; s/,/%2C/g; s/:/%3A/g')"
             echo "RESULTS_ARTIFACT=cute-results-${CONFIG}-pr-${PR_NUMBER}"
-            echo "COMPARE_ARTIFACT=cute-results-$(config_of "$COMPARE_LINEAR_SOLVER")-pr-${COMPARE_PR}"
+            echo "COMPARE_ARTIFACT=cute-results-$(config_of "$COMPARE_LINEAR_SOLVER" "$COMPARE_HESSIAN_MODEL")-pr-${COMPARE_PR}"
             echo "LOGS_ARTIFACT=cute-logs-${CONFIG}-pr-${PR_NUMBER}"
           } | tee -a "$GITHUB_ENV"
           # for the publish job
@@ -194,7 +237,9 @@ jobs:
             echo "comment_header=cute-benchmark-${CONFIG}"
             echo "report_artifact=cute-report-${CONFIG}-pr-${PR_NUMBER}"
             if [ -n "$COMPARE_PR" ]; then
-              echo "plot_dir=cute/pr-${PR_NUMBER}/${CONFIG}-vs-pr-${COMPARE_PR}-${COMPARE_LINEAR_SOLVER}-run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+              COMPARE_HESSIAN_SUFFIX=""
+              [ "$COMPARE_HESSIAN_MODEL" = preset ] || COMPARE_HESSIAN_SUFFIX="-${COMPARE_HESSIAN_MODEL}"
+              echo "plot_dir=cute/pr-${PR_NUMBER}/${CONFIG}-vs-pr-${COMPARE_PR}-${COMPARE_LINEAR_SOLVER}${COMPARE_HESSIAN_SUFFIX}-run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
             else
               echo "plot_dir=cute/pr-${PR_NUMBER}/${CONFIG}-run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
             fi
@@ -339,7 +384,10 @@ jobs:
             SELECTION="custom list (${#NAMES[@]} instances)"
           fi
           echo "SELECTION=${SELECTION}" >> "$GITHUB_ENV"
-          echo "Solving ${#NAMES[@]} instances, preset=${PRESET}, linear_solver=${LINEAR_SOLVER}, time_limit=${TIME_LIMIT}s"
+          # the Hessian model of the preset unless given explicitly
+          HESSIAN_OPTION=()
+          [ "$HESSIAN_MODEL" = preset ] || HESSIAN_OPTION=("hessian_model=${HESSIAN_MODEL}")
+          echo "Solving ${#NAMES[@]} instances, preset=${PRESET}, linear_solver=${LINEAR_SOLVER}, hessian_model=${HESSIAN_MODEL}, time_limit=${TIME_LIMIT}s"
 
           rm -rf logs results
           mkdir -p logs results
@@ -354,7 +402,7 @@ jobs:
             # Uno enforces time_limit itself; the outer `timeout` is only a safety net.
             # (the step runs with bash -e: a failing run must not stop the loop)
             status=0
-            timeout -k 10 $((TIME_LIMIT + 30)) "$UNO" "${FILE_OF[$name]}" preset="$PRESET" \
+            timeout -k 10 $((TIME_LIMIT + 30)) "$UNO" "${FILE_OF[$name]}" preset="$PRESET" ${HESSIAN_OPTION[@]+"${HESSIAN_OPTION[@]}"} \
               linear_solver="$LINEAR_SOLVER" time_limit="$TIME_LIMIT" max_iterations=10000 print_extended_statistics=true > "$log" 2>&1 || status=$?
             end=$(date +%s.%N)
             wall=$(awk -v t="$end" -v s="$start" 'BEGIN{printf "%.4f", t - s}')
@@ -365,6 +413,9 @@ jobs:
             fi
             if grep -q 'Unknown preset' "$log"; then
               cat "$log"; echo "::error::Unknown preset '${PRESET}'"; exit 1
+            fi
+            if grep -q "Hessian model .* does not exist" "$log"; then
+              cat "$log"; echo "::error::Unknown Hessian model '${HESSIAN_MODEL}'"; exit 1
             fi
 
             # as printed by Uno (most CUTE solves take milliseconds: no rounding)
@@ -391,7 +442,8 @@ jobs:
           import json, os, sys
           env = os.environ
           json.dump({"sha": env["BENCHMARK_SHA"], "pr": env["PR_NUMBER"], "preset": env["PRESET"],
-                     "linear_solver": env["LINEAR_SOLVER"], "time_limit": int(env["TIME_LIMIT"]),
+                     "linear_solver": env["LINEAR_SOLVER"], "hessian_model": env["HESSIAN_MODEL"],
+                     "time_limit": int(env["TIME_LIMIT"]),
                      "selection": env["SELECTION"], "instances_tree": env["INSTANCES_TREE"],
                      "run_url": f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}/actions/runs/{env['GITHUB_RUN_ID']}"},
                     sys.stdout, indent=1)
@@ -414,8 +466,8 @@ jobs:
       - name: Install matplotlib
         run: |
           set -euo pipefail
-          # needed for the profiles: before/after, or against the reference solver of the preset
-          if [ -z "$COMPARE_PR" ] && [ ! -f "$TOOLS/.github/CUTE/reference/${PRESET}.tsv" ]; then
+          # needed for the profiles: before/after, or against the reference solver of the configuration
+          if [ -z "$COMPARE_PR" ] && [ ! -f "$TOOLS/.github/CUTE/reference/${REFERENCE_NAME}.tsv" ]; then
             echo "No profile to draw"; exit 0
           fi
           "$VENV/bin/python" -m venv "$RUNNER_TEMP/cute-plot-venv"
@@ -431,11 +483,13 @@ jobs:
           set -euo pipefail
           rm -rf report
           mkdir -p report
-          # reference solver of the preset (e.g. IPOPT for ipopt), if any
-          REFERENCE="$TOOLS/.github/CUTE/reference/${PRESET}.tsv"
+          # reference solver of the configuration (e.g. IPOPT for ipopt), if any. With an explicit Hessian model,
+          # the reference must use the same model (<preset>-<hessian_model>.tsv): no comparison of L-BFGS against
+          # exact Hessians
+          REFERENCE="$TOOLS/.github/CUTE/reference/${REFERENCE_NAME}.tsv"
           if [ ! -f "$REFERENCE" ]; then
             available=$(find "$TOOLS/.github/CUTE/reference" -name '*.tsv' -printf '%f ' 2>/dev/null || true)
-            echo "::notice title=${ANNOTATION_TITLE}::No reference results for preset ${PRESET} (.github/CUTE/reference/${PRESET}.tsv on ${GITHUB_REF_NAME}); available: ${available:-none}"
+            echo "::notice title=${ANNOTATION_TITLE}::No reference results for ${REFERENCE_NAME} (.github/CUTE/reference/${REFERENCE_NAME}.tsv on ${GITHUB_REF_NAME}); available: ${available:-none}"
             REFERENCE=""
           fi
           "${REPORT_PYTHON:-$VENV/bin/python}" "$TOOLS/.github/scripts/cute_benchmark_report.py" \

@@ -153,6 +153,7 @@ namespace uno {
       options.set_double("quasi_newton_delta_lower_bound", 1e-8);
       options.set_double("quasi_newton_delta_upper_bound", 1e8);
       options.set_integer("LBFGS_max_skips_before_reset", 2);
+      options.set_double("LBFGS_damping_threshold", 0.);
       options.set_double("LSR1_pivot_max_magnitude", 1e-7);
 
       /** regularization options **/
@@ -232,6 +233,10 @@ namespace uno {
 
       /** BQPD options **/
       options.set_string("BQPD_kmax_heuristic", "filtersqp");
+
+      /** HiGHS options **/
+      // primal and dual feasibility tolerances of HiGHS (its default, 1e-7, makes Uno stall above its own tolerances)
+      options.set_double("HiGHS_feasibility_tolerance", 1e-9);
 
       /** linear system scaling (applied by the direct linear solvers, see ScalingStrategy) **/
       // symmetric diagonal scaling of the matrices of the direct linear solver (none|ruiz|matching). The solvers' own scalings

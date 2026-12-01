@@ -9,7 +9,9 @@ those of the latest benchmark run on another PR, looked up in this order:
      comment (this covers runs that predate the results artifact).
 
 The meta.json of runs that predate the `linear_solver` key, and the reports read
-from comments, are taken to be MA57 runs (the benchmarks' default).
+from comments, are taken to be MA57 runs (the benchmarks' default). Likewise,
+those without a `hessian_model` key are taken to use the Hessian model of their
+preset ("preset").
 
 Each results.tsv row is <name> <solved|failed> <seconds>, optionally followed by
 <model read seconds> <solve seconds> (empty when unknown). When either run has
@@ -173,6 +175,11 @@ def shifted_geometric_mean(times, shift=SGM_SHIFT):
     return math.exp(sum(math.log(t + shift) for t in times) / len(times)) - shift
 
 
+def hessian_model(meta):
+    """Hessian model of a run: "preset" (that of the preset) for the runs that predate the hessian_model key."""
+    return meta.get("hessian_model") or "preset"
+
+
 def describe_run(label, pr_number, meta):
     parts = [f"PR #{pr_number}"]
     if meta.get("sha"):
@@ -261,6 +268,10 @@ def build_report(title, before, before_meta, before_pr, after, after_meta, after
     if before_meta.get("linear_solver", "MA57") != after_meta.get("linear_solver", "MA57"):
         lines += [f"> Linear solver: before `{before_meta.get('linear_solver', 'MA57')}`, "
                   f"after `{after_meta.get('linear_solver', 'MA57')}`.", ""]
+    # same for two Hessian models (e.g. exact vs L-BFGS)
+    if hessian_model(before_meta) != hessian_model(after_meta):
+        lines += [f"> Hessian model: before `{hessian_model(before_meta)}`, "
+                  f"after `{hessian_model(after_meta)}`.", ""]
     lines += [
         f"| | before | after | after/before |",
         f"|:--|--:|--:|--:|",

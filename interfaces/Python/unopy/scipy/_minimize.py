@@ -36,7 +36,6 @@ AVAILABLE_METHODS = ["filterslp", "filtersqp", "funnelsqp", "ipopt"]
 _FEASIBLE_SOLUTION_STATUSES = (
     unopy.SolutionStatus.FEASIBLE_KKT_POINT,
     unopy.SolutionStatus.FEASIBLE_FJ_POINT,
-    unopy.SolutionStatus.FEASIBLE_SMALL_STEP,
 )
 """The solution statuses of a feasible solution, required for a successful run."""
 
@@ -431,6 +430,7 @@ def minimize(
         "quasi_newton_delta_lower_bound" : float
         "quasi_newton_delta_upper_bound" : float
         "LBFGS_max_skips_before_reset" : int
+        "LBFGS_damping_threshold" : float
         "LSR1_pivot_max_magnitude" : float
         "regularization_failure_threshold" : float
         "regularization_increase_factor" : float
@@ -479,6 +479,7 @@ def minimize(
         "constraint_violation_tolerance" : float
         "bound_relaxation_factor" : float
         "BQPD_kmax_heuristic" : str
+        "HiGHS_feasibility_tolerance" : float
         "QP_solver" : str
         "LP_solver" : str
         "linear_solver" : str
@@ -509,9 +510,11 @@ def minimize(
 
         ``success`` is True if and only if Uno returns the optimization status
         "SUCCESS" with a feasible solution, i.e. the solution status
-        "FEASIBLE_KKT_POINT", "FEASIBLE_FJ_POINT" or "FEASIBLE_SMALL_STEP";
-        e.g. it is False at an infeasible stationary point
-        or when the objective is unbounded.
+        "FEASIBLE_KKT_POINT" or "FEASIBLE_FJ_POINT";
+        e.g. it is False at an infeasible stationary point,
+        when the objective is unbounded, or when Uno stagnates
+        (optimization status "STAGNATION", solution status
+        "FEASIBLE_SMALL_STEP" or "INFEASIBLE_SMALL_STEP").
         ``message`` is a string giving both the optimization status
         and the solution status,
         which are also given as Uno enumerations by

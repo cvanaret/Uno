@@ -214,10 +214,11 @@ See [Linear system scaling](methods.md#linear-system-scaling) for how and when t
 
 | Option                           | Type    | Default | Description                                                    |
 |:---------------------------------|:--------|:--------|:---------------------------------------------------------------|
-| `quasi_newton_memory_size`       | integer | 6       | Size of the quasi-Newton limited memory                        |
+| `quasi_newton_memory_size`       | integer | 6      | Size of the quasi-Newton limited memory                        |
 | `quasi_newton_delta_lower_bound` | double  | 1e-8    | Lower bound on delta in quasi-Newton approximations            |
 | `quasi_newton_delta_upper_bound` | double  | 1e8     | Upper bound on delta in quasi-Newton approximations            |
 | `LBFGS_max_skips_before_reset`   | integer | 2       | Number of consecutive skips before the limited memory is reset |
+| `LBFGS_damping_threshold`        | double  | 0       | Powell damping of the L-BFGS update: when sᵀy < threshold sᵀBs, y is replaced by θ y + (1 - θ) B s such that sᵀy = threshold sᵀBs, in [0, 1) (0: no damping) |
 | `LSR1_pivot_max_magnitude`       | double  | 1e-7    | Maximum magnitude of allowed pivots in L-SR1                   |
 
 ## Trust region options
@@ -278,6 +279,12 @@ See [Linear system scaling](methods.md#linear-system-scaling) for how and when t
 | Option                | Possible values         | Default     | Description                                                   |
 | :---                  | :---                    | :---        |:--------------------------------------------------------------|
 | `BQPD_kmax_heuristic` | `filtersqp`, `minotaur` | `filtersqp` | Heuristic used to pick upper bound on nullspace size (`kmax`) |
+
+## HiGHS options
+
+| Option                        | Type   | Default | Description                                                                                       |
+| :---                          | :---   | :---    | :---                                                                                              |
+| `HiGHS_feasibility_tolerance` | double | 1e-9    | Primal and dual feasibility tolerances of HiGHS (at least 1e-10). HiGHS's default, 1e-7, makes Uno stall above its own tolerances |
 
 ## MA57 options
 

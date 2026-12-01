@@ -29,6 +29,22 @@ using namespace uno;
 // constraint Jacobian (row = constraint, column = variable) and a COO Lagrangian Hessian (empty for an LP).
 // HiGHSQuadraticProgram::build() converts the COO matrices into HiGHS' native CSC layout internally.
 
+// an option value out of bounds (here, below HiGHS's lower bound 1e-10) is reported instead of being ignored
+TEST(HiGHSSolver, RejectedOptionThrows) {
+   Options options;
+   options.set_bool("print_subproblem", false);
+   options.set_double("HiGHS_feasibility_tolerance", 1e-12);
+   EXPECT_THROW(HiGHSSolver{options}, std::runtime_error);
+}
+
+// NaN passes HiGHS's own range check
+TEST(HiGHSSolver, NaNFeasibilityToleranceThrows) {
+   Options options;
+   options.set_bool("print_subproblem", false);
+   options.set_double("HiGHS_feasibility_tolerance", std::numeric_limits<double>::quiet_NaN());
+   EXPECT_THROW(HiGHSSolver{options}, std::runtime_error);
+}
+
 TEST(HiGHSSolver, LP) {
    // https://ergo-code.github.io/HiGHS/stable/interfaces/cpp/library/
    // Min    f  =  x_0 +  x_1 + 3
@@ -41,6 +57,7 @@ TEST(HiGHSSolver, LP) {
 
    Options options;
    options.set_bool("print_subproblem", false);
+   options.set_double("HiGHS_feasibility_tolerance", 1e-9);
    HiGHSSolver solver(options);
 
    // dense objective gradient
@@ -104,6 +121,7 @@ TEST(HiGHSSolver, StallingQPSolveReturns) {
    if (pid == 0) { // child process: solve the QP
       Options options;
       options.set_bool("print_subproblem", false);
+      options.set_double("HiGHS_feasibility_tolerance", 1e-9);
       HiGHSSolver solver(options);
       // min p + n + 1e-4/2 (d0^2 + d1^2)
       // s.t. 0.5 d0 + p >= 0, d0 + d1 + n >= -0.25, -10 <= d0 <= 0.5, -10 <= d1 <= 10, p >= -1, n >= 0
@@ -148,6 +166,7 @@ TEST(HiGHSSolver, StallingQPSolveReturns) {
 TEST(HiGHSSolver, NonbasicVariablesLieOnTheirActiveBound) {
    Options options;
    options.set_bool("print_subproblem", false);
+   options.set_double("HiGHS_feasibility_tolerance", 1e-9);
    HiGHSSolver solver(options);
    const double upper_bound = 1.19048176042136e-05;
    const Vector<double> linear_objective{-1.00002380963521, 5.55111512312578e-15};
@@ -207,6 +226,7 @@ namespace {
 TEST(HiGHSSolver, MalformedCOODataIsRejected) {
    Options options;
    options.set_bool("print_subproblem", false);
+   options.set_double("HiGHS_feasibility_tolerance", 1e-9);
    HiGHSSolver solver(options);
    QuadraticProgram& quadratic_program = solver.get_quadratic_program();
    {
@@ -249,6 +269,7 @@ TEST(HiGHSSolver, MalformedCOODataIsRejected) {
 TEST(HiGHSSolver, UpperTriangularHessianIsMirrored) {
    Options options;
    options.set_bool("print_subproblem", false);
+   options.set_double("HiGHS_feasibility_tolerance", 1e-9);
    HiGHSSolver lower_solver(options);
    HiGHSSolver upper_solver(options);
    const SmallQP lower_qp;

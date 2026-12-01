@@ -92,6 +92,7 @@ integer(uno_int), parameter :: UNO_EVALUATION_ERROR  = 3
 integer(uno_int), parameter :: UNO_ALGORITHMIC_ERROR = 4
 integer(uno_int), parameter :: UNO_USER_TERMINATION  = 5
 integer(uno_int), parameter :: UNO_USER_INTERRUPTION = 6
+integer(uno_int), parameter :: UNO_STAGNATION        = 7
 
 !---------------------------------------------
 ! Iterate status
@@ -767,6 +768,35 @@ interface
       import :: c_bool
       logical(c_bool) :: success
    end function uno_reset_logger_stream
+end interface
+
+!---------------------------------------------
+! uno_set_solver_logger_stream_callback
+!---------------------------------------------
+interface
+   function uno_set_solver_logger_stream_callback(solver, logger_stream_callback, &
+                                                  user_data) &
+      result(success) &
+      bind(C, name="uno_set_solver_logger_stream_callback")
+      import :: c_ptr, c_funptr, c_bool
+      type(c_ptr), value :: solver
+      type(c_funptr), value :: logger_stream_callback
+      type(c_ptr), value :: user_data
+      logical(c_bool) :: success
+   end function uno_set_solver_logger_stream_callback
+end interface
+
+!---------------------------------------------
+! uno_reset_solver_logger_stream
+!---------------------------------------------
+interface
+   function uno_reset_solver_logger_stream(solver) &
+      result(success) &
+      bind(C, name="uno_reset_solver_logger_stream")
+      import :: c_ptr, c_bool
+      type(c_ptr), value :: solver
+      logical(c_bool) :: success
+   end function uno_reset_solver_logger_stream
 end interface
 
 !---------------------------------------------

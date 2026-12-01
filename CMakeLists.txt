@@ -118,6 +118,7 @@ file(GLOB TESTS CONFIGURE_DEPENDS
    unotest/functional_tests/CAPICallbackTests.cpp
    unotest/functional_tests/CAPIModelTests.cpp
    unotest/functional_tests/CAPIOptionsTests.cpp
+   unotest/functional_tests/CAPILoggerTests.cpp
    unotest/functional_tests/CAPIResultTests.cpp
    unotest/functional_tests/BoundRelaxationTests.cpp
    unotest/functional_tests/BoundRelaxationScalingTests.cpp
@@ -679,3 +680,22 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/UnoConfig.cmake ${CMAKE_CURRENT_BINARY
    DESTINATION ${UNO_INSTALL_CMAKEDIR}
    COMPONENT libuno
 )
+
+# pkg-config file (uno.pc), for the shared library only: the static library also needs the libraries of its
+# dependencies
+if(BUILD_SHARED_LIBS)
+   # relocatable: the prefix is relative to the location of uno.pc (e.g. cmake --install --prefix <prefix>), unless the
+   # installation directories are absolute
+   if(IS_ABSOLUTE "${CMAKE_INSTALL_LIBDIR}" OR IS_ABSOLUTE "${CMAKE_INSTALL_INCLUDEDIR}")
+      set(UNO_PC_PREFIX "${CMAKE_INSTALL_PREFIX}")
+      set(UNO_PC_LIBDIR "${CMAKE_INSTALL_FULL_LIBDIR}")
+      set(UNO_PC_INCLUDEDIR "${CMAKE_INSTALL_FULL_INCLUDEDIR}")
+   else()
+      file(RELATIVE_PATH UNO_PC_RELATIVE_PREFIX "/prefix/${CMAKE_INSTALL_LIBDIR}/pkgconfig" "/prefix")
+      set(UNO_PC_PREFIX "\${pcfiledir}/${UNO_PC_RELATIVE_PREFIX}")
+      set(UNO_PC_LIBDIR "\${prefix}/${CMAKE_INSTALL_LIBDIR}")
+      set(UNO_PC_INCLUDEDIR "\${prefix}/${CMAKE_INSTALL_INCLUDEDIR}")
+   endif()
+   configure_file(cmake/uno.pc.in ${CMAKE_CURRENT_BINARY_DIR}/uno.pc @ONLY)
+   install(FILES ${CMAKE_CURRENT_BINARY_DIR}/uno.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
+endif()

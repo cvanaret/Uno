@@ -50,12 +50,13 @@ namespace {
       options.set_double("acceptable_tolerance", 0.);
       options.set_integer("acceptable_iteration_threshold", 0);
       options.set_integer("max_iterations", 1000);
-      Logger::level = SILENT;
+      Logger::set_level(SILENT);
       return options;
    }
 
+   // stagnation (no solution is certified) is not a success
    void check_stagnation_termination(const Result& result, const std::string& label) {
-      EXPECT_EQ(result.optimization_status, OptimizationStatus::SUCCESS) << label;
+      EXPECT_EQ(result.optimization_status, OptimizationStatus::STAGNATION) << label;
       EXPECT_EQ(result.solution_status, SolutionStatus::FEASIBLE_SMALL_STEP) << label;
       EXPECT_LT(result.number_iterations, 100) << label;
       const double x01 = std::cbrt(0.5), x2 = std::cbrt(0.9);
@@ -98,6 +99,10 @@ TEST(Stagnation, FilterSQPStopsAtZeroStep) {
 #endif
 }
 
+TEST(Stagnation, StatusMessage) {
+   EXPECT_EQ(optimization_status_to_message(OptimizationStatus::STAGNATION), "Stagnation");
+}
+
 // with reachable tolerances, the termination is unchanged
 TEST(Stagnation, ReachableTolerancesStillGiveKKTPoint) {
    if (SymmetricIndefiniteLinearSolverFactory::available_solvers().empty()) {
@@ -107,7 +112,7 @@ TEST(Stagnation, ReachableTolerancesStillGiveKKTPoint) {
    Options options;
    DefaultOptions::load(options);
    Presets::set(options, "ipopt");
-   Logger::level = SILENT;
+   Logger::set_level(SILENT);
    Uno uno;
    const Result result = uno.solve(model, options);
    EXPECT_EQ(result.optimization_status, OptimizationStatus::SUCCESS);

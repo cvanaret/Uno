@@ -202,7 +202,7 @@ TEST(BoundRelaxation, SolveWithActiveBounds) {
    Presets::set(options, "ipopt");
    options.set_double("primal_tolerance", 1e-12);
    options.set_double("dual_tolerance", 1e-12);
-   Logger::level = SILENT;
+   Logger::set_level(SILENT);
 
    Uno uno;
    const Result result = uno.solve(model, options);
@@ -268,7 +268,7 @@ namespace {
 // x0 = 0 lies on its bound: the bound is relaxed upon postprocessing, after which the barrier measure is finite. The
 // trial iterate must be judged by the globalization strategy, not rejected for an infinite barrier measure
 TEST(BoundRelaxation, TrialIterateIsMeasuredAfterBoundRelaxation) {
-   Logger::level = SILENT;
+   Logger::set_level(SILENT);
    AcceptanceScenario scenario;
    Iterate current_iterate = scenario.barrier.make_iterate(1e-2, 0.5, 1.5);
    Iterate trial_iterate = scenario.barrier.make_iterate(0., 0.5, 1.5);
@@ -280,7 +280,7 @@ TEST(BoundRelaxation, TrialIterateIsMeasuredAfterBoundRelaxation) {
 
 // after the relaxation, the barrier measure of the current iterate is that of the relaxed barrier function
 TEST(BoundRelaxation, CurrentBarrierMeasureIsRefreshedAfterBoundRelaxation) {
-   Logger::level = SILENT;
+   Logger::set_level(SILENT);
    AcceptanceScenario scenario;
    Iterate current_iterate = scenario.barrier.make_iterate(1e-2, 0.5, 1.5);
    Iterate trial_iterate = scenario.barrier.make_iterate(0., 0.5, 1.5);
@@ -296,7 +296,7 @@ TEST(BoundRelaxation, CurrentBarrierMeasureIsRefreshedAfterBoundRelaxation) {
 // The trial iterate must be measured (and its functions evaluated) at the projected point, which is the point kept if
 // the trial iterate is accepted. x = (-0.1, 0.5) is projected onto (0, 0.5), where f = (0 + 1)^2 + (0.5 - 2)^2 = 3.25
 TEST(TrialIterateProjection, ProjectedTrialIterateIsMeasuredAtTheProjection) {
-   Logger::level = SILENT;
+   Logger::set_level(SILENT);
    AcceptanceScenario scenario;
    const OptimizationProblem& problem = scenario.barrier.problem;
    Iterate current_iterate(problem.number_variables, problem.number_constraints);

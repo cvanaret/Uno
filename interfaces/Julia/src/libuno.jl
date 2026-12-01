@@ -51,6 +51,7 @@ const UNO_EVALUATION_ERROR = Cint(3)
 const UNO_ALGORITHMIC_ERROR = Cint(4)
 const UNO_USER_TERMINATION = Cint(5)
 const UNO_USER_INTERRUPTION = Cint(6)
+const UNO_STAGNATION = Cint(7)
 
 const UNO_NOT_OPTIMAL = Cint(0)
 const UNO_FEASIBLE_KKT_POINT = Cint(1)
@@ -280,7 +281,17 @@ function uno_reset_logger_stream()
     @ccall libuno.uno_reset_logger_stream()::Bool
 end
 
-function uno_optimize(solver, model)
+function uno_set_solver_logger_stream_callback(solver, logger_stream_callback, user_data)
+    @ccall libuno.uno_set_solver_logger_stream_callback(solver::Ptr{Cvoid},
+                                                        logger_stream_callback::Ptr{Cvoid},
+                                                        user_data::Ptr{Cvoid})::Bool
+end
+
+function uno_reset_solver_logger_stream(solver)
+    @ccall libuno.uno_reset_solver_logger_stream(solver::Ptr{Cvoid})::Bool
+end
+
+function _uno_optimize(solver, model)
     @ccall libuno.uno_optimize(solver::Ptr{Cvoid}, model::Ptr{Cvoid})::Int32
 end
 

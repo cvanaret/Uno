@@ -1615,6 +1615,15 @@ function _status_code_mapping(uno_termination_status::Cint, uno_solution_status:
         return (MOI.INTERRUPTED, MOI.UNKNOWN_RESULT_STATUS) # here we could test feasibility
     elseif uno_termination_status == UnoSolver.UNO_USER_INTERRUPTION
         return (MOI.INTERRUPTED, MOI.UNKNOWN_RESULT_STATUS) # here we could test feasibility
+    elseif uno_termination_status == UnoSolver.UNO_STAGNATION
+        # no progress before a solution could be certified: the solution status tells whether the point is feasible
+        if uno_solution_status == UnoSolver.UNO_FEASIBLE_SMALL_STEP
+            return (MOI.SLOW_PROGRESS, MOI.FEASIBLE_POINT)
+        elseif uno_solution_status == UnoSolver.UNO_INFEASIBLE_SMALL_STEP
+            return (MOI.SLOW_PROGRESS, MOI.INFEASIBLE_POINT)
+        else
+            return (MOI.SLOW_PROGRESS, MOI.UNKNOWN_RESULT_STATUS)
+        end
     else # UNO_SUCCESS
         if uno_solution_status == UnoSolver.UNO_FEASIBLE_KKT_POINT
             return (MOI.LOCALLY_SOLVED, MOI.FEASIBLE_POINT)

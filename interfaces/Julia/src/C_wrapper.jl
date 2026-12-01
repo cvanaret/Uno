@@ -491,6 +491,26 @@ function uno_optimize_status_message(status::Integer)
   return "an error occurred"
 end
 
+"""
+    uno_optimize(solver, model)
+
+Solve the model with the solver, and return a status code (`UNO_OPTIMIZE_SUCCESS` if the optimization was carried
+out; see [`uno_optimize_status_message`](@ref)).
+"""
+function uno_optimize(solver, model)
+  # the logger of Uno (its level and its stream) is set per OS thread for the duration of the optimization: the task must
+  # not migrate to another thread meanwhile (e.g. when a callback yields), otherwise the rest of the optimization would
+  # use the logger of the other thread, and the original thread would keep the stream of the solver
+  task = current_task()
+  sticky = task.sticky
+  task.sticky = true
+  try
+    return _uno_optimize(solver, model)
+  finally
+    task.sticky = sticky
+  end
+end
+
 # throws an error if uno_optimize could not carry out the optimization
 function _uno_check_optimize_status(status::Integer)
   status == UNO_OPTIMIZE_SUCCESS && return nothing
@@ -678,6 +698,9 @@ function uno_statistics(model::Model, solver::Solver)
     status = :user
   elseif optimization_status == UNO_USER_INTERRUPTION
     status = :user
+  elseif optimization_status == UNO_STAGNATION
+    # no progress before a solution could be certified (UNO_FEASIBLE_SMALL_STEP or UNO_INFEASIBLE_SMALL_STEP)
+    status = :small_step
   else
     @assert optimization_status == UNO_SUCCESS
     if solution_status == UNO_FEASIBLE_KKT_POINT

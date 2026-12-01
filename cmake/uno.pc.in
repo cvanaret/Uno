@@ -1,0 +1,11 @@
+prefix=@UNO_PC_PREFIX@
+exec_prefix=${prefix}
+libdir=@UNO_PC_LIBDIR@
+includedir=@UNO_PC_INCLUDEDIR@
+
+Name: Uno
+Description: Unifying Nonlinear Optimization, a solver for nonlinearly constrained optimization
+URL: https://github.com/cvanaret/Uno
+Version: @PROJECT_VERSION@
+Libs: -L${libdir} -luno
+Cflags: -I${includedir}

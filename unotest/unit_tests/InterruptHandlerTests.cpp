@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <csignal>
+#include <memory>
 #include "tools/InterruptHandler.hpp"
 
 namespace {
@@ -27,4 +28,17 @@ TEST(InterruptGuard, RestoresPreviousHandler) {
    std::raise(SIGINT);
    EXPECT_EQ(sentinel_called, 1);
    std::signal(SIGINT, old);
+}
+// concurrent solves: the guards overlap without being nested. The handler of Uno is installed while a guard exists, and
+// the previous handler is restored once all the guards are destroyed
+TEST(InterruptGuard, OverlappingGuardsRestoreThePreviousHandler) {
+   const auto old = std::signal(SIGINT, sentinel_handler);
+   auto first = std::make_unique<uno::InterruptGuard>();
+   auto second = std::make_unique<uno::InterruptGuard>();
+   first.reset();
+   // the second guard is still active: a Ctrl+C interrupts its solve
+   std::raise(SIGINT);
+   EXPECT_TRUE(uno::InterruptGuard::interrupt_requested());
+   second.reset();
+   EXPECT_EQ(std::signal(SIGINT, old), sentinel_handler);
 }

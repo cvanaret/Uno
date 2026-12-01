@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include "CAPITestProblem.hpp"
+#include "ingredients/subproblem_solvers/SymmetricIndefiniteLinearSolverFactory.hpp"
 #include "tools/Logger.hpp"
 
 using namespace uno;
@@ -176,6 +177,30 @@ TEST_F(CAPIResultTests, SolutionValues) {
    EXPECT_GE(cpu_time, 0.);
 }
 
+// tolerances that cannot be reached: Uno stagnates at the solution (zero steps), which is not a success.
+// The interior-point method cannot reach zero residuals on hs015 (filterSQP solves it exactly, see StagnationTests)
+TEST_F(CAPIResultTests, StagnationIsNotSuccess) {
+   if (SymmetricIndefiniteLinearSolverFactory::available_solvers().empty()) {
+      GTEST_SKIP() << "the interior-point method requires a linear solver";
+   }
+   ASSERT_EQ(uno_set_solver_preset(this->solver, "ipopt"), UNO_OPTIONS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_double_option(this->solver, "primal_tolerance", 0.), UNO_OPTIONS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_double_option(this->solver, "dual_tolerance", 0.), UNO_OPTIONS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_double_option(this->solver, "acceptable_tolerance", 0.), UNO_OPTIONS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_integer_option(this->solver, "acceptable_iteration_threshold", 0), UNO_OPTIONS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_integer_option(this->solver, "max_iterations", 1000), UNO_OPTIONS_SUCCESS);
+   ASSERT_EQ(uno_optimize(this->solver, this->model), UNO_OPTIMIZE_SUCCESS);
+   uno_int optimization_status{-1};
+   uno_int solution_status{-1};
+   ASSERT_EQ(uno_get_optimization_status(this->solver, &optimization_status), UNO_RESULT_SUCCESS);
+   ASSERT_EQ(uno_get_solution_status(this->solver, &solution_status), UNO_RESULT_SUCCESS);
+   EXPECT_TRUE(solution_status == UNO_FEASIBLE_SMALL_STEP || solution_status == UNO_INFEASIBLE_SMALL_STEP) << solution_status;
+   EXPECT_EQ(optimization_status, UNO_STAGNATION);
+   uno_int number_iterations{0};
+   ASSERT_EQ(uno_get_number_iterations(this->solver, &number_iterations), UNO_RESULT_SUCCESS);
+   EXPECT_LT(number_iterations, 1000);
+}
+
 TEST_F(CAPIResultTests, InvalidIndicesAreRejected) {
    ASSERT_TRUE(this->optimize());
    double value{-1.};
@@ -211,7 +236,7 @@ namespace {
 // an unavailable result is not an error: no message is printed, so that the getters can be used to check whether a
 // result is available
 TEST_F(CAPIResultTests, NotAvailableResultPrintsNothing) {
-   const Level level = Logger::level;
+   const Level level = Logger::level();
    Logger::set_logger("WARNING");
    std::string messages{};
    ASSERT_TRUE(uno_set_logger_stream_callback(append_to_string, &messages));
@@ -222,7 +247,7 @@ TEST_F(CAPIResultTests, NotAvailableResultPrintsNothing) {
    EXPECT_EQ(uno_get_solution_objective(nullptr, &value), UNO_RESULT_INVALID_ARGUMENT);
    const std::string messages_invalid_argument = messages;
    EXPECT_TRUE(uno_reset_logger_stream());
-   Logger::level = level;
+   Logger::set_level(level);
    EXPECT_EQ(messages_not_available, "");
    EXPECT_NE(messages_invalid_argument, "");
 }

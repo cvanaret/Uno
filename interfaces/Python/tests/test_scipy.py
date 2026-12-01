@@ -997,13 +997,26 @@ def test_jac_true():
     assert all(not np.array_equal(p, q) for p, q in zip(calls[:-1], calls[1:]))
 
 
-@pytest.mark.parametrize("jac", [None, False, "2-point", "3-point", "cs"])
-def test_finite_difference_objective_gradient(jac):
+@pytest.mark.parametrize(
+    ("jac", "tol"),
+    [
+        # forward differences (the default) give a gradient accurate to about 4e-6
+        # on this problem: a smaller tolerance cannot be reached and Uno stagnates
+        (None, 1e-4),
+        (False, 1e-4),
+        ("2-point", 1e-4),
+        ("3-point", 1e-8),
+        ("cs", 1e-8),
+    ],
+)
+def test_finite_difference_objective_gradient(jac, tol):
     """Check the objective gradient approximated with finite differences."""
     fun, calls = _counting(rosen)
-    res = minimize(fun, np.zeros(2), jac=jac, tol=1e-8)
+    res = minimize(fun, np.zeros(2), jac=jac, tol=tol)
     assert res.success
-    assert np.allclose(res.x, np.ones(2), atol=1e-4)
+    # the smallest eigenvalue of the Hessian at (1, 1) is about 0.4: a gradient of norm 1e-4 allows an error
+    # of about 2.5e-4 along the valley
+    assert np.allclose(res.x, np.ones(2), atol=1e-3)
     # nfev counts the calls of the finite differences.
     assert res.nfev == len(calls)
 
@@ -1397,7 +1410,18 @@ def test_filterslp_linear_problem():
 
 
 @pytest.mark.parametrize("kind", ["NonlinearConstraint", "dict"])
-def test_filterslp_nonlinear_constraint(kind):
+@pytest.mark.parametrize(
+    ("lp_solver", "tol", "atol"),
+    [
+        # SLP converges linearly and, near the solution, the LP steps reach round-off level at a point that
+        # depends on the platform (with BQPD, the run may stagnate around a stationarity residual of 1e-8)
+        ("default", 1e-5, 1e-4),
+        # with HiGHS's default feasibility tolerances (1e-7) instead of Uno's HiGHS_feasibility_tolerance, the
+        # stationarity residual levelled off around 5e-6
+        ("HIGHS", 1e-8, 1e-6),
+    ],
+)
+def test_filterslp_nonlinear_constraint(kind, lp_solver, tol, atol):
     """Check that the SLP method solves a linear objective over a disk."""
     if kind == "dict":
         constraint = {
@@ -1409,17 +1433,20 @@ def test_filterslp_nonlinear_constraint(kind):
         constraint = NonlinearConstraint(
             fun=lambda x: x @ x, lb=-np.inf, ub=1.0, jac=lambda x: 2 * x.reshape(1, -1)
         )
+    options = {"max_iterations": 1000}
+    if lp_solver != "default":
+        options["LP_solver"] = lp_solver
     res = minimize(
         lambda x: x[0] + x[1],
         np.array([0.5, 0.0]),
         jac=lambda x: np.ones(2),
         method="filterslp",
-        tol=1e-8,
+        tol=tol,
         constraints=constraint,
-        options={"max_iterations": 1000},
+        options=options,
     )
     assert res.success
-    assert np.allclose(res.x, [-(0.5**0.5), -(0.5**0.5)], atol=1e-5)
+    assert np.allclose(res.x, [-(0.5**0.5), -(0.5**0.5)], atol=atol)
 
 
 # --- invalid inputs ---
@@ -1990,3 +2017,38 @@ def test_lagrangian_hessian_matrix_linear_operator():
         lambda x, v: _NoDenseOperator(_bilinear_hess(x, v)), np.ones(3)
     )
     assert not is_matrix
+
+
+def test_stagnation_is_not_success():
+    """With tolerances that cannot be reached, Uno stagnates at the solution: success is False."""
+    # GEMSEO's Power2 problem: min |x|^2  s.t.  x0^3 >= 0.5, x1^3 >= 0.5, x2^3 = 0.9, -1 <= x <= 1
+    constraint = NonlinearConstraint(
+        lambda x: x**3,
+        [0.5, 0.5, 0.9],
+        [np.inf, np.inf, 0.9],
+        jac=lambda x: np.diag(3.0 * x**2),
+    )
+    res = minimize(
+        lambda x: float(x @ x),
+        np.ones(3),
+        jac=lambda x: 2.0 * x,
+        method="ipopt",
+        bounds=Bounds(-np.ones(3), np.ones(3)),
+        constraints=[constraint],
+        options={
+            "primal_tolerance": 0.0,
+            "dual_tolerance": 0.0,
+            "acceptable_tolerance": 0.0,
+            "acceptable_iteration_threshold": 0,
+            "max_iterations": 1000,
+        },
+    )
+    assert res.success is False
+    assert res.optimization_status == unopy.OptimizationStatus.STAGNATION
+    assert res.solution_status in (
+        unopy.SolutionStatus.FEASIBLE_SMALL_STEP,
+        unopy.SolutionStatus.INFEASIBLE_SMALL_STEP,
+    )
+    assert "STAGNATION" in res.message
+    assert res.status == 7
+    assert res.nit < 1000

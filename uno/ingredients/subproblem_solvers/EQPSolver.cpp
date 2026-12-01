@@ -117,6 +117,7 @@ namespace uno {
 
       // set up the linear system (this overwrites the augmented matrix and its factorization)
       this->factorization_holds_least_squares_system = true;
+      this->low_rank_correction.invalidate();
       auto blocks = this->newton_system->block_augmented_matrix(linear_system.matrix_values.view());
       blocks.hessian.fill(0.); // no Hessian contribution
       blocks.primal_inertia_correction.fill(1.); // Identity block

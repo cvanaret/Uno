@@ -189,7 +189,7 @@ namespace uno {
       DEBUG2 << "\nCurrent iterate to start feasibility restoration:\n" << current_iterate << '\n';
 
       statistics.set("Time", Timer::format_to_seconds(statistics.timers.solve.get_elapsed_time()));
-      if (Logger::level == INFO) {
+      if (Logger::level() == INFO) {
          statistics.print_current_line();
       }
       warmstart_information.whole_problem_changed();

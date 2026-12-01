@@ -155,7 +155,7 @@ TEST(ScaledObjectiveWithFixedVariable, ReportedObjectiveAndConstraintsAreUnscale
    Options options;
    DefaultOptions::load(options);
    Presets::set(options, "ipopt"); // interior point + log barrier + use_function_scaling = true
-   Logger::level = SILENT;
+   Logger::set_level(SILENT);
 
    Uno uno;
    const Result result = uno.solve(model, options);

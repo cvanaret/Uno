@@ -45,7 +45,7 @@ namespace {
       options.set_double("roundoff_feasibility_factor", roundoff_guards ? 1e-2 : 0.);
       options.set_double("armijo_tolerance", 0.);
       options.set_integer("max_iterations", 50);
-      Logger::level = SILENT;
+      Logger::set_level(SILENT);
       Uno uno;
       const Result result = uno.solve(model, options);
       EXPECT_NE(result.solution_status, SolutionStatus::FEASIBLE_KKT_POINT);
@@ -92,10 +92,11 @@ TEST(BacktrackingTermination, DescentDirectionBelowResolutionIsEventuallyAccepte
    DefaultOptions::load(options);
    Presets::set(options, "ipopt");
    options.set_integer("max_iterations", 6);
-   Logger::level = SILENT;
+   Logger::set_level(SILENT);
    Uno uno;
    const Result result = uno.solve(model, options);
-   EXPECT_EQ(result.optimization_status, OptimizationStatus::SUCCESS);
+   // stagnation (no solution is certified) is not a success
+   EXPECT_EQ(result.optimization_status, OptimizationStatus::STAGNATION);
    EXPECT_EQ(result.solution_status, SolutionStatus::FEASIBLE_SMALL_STEP);
 }
 

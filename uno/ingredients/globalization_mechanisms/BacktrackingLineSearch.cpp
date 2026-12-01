@@ -151,7 +151,7 @@ namespace uno {
       // watchdog direction, skipping the full step (already rejected) (IPOPT)
       if (direction_failed && this->in_watchdog) {
          statistics.set("Time", Timer::format_to_seconds(statistics.timers.solve.get_elapsed_time()));
-         if (Logger::level == INFO) {
+         if (Logger::level() == INFO) {
             statistics.print_current_line();
          }
          this->revert_to_watchdog_iterate(current_iterate, evaluation_cache);
@@ -176,7 +176,7 @@ namespace uno {
          DEBUG << "Starting the soft restoration phase\n";
          this->stop_watchdog();
          this->constraint_relaxation_strategy->start_soft_restoration(current_iterate);
-         if (Logger::level == INFO) {
+         if (Logger::level() == INFO) {
             statistics.print_current_line();
             statistics.start_new_line();
          }
@@ -193,7 +193,7 @@ namespace uno {
          set_primal_statistics(statistics, model, trial_iterate, evaluation_cache.trial_evaluations);
          set_dual_residuals_statistics(statistics, trial_iterate);
          statistics.set("Time", Timer::format_to_seconds(statistics.timers.solve.get_elapsed_time()));
-         if (Logger::level == INFO) {
+         if (Logger::level() == INFO) {
             statistics.print_current_line();
          }
          return;
@@ -206,7 +206,7 @@ namespace uno {
          set_primal_statistics(statistics, model, trial_iterate, evaluation_cache.trial_evaluations);
          set_dual_residuals_statistics(statistics, trial_iterate);
          statistics.set("Time", Timer::format_to_seconds(statistics.timers.solve.get_elapsed_time()));
-         if (Logger::level == INFO) {
+         if (Logger::level() == INFO) {
             statistics.print_current_line();
          }
          return;
@@ -329,7 +329,7 @@ namespace uno {
       while (!termination) {
          ++number_iterations;
          DEBUG << "\n\tLine-search iteration " << number_iterations << ", step_length " << step_length << '\n';
-         if (this->print_minor_iterations && 1 < number_iterations && Logger::level == INFO) {
+         if (this->print_minor_iterations && 1 < number_iterations && Logger::level() == INFO) {
             statistics.start_new_line();
             // the soft restoration step belongs to the current outer iteration
             statistics.set("Iter", statistics.iteration);
@@ -392,7 +392,7 @@ namespace uno {
             statistics.set("Objective", evaluation_cache.trial_evaluations.objective);
          }
          statistics.set("Time", Timer::format_to_seconds(statistics.timers.solve.get_elapsed_time()));
-         if ((is_acceptable || this->print_minor_iterations) && Logger::level == INFO) {
+         if ((is_acceptable || this->print_minor_iterations) && Logger::level() == INFO) {
             statistics.print_current_line();
          }
          // the trial iterate is rejected: decrease the step length
@@ -457,7 +457,7 @@ namespace uno {
       set_primal_statistics(statistics, model, trial_iterate, evaluation_cache.trial_evaluations);
       set_dual_residuals_statistics(statistics, trial_iterate);
       statistics.set("Time", Timer::format_to_seconds(statistics.timers.solve.get_elapsed_time()));
-      if (Logger::level == INFO) {
+      if (Logger::level() == INFO) {
          statistics.print_current_line();
       }
       return true;
@@ -511,7 +511,7 @@ namespace uno {
       set_primal_statistics(statistics, model, trial_iterate, evaluation_cache.trial_evaluations);
       set_dual_residuals_statistics(statistics, trial_iterate);
       statistics.set("Time", Timer::format_to_seconds(statistics.timers.solve.get_elapsed_time()));
-      if (Logger::level == INFO) {
+      if (Logger::level() == INFO) {
          statistics.print_current_line();
       }
       return true;
@@ -612,7 +612,7 @@ namespace uno {
                set_primal_statistics(statistics, model, trial_iterate, evaluation_cache.trial_evaluations);
                set_dual_residuals_statistics(statistics, trial_iterate);
                statistics.set("Time", Timer::format_to_seconds(statistics.timers.solve.get_elapsed_time()));
-               if (Logger::level == INFO) {
+               if (Logger::level() == INFO) {
                   statistics.print_current_line();
                }
                return true;
@@ -624,7 +624,7 @@ namespace uno {
       }
       // the watchdog failed: revert to the watchdog iterate
       DEBUG << "Watchdog failed: reverting to the watchdog iterate\n";
-      if (this->print_minor_iterations && Logger::level == INFO) {
+      if (this->print_minor_iterations && Logger::level() == INFO) {
          statistics.set("Status", "watchdog failed");
          statistics.print_current_line();
          statistics.start_new_line();
