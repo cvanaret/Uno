@@ -161,14 +161,14 @@ solver.set_logger_stream(|text| log.push_str(text))?;
 // ...
 solver.reset_logger_stream()?;
 ```
-The closure may use the API: the output it produces is passed to it once it returns. A panic in the closure is propagated by `solve`.
+The closure may use the API: the output it writes to this stream is passed to it once it returns. A panic in the closure is propagated by the function of the solver during which it occurred (e.g. `solve` or `set_option`).
 
 The default stream (the standard output), used by the solvers without their own stream, can be redirected too:
 ```rust
 uno_solver::set_default_logger_stream(|text| eprint!("{text}"))?;
 uno_solver::reset_default_logger_stream()?;
 ```
-The output produced by the API from within the default logger closure is dropped.
+The output written to the default stream from within the default logger closure is dropped.
 
 ### Solving the model
 

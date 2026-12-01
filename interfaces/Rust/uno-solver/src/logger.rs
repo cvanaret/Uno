@@ -14,51 +14,64 @@ use crate::error::{check_model, Result, UnoError};
 use crate::ffi;
 use crate::ffi::uno_int;
 
-/// Passes the output of Uno (bytes, possibly cut in the middle of a UTF-8 character) to a closure, as text.
-pub(crate) struct Utf8Writer<C: ?Sized> {
+/// Decodes the output of Uno (bytes, possibly cut in the middle of a UTF-8 character) as text.
+#[derive(Default)]
+pub(crate) struct Utf8Decoder {
     // bytes of an incomplete UTF-8 character at the end of the previous buffer
     pending: Vec<u8>,
+}
+
+impl Utf8Decoder {
+    // decodes the pending bytes + buffer (invalid sequences are replaced), keeps an incomplete trailing character for
+    // the next buffer
+    pub(crate) fn decode(&mut self, buffer: &[u8]) -> String {
+        let mut bytes = std::mem::take(&mut self.pending);
+        bytes.extend_from_slice(buffer);
+        self.pending = bytes.split_off(complete_length(&bytes));
+        match String::from_utf8(bytes) {
+            Ok(text) => text,
+            Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),
+        }
+    }
+}
+
+// the length of the bytes without their incomplete trailing UTF-8 character, if any
+fn complete_length(bytes: &[u8]) -> usize {
+    let mut start = 0;
+    loop {
+        match std::str::from_utf8(&bytes[start..]) {
+            Ok(_) => return bytes.len(),
+            Err(error) => match error.error_len() {
+                // invalid sequence (replaced when decoded): continue after it
+                Some(length) => start += error.valid_up_to() + length,
+                // incomplete character at the end
+                None => return start + error.valid_up_to(),
+            },
+        }
+    }
+}
+
+/// Passes the output of Uno to a closure, as text.
+pub(crate) struct Utf8Writer<C: ?Sized> {
+    decoder: Utf8Decoder,
     closure: Box<C>,
 }
 
 impl<C: ?Sized + FnMut(&str)> Utf8Writer<C> {
     pub(crate) fn new(closure: Box<C>) -> Self {
-        Self { pending: Vec::new(), closure }
+        Self { decoder: Utf8Decoder::default(), closure }
     }
 
-    // passes the valid UTF-8 prefix of the pending bytes + buffer to the closure, keeps an incomplete trailing
-    // character for the next buffer
+    // the bytes are decoded before the closure is called: if it panics, they are not passed again
     pub(crate) fn write(&mut self, buffer: &[u8]) {
-        self.pending.extend_from_slice(buffer);
-        let mut start = 0;
-        while start < self.pending.len() {
-            match std::str::from_utf8(&self.pending[start..]) {
-                Ok(text) => {
-                    (self.closure)(text);
-                    start = self.pending.len();
-                }
-                Err(error) => {
-                    let valid = start + error.valid_up_to();
-                    if valid > start {
-                        // SAFETY: validated by from_utf8
-                        (self.closure)(unsafe { std::str::from_utf8_unchecked(&self.pending[start..valid]) });
-                    }
-                    match error.error_len() {
-                        // invalid sequence: replace it
-                        Some(length) => {
-                            (self.closure)(char::REPLACEMENT_CHARACTER.encode_utf8(&mut [0; 4]));
-                            start = valid + length;
-                        }
-                        // incomplete character at the end: keep it
-                        None => {
-                            start = valid;
-                            break;
-                        }
-                    }
-                }
-            }
+        let text = self.decoder.decode(buffer);
+        self.write_text(&text);
+    }
+
+    pub(crate) fn write_text(&mut self, text: &str) {
+        if !text.is_empty() {
+            (self.closure)(text);
         }
-        self.pending.drain(..start);
     }
 }
 
@@ -75,6 +88,8 @@ pub(crate) struct SolverLogger<'a> {
     // closure) is queued and passed to the closure once it returns
     in_use: Cell<bool>,
     queued: RefCell<Vec<u8>>,
+    // the queued output has its own decoder: it is not inserted in the middle of a character of the output
+    queued_decoder: RefCell<Utf8Decoder>,
     panic: RefCell<PanicSlot>,
 }
 
@@ -84,6 +99,7 @@ impl<'a> SolverLogger<'a> {
             writer: UnsafeCell::new(Utf8Writer::new(closure)),
             in_use: Cell::new(false),
             queued: RefCell::new(Vec::new()),
+            queued_decoder: RefCell::new(Utf8Decoder::default()),
             panic: RefCell::new(PanicSlot::default()),
         }
     }
@@ -120,7 +136,8 @@ pub(crate) unsafe extern "C" fn solver_logger_trampoline(
             if queued.is_empty() {
                 break;
             }
-            writer.write(&queued);
+            let text = logger.queued_decoder.borrow_mut().decode(&queued);
+            writer.write_text(&text);
         }
     });
     logger.in_use.set(false);
@@ -141,8 +158,9 @@ static DEFAULT_LOGGER: Mutex<Option<Utf8Writer<DefaultLoggerFn>>> = Mutex::new(N
 /// to a closure, which receives chunks of text (not necessarily whole lines). Replaces the previous closure. The
 /// default logger stream is global (standard output by default).
 ///
-/// A panic of the closure is caught, and its output dropped. Output written by the closure itself (e.g. a warning of
-/// a function of this crate that it calls) is dropped.
+/// A panic of the closure is caught, and its output dropped. Output written to the default stream by the closure
+/// itself (e.g. a warning of a solver without stream that it uses) is dropped; a solver with its own stream used by
+/// the closure writes to its stream.
 ///
 /// Returns [`UnoError::SolveInProgress`] if called from a callback during a solve, or from the logger closure.
 pub fn set_default_logger_stream<F>(closure: F) -> Result<()>
@@ -277,9 +295,9 @@ mod tests {
         // split inside the 3-byte character ∇
         let split = text.find('∇').unwrap() + 1;
         writer.write(&bytes[..split]);
-        assert_eq!(writer.pending.len(), 1);
+        assert_eq!(writer.decoder.pending.len(), 1);
         writer.write(&bytes[split..]);
-        assert!(writer.pending.is_empty());
+        assert!(writer.decoder.pending.is_empty());
         assert_eq!(chunks.lock().unwrap().concat(), text);
     }
 
@@ -298,6 +316,6 @@ mod tests {
         let (mut writer, chunks) = writer();
         writer.write(b"a\xffb");
         assert_eq!(chunks.lock().unwrap().concat(), "a\u{FFFD}b");
-        assert!(writer.pending.is_empty());
+        assert!(writer.decoder.pending.is_empty());
     }
 }
