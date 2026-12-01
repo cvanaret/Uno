@@ -18,7 +18,7 @@ Uno's Rust interface consists of two crates:
 
 ```toml
 [dependencies]
-uno-solver = "0.1"
+uno-solver = "0.2"
 ```
 
 That's it: by default (feature `download`), the prebuilt Uno binaries of the [GitHub release](https://github.com/cvanaret/Uno/releases) that matches the bindings are downloaded at build time (Linux x86_64/aarch64, macOS x86_64/aarch64, Windows x86_64). `cargo run` and `cargo test` find them at runtime.

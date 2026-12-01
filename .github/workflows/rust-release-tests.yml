@@ -64,8 +64,8 @@ jobs:
         working-directory: interfaces/Rust
         run: cargo package --workspace --no-verify
 
-      # outside the repository, as a user gets them from crates.io. uno-solver-sys is not on crates.io yet: the packaged
-      # uno-solver uses the packaged uno-solver-sys ([patch.crates-io])
+      # outside the repository, as a user gets them from crates.io. The packaged uno-solver uses the packaged
+      # uno-solver-sys ([patch.crates-io]), not the one on crates.io
       - name: Extract the packaged crates
         run: |
           native() { if [ "$RUNNER_OS" = Windows ]; then cygpath -m "$1"; else echo "$1"; fi; }

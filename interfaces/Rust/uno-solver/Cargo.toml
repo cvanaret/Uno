@@ -1,6 +1,6 @@
 [package]
 name = "uno-solver"
-version = "0.1.0"
+version = "0.2.0"
 description = "Rust interface to Uno, a solver for nonlinearly constrained optimization"
 readme = "../README.md"
 keywords = ["optimization", "nonlinear", "solver", "sqp", "interior-point"]
@@ -18,7 +18,8 @@ name = "uno_solver"
 path = "src/lib.rs"
 
 [dependencies]
-uno-solver-sys = { version = "0.1.0", path = "../uno-solver-sys", default-features = false }
+# exact version: the safe API is written against these bindings (a newer uno-solver-sys on crates.io is not used)
+uno-solver-sys = { version = "=0.2.0", path = "../uno-solver-sys", default-features = false }
 
 [features]
 default = ["download"]
