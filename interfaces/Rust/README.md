@@ -190,4 +190,10 @@ The logger closure must not use the API at all: such a call panics, and the pani
 
 ### Regenerating the raw bindings
 
-`uno-solver-sys/src/ffi.rs` is generated from the C header by `interfaces/Julia/gen/wrapper_rust.jl`, and must not be modified manually (see [the instructions](https://github.com/cvanaret/Uno/blob/main/interfaces/Julia/gen/README.md)).
+`uno-solver-sys/src/ffi.rs` is generated from the C header with [bindgen](https://github.com/rust-lang/rust-bindgen), and must not be modified manually. After a change of `Uno_C_API.h`, regenerate it with:
+```bash
+cargo install bindgen-cli --version 0.73.2 --locked  # requires libclang
+cd interfaces/Rust/uno-solver-sys
+./generate_bindings.sh
+```
+The CI checks that the bindings are up to date.

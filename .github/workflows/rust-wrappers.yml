@@ -7,33 +7,30 @@ on:
 jobs:
   build:
     name: Check for updates
-    runs-on: ubuntu-latest
+    # the bindings depend on the versions of bindgen and libclang: both are pinned
+    runs-on: ubuntu-24.04
+    env:
+      BINDGEN_VERSION: 0.73.2
+      LIBCLANG_PATH: /usr/lib/llvm-18/lib
     steps:
       - name: Checkout Uno
         uses: actions/checkout@v4
 
-      - name: Install Julia
-        uses: julia-actions/setup-julia@v2
-        with:
-          version: 1
-          arch: x64
+      - name: Install libclang
+        run: sudo apt-get install -y libclang-18-dev
+
+      - name: Install bindgen
+        run: cargo install bindgen-cli --version ${{ env.BINDGEN_VERSION }} --locked
 
       - name: Regenerate the Rust wrappers
         shell: bash
         run: |
-          cd interfaces/Julia/gen
-          julia --color=no --project -e 'using Pkg; Pkg.instantiate()'
-          julia --color=no --project wrapper_rust.jl
-          cd ../../Rust/uno-solver-sys/src
-          git diff --exit-code ffi.rs || {
-          echo "❌ The Rust wrappers in interfaces/Rust/uno-solver-sys/src/ffi.rs are out of date. ❌";
-          echo "Please run wrapper_rust.jl in interfaces/Julia/gen to regenerate them:";
+          interfaces/Rust/uno-solver-sys/generate_bindings.sh
+          git diff --exit-code interfaces/Rust/uno-solver-sys/src/ffi.rs || {
+          echo "❌ The Rust bindings in interfaces/Rust/uno-solver-sys/src/ffi.rs are out of date. ❌";
+          echo "Please regenerate them with bindgen ${{ env.BINDGEN_VERSION }} and libclang 18:";
           echo "";
-          echo "cd interfaces/Julia/gen";
-          echo "julia --project -e 'using Pkg; Pkg.instantiate()'";
-          echo "julia --project wrapper_rust.jl";
-          echo "";
-          echo "You can also find the instructions at:";
-          echo "https://github.com/cvanaret/Uno/blob/main/interfaces/Julia/gen/README.md";
+          echo "cargo install bindgen-cli --version ${{ env.BINDGEN_VERSION }} --locked";
+          echo "interfaces/Rust/uno-solver-sys/generate_bindings.sh";
           exit 1;
           }
