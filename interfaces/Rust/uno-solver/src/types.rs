@@ -127,6 +127,10 @@ pub enum OptimizationStatus {
     UserTermination,
     /// The optimization was interrupted, e.g. by SIGINT (`UNO_USER_INTERRUPTION`).
     UserInterruption,
+    /// No progress could be made before a solution could be certified (`UNO_STAGNATION`); the solution status
+    /// ([`SolutionStatus::FeasibleSmallStep`] or [`SolutionStatus::InfeasibleSmallStep`]) tells whether the final
+    /// iterate is feasible.
+    Stagnation,
     /// A status code unknown to this version of the crate.
     Unknown(uno_int),
 }
@@ -141,6 +145,7 @@ impl OptimizationStatus {
             ffi::UNO_ALGORITHMIC_ERROR => Self::AlgorithmicError,
             ffi::UNO_USER_TERMINATION => Self::UserTermination,
             ffi::UNO_USER_INTERRUPTION => Self::UserInterruption,
+            ffi::UNO_STAGNATION => Self::Stagnation,
             other => Self::Unknown(other),
         }
     }
@@ -156,6 +161,7 @@ impl fmt::Display for OptimizationStatus {
             Self::AlgorithmicError => f.write_str("algorithmic error"),
             Self::UserTermination => f.write_str("user termination"),
             Self::UserInterruption => f.write_str("user interruption"),
+            Self::Stagnation => f.write_str("stagnation"),
             Self::Unknown(status) => write!(f, "unknown optimization status {status}"),
         }
     }
