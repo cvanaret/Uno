@@ -3,11 +3,16 @@
 
 // Finds the Uno shared library (libuno), in this order:
 // 1. UNO_LIB_DIR: the directory that contains libuno (e.g. your own build of Uno);
-// 2. with the "download" feature (default):
+// 2. pkg-config (uno.pc, installed with the shared library), if the version of the installed Uno is that of the
+//    bindings (UNO_NO_PKG_CONFIG disables it);
+// 3. with the "download" feature (default):
 //    - UNO_BINARIES: a local archive of the Uno binaries (e.g. for an offline build), or
 //    - the prebuilt binaries of the GitHub release whose version is that of the bindings (src/ffi.rs), downloaded
-//      with curl and extracted with tar (or unzip) into OUT_DIR;
-// 3. otherwise: /usr/local/lib.
+//      with curl and extracted with tar (or unzip) into OUT_DIR.
+// Otherwise, the build fails with an explanation.
+//
+// In a checkout of the Uno repository (including a git dependency), the C API may differ from that of an installed
+// Uno or of a release with the same version: only UNO_LIB_DIR and UNO_BINARIES are used.
 //
 // The directory of libuno is passed to the dependent build scripts (DEP_UNO_LIB_DIR) and to the crate
 // (uno_solver_sys::LIBRARY_DIR). `cargo run` and `cargo test` find a downloaded libuno at runtime.
@@ -31,20 +36,7 @@ fn main() {
         return;
     }
 
-    let lib_dir = match env::var("UNO_LIB_DIR") {
-        Ok(lib_dir) => PathBuf::from(lib_dir),
-        Err(_) if env::var_os("CARGO_FEATURE_DOWNLOAD").is_some() => {
-            prebuilt_binaries().unwrap_or_else(|error| panic!("\n\nuno-solver-sys: {error}\n\n"))
-        }
-        Err(_) => {
-            println!(
-                "cargo:warning=uno-solver-sys: the feature \"download\" is disabled and UNO_LIB_DIR is not set: libuno \
-                 is expected in /usr/local/lib"
-            );
-            PathBuf::from("/usr/local/lib")
-        }
-    };
-
+    let lib_dir = find_libuno().unwrap_or_else(|error| panic!("\n\nuno-solver-sys: {error}\n\n"));
     println!("cargo:rustc-link-search=native={}", lib_dir.display());
     // metadata for the dependent build scripts (DEP_UNO_LIB_DIR) and for the crate (LIBRARY_DIR)
     println!("cargo:lib_dir={}", lib_dir.display());
@@ -52,6 +44,54 @@ fn main() {
     // the examples of this crate find libuno at runtime (does not propagate to dependent crates)
     if env::var("CARGO_CFG_TARGET_FAMILY").as_deref() == Ok("unix") {
         println!("cargo:rustc-link-arg=-Wl,-rpath,{}", lib_dir.display());
+    }
+}
+
+// the directory that contains libuno
+fn find_libuno() -> Result<PathBuf, String> {
+    if let Ok(lib_dir) = env::var("UNO_LIB_DIR") {
+        return Ok(PathBuf::from(lib_dir));
+    }
+    let version = bindings_version()?;
+    let download = env::var_os("CARGO_FEATURE_DOWNLOAD").is_some();
+    if in_uno_repository() {
+        if download && env::var_os("UNO_BINARIES").is_some() {
+            return prebuilt_binaries(&version);
+        }
+        return Err(format!(
+            "this crate is built from a checkout of the Uno repository, whose C API may differ from that of an \
+             installed Uno or of the release v{version}. Set UNO_LIB_DIR to the directory of your build of libuno"
+        ));
+    }
+    if let Some(lib_dir) = pkg_config(&version) {
+        return Ok(lib_dir);
+    }
+    if download {
+        return prebuilt_binaries(&version);
+    }
+    Err(format!(
+        "libuno v{version} not found: set UNO_LIB_DIR to the directory that contains libuno, install Uno v{version} \
+         (shared library) where pkg-config finds it, or enable the feature \"download\""
+    ))
+}
+
+// whether the crate is built from a checkout of the Uno repository (interfaces/Rust/uno-solver-sys)
+fn in_uno_repository() -> bool {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../CMakeLists.txt").exists()
+}
+
+// the directory of libuno installed with uno.pc, if its version is that of the bindings
+fn pkg_config(version: &str) -> Option<PathBuf> {
+    match pkg_config::Config::new().cargo_metadata(false).env_metadata(false).probe("uno") {
+        Ok(library) if library.version == version => library.link_paths.into_iter().next(),
+        Ok(library) => {
+            println!(
+                "cargo:warning=uno-solver-sys: ignoring Uno v{} found by pkg-config: the bindings are those of v{version}",
+                library.version
+            );
+            None
+        }
+        Err(_) => None,
     }
 }
 
@@ -94,8 +134,7 @@ fn release_platform() -> Result<(&'static str, &'static str), String> {
 }
 
 // downloads (or reuses) and extracts the release binaries; returns the directory that contains libuno
-fn prebuilt_binaries() -> Result<PathBuf, String> {
-    let version = bindings_version()?;
+fn prebuilt_binaries(version: &str) -> Result<PathBuf, String> {
     let (platform, extension) = release_platform()?;
     let out_dir = PathBuf::from(env::var("OUT_DIR").map_err(|_| "OUT_DIR is not set".to_string())?);
     let install_dir = out_dir.join(format!("uno-v{version}-{platform}"));
@@ -111,13 +150,6 @@ fn prebuilt_binaries() -> Result<PathBuf, String> {
     let complete = install_dir.join(".complete");
     if fs::read_to_string(&complete).is_ok_and(|previous| previous == source) {
         return Ok(lib_dir);
-    }
-
-    if Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../CMakeLists.txt").exists() {
-        println!(
-            "cargo:warning=uno-solver-sys: using the binaries of the release v{version}, which may not match the C API \
-             of this development checkout. Set UNO_LIB_DIR to the directory of your build of libuno"
-        );
     }
 
     let archive = if env::var("UNO_BINARIES").is_ok() {
