@@ -206,6 +206,9 @@ fn prebuilt_binaries(version: &str) -> Result<PathBuf, String> {
     // libuno without rpath or DYLD_LIBRARY_PATH
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         run(Command::new("install_name_tool").arg("-id").arg(&library_path).arg(&library_path))?;
+        // install_name_tool invalidates the code signature, and arm64 macOS does not load a library with an invalid
+        // signature: sign it again (ad hoc)
+        run(Command::new("codesign").args(["--force", "--sign", "-"]).arg(&library_path))?;
     }
 
     fs::write(&complete, &source).map_err(|error| format!("cannot write {}: {error}", complete.display()))?;
@@ -237,11 +240,39 @@ fn download(url: &str, archive: &Path) -> Result<(), String> {
 
 fn extract(archive: &Path, destination: &Path) -> Result<(), String> {
     let is_zip = archive.extension().is_some_and(|extension| extension == "zip");
-    // bsdtar (macOS, Windows) also extracts zip archives; GNU tar does not
-    let tar = run(Command::new("tar").arg("-xf").arg(archive).arg("-C").arg(destination));
-    match tar {
-        Err(_) if is_zip => run(Command::new("unzip").arg("-q").arg(archive).arg("-d").arg(destination)),
-        result => result,
+    let mut commands: Vec<Command> = Vec::new();
+    if cfg!(windows) {
+        // the tar of Windows (bsdtar, which extracts zip archives) first: GNU tar (e.g. from Git Bash) does not
+        // extract zip archives, and takes "C:..." for a remote host
+        if let Some(system_root) = env::var_os("SystemRoot") {
+            let mut tar = Command::new(Path::new(&system_root).join("System32").join("tar.exe"));
+            tar.arg("-xf").arg(archive).arg("-C").arg(destination);
+            commands.push(tar);
+        }
     }
-    .map_err(|error| format!("cannot extract the Uno binaries {}: {error}", archive.display()))
+    let mut tar = Command::new("tar");
+    tar.arg("-xf").arg(archive).arg("-C").arg(destination);
+    commands.push(tar);
+    if is_zip {
+        let mut unzip = Command::new("unzip");
+        unzip.arg("-q").arg(archive).arg("-d").arg(destination);
+        commands.push(unzip);
+        if cfg!(windows) {
+            let mut powershell = Command::new("powershell");
+            powershell.args(["-NoProfile", "-NonInteractive", "-Command"]).arg(format!(
+                "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
+                archive.display(),
+                destination.display()
+            ));
+            commands.push(powershell);
+        }
+    }
+    let mut errors = Vec::new();
+    for mut command in commands {
+        match run(&mut command) {
+            Ok(()) => return Ok(()),
+            Err(error) => errors.push(error),
+        }
+    }
+    Err(format!("cannot extract the Uno binaries {}: {}", archive.display(), errors.join("; ")))
 }
