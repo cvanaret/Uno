@@ -442,6 +442,14 @@ impl<'a> Solver<'a> {
     /// solver.set_logger_stream(|text| log.push_str(text))?;
     /// # Ok::<(), uno_solver::UnoError>(())
     /// ```
+    ///
+    /// A log declared after the solver would be dropped first, while the solver may still write to it:
+    /// ```compile_fail
+    /// let mut solver = uno_solver::Solver::new();
+    /// let mut log = String::new();
+    /// solver.set_logger_stream(|text| log.push_str(text))?;
+    /// # Ok::<(), uno_solver::UnoError>(())
+    /// ```
     pub fn set_logger_stream<F>(&mut self, closure: F) -> Result<&mut Self>
     where
         F: FnMut(&str) + 'a,
