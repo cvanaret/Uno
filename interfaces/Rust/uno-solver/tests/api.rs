@@ -10,7 +10,7 @@ use uno_solver::{
 
 const INF: f64 = f64::INFINITY;
 
-fn quiet_solver(preset: &str) -> Solver {
+fn quiet_solver<'a>(preset: &str) -> Solver<'a> {
     let mut solver = Solver::new();
     solver.set_preset(preset).unwrap().set_option("logger", "SILENT").unwrap();
     solver
@@ -93,7 +93,7 @@ fn hs015_exact_hessian() {
     // only the first constraint (x0 x1 >= 1) is active, with a nonnegative multiplier
     assert!(y[0] > 0.0 && y[1].abs() < 1e-6);
     assert!(solution.primal_feasibility < 1e-8 && solution.stationarity < 1e-6);
-    assert!(solution.iterations > 0 && solution.cpu_time >= 0.0);
+    assert!(solution.iterations > 0 && solution.wall_clock_time >= 0.0);
     assert!(solution.objective_evaluations > 0 && solution.objective_gradient_evaluations > 0);
     assert!(solution.constraint_evaluations > 0 && solution.jacobian_evaluations > 0);
     assert!(solution.hessian_evaluations > 0);
@@ -841,4 +841,21 @@ fn problem_and_solver_dropped_inside_a_callback() {
         )
         .unwrap();
     assert!(quiet_solver("ipopt").solve(&mut problem).unwrap().is_optimal());
+}
+
+// the solver callbacks may borrow their environment (Solver<'a>)
+#[test]
+fn solver_callbacks_borrow_their_environment() {
+    let iterates = std::cell::RefCell::new(Vec::new());
+    let stop_after = 3;
+    let mut solver = quiet_solver("ipopt");
+    solver
+        .set_notify_callback(|iterate| iterates.borrow_mut().push(iterate.primals.to_vec()))
+        .unwrap()
+        .set_termination_callback(|_iterate| iterates.borrow().len() >= stop_after)
+        .unwrap();
+    let solution = solver.solve(&mut hs015(LagrangianSignConvention::Negative, false)).unwrap();
+    assert_eq!(solution.optimization_status, OptimizationStatus::UserTermination);
+    drop(solver);
+    assert_eq!(iterates.into_inner().len(), stop_after);
 }
