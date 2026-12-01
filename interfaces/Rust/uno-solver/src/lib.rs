@@ -70,7 +70,7 @@
 //!
 //! By default (feature `download`), the prebuilt Uno binaries of the GitHub release that matches the bindings are
 //! downloaded at build time: nothing else needs to be installed. To use your own build of Uno, set `UNO_LIB_DIR` to the
-//! directory that contains libuno. See [`ffi`] for the details.
+//! directory that contains libuno, or install it where pkg-config finds it. See [`ffi`] for the details.
 //!
 //! # Thread safety
 //!
