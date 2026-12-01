@@ -177,7 +177,7 @@ let solution = solver.solve(&mut problem)?;
 ```
 
 `solve` returns an error (`UnoError::Optimize`) if the optimization could not be carried out, for example if the model has neither an objective nor constraints. Otherwise, it returns a `Solution`, whose fields describe the result of the optimization:
-- the optimization status (`OptimizationStatus::Success`, `IterationLimit`, `TimeLimit`, `EvaluationError`, `AlgorithmicError`, `UserTermination` or `UserInterruption`): `solution.optimization_status`;
+- the optimization status (`OptimizationStatus::Success`, `IterationLimit`, `TimeLimit`, `EvaluationError`, `AlgorithmicError`, `UserTermination`, `UserInterruption` or `Stagnation`): `solution.optimization_status`;
 - the solution status (`SolutionStatus::FeasibleKktPoint`, `FeasibleFjPoint`, `InfeasibleStationaryPoint`, `FeasibleSmallStep`, `InfeasibleSmallStep`, `DivergingIterate`, `UnboundedObjective` or `NotOptimal`): `solution.solution_status`. `solution.is_optimal()` checks for a successful optimization at a feasible KKT point;
 - the objective value: `solution.objective`;
 - the primal solution: `solution.primals`;
