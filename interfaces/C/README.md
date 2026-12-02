@@ -107,7 +107,9 @@ uno_set_initial_primal_iterate(model, initial_primal_iterate);
 uno_set_initial_dual_iterate(model, initial_dual_iterate);
 ```
 
-*Each of these functions returns an integer that is 0 upon success and positive upon failure.*
+*Each of these functions returns `UNO_MODEL_SUCCESS` (0) upon success, and otherwise a positive status code:
+`UNO_MODEL_INVALID_ARGUMENT` (null model or array, invalid number of elements), `UNO_MODEL_INVALID_INDEX`,
+`UNO_MODEL_INVALID_VALUE` (e.g. invalid optimization sense or sign convention) or `UNO_MODEL_ERROR`.*
 
 Each evaluation callback (objective, constraints, gradient, Jacobian, Hessian and operators) returns:
 - 0 if the evaluation succeeded;
@@ -241,7 +243,7 @@ and reset it (the output of the solver then goes to the default logger stream):
 uno_reset_solver_logger_stream(solver);
 ```
 
-The logger stream and the callbacks of a solver cannot be replaced during its optimization (e.g. from a callback): the functions fail and return `false`.
+The logger stream and the callbacks of a solver cannot be replaced during its optimization (e.g. from a callback): the functions fail (`uno_set_solver_callbacks` returns `UNO_SOLVER_ERROR`, the logger stream functions return `false`).
 
 The default logger stream is shared by all the solvers that have no logger stream of their own, and is not synchronized: solvers that run concurrently on different threads must have their own logger streams. Setting the default logger stream callback:
 ```c

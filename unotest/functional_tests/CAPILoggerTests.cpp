@@ -319,7 +319,7 @@ namespace {
       size_t calls{0};
       bool set_stream{true};
       bool reset_stream{true};
-      bool set_callbacks{true};
+      uno_int set_callbacks{UNO_SOLVER_SUCCESS};
    };
 
    uno_int replace_during_optimization(uno_int, uno_int, const double*, const double*, const double*, const double*,
@@ -342,15 +342,15 @@ TEST_F(CAPILogger, StreamAndCallbacksCannotBeReplacedDuringTheOptimization) {
    std::string output{};
    ASSERT_TRUE(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output));
    Replacement replacement{solve.solver};
-   ASSERT_TRUE(uno_set_solver_callbacks(solve.solver, nullptr, replace_during_optimization, &replacement));
+   ASSERT_EQ(uno_set_solver_callbacks(solve.solver, nullptr, replace_during_optimization, &replacement), UNO_SOLVER_SUCCESS);
    solve.optimize();
    EXPECT_GT(replacement.calls, 1u);
    EXPECT_FALSE(replacement.set_stream);
    EXPECT_FALSE(replacement.reset_stream);
-   EXPECT_FALSE(replacement.set_callbacks);
+   EXPECT_EQ(replacement.set_callbacks, UNO_SOLVER_ERROR);
    EXPECT_EQ(count_occurrences(output, optimization_summary), 1) << output;
    EXPECT_EQ(replacement.other_output, "");
    // after the optimization, they can be replaced
    EXPECT_TRUE(uno_reset_solver_logger_stream(solve.solver));
-   EXPECT_TRUE(uno_set_solver_callbacks(solve.solver, nullptr, nullptr, nullptr));
+   EXPECT_EQ(uno_set_solver_callbacks(solve.solver, nullptr, nullptr, nullptr), UNO_SOLVER_SUCCESS);
 }
