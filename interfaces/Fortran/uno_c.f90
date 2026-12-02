@@ -65,6 +65,22 @@ integer(uno_int), parameter :: UNO_OPTIONS_ERROR            = 6
 integer(uno_int), parameter :: UNO_OPTIONS_NOT_SET          = 7
 
 !---------------------------------------------
+! Status codes returned by the functions that build a model
+!---------------------------------------------
+integer(uno_int), parameter :: UNO_MODEL_SUCCESS          = 0
+integer(uno_int), parameter :: UNO_MODEL_INVALID_ARGUMENT = 1
+integer(uno_int), parameter :: UNO_MODEL_INVALID_INDEX    = 2
+integer(uno_int), parameter :: UNO_MODEL_INVALID_VALUE    = 3
+integer(uno_int), parameter :: UNO_MODEL_ERROR            = 4
+
+!---------------------------------------------
+! Status codes returned by the functions that configure a solver (other than the options)
+!---------------------------------------------
+integer(uno_int), parameter :: UNO_SOLVER_SUCCESS          = 0
+integer(uno_int), parameter :: UNO_SOLVER_INVALID_ARGUMENT = 1
+integer(uno_int), parameter :: UNO_SOLVER_ERROR            = 2
+
+!---------------------------------------------
 ! Status codes returned by the functions that get the result of an optimization
 !---------------------------------------------
 integer(uno_int), parameter :: UNO_RESULT_SUCCESS          = 0
@@ -355,12 +371,12 @@ end interface
 !---------------------------------------------
 interface
    function uno_set_variables_lower_bounds(model, variables_lower_bounds) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_variables_lower_bounds")
-      import :: c_ptr, c_double, c_bool
+      import :: c_ptr, c_double, uno_int
       type(c_ptr), value :: model
       real(c_double) :: variables_lower_bounds(*)
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_variables_lower_bounds
 end interface
 
@@ -369,12 +385,12 @@ end interface
 !---------------------------------------------
 interface
    function uno_set_variables_upper_bounds(model, variables_upper_bounds) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_variables_upper_bounds")
-      import :: c_ptr, c_double, c_bool
+      import :: c_ptr, c_double, uno_int
       type(c_ptr), value :: model
       real(c_double) :: variables_upper_bounds(*)
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_variables_upper_bounds
 end interface
 
@@ -383,13 +399,13 @@ end interface
 !---------------------------------------------
 interface
    function uno_set_variable_lower_bound(model, variable_index, lower_bound) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_variable_lower_bound")
-      import :: c_ptr, uno_int, c_double, c_bool
+      import :: c_ptr, uno_int, c_double
       type(c_ptr), value :: model
       integer(uno_int), value :: variable_index
       real(c_double), value :: lower_bound
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_variable_lower_bound
 end interface
 
@@ -398,13 +414,13 @@ end interface
 !---------------------------------------------
 interface
    function uno_set_variable_upper_bound(model, variable_index, upper_bound) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_variable_upper_bound")
-      import :: c_ptr, uno_int, c_double, c_bool
+      import :: c_ptr, uno_int, c_double
       type(c_ptr), value :: model
       integer(uno_int), value :: variable_index
       real(c_double), value :: upper_bound
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_variable_upper_bound
 end interface
 
@@ -414,14 +430,14 @@ end interface
 interface
    function uno_set_objective(model, optimization_sense, objective_function, &
                               objective_gradient) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_objective")
-      import :: c_ptr, uno_int, c_funptr, c_bool
+      import :: c_ptr, uno_int, c_funptr
       type(c_ptr), value :: model
       integer(uno_int), value :: optimization_sense
       type(c_funptr), value :: objective_function
       type(c_funptr), value :: objective_gradient
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_objective
 end interface
 
@@ -433,9 +449,9 @@ interface
                                 constraints_lower_bounds, constraints_upper_bounds, &
                                 number_jacobian_nonzeros, jacobian_row_indices, &
                                 jacobian_column_indices, jacobian) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_constraints")
-      import :: c_ptr, uno_int, c_funptr, c_double, c_bool
+      import :: c_ptr, uno_int, c_funptr, c_double
       type(c_ptr), value :: model
       integer(uno_int), value :: number_constraints
       type(c_funptr), value :: constraint_functions
@@ -445,7 +461,7 @@ interface
       integer(uno_int) :: jacobian_row_indices(*)
       integer(uno_int) :: jacobian_column_indices(*)
       type(c_funptr), value :: jacobian
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_constraints
 end interface
 
@@ -454,12 +470,12 @@ end interface
 !---------------------------------------------
 interface
    function uno_set_constraints_lower_bounds(model, constraints_lower_bounds) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_constraints_lower_bounds")
-      import :: c_ptr, c_double, c_bool
+      import :: c_ptr, c_double, uno_int
       type(c_ptr), value :: model
       real(c_double) :: constraints_lower_bounds(*)
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_constraints_lower_bounds
 end interface
 
@@ -468,12 +484,12 @@ end interface
 !---------------------------------------------
 interface
    function uno_set_constraints_upper_bounds(model, constraints_upper_bounds) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_constraints_upper_bounds")
-      import :: c_ptr, c_double, c_bool
+      import :: c_ptr, c_double, uno_int
       type(c_ptr), value :: model
       real(c_double) :: constraints_upper_bounds(*)
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_constraints_upper_bounds
 end interface
 
@@ -482,13 +498,13 @@ end interface
 !---------------------------------------------
 interface
    function uno_set_constraint_lower_bound(model, constraint_index, lower_bound) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_constraint_lower_bound")
-      import :: c_ptr, uno_int, c_double, c_bool
+      import :: c_ptr, uno_int, c_double
       type(c_ptr), value :: model
       integer(uno_int), value :: constraint_index
       real(c_double), value :: lower_bound
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_constraint_lower_bound
 end interface
 
@@ -497,13 +513,13 @@ end interface
 !---------------------------------------------
 interface
    function uno_set_constraint_upper_bound(model, constraint_index, upper_bound) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_constraint_upper_bound")
-      import :: c_ptr, uno_int, c_double, c_bool
+      import :: c_ptr, uno_int, c_double
       type(c_ptr), value :: model
       integer(uno_int), value :: constraint_index
       real(c_double), value :: upper_bound
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_constraint_upper_bound
 end interface
 
@@ -512,12 +528,12 @@ end interface
 !---------------------------------------------
 interface
    function uno_set_jacobian_operator(model, jacobian_operator) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_jacobian_operator")
-      import :: c_ptr, c_funptr, c_bool
+      import :: c_ptr, c_funptr, uno_int
       type(c_ptr), value :: model
       type(c_funptr), value :: jacobian_operator
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_jacobian_operator
 end interface
 
@@ -526,12 +542,12 @@ end interface
 !---------------------------------------------
 interface
    function uno_set_jacobian_transposed_operator(model, jacobian_transposed_operator) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_jacobian_transposed_operator")
-      import :: c_ptr, c_funptr, c_bool
+      import :: c_ptr, c_funptr, uno_int
       type(c_ptr), value :: model
       type(c_funptr), value :: jacobian_transposed_operator
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_jacobian_transposed_operator
 end interface
 
@@ -542,16 +558,16 @@ interface
    function uno_set_lagrangian_hessian(model, number_hessian_nonzeros, &
                                        hessian_triangular_part, hessian_row_indices, &
                                        hessian_column_indices, lagrangian_hessian) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_lagrangian_hessian")
-      import :: c_ptr, uno_int, c_char, c_funptr, c_bool
+      import :: c_ptr, uno_int, c_char, c_funptr
       type(c_ptr), value :: model
       integer(uno_int), value :: number_hessian_nonzeros
       character(c_char), value :: hessian_triangular_part
       integer(uno_int) :: hessian_row_indices(*)
       integer(uno_int) :: hessian_column_indices(*)
       type(c_funptr), value :: lagrangian_hessian
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_lagrangian_hessian
 end interface
 
@@ -560,12 +576,12 @@ end interface
 !---------------------------------------------
 interface
    function uno_set_lagrangian_hessian_operator(model, lagrangian_hessian_operator) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_lagrangian_hessian_operator")
-      import :: c_ptr, c_funptr, c_bool
+      import :: c_ptr, c_funptr, uno_int
       type(c_ptr), value :: model
       type(c_funptr), value :: lagrangian_hessian_operator
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_lagrangian_hessian_operator
 end interface
 
@@ -574,12 +590,12 @@ end interface
 !---------------------------------------------
 interface
    function uno_set_lagrangian_sign_convention(model, lagrangian_sign_convention) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_lagrangian_sign_convention")
-      import :: c_ptr, uno_int, c_bool
+      import :: c_ptr, uno_int
       type(c_ptr), value :: model
       integer(uno_int), value :: lagrangian_sign_convention
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_lagrangian_sign_convention
 end interface
 
@@ -588,12 +604,12 @@ end interface
 !---------------------------------------------
 interface
    function uno_set_user_data(model, user_data) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_user_data")
-      import :: c_ptr, c_bool
+      import :: c_ptr, uno_int
       type(c_ptr), value :: model
       type(c_ptr), value :: user_data
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_user_data
 end interface
 
@@ -603,13 +619,13 @@ end interface
 interface
    function uno_set_initial_primal_iterate_component(model, index, &
                                                      initial_primal_component) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_initial_primal_iterate_component")
-      import :: c_ptr, uno_int, c_double, c_bool
+      import :: c_ptr, uno_int, c_double
       type(c_ptr), value :: model
       integer(uno_int), value :: index
       real(c_double), value :: initial_primal_component
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_initial_primal_iterate_component
 end interface
 
@@ -618,13 +634,13 @@ end interface
 !---------------------------------------------
 interface
    function uno_set_initial_dual_iterate_component(model, index, initial_dual_component) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_initial_dual_iterate_component")
-      import :: c_ptr, uno_int, c_double, c_bool
+      import :: c_ptr, uno_int, c_double
       type(c_ptr), value :: model
       integer(uno_int), value :: index
       real(c_double), value :: initial_dual_component
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_initial_dual_iterate_component
 end interface
 
@@ -633,12 +649,12 @@ end interface
 !---------------------------------------------
 interface
    function uno_set_initial_primal_iterate(model, initial_primal_iterate) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_initial_primal_iterate")
-      import :: c_ptr, c_double, c_bool
+      import :: c_ptr, c_double, uno_int
       type(c_ptr), value :: model
       real(c_double) :: initial_primal_iterate(*)
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_initial_primal_iterate
 end interface
 
@@ -647,12 +663,12 @@ end interface
 !---------------------------------------------
 interface
    function uno_set_initial_dual_iterate(model, initial_dual_iterate) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_initial_dual_iterate")
-      import :: c_ptr, c_double, c_bool
+      import :: c_ptr, c_double, uno_int
       type(c_ptr), value :: model
       real(c_double) :: initial_dual_iterate(*)
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_initial_dual_iterate
 end interface
 
@@ -733,14 +749,14 @@ end interface
 interface
    function uno_set_solver_callbacks(solver, notify_acceptable_iterate_callback, &
                                      termination_callback, user_data) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_solver_callbacks")
-      import :: c_ptr, c_funptr, c_bool
+      import :: c_ptr, c_funptr, uno_int
       type(c_ptr), value :: solver
       type(c_funptr), value :: notify_acceptable_iterate_callback
       type(c_funptr), value :: termination_callback
       type(c_ptr), value :: user_data
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_solver_callbacks
 end interface
 
