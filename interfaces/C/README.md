@@ -241,7 +241,11 @@ and reset it (the output of the solver then goes to the default logger stream):
 uno_reset_solver_logger_stream(solver);
 ```
 
-The logger stream and the callbacks of a solver cannot be replaced during its optimization (e.g. from a callback): the functions fail (`uno_set_solver_callbacks` returns `UNO_SOLVER_ERROR`, the logger stream functions return `false`).
+The logger stream and the callbacks of a solver cannot be replaced during its optimization (e.g. from a callback): the functions fail and return `UNO_SOLVER_ERROR`.
+
+The logger level (option `logger`) of a solver applies during its optimization only: the previous level is restored afterwards, and the other solvers are not affected.
+
+The logger functions return `UNO_SOLVER_SUCCESS` (0) upon success, otherwise `UNO_SOLVER_INVALID_ARGUMENT` (null solver or callback) or `UNO_SOLVER_ERROR`.
 
 The default logger stream is shared by all the solvers that have no logger stream of their own, and is not synchronized: solvers that run concurrently on different threads must have their own logger streams. Setting the default logger stream callback:
 ```c

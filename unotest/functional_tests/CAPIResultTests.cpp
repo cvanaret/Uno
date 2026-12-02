@@ -239,14 +239,14 @@ TEST_F(CAPIResultTests, NotAvailableResultPrintsNothing) {
    const Level level = Logger::level();
    Logger::set_logger("WARNING");
    std::string messages{};
-   ASSERT_TRUE(uno_set_logger_stream_callback(append_to_string, &messages));
+   ASSERT_EQ(uno_set_logger_stream_callback(append_to_string, &messages), UNO_SOLVER_SUCCESS);
    double value{-1.};
    EXPECT_EQ(uno_get_solution_objective(this->solver, &value), UNO_RESULT_NOT_AVAILABLE);
    const std::string messages_not_available = messages;
    // an invalid argument is reported
    EXPECT_EQ(uno_get_solution_objective(nullptr, &value), UNO_RESULT_INVALID_ARGUMENT);
    const std::string messages_invalid_argument = messages;
-   EXPECT_TRUE(uno_reset_logger_stream());
+   EXPECT_EQ(uno_reset_logger_stream(), UNO_SOLVER_SUCCESS);
    Logger::set_level(level);
    EXPECT_EQ(messages_not_available, "");
    EXPECT_NE(messages_invalid_argument, "");
@@ -279,7 +279,11 @@ TEST(CAPISolver, CallbacksAndLoggerStream) {
    ASSERT_NE(solver, nullptr);
    EXPECT_NE(uno_set_solver_callbacks(nullptr, nullptr, nullptr, nullptr), UNO_SOLVER_SUCCESS);
    EXPECT_EQ(uno_set_solver_callbacks(solver, nullptr, nullptr, nullptr), UNO_SOLVER_SUCCESS);
-   EXPECT_TRUE(uno_set_logger_stream_callback(nullptr, nullptr));
-   EXPECT_TRUE(uno_reset_logger_stream());
+   EXPECT_EQ(uno_set_logger_stream_callback(nullptr, nullptr), UNO_SOLVER_SUCCESS);
+   EXPECT_EQ(uno_reset_logger_stream(), UNO_SOLVER_SUCCESS);
+   std::string messages{};
+   EXPECT_EQ(uno_set_solver_logger_stream_callback(nullptr, append_to_string, &messages), UNO_SOLVER_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_solver_logger_stream_callback(solver, append_to_string, &messages), UNO_SOLVER_SUCCESS);
+   EXPECT_EQ(uno_reset_solver_logger_stream(solver), UNO_SOLVER_SUCCESS);
    uno_destroy_solver(solver);
 }
