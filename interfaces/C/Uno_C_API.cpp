@@ -59,6 +59,11 @@ using CUserModel = UserModel<uno_objective_callback, uno_objective_gradient_call
    uno_constraints_jacobian_callback, uno_constraints_jacobian_operator_callback, uno_constraints_jacobian_transposed_operator_callback,
    uno_lagrangian_hessian_callback, uno_lagrangian_hessian_operator_callback, std::vector<double>, void*>;
 
+// the opaque model handle of the C API
+struct uno_model: CUserModel {
+   using CUserModel::CUserModel;
+};
+
 // UnoModel contains an instance of UserModel and complies with the Model interface
 // a negative return code of an evaluation callback is a user termination request (a positive code is an evaluation error)
 static void throw_if_user_termination(uno_int return_code) {
@@ -500,7 +505,8 @@ private:
 
 COStream* c_ostream = nullptr;
 
-struct Solver {
+// the opaque solver handle of the C API
+struct uno_solver {
    std::unique_ptr<Uno> solver{std::make_unique<Uno>()};
    Options user_options{};
    Options preset_options{}; // empty for "auto"
@@ -519,7 +525,7 @@ struct Solver {
 
 namespace {
    // installs the logger stream of the solver (if any) on the current thread, until the end of the scope
-   LoggerScope solver_logger_scope(const Solver& solver) noexcept {
+   LoggerScope solver_logger_scope(const uno_solver& solver) noexcept {
       return LoggerScope(Logger::level(), solver.logger_stream.get());
    }
 
@@ -534,15 +540,15 @@ namespace {
 
    // checks the solver, then runs function(solver) with the logger stream of the solver installed: everything written
    // by the function (e.g. a warning about another argument) goes to the stream of the solver
-   template <typename Status, typename Function>
-   Status with_solver(void* solver, Status invalid_status, Function&& function) noexcept {
+   template <typename SolverHandle, typename Status, typename Function>
+   Status with_solver(SolverHandle* solver, Status invalid_status, Function&& function) noexcept {
       if (solver == nullptr) {
          report_error("Please specify a valid solver.");
          return invalid_status;
       }
-      Solver& uno_solver = *static_cast<Solver*>(solver);
-      const LoggerScope logger_scope = solver_logger_scope(uno_solver);
-      return function(uno_solver);
+      SolverHandle& solver_data = *solver;
+      const LoggerScope logger_scope = solver_logger_scope(solver_data);
+      return function(solver_data);
    }
 
    // runs a function and returns its value, or "failure_value" if it throws: no exception crosses the C interface
@@ -595,10 +601,10 @@ void uno_get_version(uno_int* major, uno_int* minor, uno_int* patch) UNO_NOEXCEP
    }
 }
 
-void* uno_create_model(const char* problem_type, uno_int number_variables, const double* variables_lower_bounds,
+uno_model* uno_create_model(const char* problem_type, uno_int number_variables, const double* variables_lower_bounds,
       const double* variables_upper_bounds, uno_int base_indexing) UNO_NOEXCEPT {
-   return guard(static_cast<void*>(nullptr), [&]() -> void* {
-      void* model = uno_create_unconstrained_model(problem_type, number_variables, base_indexing);
+   return guard(static_cast<uno_model*>(nullptr), [&]() -> uno_model* {
+      uno_model* model = uno_create_unconstrained_model(problem_type, number_variables, base_indexing);
       if (model == nullptr) {
          return nullptr;
       }
@@ -608,8 +614,8 @@ void* uno_create_model(const char* problem_type, uno_int number_variables, const
    });
 }
 
-void* uno_create_unconstrained_model(const char* problem_type, uno_int number_variables, uno_int base_indexing) UNO_NOEXCEPT {
-   return guard(static_cast<void*>(nullptr), [&]() -> void* {
+uno_model* uno_create_unconstrained_model(const char* problem_type, uno_int number_variables, uno_int base_indexing) UNO_NOEXCEPT {
+   return guard(static_cast<uno_model*>(nullptr), [&]() -> uno_model* {
       if (number_variables <= 0) {
          WARNING << "Please specify a positive number of variables."  << std::endl;
          return nullptr;
@@ -624,7 +630,7 @@ void* uno_create_unconstrained_model(const char* problem_type, uno_int number_va
          return nullptr;
       }
       // owned by a unique_ptr until the model is complete
-      auto user_model = std::make_unique<CUserModel>(problem_type, number_variables, base_indexing);
+      auto user_model = std::make_unique<uno_model>(problem_type, number_variables, base_indexing);
       // set (-inf, +inf) bounds
       const size_t unsigned_number_variables = static_cast<size_t>(number_variables);
       user_model->variables_lower_bounds.resize(unsigned_number_variables, -Inf);
@@ -638,7 +644,7 @@ void* uno_create_unconstrained_model(const char* problem_type, uno_int number_va
    });
 }
 
-bool uno_set_model_name(void* model, const char* name) UNO_NOEXCEPT {
+bool uno_set_model_name(uno_model* model, const char* name) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (model == nullptr) {
          WARNING << "Please specify a valid model."  << std::endl;
@@ -659,7 +665,7 @@ bool uno_set_model_name(void* model, const char* name) UNO_NOEXCEPT {
    });
 }
 
-bool uno_set_variables_lower_bounds(void* model, const double* variables_lower_bounds) UNO_NOEXCEPT {
+bool uno_set_variables_lower_bounds(uno_model* model, const double* variables_lower_bounds) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (model == nullptr) {
          WARNING << "Please specify a valid model."  << std::endl;
@@ -676,7 +682,7 @@ bool uno_set_variables_lower_bounds(void* model, const double* variables_lower_b
    });
 }
 
-bool uno_set_variables_upper_bounds(void* model, const double* variables_upper_bounds) UNO_NOEXCEPT {
+bool uno_set_variables_upper_bounds(uno_model* model, const double* variables_upper_bounds) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (model == nullptr) {
          WARNING << "Please specify a valid model."  << std::endl;
@@ -694,7 +700,7 @@ bool uno_set_variables_upper_bounds(void* model, const double* variables_upper_b
    });
 }
 
-bool uno_set_variable_lower_bound(void* model, uno_int variable_index, double lower_bound) UNO_NOEXCEPT {
+bool uno_set_variable_lower_bound(uno_model* model, uno_int variable_index, double lower_bound) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (model == nullptr) {
          WARNING << "Please specify a valid model."  << std::endl;
@@ -712,7 +718,7 @@ bool uno_set_variable_lower_bound(void* model, uno_int variable_index, double lo
    });
 }
 
-bool uno_set_variable_upper_bound(void* model, uno_int variable_index, double upper_bound) UNO_NOEXCEPT {
+bool uno_set_variable_upper_bound(uno_model* model, uno_int variable_index, double upper_bound) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (model == nullptr) {
          WARNING << "Please specify a valid model."  << std::endl;
@@ -730,7 +736,7 @@ bool uno_set_variable_upper_bound(void* model, uno_int variable_index, double up
    });
 }
 
-bool uno_set_objective(void* model, uno_int optimization_sense, uno_objective_callback objective_function,
+bool uno_set_objective(uno_model* model, uno_int optimization_sense, uno_objective_callback objective_function,
       uno_objective_gradient_callback objective_gradient) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (optimization_sense != UNO_MINIMIZE && optimization_sense != UNO_MAXIMIZE) {
@@ -749,7 +755,7 @@ bool uno_set_objective(void* model, uno_int optimization_sense, uno_objective_ca
    });
 }
 
-bool uno_set_constraints(void* model, uno_int number_constraints, uno_constraints_callback constraint_functions,
+bool uno_set_constraints(uno_model* model, uno_int number_constraints, uno_constraints_callback constraint_functions,
       const double* constraints_lower_bounds, const double* constraints_upper_bounds, uno_int number_jacobian_nonzeros,
       const uno_int* jacobian_row_indices, const uno_int* jacobian_column_indices, uno_constraints_jacobian_callback jacobian) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
@@ -808,7 +814,7 @@ bool uno_set_constraints(void* model, uno_int number_constraints, uno_constraint
    });
 }
 
-bool uno_set_constraints_lower_bounds(void* model, const double* constraints_lower_bounds) UNO_NOEXCEPT {
+bool uno_set_constraints_lower_bounds(uno_model* model, const double* constraints_lower_bounds) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (model == nullptr) {
          WARNING << "Please specify a valid model."  << std::endl;
@@ -825,7 +831,7 @@ bool uno_set_constraints_lower_bounds(void* model, const double* constraints_low
    });
 }
 
-bool uno_set_constraints_upper_bounds(void* model, const double* constraints_upper_bounds) UNO_NOEXCEPT {
+bool uno_set_constraints_upper_bounds(uno_model* model, const double* constraints_upper_bounds) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (model == nullptr) {
          WARNING << "Please specify a valid model."  << std::endl;
@@ -842,7 +848,7 @@ bool uno_set_constraints_upper_bounds(void* model, const double* constraints_upp
    });
 }
 
-bool uno_set_constraint_lower_bound(void* model, uno_int constraint_index, double lower_bound) UNO_NOEXCEPT {
+bool uno_set_constraint_lower_bound(uno_model* model, uno_int constraint_index, double lower_bound) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (model == nullptr) {
          WARNING << "Please specify a valid model."  << std::endl;
@@ -860,7 +866,7 @@ bool uno_set_constraint_lower_bound(void* model, uno_int constraint_index, doubl
    });
 }
 
-bool uno_set_constraint_upper_bound(void* model, uno_int constraint_index, double upper_bound) UNO_NOEXCEPT {
+bool uno_set_constraint_upper_bound(uno_model* model, uno_int constraint_index, double upper_bound) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (model == nullptr) {
          WARNING << "Please specify a valid model."  << std::endl;
@@ -878,7 +884,7 @@ bool uno_set_constraint_upper_bound(void* model, uno_int constraint_index, doubl
    });
 }
 
-bool uno_set_jacobian_operator(void* model, uno_constraints_jacobian_operator_callback jacobian_operator) UNO_NOEXCEPT {
+bool uno_set_jacobian_operator(uno_model* model, uno_constraints_jacobian_operator_callback jacobian_operator) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (model == nullptr) {
          WARNING << "Please specify a valid model."  << std::endl;
@@ -890,7 +896,7 @@ bool uno_set_jacobian_operator(void* model, uno_constraints_jacobian_operator_ca
    });
 }
 
-bool uno_set_jacobian_transposed_operator(void* model, uno_constraints_jacobian_transposed_operator_callback jacobian_transposed_operator) UNO_NOEXCEPT {
+bool uno_set_jacobian_transposed_operator(uno_model* model, uno_constraints_jacobian_transposed_operator_callback jacobian_transposed_operator) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (model == nullptr) {
          WARNING << "Please specify a valid model."  << std::endl;
@@ -902,7 +908,7 @@ bool uno_set_jacobian_transposed_operator(void* model, uno_constraints_jacobian_
    });
 }
 
-bool uno_set_lagrangian_hessian(void* model, uno_int number_hessian_nonzeros, char hessian_triangular_part,
+bool uno_set_lagrangian_hessian(uno_model* model, uno_int number_hessian_nonzeros, char hessian_triangular_part,
       const uno_int* hessian_row_indices, const uno_int* hessian_column_indices, uno_lagrangian_hessian_callback lagrangian_hessian) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (number_hessian_nonzeros < 0) {
@@ -951,7 +957,7 @@ bool uno_set_lagrangian_hessian(void* model, uno_int number_hessian_nonzeros, ch
    });
 }
 
-bool uno_set_lagrangian_hessian_operator(void* model, uno_lagrangian_hessian_operator_callback lagrangian_hessian_operator) UNO_NOEXCEPT {
+bool uno_set_lagrangian_hessian_operator(uno_model* model, uno_lagrangian_hessian_operator_callback lagrangian_hessian_operator) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (model == nullptr) {
          WARNING << "Please specify a valid model."  << std::endl;
@@ -963,7 +969,7 @@ bool uno_set_lagrangian_hessian_operator(void* model, uno_lagrangian_hessian_ope
    });
 }
 
-bool uno_set_lagrangian_sign_convention(void* model, uno_int lagrangian_sign_convention) UNO_NOEXCEPT {
+bool uno_set_lagrangian_sign_convention(uno_model* model, uno_int lagrangian_sign_convention) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (lagrangian_sign_convention != UNO_MULTIPLIER_NEGATIVE && lagrangian_sign_convention != UNO_MULTIPLIER_POSITIVE) {
          WARNING << "Please specify a Lagrangian sign convention in {" << UNO_MULTIPLIER_NEGATIVE << ", " <<
@@ -980,7 +986,7 @@ bool uno_set_lagrangian_sign_convention(void* model, uno_int lagrangian_sign_con
    });
 }
 
-bool uno_set_user_data(void* model, void* user_data) UNO_NOEXCEPT {
+bool uno_set_user_data(uno_model* model, void* user_data) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (model == nullptr) {
          WARNING << "Please specify a valid model."  << std::endl;
@@ -992,7 +998,7 @@ bool uno_set_user_data(void* model, void* user_data) UNO_NOEXCEPT {
    });
 }
 
-bool uno_set_initial_primal_iterate_component(void* model, uno_int index, double initial_primal_component) UNO_NOEXCEPT {
+bool uno_set_initial_primal_iterate_component(uno_model* model, uno_int index, double initial_primal_component) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (model == nullptr) {
          WARNING << "Please specify a valid model."  << std::endl;
@@ -1009,7 +1015,7 @@ bool uno_set_initial_primal_iterate_component(void* model, uno_int index, double
    });
 }
 
-bool uno_set_initial_dual_iterate_component(void* model, uno_int index, double initial_dual_component) UNO_NOEXCEPT {
+bool uno_set_initial_dual_iterate_component(uno_model* model, uno_int index, double initial_dual_component) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (model == nullptr) {
          WARNING << "Please specify a valid model."  << std::endl;
@@ -1026,7 +1032,7 @@ bool uno_set_initial_dual_iterate_component(void* model, uno_int index, double i
    });
 }
 
-bool uno_set_initial_primal_iterate(void* model, const double* initial_primal_iterate) UNO_NOEXCEPT {
+bool uno_set_initial_primal_iterate(uno_model* model, const double* initial_primal_iterate) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (model == nullptr) {
          WARNING << "Please specify a valid model."  << std::endl;
@@ -1044,7 +1050,7 @@ bool uno_set_initial_primal_iterate(void* model, const double* initial_primal_it
    });
 }
 
-bool uno_set_initial_dual_iterate(void* model, const double* initial_dual_iterate) UNO_NOEXCEPT {
+bool uno_set_initial_dual_iterate(uno_model* model, const double* initial_dual_iterate) UNO_NOEXCEPT {
    return guard(false, [&]() -> bool {
       if (model == nullptr) {
          WARNING << "Please specify a valid model."  << std::endl;
@@ -1062,9 +1068,9 @@ bool uno_set_initial_dual_iterate(void* model, const double* initial_dual_iterat
    });
 }
 
-void* uno_create_solver() UNO_NOEXCEPT {
-   return guard(static_cast<void*>(nullptr), [&]() -> void* {
-      auto solver = std::make_unique<Solver>();
+uno_solver* uno_create_solver() UNO_NOEXCEPT {
+   return guard(static_cast<uno_solver*>(nullptr), [&]() -> uno_solver* {
+      auto solver = std::make_unique<uno_solver>();
       DefaultOptions::load(solver->default_options);
       return solver.release();
    });
@@ -1118,7 +1124,7 @@ namespace {
    // modifies a copy of the user options, then commits it: if any step fails, the options of the solver are unchanged
    // (called with the logger stream of the solver installed: see with_solver)
    template <typename Modifier>
-   uno_int modify_user_options(Solver& solver, Modifier&& modify) noexcept {
+   uno_int modify_user_options(uno_solver& solver, Modifier&& modify) noexcept {
       return guard_options([&]() {
          Options user_options = solver.user_options;
          modify(user_options);
@@ -1133,8 +1139,8 @@ namespace {
 
    // sets a particular option. "option_value_valid" is false for a null option value
    template <typename Setter>
-   uno_int set_user_option(void* solver, const char* option_name, bool option_value_valid, Setter&& setter) noexcept {
-      return with_solver(solver, UNO_OPTIONS_INVALID_ARGUMENT, [&](Solver& uno_solver) -> uno_int {
+   uno_int set_user_option(uno_solver* solver, const char* option_name, bool option_value_valid, Setter&& setter) noexcept {
+      return with_solver(solver, UNO_OPTIONS_INVALID_ARGUMENT, [&](uno_solver& solver_data) -> uno_int {
          if (option_name == nullptr) {
             report_error("Please specify a valid option name.");
             return UNO_OPTIONS_INVALID_ARGUMENT;
@@ -1143,38 +1149,38 @@ namespace {
             report_error("Please specify a valid option value.");
             return UNO_OPTIONS_INVALID_ARGUMENT;
          }
-         return modify_user_options(uno_solver, [&](Options& options) {
+         return modify_user_options(solver_data, [&](Options& options) {
             setter(options, read_c_string<OptionNotFound>(option_name, "option name"));
          });
       });
    }
 } // namespace
 
-uno_int uno_set_solver_integer_option(void* solver, const char* option_name, uno_int option_value) UNO_NOEXCEPT {
+uno_int uno_set_solver_integer_option(uno_solver* solver, const char* option_name, uno_int option_value) UNO_NOEXCEPT {
    return set_user_option(solver, option_name, true, [&](Options& options, const std::string& name) {
       options.set_integer(name, option_value);
    });
 }
 
-uno_int uno_set_solver_double_option(void* solver, const char* option_name, double option_value) UNO_NOEXCEPT {
+uno_int uno_set_solver_double_option(uno_solver* solver, const char* option_name, double option_value) UNO_NOEXCEPT {
    return set_user_option(solver, option_name, true, [&](Options& options, const std::string& name) {
       options.set_double(name, option_value);
    });
 }
 
-uno_int uno_set_solver_bool_option(void* solver, const char* option_name, bool option_value) UNO_NOEXCEPT {
+uno_int uno_set_solver_bool_option(uno_solver* solver, const char* option_name, bool option_value) UNO_NOEXCEPT {
    return set_user_option(solver, option_name, true, [&](Options& options, const std::string& name) {
       options.set_bool(name, option_value);
    });
 }
 
-uno_int uno_set_solver_string_option(void* solver, const char* option_name, const char* option_value) UNO_NOEXCEPT {
+uno_int uno_set_solver_string_option(uno_solver* solver, const char* option_name, const char* option_value) UNO_NOEXCEPT {
    return set_user_option(solver, option_name, option_value != nullptr, [&](Options& options, const std::string& name) {
       options.set_string(name, read_c_string<InvalidOptionValue>(option_value, "option value"));
    });
 }
 
-uno_int uno_get_solver_option_type(void* solver, const char* option_name) UNO_NOEXCEPT {
+uno_int uno_get_solver_option_type(const uno_solver* solver, const char* option_name) UNO_NOEXCEPT {
    if (solver == nullptr || option_name == nullptr) {
       return UNO_OPTION_TYPE_NOT_FOUND;
    }
@@ -1255,40 +1261,40 @@ void uno_options_destroy_iterator(uno_options_iterator* iterator) UNO_NOEXCEPT {
    *iterator = nullptr;
 }
 
-uno_int uno_load_solver_option_file(void* solver, const char* file_name) UNO_NOEXCEPT {
-   return with_solver(solver, UNO_OPTIONS_INVALID_ARGUMENT, [&](Solver& uno_solver) -> uno_int {
+uno_int uno_load_solver_option_file(uno_solver* solver, const char* file_name) UNO_NOEXCEPT {
+   return with_solver(solver, UNO_OPTIONS_INVALID_ARGUMENT, [&](uno_solver& solver_data) -> uno_int {
       if (file_name == nullptr) {
          report_error("Please specify a valid option file name.");
          return UNO_OPTIONS_INVALID_ARGUMENT;
       }
-      return modify_user_options(uno_solver, [&](Options& options) {
+      return modify_user_options(solver_data, [&](Options& options) {
          Options::load_option_file(options, read_c_string<InvalidOptionFile>(file_name, "option file name"));
       });
    });
 }
 
-uno_int uno_set_solver_preset(void* solver, const char* preset_name) UNO_NOEXCEPT {
-   return with_solver(solver, UNO_OPTIONS_INVALID_ARGUMENT, [&](Solver& uno_solver) -> uno_int {
+uno_int uno_set_solver_preset(uno_solver* solver, const char* preset_name) UNO_NOEXCEPT {
+   return with_solver(solver, UNO_OPTIONS_INVALID_ARGUMENT, [&](uno_solver& solver_data) -> uno_int {
       if (preset_name == nullptr) {
          report_error("Please specify a valid preset.");
          return UNO_OPTIONS_INVALID_ARGUMENT;
       }
-      return modify_user_options(uno_solver, [&](Options& options) {
+      return modify_user_options(solver_data, [&](Options& options) {
          options.set_string("preset", read_c_string<InvalidOptionValue>(preset_name, "preset name"));
       });
    });
 }
 
-bool uno_set_solver_callbacks(void* solver, uno_notify_acceptable_iterate_callback notify_acceptable_iterate_callback,
+bool uno_set_solver_callbacks(uno_solver* solver, uno_notify_acceptable_iterate_callback notify_acceptable_iterate_callback,
       uno_termination_callback termination_callback, void* user_data) UNO_NOEXCEPT {
-   return with_solver(solver, false, [&](Solver& uno_solver) -> bool {
-      if (uno_solver.optimizing) {
+   return with_solver(solver, false, [&](uno_solver& solver_data) -> bool {
+      if (solver_data.optimizing) {
          report_error("The callbacks of a solver cannot be replaced during its optimization.");
          return false;
       }
       return guard(false, [&]() -> bool {
          // replaces (and deletes) the previous callbacks
-         uno_solver.user_callbacks = std::make_unique<CUserCallbacks>(notify_acceptable_iterate_callback,
+         solver_data.user_callbacks = std::make_unique<CUserCallbacks>(notify_acceptable_iterate_callback,
             termination_callback, user_data);
          return true;
       });
@@ -1315,15 +1321,15 @@ bool uno_reset_logger_stream() UNO_NOEXCEPT {
    });
 }
 
-bool uno_set_solver_logger_stream_callback(void* solver, uno_logger_stream_callback logger_stream_callback,
+bool uno_set_solver_logger_stream_callback(uno_solver* solver, uno_logger_stream_callback logger_stream_callback,
       void* user_data) UNO_NOEXCEPT {
    if (solver == nullptr) {
       report_error("Please specify a valid solver.");
       return false;
    }
-   Solver& uno_solver = *static_cast<Solver*>(solver);
-   if (logger_stream_callback == nullptr || uno_solver.optimizing) {
-      const LoggerScope logger_scope = solver_logger_scope(uno_solver);
+   uno_solver& solver_data = *solver;
+   if (logger_stream_callback == nullptr || solver_data.optimizing) {
+      const LoggerScope logger_scope = solver_logger_scope(solver_data);
       // during the optimization, the stream in use would be destroyed
       report_error((logger_stream_callback == nullptr) ? "Please specify a valid logger stream callback." :
          "The logger stream of a solver cannot be replaced during its optimization.");
@@ -1332,39 +1338,39 @@ bool uno_set_solver_logger_stream_callback(void* solver, uno_logger_stream_callb
    // (no logger scope: the stream of the solver is replaced)
    return guard(false, [&]() -> bool {
       // replaces (and flushes and deletes) the previous stream
-      uno_solver.logger_stream = std::make_unique<COStream>(logger_stream_callback, user_data);
+      solver_data.logger_stream = std::make_unique<COStream>(logger_stream_callback, user_data);
       return true;
    });
 }
 
-bool uno_reset_solver_logger_stream(void* solver) UNO_NOEXCEPT {
+bool uno_reset_solver_logger_stream(uno_solver* solver) UNO_NOEXCEPT {
    if (solver == nullptr) {
       report_error("Please specify a valid solver.");
       return false;
    }
-   Solver& uno_solver = *static_cast<Solver*>(solver);
-   if (uno_solver.optimizing) {
+   uno_solver& solver_data = *solver;
+   if (solver_data.optimizing) {
       // the stream in use would be destroyed
-      const LoggerScope logger_scope = solver_logger_scope(uno_solver);
+      const LoggerScope logger_scope = solver_logger_scope(solver_data);
       report_error("The logger stream of a solver cannot be replaced during its optimization.");
       return false;
    }
    return guard(false, [&]() -> bool {
-      uno_solver.logger_stream.reset();
+      solver_data.logger_stream.reset();
       return true;
    });
 }
 
-uno_int uno_optimize(void* solver, void* model) UNO_NOEXCEPT {
+uno_int uno_optimize(uno_solver* solver, uno_model* model) UNO_NOEXCEPT {
    if (solver == nullptr) {
       report_error("Please specify a valid solver.");
       return UNO_OPTIMIZE_INVALID_ARGUMENT;
    }
-   Solver* uno_solver = static_cast<Solver*>(solver);
+   uno_solver* const solver_data = solver;
    // the output of the optimization goes to the logger stream of the solver (if any). The logger level set by the
    // options applies to this optimization only
-   const LoggerScope logger_scope = solver_logger_scope(*uno_solver);
-   if (uno_solver->optimizing) {
+   const LoggerScope logger_scope = solver_logger_scope(*solver_data);
+   if (solver_data->optimizing) {
       report_error("A solver cannot be used by another optimization during its optimization.");
       return UNO_OPTIMIZE_INVALID_ARGUMENT;
    }
@@ -1376,11 +1382,11 @@ uno_int uno_optimize(void* solver, void* model) UNO_NOEXCEPT {
       OptimizingFlag(const OptimizingFlag&) = delete;
       OptimizingFlag& operator=(const OptimizingFlag&) = delete;
    };
-   const OptimizingFlag optimizing_flag{uno_solver->optimizing};
+   const OptimizingFlag optimizing_flag{solver_data->optimizing};
    // the result of a previous optimization does not correspond to this optimization
-   uno_solver->result.reset();
-   uno_solver->options_consistent_with_solve = false;
-   uno_solver->solve_options = Options{};
+   solver_data->result.reset();
+   solver_data->options_consistent_with_solve = false;
+   solver_data->solve_options = Options{};
 
    if (model == nullptr) {
       report_error("Please specify a valid model.");
@@ -1400,30 +1406,30 @@ uno_int uno_optimize(void* solver, void* model) UNO_NOEXCEPT {
 
       // defaults -> preset -> user options
       failure_status = UNO_OPTIMIZE_INVALID_OPTIONS;
-      Options full_options = uno_solver->default_options;
-      const std::string preset = uno_solver->user_options.get_string_optional("preset").value_or(uno_solver->default_options.get_string("preset"));
+      Options full_options = solver_data->default_options;
+      const std::string preset = solver_data->user_options.get_string_optional("preset").value_or(solver_data->default_options.get_string("preset"));
       if (preset == "auto") {
          Presets::set(uno_model, full_options, preset);
       }
       else {
-         full_options.overwrite(uno_solver->preset_options);
+         full_options.overwrite(solver_data->preset_options);
       }
-      full_options.overwrite(uno_solver->user_options);
+      full_options.overwrite(solver_data->user_options);
 
       // resolve logger (restored at the end of the optimization)
       Logger::set_logger(full_options.get_string("logger"));
 
-      uno_solver->user_options.print("User options");
+      solver_data->user_options.print("User options");
 
       // solve the model. Uno::solve reports its errors in the result
       failure_status = UNO_OPTIMIZE_ERROR;
-      Result result = uno_solver->solver->solve(uno_model, full_options, *uno_solver->user_callbacks);
+      Result result = solver_data->solver->solve(uno_model, full_options, *solver_data->user_callbacks);
       // move the new result into uno_solver
-      uno_solver->result = std::make_unique<Result>(std::move(result));
+      solver_data->result = std::make_unique<Result>(std::move(result));
       // keep the options used by the solve, so that the getters can return them (including the values picked by the
       // "auto" preset)
-      uno_solver->solve_options = std::move(full_options);
-      uno_solver->options_consistent_with_solve = true;
+      solver_data->solve_options = std::move(full_options);
+      solver_data->options_consistent_with_solve = true;
       // flush the logger
       Logger::flush();
       return UNO_OPTIMIZE_SUCCESS;
@@ -1451,12 +1457,12 @@ namespace {
    // gets the value of an option of type "type": the value set by the user, otherwise by the preset, otherwise the default
    // value. "read" reads the value from a set of options that contains it
    template <typename T, typename Reader>
-   uno_int get_solver_option(void* solver, const char* option_name, T* option_value, OptionType type, Reader&& read) noexcept {
+   uno_int get_solver_option(const uno_solver* solver, const char* option_name, T* option_value, OptionType type, Reader&& read) noexcept {
       if (solver == nullptr) {
          report_error("Please specify a valid solver.");
          return UNO_OPTIONS_INVALID_ARGUMENT;
       }
-      const LoggerScope logger_scope = solver_logger_scope(*static_cast<const Solver*>(solver));
+      const LoggerScope logger_scope = solver_logger_scope(*solver);
       if (option_name == nullptr) {
          report_error("Please specify a valid option name.");
          return UNO_OPTIONS_INVALID_ARGUMENT;
@@ -1465,7 +1471,7 @@ namespace {
          report_error("Please specify a valid pointer to the option value.");
          return UNO_OPTIONS_INVALID_ARGUMENT;
       }
-      const Solver* uno_solver = static_cast<const Solver*>(solver);
+      const uno_solver* const solver_data = solver;
       uno_int status = UNO_OPTIONS_NOT_SET;
       const uno_int guard_status = guard_options([&]() {
          const std::string name = read_c_string<OptionNotFound>(option_name, "option name");
@@ -1475,9 +1481,9 @@ namespace {
          }
          // after a solve (and until the options are modified), the options used by the solve. Otherwise, the user
          // options, then the preset options, then the default options
-         const std::array<const Options*, 3> sources = uno_solver->options_consistent_with_solve ?
-            std::array<const Options*, 3>{&uno_solver->solve_options, nullptr, nullptr} :
-            std::array<const Options*, 3>{&uno_solver->user_options, &uno_solver->preset_options, &uno_solver->default_options};
+         const std::array<const Options*, 3> sources = solver_data->options_consistent_with_solve ?
+            std::array<const Options*, 3>{&solver_data->solve_options, nullptr, nullptr} :
+            std::array<const Options*, 3>{&solver_data->user_options, &solver_data->preset_options, &solver_data->default_options};
          for (const Options* options: sources) {
             if (options != nullptr && options->contains(name)) {
                *option_value = read(*options, name);
@@ -1490,24 +1496,24 @@ namespace {
    }
 } // namespace
 
-uno_int uno_get_solver_integer_option(void* solver, const char* option_name, uno_int* option_value) UNO_NOEXCEPT {
+uno_int uno_get_solver_integer_option(const uno_solver* solver, const char* option_name, uno_int* option_value) UNO_NOEXCEPT {
    return get_solver_option(solver, option_name, option_value, OptionType::INTEGER,
       [](const Options& options, const std::string& name) { return options.get_int(name); });
 }
 
-uno_int uno_get_solver_double_option(void* solver, const char* option_name, double* option_value) UNO_NOEXCEPT {
+uno_int uno_get_solver_double_option(const uno_solver* solver, const char* option_name, double* option_value) UNO_NOEXCEPT {
    return get_solver_option(solver, option_name, option_value, OptionType::DOUBLE,
       [](const Options& options, const std::string& name) { return options.get_double(name); });
 }
 
-uno_int uno_get_solver_bool_option(void* solver, const char* option_name, bool* option_value) UNO_NOEXCEPT {
+uno_int uno_get_solver_bool_option(const uno_solver* solver, const char* option_name, bool* option_value) UNO_NOEXCEPT {
    return get_solver_option(solver, option_name, option_value, OptionType::BOOL,
       [](const Options& options, const std::string& name) { return options.get_bool(name); });
 }
 
 namespace {
    // after a solve, the value of a string option overridden by the solver, otherwise nullptr
-   const char* find_option_override(const Solver& solver, const char* option_name) {
+   const char* find_option_override(const uno_solver& solver, const char* option_name) {
       if (solver.result != nullptr && solver.options_consistent_with_solve) {
          for (const auto& option_override: solver.result->option_overrides) {
             if (option_override.option_name == option_name) {
@@ -1519,14 +1525,14 @@ namespace {
    }
 } // namespace
 
-uno_int uno_get_solver_string_option(void* solver, const char* option_name, const char** option_value) UNO_NOEXCEPT {
+uno_int uno_get_solver_string_option(const uno_solver* solver, const char* option_name, const char** option_value) UNO_NOEXCEPT {
    // the pointer to the stored string (not a copy)
    const uno_int status = get_solver_option(solver, option_name, option_value, OptionType::STRING,
       [](const Options& options, const std::string& name) { return options.get_string(name).c_str(); });
    // after a solve, an option overridden by the solver has the value used by the solver. The arguments are valid (and
    // option_name has at most UNO_MAX_STRING_LENGTH characters) if the status is UNO_OPTIONS_SUCCESS or UNO_OPTIONS_NOT_SET
    if (status == UNO_OPTIONS_SUCCESS || status == UNO_OPTIONS_NOT_SET) {
-      if (const char* overridden_value = find_option_override(*static_cast<const Solver*>(solver), option_name)) {
+      if (const char* overridden_value = find_option_override(*solver, option_name)) {
          *option_value = overridden_value;
          return UNO_OPTIONS_SUCCESS;
       }
@@ -1538,7 +1544,7 @@ namespace {
    // checks the arguments and gets the result of the last optimization. If there is no result (e.g. before the first
    // optimization), returns UNO_RESULT_NOT_AVAILABLE without a message: this is a state, not an error
    // (called with the logger stream of the solver installed: see with_solver)
-   uno_int get_result(const Solver& solver, bool valid_output, const Result*& result) noexcept {
+   uno_int get_result(const uno_solver& solver, bool valid_output, const Result*& result) noexcept {
       if (!valid_output) {
          report_error("Please specify a valid pointer to the value.");
          return UNO_RESULT_INVALID_ARGUMENT;
@@ -1549,10 +1555,10 @@ namespace {
 
    // gets a member of the result of the last optimization
    template <typename T, typename Member>
-   uno_int get_result_value(void* solver, T* value, const Member Result::* member) noexcept {
-      return with_solver(solver, UNO_RESULT_INVALID_ARGUMENT, [&](const Solver& uno_solver) -> uno_int {
+   uno_int get_result_value(const uno_solver* solver, T* value, const Member Result::* member) noexcept {
+      return with_solver(solver, UNO_RESULT_INVALID_ARGUMENT, [&](const uno_solver& solver_data) -> uno_int {
          const Result* result{nullptr};
-         const uno_int status = get_result(uno_solver, value != nullptr, result);
+         const uno_int status = get_result(solver_data, value != nullptr, result);
          if (status == UNO_RESULT_SUCCESS) {
             *value = static_cast<T>(result->*member);
          }
@@ -1561,11 +1567,11 @@ namespace {
    }
 
    // gets one component of a vector of the result, whose size is "size"
-   uno_int get_result_component(void* solver, uno_int index, double* value, Vector<double> Result::* vector,
+   uno_int get_result_component(const uno_solver* solver, uno_int index, double* value, Vector<double> Result::* vector,
          const size_t Result::* size) noexcept {
-      return with_solver(solver, UNO_RESULT_INVALID_ARGUMENT, [&](const Solver& uno_solver) -> uno_int {
+      return with_solver(solver, UNO_RESULT_INVALID_ARGUMENT, [&](const uno_solver& solver_data) -> uno_int {
          const Result* result{nullptr};
-         const uno_int status = get_result(uno_solver, value != nullptr, result);
+         const uno_int status = get_result(solver_data, value != nullptr, result);
          if (status != UNO_RESULT_SUCCESS) {
             return status;
          }
@@ -1581,11 +1587,11 @@ namespace {
    }
 
    // copies a vector of the result, whose size is "size". A null pointer is allowed for an empty vector
-   uno_int get_result_vector(void* solver, double* values, Vector<double> Result::* vector,
+   uno_int get_result_vector(const uno_solver* solver, double* values, Vector<double> Result::* vector,
          const size_t Result::* size) noexcept {
-      return with_solver(solver, UNO_RESULT_INVALID_ARGUMENT, [&](const Solver& uno_solver) -> uno_int {
+      return with_solver(solver, UNO_RESULT_INVALID_ARGUMENT, [&](const uno_solver& solver_data) -> uno_int {
          const Result* result{nullptr};
-         const uno_int status = get_result(uno_solver, true, result);
+         const uno_int status = get_result(solver_data, true, result);
          if (status != UNO_RESULT_SUCCESS) {
             return status;
          }
@@ -1603,92 +1609,92 @@ namespace {
    }
 } // namespace
 
-uno_int uno_get_method_description(void* solver, const char** method_description) UNO_NOEXCEPT {
-   return with_solver(solver, UNO_RESULT_INVALID_ARGUMENT, [&](const Solver& uno_solver) -> uno_int {
+uno_int uno_get_method_description(const uno_solver* solver, const char** method_description) UNO_NOEXCEPT {
+   return with_solver(solver, UNO_RESULT_INVALID_ARGUMENT, [&](const uno_solver& solver_data) -> uno_int {
       const Result* result{nullptr};
-      const uno_int status = get_result(uno_solver, method_description != nullptr, result);
+      const uno_int status = get_result(solver_data, method_description != nullptr, result);
       if (status == UNO_RESULT_SUCCESS) {
          // built from the names of the components: shorter than UNO_MAX_STRING_LENGTH
-         *method_description = uno_solver.solver->get_method_description().c_str();
+         *method_description = solver_data.solver->get_method_description().c_str();
       }
       return status;
    });
 }
 
-uno_int uno_get_optimization_status(void* solver, uno_int* optimization_status) UNO_NOEXCEPT {
+uno_int uno_get_optimization_status(const uno_solver* solver, uno_int* optimization_status) UNO_NOEXCEPT {
    return get_result_value(solver, optimization_status, &Result::optimization_status);
 }
 
-uno_int uno_get_solution_status(void* solver, uno_int* solution_status) UNO_NOEXCEPT {
+uno_int uno_get_solution_status(const uno_solver* solver, uno_int* solution_status) UNO_NOEXCEPT {
    return get_result_value(solver, solution_status, &Result::solution_status);
 }
 
-uno_int uno_get_solution_objective(void* solver, double* solution_objective) UNO_NOEXCEPT {
+uno_int uno_get_solution_objective(const uno_solver* solver, double* solution_objective) UNO_NOEXCEPT {
    return get_result_value(solver, solution_objective, &Result::solution_objective);
 }
 
-uno_int uno_get_primal_solution_component(void* solver, uno_int index, double* primal_component) UNO_NOEXCEPT {
+uno_int uno_get_primal_solution_component(const uno_solver* solver, uno_int index, double* primal_component) UNO_NOEXCEPT {
    return get_result_component(solver, index, primal_component, &Result::primal_solution, &Result::number_variables);
 }
 
-uno_int uno_get_constraint_dual_solution_component(void* solver, uno_int index, double* constraint_dual_component) UNO_NOEXCEPT {
+uno_int uno_get_constraint_dual_solution_component(const uno_solver* solver, uno_int index, double* constraint_dual_component) UNO_NOEXCEPT {
    return get_result_component(solver, index, constraint_dual_component, &Result::constraint_dual_solution,
       &Result::number_constraints);
 }
 
-uno_int uno_get_lower_bound_dual_solution_component(void* solver, uno_int index, double* lower_bound_dual_component) UNO_NOEXCEPT {
+uno_int uno_get_lower_bound_dual_solution_component(const uno_solver* solver, uno_int index, double* lower_bound_dual_component) UNO_NOEXCEPT {
    return get_result_component(solver, index, lower_bound_dual_component, &Result::lower_bound_dual_solution,
       &Result::number_variables);
 }
 
-uno_int uno_get_upper_bound_dual_solution_component(void* solver, uno_int index, double* upper_bound_dual_component) UNO_NOEXCEPT {
+uno_int uno_get_upper_bound_dual_solution_component(const uno_solver* solver, uno_int index, double* upper_bound_dual_component) UNO_NOEXCEPT {
    return get_result_component(solver, index, upper_bound_dual_component, &Result::upper_bound_dual_solution,
       &Result::number_variables);
 }
 
-uno_int uno_get_primal_solution(void* solver, double* primal_solution) UNO_NOEXCEPT {
+uno_int uno_get_primal_solution(const uno_solver* solver, double* primal_solution) UNO_NOEXCEPT {
    return get_result_vector(solver, primal_solution, &Result::primal_solution, &Result::number_variables);
 }
 
-uno_int uno_get_constraint_dual_solution(void* solver, double* constraint_dual_solution) UNO_NOEXCEPT {
+uno_int uno_get_constraint_dual_solution(const uno_solver* solver, double* constraint_dual_solution) UNO_NOEXCEPT {
    return get_result_vector(solver, constraint_dual_solution, &Result::constraint_dual_solution,
       &Result::number_constraints);
 }
 
-uno_int uno_get_lower_bound_dual_solution(void* solver, double* lower_bound_dual_solution) UNO_NOEXCEPT {
+uno_int uno_get_lower_bound_dual_solution(const uno_solver* solver, double* lower_bound_dual_solution) UNO_NOEXCEPT {
    return get_result_vector(solver, lower_bound_dual_solution, &Result::lower_bound_dual_solution,
       &Result::number_variables);
 }
 
-uno_int uno_get_upper_bound_dual_solution(void* solver, double* upper_bound_dual_solution) UNO_NOEXCEPT {
+uno_int uno_get_upper_bound_dual_solution(const uno_solver* solver, double* upper_bound_dual_solution) UNO_NOEXCEPT {
    return get_result_vector(solver, upper_bound_dual_solution, &Result::upper_bound_dual_solution,
       &Result::number_variables);
 }
 
-uno_int uno_get_solution_constraints(void* solver, double* constraint_values) UNO_NOEXCEPT {
+uno_int uno_get_solution_constraints(const uno_solver* solver, double* constraint_values) UNO_NOEXCEPT {
    return get_result_vector(solver, constraint_values, &Result::constraint_values, &Result::number_constraints);
 }
 
-uno_int uno_get_solution_primal_feasibility(void* solver, double* primal_feasibility) UNO_NOEXCEPT {
+uno_int uno_get_solution_primal_feasibility(const uno_solver* solver, double* primal_feasibility) UNO_NOEXCEPT {
    return get_result_value(solver, primal_feasibility, &Result::solution_primal_feasibility);
 }
 
-uno_int uno_get_solution_stationarity(void* solver, double* stationarity) UNO_NOEXCEPT {
+uno_int uno_get_solution_stationarity(const uno_solver* solver, double* stationarity) UNO_NOEXCEPT {
    return get_result_value(solver, stationarity, &Result::solution_stationarity);
 }
 
-uno_int uno_get_solution_complementarity(void* solver, double* complementarity) UNO_NOEXCEPT {
+uno_int uno_get_solution_complementarity(const uno_solver* solver, double* complementarity) UNO_NOEXCEPT {
    return get_result_value(solver, complementarity, &Result::solution_complementarity);
 }
 
-uno_int uno_get_number_iterations(void* solver, uno_int* number_iterations) UNO_NOEXCEPT {
+uno_int uno_get_number_iterations(const uno_solver* solver, uno_int* number_iterations) UNO_NOEXCEPT {
    return get_result_value(solver, number_iterations, &Result::number_iterations);
 }
 
-uno_int uno_get_cpu_time(void* solver, double* cpu_time) UNO_NOEXCEPT {
-   return with_solver(solver, UNO_RESULT_INVALID_ARGUMENT, [&](const Solver& uno_solver) -> uno_int {
+uno_int uno_get_cpu_time(const uno_solver* solver, double* cpu_time) UNO_NOEXCEPT {
+   return with_solver(solver, UNO_RESULT_INVALID_ARGUMENT, [&](const uno_solver& solver_data) -> uno_int {
       const Result* result{nullptr};
-      const uno_int status = get_result(uno_solver, cpu_time != nullptr, result);
+      const uno_int status = get_result(solver_data, cpu_time != nullptr, result);
       if (status == UNO_RESULT_SUCCESS) {
          *cpu_time = result->timers.solve.get_duration();
       }
@@ -1696,36 +1702,36 @@ uno_int uno_get_cpu_time(void* solver, double* cpu_time) UNO_NOEXCEPT {
    });
 }
 
-uno_int uno_get_number_objective_evaluations(void* solver, uno_int* number_evaluations) UNO_NOEXCEPT {
+uno_int uno_get_number_objective_evaluations(const uno_solver* solver, uno_int* number_evaluations) UNO_NOEXCEPT {
    return get_result_value(solver, number_evaluations, &Result::number_objective_evaluations);
 }
 
-uno_int uno_get_number_constraint_evaluations(void* solver, uno_int* number_evaluations) UNO_NOEXCEPT {
+uno_int uno_get_number_constraint_evaluations(const uno_solver* solver, uno_int* number_evaluations) UNO_NOEXCEPT {
    return get_result_value(solver, number_evaluations, &Result::number_constraint_evaluations);
 }
 
-uno_int uno_get_number_objective_gradient_evaluations(void* solver, uno_int* number_evaluations) UNO_NOEXCEPT {
+uno_int uno_get_number_objective_gradient_evaluations(const uno_solver* solver, uno_int* number_evaluations) UNO_NOEXCEPT {
    return get_result_value(solver, number_evaluations, &Result::number_objective_gradient_evaluations);
 }
 
-uno_int uno_get_number_jacobian_evaluations(void* solver, uno_int* number_evaluations) UNO_NOEXCEPT {
+uno_int uno_get_number_jacobian_evaluations(const uno_solver* solver, uno_int* number_evaluations) UNO_NOEXCEPT {
    return get_result_value(solver, number_evaluations, &Result::number_jacobian_evaluations);
 }
 
-uno_int uno_get_number_hessian_evaluations(void* solver, uno_int* number_evaluations) UNO_NOEXCEPT {
+uno_int uno_get_number_hessian_evaluations(const uno_solver* solver, uno_int* number_evaluations) UNO_NOEXCEPT {
    return get_result_value(solver, number_evaluations, &Result::number_hessian_evaluations);
 }
 
-uno_int uno_get_number_subproblem_solved_evaluations(void* solver, uno_int* number_subproblems) UNO_NOEXCEPT {
+uno_int uno_get_number_subproblem_solved_evaluations(const uno_solver* solver, uno_int* number_subproblems) UNO_NOEXCEPT {
    return get_result_value(solver, number_subproblems, &Result::number_subproblems_solved);
 }
 
-void uno_destroy_model(void* model) UNO_NOEXCEPT {
+void uno_destroy_model(uno_model* model) UNO_NOEXCEPT {
    if (model != nullptr) {
-      delete static_cast<CUserModel*>(model);
+      delete model;
    }
 }
 
-void uno_destroy_solver(void* solver) UNO_NOEXCEPT {
-   delete static_cast<Solver*>(solver);
+void uno_destroy_solver(uno_solver* solver) UNO_NOEXCEPT {
+   delete solver;
 }
