@@ -65,8 +65,8 @@ namespace {
          EXPECT_EQ(uno_optimize(this->solver, this->model), UNO_OPTIMIZE_SUCCESS);
       }
 
-      void* const model;
-      void* const solver;
+      uno_model* const model;
+      uno_solver* const solver;
    };
 
    // captures the default logger stream for the lifetime of the object
@@ -106,7 +106,7 @@ TEST_F(CAPILogger, InvalidArgumentsAreRejected) {
    std::string output{};
    EXPECT_FALSE(uno_set_solver_logger_stream_callback(nullptr, append_to_string, &output));
    EXPECT_FALSE(uno_reset_solver_logger_stream(nullptr));
-   void* solver = uno_create_solver();
+   uno_solver* solver = uno_create_solver();
    ASSERT_NE(solver, nullptr);
    EXPECT_FALSE(uno_set_solver_logger_stream_callback(solver, nullptr, nullptr));
    EXPECT_TRUE(uno_reset_solver_logger_stream(solver));
@@ -262,7 +262,7 @@ namespace {
       auto* logger = static_cast<NestedSolverLogger*>(user_data);
       logger->output.append(buffer, static_cast<size_t>(length));
       if (logger->calls++ == 0) {
-         void* other_solver = uno_create_solver();
+         uno_solver* other_solver = uno_create_solver();
          uno_set_solver_integer_option(other_solver, "option_of_the_other_solver", 1);
          uno_destroy_solver(other_solver);
          uno_set_objective(nullptr, UNO_MINIMIZE, nullptr, nullptr); // "Please specify a valid model."
@@ -314,7 +314,7 @@ TEST_F(CAPILogger, AllWarningsOfTheSolverFunctionsGoToItsStream) {
 namespace {
    // tries to replace the logger stream and the callbacks of the solver during its optimization
    struct Replacement {
-      void* solver{nullptr};
+      uno_solver* solver{nullptr};
       std::string other_output{};
       size_t calls{0};
       bool set_stream{true};
