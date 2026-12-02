@@ -69,6 +69,8 @@ namespace uno {
             DEBUG << "Update was skipped " << this->max_skips_before_reset << " consecutive times, resetting the limited memory\n";
             this->number_entries_in_memory = 0;
             this->consecutive_skips = 0;
+            this->delta = this->compute_reset_delta(sTy);
+            DEBUG << "Identity multiple after the reset: " << this->delta << '\n';
             // nothing to recompute: an empty memory yields Bk = δ I
             this->hessian_recomputation_required = false;
          }
@@ -173,6 +175,7 @@ namespace uno {
 
       /* update the initial Hessian approximation δ I (from the newest entry, which is never dropped below) */
       this->delta = this->compute_delta();
+      this->delta_estimated = true;
       DEBUG << "Initial identity multiple: " << this->delta << "\n";
 
       // M = L D⁻¹ Lᵀ + δ Sᵀ S is positive definite in exact arithmetic when S has full column rank, but is (numerically)
@@ -286,6 +289,36 @@ namespace uno {
          this->latest_y[variable_index] = theta * this->latest_y[variable_index] + (1. - theta) * this->Bs[variable_index];
       }
       return dot(this->latest_s, this->latest_y);
+   }
+
+   // δ of the initial approximation Bk = δ I after a reset of the memory. The latest (rejected) pair carries the only
+   // up-to-date curvature information along s, whose magnitude is |sᵀy| / sᵀs:
+   // - if no pair was ever accepted, δ is still its arbitrary initial value: the magnitude is the only scale information;
+   // - negligible curvature along s (|cos(s, y)| ≤ ε^(1/4), i.e. y nearly orthogonal to s), e.g. bilinear terms whose
+   //   other factor sits at a bound: δ is lowered to the magnitude (down to its lower bound), instead of freezing at a
+   //   stale value that dictates the step lengths for as long as the updates are skipped;
+   // - genuine negative curvature: it says nothing about the positive curvature that Bk models, and δ (estimated from
+   //   accepted pairs) is kept. Raising δ stiffens Bk and shortens the steps, lowering it lengthens the steps where the
+   //   problem is nonconvex.
+   // The threshold ε^(1/4) lies halfway (on a log scale) between the tolerance √ε of the acceptance test and 1.
+   // Bk stays positive definite and bounded (δ is safeguarded), as the global convergence theory requires. A non-finite
+   // pair carries no information: δ is unchanged
+   double LBFGSHessian::compute_reset_delta(double sTy) const {
+      const double sTs = dot(this->latest_s, this->latest_s);
+      const double norm_y = norm_2(this->latest_y);
+      const double norm_product = std::sqrt(sTs) * norm_y;
+      if (!std::isfinite(sTy) || !std::isfinite(norm_product) || sTs == 0.) {
+         return this->delta;
+      }
+      const double curvature_magnitude = std::max(this->delta_lower_bound, std::min(this->delta_upper_bound, std::abs(sTy)/sTs));
+      if (!this->delta_estimated) {
+         return curvature_magnitude;
+      }
+      const double negligible_curvature_threshold = std::sqrt(std::sqrt(std::numeric_limits<double>::epsilon()));
+      if (std::abs(sTy) <= negligible_curvature_threshold * norm_product) {
+         return std::min(this->delta, curvature_magnitude);
+      }
+      return this->delta;
    }
 
    // compute (guarded) δ = sᵀy / sᵀs at the newest (last) entry
