@@ -770,12 +770,12 @@ end interface
 !---------------------------------------------
 interface
    function uno_set_logger_stream_callback(logger_stream_callback, user_data) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_logger_stream_callback")
-      import :: c_funptr, c_ptr, c_bool
+      import :: c_funptr, c_ptr, uno_int
       type(c_funptr), value :: logger_stream_callback
       type(c_ptr), value :: user_data
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_logger_stream_callback
 end interface
 
@@ -784,10 +784,10 @@ end interface
 !---------------------------------------------
 interface
    function uno_reset_logger_stream() &
-      result(success) &
+      result(status) &
       bind(C, name="uno_reset_logger_stream")
-      import :: c_bool
-      logical(c_bool) :: success
+      import :: uno_int
+      integer(uno_int) :: status
    end function uno_reset_logger_stream
 end interface
 
@@ -797,13 +797,13 @@ end interface
 interface
    function uno_set_solver_logger_stream_callback(solver, logger_stream_callback, &
                                                   user_data) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_set_solver_logger_stream_callback")
-      import :: c_ptr, c_funptr, c_bool
+      import :: c_ptr, c_funptr, uno_int
       type(c_ptr), value :: solver
       type(c_funptr), value :: logger_stream_callback
       type(c_ptr), value :: user_data
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_set_solver_logger_stream_callback
 end interface
 
@@ -812,11 +812,11 @@ end interface
 !---------------------------------------------
 interface
    function uno_reset_solver_logger_stream(solver) &
-      result(success) &
+      result(status) &
       bind(C, name="uno_reset_solver_logger_stream")
-      import :: c_ptr, c_bool
+      import :: c_ptr, uno_int
       type(c_ptr), value :: solver
-      logical(c_bool) :: success
+      integer(uno_int) :: status
    end function uno_reset_solver_logger_stream
 end interface
 

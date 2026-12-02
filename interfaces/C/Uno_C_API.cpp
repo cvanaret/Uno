@@ -1325,63 +1325,67 @@ uno_int uno_set_solver_callbacks(uno_solver* solver, uno_notify_acceptable_itera
    });
 }
 
-bool uno_set_logger_stream_callback(uno_logger_stream_callback logger_stream_callback, void* user_data) UNO_NOEXCEPT {
-   return guard(false, [&]() -> bool {
+uno_int uno_set_logger_stream_callback(uno_logger_stream_callback logger_stream_callback, void* user_data) UNO_NOEXCEPT {
+   return guard(UNO_SOLVER_ERROR, [&]() -> uno_int {
       // the logger never refers to a deleted stream
       COStream* stream = new COStream(logger_stream_callback, user_data);
       Logger::set_stream(*stream);
       delete c_ostream;
       c_ostream = stream;
-      return true;
+      return UNO_SOLVER_SUCCESS;
    });
 }
 
-bool uno_reset_logger_stream() UNO_NOEXCEPT {
-   return guard(false, [&]() -> bool {
+uno_int uno_reset_logger_stream() UNO_NOEXCEPT {
+   return guard(UNO_SOLVER_ERROR, [&]() -> uno_int {
       Logger::set_stream(std::cout);
       delete c_ostream;
       c_ostream = nullptr;
-      return true;
+      return UNO_SOLVER_SUCCESS;
    });
 }
 
-bool uno_set_solver_logger_stream_callback(uno_solver* solver, uno_logger_stream_callback logger_stream_callback,
+uno_int uno_set_solver_logger_stream_callback(uno_solver* solver, uno_logger_stream_callback logger_stream_callback,
       void* user_data) UNO_NOEXCEPT {
    if (solver == nullptr) {
       report_error("Please specify a valid solver.");
-      return false;
+      return UNO_SOLVER_INVALID_ARGUMENT;
    }
    uno_solver& solver_data = *solver;
-   if (logger_stream_callback == nullptr || solver_data.optimizing) {
+   if (logger_stream_callback == nullptr) {
       const LoggerScope logger_scope = solver_logger_scope(solver_data);
+      report_error("Please specify a valid logger stream callback.");
+      return UNO_SOLVER_INVALID_ARGUMENT;
+   }
+   if (solver_data.optimizing) {
       // during the optimization, the stream in use would be destroyed
-      report_error((logger_stream_callback == nullptr) ? "Please specify a valid logger stream callback." :
-         "The logger stream of a solver cannot be replaced during its optimization.");
-      return false;
+      const LoggerScope logger_scope = solver_logger_scope(solver_data);
+      report_error("The logger stream of a solver cannot be replaced during its optimization.");
+      return UNO_SOLVER_ERROR;
    }
    // (no logger scope: the stream of the solver is replaced)
-   return guard(false, [&]() -> bool {
+   return guard(UNO_SOLVER_ERROR, [&]() -> uno_int {
       // replaces (and flushes and deletes) the previous stream
       solver_data.logger_stream = std::make_unique<COStream>(logger_stream_callback, user_data);
-      return true;
+      return UNO_SOLVER_SUCCESS;
    });
 }
 
-bool uno_reset_solver_logger_stream(uno_solver* solver) UNO_NOEXCEPT {
+uno_int uno_reset_solver_logger_stream(uno_solver* solver) UNO_NOEXCEPT {
    if (solver == nullptr) {
       report_error("Please specify a valid solver.");
-      return false;
+      return UNO_SOLVER_INVALID_ARGUMENT;
    }
    uno_solver& solver_data = *solver;
    if (solver_data.optimizing) {
       // the stream in use would be destroyed
       const LoggerScope logger_scope = solver_logger_scope(solver_data);
       report_error("The logger stream of a solver cannot be replaced during its optimization.");
-      return false;
+      return UNO_SOLVER_ERROR;
    }
-   return guard(false, [&]() -> bool {
+   return guard(UNO_SOLVER_ERROR, [&]() -> uno_int {
       solver_data.logger_stream.reset();
-      return true;
+      return UNO_SOLVER_SUCCESS;
    });
 }
 
