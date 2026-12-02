@@ -171,8 +171,17 @@ if [[ "$OS" != "w64-mingw32" || "${UNO_TOOLCHAIN:-mingw}" == "mingw" ]]; then
 	PREFIX_W="$(towin "${BUILD_ROOT}/install")"
 	BLAS_W="$(towin "${PWD}/lib/libblas.a")"
 
+	# Do not inherit a toolchain file from the CMAKE_TOOLCHAIN_FILE environment variable (honored by
+	# CMake >= 3.21): the consuming workflow's toolchain may inject linker flags meant for the final
+	# link (e.g. -lgfortran) that break CMake's compiler checks here, and are useless for a static
+	# library. The compilers are pinned explicitly above. A toolchain file can still be passed
+	# deliberately through UNO_HIGHS_TOOLCHAIN_FILE.
+	if [[ -n "${UNO_HIGHS_TOOLCHAIN_FILE:-}" ]]; then
+		PLATFORM_FLAGS+=(-DCMAKE_TOOLCHAIN_FILE="$(towin "$UNO_HIGHS_TOOLCHAIN_FILE")")
+	fi
+
 	# build
-	cmake -S "$SRC_W" -B "$BLD_W" \
+	env -u CMAKE_TOOLCHAIN_FILE cmake -S "$SRC_W" -B "$BLD_W" \
 		"${GEN_FLAGS[@]}" \
 		"${PLATFORM_FLAGS[@]}" \
 		-DCMAKE_INSTALL_PREFIX="$PREFIX_W" \
