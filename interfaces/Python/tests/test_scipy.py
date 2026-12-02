@@ -1417,8 +1417,11 @@ def test_filterslp_linear_problem():
         # depends on the platform (with BQPD, the run may stagnate around a stationarity residual of 1e-8)
         ("default", 1e-5, 1e-4),
         # with HiGHS's default feasibility tolerances (1e-7) instead of Uno's HiGHS_feasibility_tolerance, the
-        # stationarity residual levelled off around 5e-6
-        ("HIGHS", 1e-8, 1e-6),
+        # stationarity residual levelled off around 5e-6 (the run fails at tol=1e-6). Not tighter: once the constraint
+        # violation of the iterates drops below HiGHS's feasibility tolerance, the LPs are degenerate and HiGHS may
+        # return a vertex where the linearized constraint is inactive (zero multiplier); from HiGHS 1.16.1, this
+        # stalls the run around a stationarity residual of 7e-8
+        ("HIGHS", 1e-6, 1e-6),
     ],
 )
 def test_filterslp_nonlinear_constraint(kind, lp_solver, tol, atol):
