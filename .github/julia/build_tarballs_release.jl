@@ -16,9 +16,9 @@ sources = [
     # MUMPS v5.9.1
     ArchiveSource("https://mumps-solver.org/MUMPS_5.9.1.tar.gz",
                   "659c9b57646b5a003ac618baa1faf9dd2044e46c732b3daaccbc7158003e1b46"),
-    # HiGHS v1.16.0
+    # HiGHS v1.16.1 prerelease
     GitSource("https://github.com/ERGO-Code/HiGHS.git",
-              "f3f113d230429a8c0014b12ab0dd1a3847e58c55"),
+              "86ccaf04269d4be887eb3636b7f51dae97ec690e"),
     # Hwloc v2.13.0
     ArchiveSource("https://download.open-mpi.org/release/hwloc/v2.13/hwloc-2.13.0.tar.bz2",
                   "52e936afb6ebd80f171f763fcf14f7b1f5ce98b125af5dd2f328b873b1fd0dab"),

@@ -49,7 +49,7 @@ tar -xzf UnoUtils.tar.gz
 pwd
 
 # on MinGW, compile HiGHS on the fly and replace that of UnoUtils
-if [[ "$OS" == "w64-mingw32" && "${UNO_TOOLCHAIN:-mingw}" == "mingw" ]]; then
+if true || [[ "$OS" == "w64-mingw32" && "${UNO_TOOLCHAIN:-mingw}" == "mingw" ]]; then
 	# delete UnoUtils' HiGHS
 	rm -rf lib/libhighs* include/highs include/Highs*.h bin/highs*
 
@@ -75,8 +75,10 @@ if [[ "$OS" == "w64-mingw32" && "${UNO_TOOLCHAIN:-mingw}" == "mingw" ]]; then
 	# fetch HiGHS source
 	BUILD_ROOT="$(mktemp -d)"
 	mkdir "${BUILD_ROOT}/HiGHS"
-	VERSION="v1.16.0"
-	ASSET_URL="https://github.com/ERGO-Code/HiGHS/archive/refs/tags/${VERSION}.tar.gz"
+	COMMIT="86ccaf04269d4be887eb3636b7f51dae97ec690e"
+	ASSET_URL="https://github.com/ERGO-Code/HiGHS/archive/${COMMIT}.tar.gz"
+	#VERSION="v1.16.0"
+	#ASSET_URL="https://github.com/ERGO-Code/HiGHS/archive/refs/tags/${VERSION}.tar.gz"
 	echo "Downloading: ${ASSET_URL}"
 	curl -fL -o "${BUILD_ROOT}/HiGHS-src.tar.gz" "$ASSET_URL"
 	tar -xzf "${BUILD_ROOT}/HiGHS-src.tar.gz" -C "${BUILD_ROOT}/HiGHS" --strip-components=1
