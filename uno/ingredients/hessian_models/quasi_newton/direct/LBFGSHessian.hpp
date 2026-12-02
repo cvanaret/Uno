@@ -36,6 +36,8 @@ namespace uno {
       [[nodiscard]] size_t get_correction_rank() const override;
       [[nodiscard]] View<const double> get_correction_column(size_t column_index) const override;
       [[nodiscard]] double get_correction_column_scaling(size_t column_index) const override;
+      void add_correction_matrix_vector_product(View<const double> vector, View<double> result,
+         View<double> coefficients) const override;
 
    protected:
       DenseMatrix<double> L; // strictly lower triangular
@@ -47,6 +49,7 @@ namespace uno {
       // Hessian representation: Bk = B0 - U Uᵀ + V Vᵀ where B0 = δ I
       DenseMatrix<double> U;
       DenseMatrix<double> V;
+      Vector<double> product_coefficients;
       size_t consecutive_skips{0};
       // whether δ was ever computed from an accepted pair (otherwise, it is still its initial value)
       bool delta_estimated{false};

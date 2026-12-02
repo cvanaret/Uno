@@ -31,6 +31,8 @@ namespace uno {
       [[nodiscard]] size_t get_correction_rank() const override;
       [[nodiscard]] View<const double> get_correction_column(size_t column_index) const override;
       [[nodiscard]] double get_correction_column_scaling(size_t column_index) const override;
+      void add_correction_matrix_vector_product(View<const double> vector, View<double> result,
+         View<double> coefficients) const override;
 
    protected:
       const double pivot_max_magnitude;
@@ -39,6 +41,7 @@ namespace uno {
       // Hessian representation: Bk = B0 + U P⁻¹ Uᵀ where B0 = delta I
       DenseMatrix<double> U;
       std::vector<double> correction_scaling; // the diagonal P of the factorization, updated only on a committed update
+      Vector<double> product_coefficients;
 
       void shift_memory_entries() override;
       void recompute_hessian_representation() override;

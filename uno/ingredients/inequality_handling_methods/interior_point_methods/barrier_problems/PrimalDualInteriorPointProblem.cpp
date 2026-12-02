@@ -13,6 +13,7 @@
 #include "ingredients/subproblem/SymbolicNewtonSystem.hpp"
 #include "../InteriorPointParameters.hpp"
 #include "ingredients/hessian_models/HessianModel.hpp"
+#include "linear_algebra/CompensatedSum.hpp"
 #include "linear_algebra/SparseVector.hpp"
 #include "linear_algebra/View.hpp"
 #include "model/Model.hpp"
@@ -775,7 +776,9 @@ namespace uno {
       }
 
       // add the contribution of the barrier terms
+      // Long sums must retain reductions at the precision used by the line search.
       double barrier_terms = 0.;
+      double correction = 0.;
       for (size_t variable_index: Range(this->number_variables)) {
          if (is_finite(this->variables_lower_bounds[variable_index])) {
             const double distance = iterate.primals[variable_index] - this->variables_lower_bounds[variable_index];
@@ -783,10 +786,10 @@ namespace uno {
                iterate.progress.auxiliary = Inf;
                return;
             }
-            barrier_terms -= std::log(distance);
+            compensated_add(barrier_terms, correction, -std::log(distance));
             if (is_infinite(this->variables_upper_bounds[variable_index])) {
                // damping
-               barrier_terms += this->parameters.damping_factor*distance;
+               compensated_add(barrier_terms, correction, this->parameters.damping_factor*distance);
             }
          }
          if (is_finite(this->variables_upper_bounds[variable_index])) {
@@ -795,14 +798,14 @@ namespace uno {
                iterate.progress.auxiliary = Inf;
                return;
             }
-            barrier_terms -= std::log(distance);
+            compensated_add(barrier_terms, correction, -std::log(distance));
             if (is_infinite(this->variables_lower_bounds[variable_index])) {
                // damping
-               barrier_terms += this->parameters.damping_factor*distance;
+               compensated_add(barrier_terms, correction, this->parameters.damping_factor*distance);
             }
          }
       }
-      barrier_terms *= this->barrier_parameter;
+      barrier_terms = (barrier_terms + correction) * this->barrier_parameter;
       if (std::isnan(barrier_terms)) {
          throw std::runtime_error("The auxiliary measure is not an number");
       }
@@ -977,24 +980,27 @@ namespace uno {
    double PrimalDualInteriorPointProblem::compute_barrier_term_directional_derivative(const Iterate& current_iterate,
          const Vector<double>& primal_direction) const {
       double directional_derivative = 0.;
+      double correction = 0.;
       for (size_t variable_index: Range(this->number_variables)) {
          if (is_finite(this->variables_lower_bounds[variable_index])) {
-            directional_derivative += -this->barrier_parameter / (current_iterate.primals[variable_index] -
-               this->variables_lower_bounds[variable_index]) * primal_direction[variable_index];
+            compensated_add(directional_derivative, correction, -this->barrier_parameter /
+               (current_iterate.primals[variable_index] - this->variables_lower_bounds[variable_index]) * primal_direction[variable_index]);
             if (is_infinite(this->variables_upper_bounds[variable_index])) {
                // damping
-               directional_derivative += this->parameters.damping_factor * this->barrier_parameter * primal_direction[variable_index];
+               compensated_add(directional_derivative, correction,
+                  this->parameters.damping_factor * this->barrier_parameter * primal_direction[variable_index]);
             }
          }
          if (is_finite(this->variables_upper_bounds[variable_index])) {
-            directional_derivative += -this->barrier_parameter / (current_iterate.primals[variable_index] -
-               this->variables_upper_bounds[variable_index]) * primal_direction[variable_index];
+            compensated_add(directional_derivative, correction, -this->barrier_parameter /
+               (current_iterate.primals[variable_index] - this->variables_upper_bounds[variable_index]) * primal_direction[variable_index]);
             if (is_infinite(this->variables_lower_bounds[variable_index])) {
                // damping
-               directional_derivative -= this->parameters.damping_factor * this->barrier_parameter * primal_direction[variable_index];
+               compensated_add(directional_derivative, correction,
+                  -(this->parameters.damping_factor * this->barrier_parameter * primal_direction[variable_index]));
             }
          }
       }
-      return directional_derivative;
+      return directional_derivative + correction;
    }
 } // namespace

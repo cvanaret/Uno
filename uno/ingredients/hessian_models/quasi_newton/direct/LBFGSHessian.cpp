@@ -32,6 +32,7 @@ namespace uno {
          M_diagonal(this->memory_size),
          U(this->model.number_variables, this->memory_size),
          V(this->model.number_variables, this->memory_size),
+         product_coefficients(2 * this->memory_size),
          max_skips_before_reset(options.get_unsigned_int("LBFGS_max_skips_before_reset")),
          damping_threshold(options.get_double("LBFGS_damping_threshold")),
          Bs(0 < this->damping_threshold ? this->model.number_variables : 0) {
@@ -114,22 +115,24 @@ namespace uno {
          result[variable_index] = this->delta * vector[variable_index];
       }
 
-      // rank-2 contribution
-      // (U, V) in R^{n x m}
-      // work on each column of U (Uᵀ v)
-      for (size_t column_index: Range(this->number_entries_in_memory)) {
-         const auto current_U_column = this->U.column(column_index);
-         const double U_coefficient = -dot(current_U_column, view(vector.data(), this->model.number_variables)); // minus sign for U
-         // result += coefficient * current_column
-         blas1::add(this->model.number_variables, U_coefficient, current_U_column.data(), result.data());
-      }
-      // work on each column of V (Vᵀ v)
-      for (size_t column_index: Range(this->number_entries_in_memory)) {
-         const auto current_V_column = this->V.column(column_index);
-         const double V_coefficient = dot(current_V_column, view(vector.data(), this->model.number_variables)); // plus sign for V
-         // result += coefficient * current_column
-         blas1::add(this->model.number_variables, V_coefficient, current_V_column.data(), result.data());
-      }
+      this->add_correction_matrix_vector_product(vector, result, this->product_coefficients.view());
+   }
+
+   void LBFGSHessian::add_correction_matrix_vector_product(View<const double> vector, View<double> result,
+         View<double> coefficients) const {
+      const size_t n = this->model.number_variables;
+      const size_t m = this->number_entries_in_memory;
+      assert(2 * m <= coefficients.size());
+      assert(n <= vector.size() && n <= result.size());
+      if (m == 0) return;
+
+      double* const U_coefficients = coefficients.data();
+      double* const V_coefficients = coefficients.data() + m;
+      // Both projections must precede the output updates because vector and result may overlap.
+      blas2::matrix_vector_product('T', n, m, 1., this->U.data(), this->U.leading_dimension, vector.data(), 0., U_coefficients);
+      blas2::matrix_vector_product('T', n, m, 1., this->V.data(), this->V.leading_dimension, vector.data(), 0., V_coefficients);
+      blas2::matrix_vector_product('N', n, m, -1., this->U.data(), this->U.leading_dimension, U_coefficients, 1., result.data());
+      blas2::matrix_vector_product('N', n, m, 1., this->V.data(), this->V.leading_dimension, V_coefficients, 1., result.data());
    }
 
    size_t LBFGSHessian::get_correction_rank() const {

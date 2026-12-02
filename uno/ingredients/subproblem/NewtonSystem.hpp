@@ -56,7 +56,9 @@ namespace uno {
          View<double> uncondensed_solution) const = 0;
       // on entry, the condensed entries of product contain the product of the kept block (condensed matrix without the
       // Schur complement) with the condensed entries of vector; on exit, product is the uncondensed product
-      virtual void complete_uncondensed_product(View<const double> vector, View<double> product) const = 0;
+      // Optional compensation carries the summation error from the kept block; it has uncondensed_dimension() entries.
+      virtual void complete_uncondensed_product(View<const double> vector, View<double> product,
+         View<double> compensation = {}) const = 0;
    };
 } // namespace
 
