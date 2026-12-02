@@ -48,6 +48,8 @@ namespace uno {
       DenseMatrix<double> U;
       DenseMatrix<double> V;
       size_t consecutive_skips{0};
+      // whether δ was ever computed from an accepted pair (otherwise, it is still its initial value)
+      bool delta_estimated{false};
       const size_t max_skips_before_reset;
       // Powell damping (Procedure 18.2 in Nocedal & Wright): when sᵀy < damping_threshold sᵀBs, y is replaced by
       // θ y + (1 - θ) B s with θ such that sᵀy = damping_threshold sᵀBs > 0 (0: no damping)
