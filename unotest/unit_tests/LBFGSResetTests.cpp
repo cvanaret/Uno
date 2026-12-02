@@ -47,24 +47,42 @@ namespace {
       EXPECT_EQ(product[1], 0.);
       return product[0];
    }
+
+   // product with the current approximation (forces the recomputation of the representation, hence of δ)
+   void multiply(LBFGSHessian& hessian) {
+      const Vector<double> vector{1., 0.};
+      Vector<double> product(2);
+      hessian.compute_hessian_vector_product({}, vector.view(), 1., Vector<double>(1), product.view());
+   }
+
+   // an accepted pair with curvature 3 (δ = 3 once the representation is recomputed), then two consecutive pairs with
+   // curvature 1 - λ that are skipped: the memory is reset
+   double delta_after_reset(double multiplier) {
+      const auto model = quadratic_model();
+      Options options;
+      DefaultOptions::load(options);
+      EXPECT_EQ(options.get_unsigned_int("LBFGS_max_skips_before_reset"), 2u);
+      LBFGSHessian hessian(model, 1., options);
+      Statistics statistics;
+      hessian.initialize_statistics(statistics);
+      notify_pair(hessian, statistics, model, -2.); // curvature 3: accepted
+      multiply(hessian);
+      EXPECT_EQ(hessian.get_correction_rank(), 2u);
+      notify_pair(hessian, statistics, model, multiplier); // skipped
+      EXPECT_EQ(hessian.get_correction_rank(), 2u);
+      notify_pair(hessian, statistics, model, multiplier); // skipped again: reset
+      return identity_multiple(hessian);
+   }
 } // namespace
 
-// after consecutive skips, the memory is reset and Bk = δ I. δ must not be the (stale) value of the dropped memory: it is
-// the magnitude of the curvature observed along the latest pair, here sᵀy / sᵀs = -7
-TEST(LBFGSReset, ResetUsesCurvatureMagnitudeOfLatestPair) {
-   const auto model = quadratic_model();
-   Options options;
-   DefaultOptions::load(options);
-   ASSERT_EQ(options.get_unsigned_int("LBFGS_max_skips_before_reset"), 2u);
-   LBFGSHessian hessian(model, 1., options);
-   Statistics statistics;
-   hessian.initialize_statistics(statistics);
-   notify_pair(hessian, statistics, model, -2.); // curvature 3: accepted
-   EXPECT_EQ(hessian.get_correction_rank(), 2u);
-   notify_pair(hessian, statistics, model, 8.); // curvature -7: skipped
-   EXPECT_EQ(hessian.get_correction_rank(), 2u);
-   notify_pair(hessian, statistics, model, 8.); // skipped again: reset
-   EXPECT_DOUBLE_EQ(identity_multiple(hessian), 7.);
+// a reset after strong negative curvature (sᵀy / sᵀs = -7) must not stiffen Bk = δ I: δ keeps its value (3)
+TEST(LBFGSReset, ResetDoesNotIncreaseDeltaAfterNegativeCurvature) {
+   EXPECT_DOUBLE_EQ(delta_after_reset(8.), 3.);
+}
+
+// a reset after weak curvature (sᵀy / sᵀs = -0.5) lowers δ to its magnitude
+TEST(LBFGSReset, ResetLowersDeltaToWeakCurvatureMagnitude) {
+   EXPECT_DOUBLE_EQ(delta_after_reset(1.5), 0.5);
 }
 
 // no curvature along the latest pair (e.g. bilinear terms whose other factor sits at a bound): δ is the lower bound

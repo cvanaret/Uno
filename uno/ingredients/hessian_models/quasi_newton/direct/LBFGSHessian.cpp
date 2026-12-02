@@ -290,20 +290,21 @@ namespace uno {
       return dot(this->latest_s, this->latest_y);
    }
 
-   // δ of the initial approximation Bk = δ I after a reset of the memory. δ is otherwise computed from the newest entry of
-   // the memory, which no longer exists: keeping its value would make Bk depend on a stale (and arbitrary) pair, whereas
-   // the latest (rejected) pair carries the only up-to-date curvature information. Its Rayleigh quotient sᵀy / sᵀs is
-   // nonpositive or negligible (the pair was rejected), so its magnitude |sᵀy| / sᵀs is used: δ I convexifies the observed
-   // curvature (as the absolute value of a negative eigenvalue in saddle-free Newton methods), and δ hits its lower bound
-   // when no curvature is observed along s (e.g. bilinear terms whose other factor sits at a bound). Bk stays positive
-   // definite and bounded (δ is safeguarded), as the global convergence theory requires. A non-finite pair carries no
-   // information: δ is unchanged
+   // δ of the initial approximation Bk = δ I after a reset of the memory. The latest (rejected) pair carries the only
+   // up-to-date curvature information along s: its Rayleigh quotient sᵀy / sᵀs is nonpositive or negligible. A reset may
+   // only lower δ, to the magnitude |sᵀy| / sᵀs: when no curvature is observed along s (e.g. bilinear terms whose other
+   // factor sits at a bound), δ drops to its lower bound instead of freezing at a stale value that dictates the step
+   // lengths for as long as the updates are skipped. Strong negative curvature, on the other hand, says nothing about
+   // the positive curvature that Bk models: δ is then not increased, otherwise Bk is stiffened and the steps shortened
+   // where the problem is nonconvex. Bk stays positive definite and bounded (δ is safeguarded), as the global
+   // convergence theory requires. A non-finite pair carries no information: δ is unchanged
    double LBFGSHessian::compute_reset_delta(double sTy) const {
       const double sTs = dot(this->latest_s, this->latest_s);
       if (!std::isfinite(sTy) || !std::isfinite(sTs) || sTs == 0.) {
          return this->delta;
       }
-      return std::max(this->delta_lower_bound, std::min(this->delta_upper_bound, std::abs(sTy)/sTs));
+      const double curvature_magnitude = std::max(this->delta_lower_bound, std::min(this->delta_upper_bound, std::abs(sTy)/sTs));
+      return std::min(this->delta, curvature_magnitude);
    }
 
    // compute (guarded) δ = sᵀy / sᵀs at the newest (last) entry
