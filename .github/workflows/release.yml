@@ -271,3 +271,10 @@ jobs:
             Uno_binaries.${{ github.ref_name }}.x86_64-w64-mingw32-cxx11.zip/Uno_binaries.${{ github.ref_name }}.x86_64-w64-mingw32-cxx11.zip#Uno.${{ github.ref_name }}.windows.x86_64.zip
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  test-rust-crates:
+    name: Test the Rust crates with the release binaries
+    needs: release
+    uses: ./.github/workflows/rust-release-tests.yml
+    with:
+      tag: ${{ github.ref_name }}

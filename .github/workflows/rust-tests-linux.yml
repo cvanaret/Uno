@@ -1,0 +1,146 @@
+name: Tests of the Rust interface on Linux
+
+on:
+  push:
+    branches: ["main", "develop"]
+    paths-ignore:
+      - '*.md'
+      - 'LICENSE'
+      - '*.cff'
+      - '*.yml'
+      - '*.yaml'
+      - 'docs/**'
+  pull_request:
+    branches: ["main", "develop"]
+    paths-ignore:
+      - '*.md'
+      - 'LICENSE'
+      - '*.cff'
+      - '*.yml'
+      - '*.yaml'
+      - 'docs/**'
+
+env:
+  BUILD_TYPE: Debug
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+        architecture: [x64]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download dependencies
+        shell: bash
+        run: bash dependencies/scripts/download_dependencies.sh
+
+      - name: Configure Uno CMake
+        shell: bash
+        run: |
+          cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} \
+                                               -DMUMPS_INCLUDE_DIR=${{github.workspace}}/dependencies/include \
+                                               -DMETIS_INCLUDE_DIR=${{github.workspace}}/dependencies/include \
+                                               -DHIGHS_INCLUDE_DIR=${{github.workspace}}/dependencies/include/highs \
+                                               -DBQPD=${{github.workspace}}/dependencies/lib/libbqpd.a \
+                                               -DMUMPS_LIBRARY=${{github.workspace}}/dependencies/lib/libdmumps.a \
+                                               -DMUMPS_COMMON_LIBRARY=${{github.workspace}}/dependencies/lib/libmumps_common.a \
+                                               -DMUMPS_PORD_LIBRARY=${{github.workspace}}/dependencies/lib/libpord.a \
+                                               -DMUMPS_MPISEQ_LIBRARY=${{github.workspace}}/dependencies/lib/libmpiseq.a \
+                                               -DHIGHS="${{github.workspace}}/dependencies/lib/libhighs.a;${{github.workspace}}/dependencies/lib/libhighs_extras.a" \
+                                               -DMETIS_LIBRARY=${{github.workspace}}/dependencies/lib/libmetis.a \
+                                               -DBLAS_LIBRARIES="${{github.workspace}}/dependencies/lib/libcblas.a;${{github.workspace}}/dependencies/lib/libblas.a" \
+                                               -DLAPACK_LIBRARIES=${{github.workspace}}/dependencies/lib/liblapack.a \
+                                               -DBUILD_STATIC_LIBS=OFF \
+                                               -DBUILD_SHARED_LIBS=ON .
+
+      - name: Build Uno
+        run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Check formatting
+        working-directory: ${{github.workspace}}/interfaces/Rust
+        run: cargo fmt --check
+
+      - name: Clippy
+        working-directory: ${{github.workspace}}/interfaces/Rust
+        env:
+          UNO_LIB_DIR: ${{github.workspace}}/build
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run the Rust tests
+        working-directory: ${{github.workspace}}/interfaces/Rust
+        env:
+          UNO_LIB_DIR: ${{github.workspace}}/build
+        run: cargo test --workspace
+
+      - name: Run the Rust examples
+        working-directory: ${{github.workspace}}/interfaces/Rust
+        env:
+          UNO_LIB_DIR: ${{github.workspace}}/build
+        run: |
+          cargo run -p uno-solver --example hs015
+          cargo run -p uno-solver-sys --example hs015_ffi
+
+      # the "download" feature, with an archive in the layout of the release binaries (the binaries of the last release
+      # may not match the C API of this commit)
+      - name: Run the Rust tests with the "download" feature
+        working-directory: ${{github.workspace}}/interfaces/Rust
+        run: |
+          mkdir -p "${{runner.temp}}/binaries/lib" "${{runner.temp}}/binaries/deps"
+          cp ${{github.workspace}}/build/libuno.so "${{runner.temp}}/binaries/lib/"
+          tar -czf "${{runner.temp}}/Uno_binaries.tar.gz" -C "${{runner.temp}}/binaries" lib deps
+          cargo clean
+          UNO_BINARIES="${{runner.temp}}/Uno_binaries.tar.gz" cargo test --workspace
+
+      # an installed Uno found by pkg-config (uno.pc), with the packaged crates outside the repository, as a user gets
+      # them from crates.io
+      - name: Run a user crate with an installed Uno (pkg-config)
+        run: |
+          cmake --install ${{github.workspace}}/build --prefix "${{runner.temp}}/uno-install"
+          cd ${{github.workspace}}/interfaces/Rust
+          cargo package --workspace --no-verify
+          crates="${{runner.temp}}/crates"
+          mkdir -p "$crates"
+          for crate in target/package/*.crate; do tar -xzf "$crate" -C "$crates"; done
+          mkdir -p "${{runner.temp}}/downstream/src"
+          cd "${{runner.temp}}/downstream"
+          cat > Cargo.toml <<EOF
+          [package]
+          name = "downstream"
+          version = "0.1.0"
+          edition = "2021"
+
+          [dependencies]
+          uno-solver = { path = "$(ls -d "$crates"/uno-solver-[0-9]*)", default-features = false }
+
+          [patch.crates-io]
+          uno-solver-sys = { path = "$(ls -d "$crates"/uno-solver-sys-*)" }
+          EOF
+          cp "$(ls -d "$crates"/uno-solver-[0-9]*)/examples/hs015.rs" src/main.rs
+          export PKG_CONFIG_PATH="${{runner.temp}}/uno-install/lib/pkgconfig"
+          cargo build
+          LD_LIBRARY_PATH="${{runner.temp}}/uno-install/lib" cargo run
+
+      - name: Check that the crates can be published
+        working-directory: ${{github.workspace}}/interfaces/Rust
+        env:
+          UNO_LIB_DIR: ${{github.workspace}}/build
+        run: cargo publish --dry-run --workspace
+
+      - name: Install the minimum supported Rust version
+        uses: dtolnay/rust-toolchain@1.77
+
+      - name: Build with the minimum supported Rust version
+        working-directory: ${{github.workspace}}/interfaces/Rust
+        env:
+          UNO_LIB_DIR: ${{github.workspace}}/build
+        run: cargo build --workspace --all-targets

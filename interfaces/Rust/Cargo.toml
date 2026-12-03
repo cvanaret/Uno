@@ -1,0 +1,11 @@
+[workspace]
+members = ["uno-solver-sys", "uno-solver"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.77"
+authors = ["Charlie Vanaret"]
+license = "MIT"
+repository = "https://github.com/cvanaret/Uno"
+homepage = "https://unosolver.readthedocs.io"

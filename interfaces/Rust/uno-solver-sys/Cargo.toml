@@ -1,0 +1,34 @@
+[package]
+name = "uno-solver-sys"
+version = "0.2.0"
+description = "Raw FFI bindings to the C API of Uno, a solver for nonlinearly constrained optimization"
+readme = "README.md"
+keywords = ["optimization", "nonlinear", "solver", "ffi", "bindings"]
+categories = ["external-ffi-bindings", "mathematics", "science"]
+links = "uno"
+build = "build.rs"
+# the generation script of the bindings is not needed to build the crate
+exclude = ["generate_bindings.sh"]
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[lib]
+name = "uno_solver_sys"
+path = "src/lib.rs"
+
+[build-dependencies]
+pkg-config = "0.3"
+
+[features]
+default = ["download"]
+# download the prebuilt Uno binaries of the GitHub release matching the bindings, if libuno is not found otherwise
+# (UNO_LIB_DIR, pkg-config)
+download = []
+
+[package.metadata.docs.rs]
+# docs.rs has no network access and does not need libuno
+no-default-features = true
