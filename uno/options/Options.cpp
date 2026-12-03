@@ -13,6 +13,7 @@
 #include "linear_algebra/Vector.hpp"
 #include "tools/Infinity.hpp"
 #include "tools/Logger.hpp"
+#include "tools/Strings.hpp"
 
 namespace uno {
    const std::unordered_map<std::string, OptionType> Options::option_types = {
@@ -165,6 +166,11 @@ namespace uno {
    };
 
    namespace {
+      struct PossibleValue {
+         std::string value;
+         bool case_sensitive{true};
+      };
+
       // possible values of the string options whose values are enumerated. The other string options (option_file,
       // libhsl_path, dump_kkt_path) accept any string. The values are the ones known to Uno, regardless of whether they
       // are available in this build (e.g. a solver that was not compiled in, or an HSL library loaded at runtime from
@@ -233,6 +239,7 @@ namespace uno {
 
    void Options::set_string(const std::string& option_name, std::string option_value) {
       check_option_type(option_name, OptionType::STRING);
+      check_string_value(option_name, option_value);
       check_string_option_value(option_name, option_value);
       this->values[option_name] = std::move(option_value);
    }
@@ -283,8 +290,10 @@ namespace uno {
    void Options::set(const std::string& option_name, std::string option_value) {
       const auto type = option_types.find(option_name);
       if (type == option_types.end()) {
-         throw OptionNotFound("The option with name " + option_name + " does not exist");
+         throw OptionNotFound("The option with name " + abbreviate(option_name) + " does not exist");
       }
+      // before parsing, so that the error messages of the parsers echo a value of bounded length
+      check_string_value(option_name, option_value);
       switch (type->second) {
          case OptionType::INTEGER:
             this->set_integer(option_name, parse_integer(option_name, option_value));
@@ -369,7 +378,8 @@ namespace uno {
          return option_types.at(option_name);
       }
       catch (const std::out_of_range&) {
-         throw OptionNotFound("The type of the option with name " + option_name + " could not be found");
+         throw OptionNotFound("The type of the option with name " + abbreviate(option_name) +
+            " could not be found");
       }
    }
 
@@ -420,7 +430,8 @@ namespace uno {
          std::istringstream stream(line);
          std::string option_name, option_value, extra_token;
          if (!(stream >> option_name >> option_value) || (stream >> extra_token)) {
-            throw InvalidOptionFile("Malformed line " + std::to_string(line_number) + " in option file " + file_name + ": " + line);
+            throw InvalidOptionFile("Malformed line " + std::to_string(line_number) + " in option file " + file_name + ": " +
+               abbreviate(line));
          }
          options.set(option_name, std::move(option_value));
       }
@@ -448,10 +459,22 @@ namespace uno {
    void Options::check_option_type(const std::string& option_name, OptionType expected_type) {
       const auto type = option_types.find(option_name);
       if (type == option_types.end()) {
-         throw OptionNotFound("The option with name " + option_name + " does not exist");
+         throw OptionNotFound("The option with name " + abbreviate(option_name) + " does not exist");
       }
       if (type->second != expected_type) {
          throw OptionWrongType("The option with name " + option_name + " has a different type");
+      }
+   }
+
+   // rejects values longer than max_string_length or that contain a null character (which would silently truncate them
+   // when passed to C functions, e.g. a path passed to dlopen). Checked before the value is echoed in any error message
+   void Options::check_string_value(const std::string& option_name, const std::string& option_value) {
+      if (Options::max_string_length < option_value.size()) {
+         throw InvalidOptionValue("The value of option " + option_name + " has " + std::to_string(option_value.size()) +
+            " characters, more than the maximum " + std::to_string(Options::max_string_length));
+      }
+      if (option_value.find('\0') != std::string::npos) {
+         throw InvalidOptionValue("The value of option " + option_name + " contains a null character");
       }
    }
 
