@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include "HiGHSSolver.hpp"
@@ -38,6 +39,11 @@ namespace uno {
       }
       set_highs_option(this->highs_solver, "primal_feasibility_tolerance", feasibility_tolerance);
       set_highs_option(this->highs_solver, "dual_feasibility_tolerance", feasibility_tolerance);
+      // the phase-1 LP solver (hot start of the QP solver) uses the same tolerances: HiGHS checks the feasibility of
+      // the hot-start point against its dual feasibility tolerance and cold starts if the point is not feasible
+      set_highs_option(this->phase1_solver, "output_flag", false);
+      set_highs_option(this->phase1_solver, "primal_feasibility_tolerance", feasibility_tolerance);
+      set_highs_option(this->phase1_solver, "dual_feasibility_tolerance", feasibility_tolerance);
       // construct an empty HiGHS-native quadratic program so that get_quadratic_program() can be used to
       // build it directly from data (no Subproblem); the full solver instead calls initialize_memory(subproblem)
       this->quadratic_program = std::make_unique<HiGHSQuadraticProgram>();
@@ -91,10 +97,34 @@ namespace uno {
       const size_t dimension = this->quadratic_program->number_variables + this->quadratic_program->number_constraints;
       this->highs_solver.setOptionValue("qp_iteration_limit", static_cast<HighsInt>(1000 + 10 * dimension));
 
+      // safeguard: provide the active-set QP solver with a feasible starting point (see hot_start_qp_solver())
+      if (0 < this->quadratic_program->model.hessian_.dim_ && !this->quadratic_program->model.hessian_.index_.empty()) {
+         this->hot_start_qp_solver();
+      }
+
       DEBUG2 << "Running HiGHS\n";
+      set_highs_option(this->highs_solver, "user_objective_scale", static_cast<HighsInt>(0));
       return_status = this->highs_solver.run(); // solve
       DEBUG2 << "Ran HiGHS\n";
       DEBUG << "HiGHS status: " << static_cast<int>(return_status) << '\n';
+
+      // safeguard: HiGHS' active-set QP solver declares zero curvature along a direction p when p^T H p <= 1e-7
+      // (absolute threshold pQp_zero_threshold in qpsolver/settings.hpp, HiGHS 1.16) and then takes a simplex-like step
+      // to the next bound. With a tiny (e.g. regularized) Hessian, it then cycles between the bounds until the iteration
+      // limit is reached. Scaling the objective (gradient and Hessian) by a power of 2 does not change the solution,
+      // but lifts the curvature above the threshold: retry once with an objective scale based on the smallest curvature
+      if (this->quadratic_program->model.hessian_.dim_ > 0 && this->highs_solver.getModelStatus() == HighsModelStatus::kIterationLimit) {
+         const HighsInt objective_scale = this->compute_objective_scale();
+         if (0 < objective_scale) {
+            DEBUG << "HiGHS reached the iteration limit: retrying with user_objective_scale = " << objective_scale << '\n';
+            this->highs_solver.passModel(this->quadratic_program->model);
+            this->hot_start_qp_solver();
+            set_highs_option(this->highs_solver, "user_objective_scale", objective_scale);
+            return_status = this->highs_solver.run();
+            set_highs_option(this->highs_solver, "user_objective_scale", static_cast<HighsInt>(0));
+            DEBUG << "HiGHS status: " << static_cast<int>(return_status) << '\n';
+         }
+      }
 
       // if HiGHS could not optimize (e.g. because of indefinite Hessian), return an error
       if (return_status == HighsStatus::kError) {
@@ -152,5 +182,57 @@ namespace uno {
       }
       const HighsInfo& info = this->highs_solver.getInfo();
       direction.subproblem_objective = info.objective_function_value;
+   }
+
+   // power-of-2 objective scale that brings the smallest positive diagonal Hessian entry to (at least) 1
+   HighsInt HiGHSSolver::compute_objective_scale() const {
+      const HighsHessian& hessian = this->quadratic_program->model.hessian_;
+      double smallest_curvature = std::numeric_limits<double>::infinity();
+      for (HighsInt column_index = 0; column_index < hessian.dim_; column_index++) {
+         double diagonal_entry = 0.; // the Hessian may contain duplicate diagonal entries (summed by HiGHS)
+         for (HighsInt nonzero_index = hessian.start_[static_cast<size_t>(column_index)];
+               nonzero_index < hessian.start_[static_cast<size_t>(column_index) + 1]; nonzero_index++) {
+            if (hessian.index_[static_cast<size_t>(nonzero_index)] == column_index) {
+               diagonal_entry += hessian.value_[static_cast<size_t>(nonzero_index)];
+            }
+         }
+         if (0. < diagonal_entry) {
+            smallest_curvature = std::min(smallest_curvature, diagonal_entry);
+         }
+      }
+      if (smallest_curvature == std::numeric_limits<double>::infinity() || 1. <= smallest_curvature) {
+         return 0;
+      }
+      // cap the scale to avoid excessively large costs
+      constexpr HighsInt maximum_objective_scale = 20;
+      return std::min(maximum_objective_scale, static_cast<HighsInt>(std::ceil(-std::log2(smallest_curvature))));
+   }
+
+   // Without a hot start, HiGHS' active-set QP solver computes its starting point by solving a phase-1 LP, then zeroes
+   // all primal values and row activities whose magnitude is below 1e-4 (zero_activity_tolerance in
+   // qpsolver/feasibility_highs.hpp, HiGHS 1.16). Close to a solution of the NLP, the SQP steps are smaller than this
+   // threshold: the QP solver starts from an infeasible point and returns an infeasible "optimal" point (with a
+   // kSolveError status, or worse, with a kOptimal status and a wrong solution). With a valid hot start (feasible point
+   // + basis), the QP solver uses the starting point as is. We therefore solve the phase-1 LP ourselves.
+   void HiGHSSolver::hot_start_qp_solver() {
+      const HighsLp& lp = this->quadratic_program->model.lp_;
+      // phase-1 LP: same feasible set, zero objective
+      this->phase1_lp = lp;
+      this->phase1_lp.col_cost_.assign(lp.col_cost_.size(), 0.);
+      this->phase1_lp.offset_ = 0.;
+      bool hot_start = false;
+      if (this->phase1_solver.passModel(this->phase1_lp) != HighsStatus::kError &&
+            this->phase1_solver.run() != HighsStatus::kError &&
+            this->phase1_solver.getModelStatus() == HighsModelStatus::kOptimal) {
+         const HighsSolution& phase1_solution = this->phase1_solver.getSolution();
+         const HighsBasis& phase1_basis = this->phase1_solver.getBasis();
+         if (phase1_solution.value_valid && phase1_basis.valid) {
+            hot_start = (this->highs_solver.setSolution(phase1_solution) != HighsStatus::kError &&
+               this->highs_solver.setBasis(phase1_basis) != HighsStatus::kError);
+         }
+      }
+      // if the phase-1 LP failed (e.g. infeasible QP), let HiGHS compute its own starting point and diagnose
+      set_highs_option(this->highs_solver, "qp_allow_hot_start", hot_start);
+      DEBUG2 << "HiGHS QP solver " << (hot_start ? "hot started with a phase-1 point\n" : "cold started\n");
    }
 } // namespace
