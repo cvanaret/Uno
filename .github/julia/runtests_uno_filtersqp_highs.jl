@@ -48,23 +48,25 @@ objective_tol = 1e-4
 
 # This testset runs https://github.com/jump-dev/MINLPTests.jl
 nlp_expr_instances = strip_prefix(instances, "nlp_expr_")
+nlp_expr_excluded = [
+    "003_014",  # Local solution
+    "004_010",  # Local solution
+    "004_011",  # Local solution
+    # Remove once https://github.com/cvanaret/Uno/issues/39 is fixed
+    "005_010",
+    "007_010",
+    "008_010",  # Local solution
+    # Okay to exclude forever: AmplNLWriter does not support
+    # user-defined functions.
+    "006_010",
+]
+nlp_expr_instances = setdiff(nlp_expr_instances, nlp_expr_excluded)
+
 if !isempty(nlp_expr_instances)
     MINLPTests.test_directory(
         "nlp-expr",
         Optimizer_Uno_filtersqp;
         include = nlp_expr_instances,
-        exclude = [
-            "003_014",  # Local solution
-            "004_010",  # Local solution
-            "004_011",  # Local solution
-            # Remove once https://github.com/cvanaret/Uno/issues/39 is fixed
-            "005_010",
-            "007_010",
-            "008_010",  # Local solution
-            # Okay to exclude forever: AmplNLWriter does not support
-            # user-defined functions.
-            "006_010",
-        ],
         primal_target, objective_tol, primal_tol
     )
 end
@@ -72,14 +74,16 @@ end
 # never be allowed, because even local NLP solvers should find the global
 # optimum.
 nlp_cvx_expr_instances = strip_prefix(instances, "nlp_cvx_expr_")
+nlp_cvx_expr_excluded = [
+    "110_010" # HiGHS cannot solve the first QP (https://github.com/ERGO-Code/HiGHS/issues/2489)
+]
+nlp_cvx_expr_instances = setdiff(nlp_cvx_expr_instances, nlp_cvx_expr_excluded)
+
 if !isempty(nlp_cvx_expr_instances)
     MINLPTests.test_directory(
         "nlp-cvx-expr",
         Optimizer_Uno_ipopt;
         include = nlp_cvx_expr_instances,
-        exclude = [
-            "110_010" # HiGHS cannot solve the first QP (https://github.com/ERGO-Code/HiGHS/issues/2489)
-        ],
         primal_target, objective_tol, primal_tol
     )
 end
