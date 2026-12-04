@@ -34,10 +34,15 @@ namespace uno {
       // HiGHS-native quadratic program (built by IQPSolver before each solve)
       std::unique_ptr<HiGHSQuadraticProgram> quadratic_program{};
       Highs highs_solver;
+      // auxiliary LP solver that computes a feasible starting point (and basis) for the active-set QP solver
+      Highs phase1_solver;
+      HighsLp phase1_lp;
 
       const bool print_subproblem;
 
       void solve_subproblem(Direction& direction);
+      void hot_start_qp_solver();
+      [[nodiscard]] HighsInt compute_objective_scale() const;
    };
 } // namespace
 
