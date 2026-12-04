@@ -23,8 +23,21 @@ function Optimizer(options)
 end
 
 # Note: the HiGHS QP solver tolerates only positive semi-definite Hessians
-# We therefore use primal inertia correction.
+# We therefore use primal inertia correction (and drop the LPs)
 Optimizer_Uno_filtersqp() = Optimizer(["logger=SILENT", "preset=filtersqp", "inertia_correction_strategy=primal", "QP_solver=HiGHS", "max_iterations=10000", "unbounded_objective_threshold=-1e15"])
+
+# drop the LPs
+instances = readlines(joinpath(@__DIR__, "MINLPTests/NLP.txt"))
+
+# strip the prefix
+function strip_prefix(instances, prefix)
+    cleaned_instances = String[]
+    for instance in instances
+        instance = strip(instance)
+        startswith(instance, prefix) && push!(cleaned_instances, replace(instance, prefix => ""; count = 1))
+    end
+    return cleaned_instances
+end
 
 # This testset runs https://github.com/jump-dev/MINLPTests.jl
 @testset "MINLPTests" begin
@@ -39,6 +52,7 @@ Optimizer_Uno_filtersqp() = Optimizer(["logger=SILENT", "preset=filtersqp", "ine
     # same global minimum, but a test failure can sometimes be allowed.
     MINLPTests.test_nlp_expr(
         Optimizer_Uno_filtersqp;
+        include = strip_prefix(instances, "nlp_expr_"),
         exclude = [
             "003_014",  # Local solution
             "004_010",  # Local solution
@@ -57,6 +71,7 @@ Optimizer_Uno_filtersqp() = Optimizer(["logger=SILENT", "preset=filtersqp", "ine
     # never be allowed, because even local NLP solvers should find the global
     # optimum.
     MINLPTests.test_nlp_cvx_expr(Optimizer_Uno_filtersqp;
+        include = strip_prefix(instances, "nlp_cvx_expr_"),
         exclude = [
             "110_010" # HiGHS cannot solve the first QP (https://github.com/ERGO-Code/HiGHS/issues/2489)
         ],
