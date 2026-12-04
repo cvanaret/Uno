@@ -39,20 +39,20 @@ function strip_prefix(instances, prefix)
     return cleaned_instances
 end
 
+primal_target = Dict(
+    MINLPTests.FEASIBLE_PROBLEM => MOI.FEASIBLE_POINT,
+    MINLPTests.INFEASIBLE_PROBLEM => MOI.INFEASIBLE_POINT,
+)
+primal_tol = 1e-4
+objective_tol = 1e-4
+
 # This testset runs https://github.com/jump-dev/MINLPTests.jl
-@testset "MINLPTests" begin
-    primal_target = Dict(
-        MINLPTests.FEASIBLE_PROBLEM => MOI.FEASIBLE_POINT,
-        MINLPTests.INFEASIBLE_PROBLEM => MOI.INFEASIBLE_POINT,
-    )
-    primal_tol = 1e-4
-    objective_tol = 1e-4
-    # This function tests (potentially) non-convex nonlinear programs. The tests
-    # are meant to be "easy" in the sense that most NLP solvers can find the
-    # same global minimum, but a test failure can sometimes be allowed.
-    MINLPTests.test_nlp_expr(
+nlp_expr_instances = strip_prefix(instances, "nlp_expr_")
+if !isempty(nlp_expr_instances)
+    MINLPTests.test_directory(
+        "nlp-expr",
         Optimizer_Uno_filtersqp;
-        include = strip_prefix(instances, "nlp_expr_"),
+        include = nlp_expr_instances,
         exclude = [
             "003_014",  # Local solution
             "004_010",  # Local solution
@@ -65,19 +65,23 @@ end
             # user-defined functions.
             "006_010",
         ],
-        primal_target,
+        primal_target, objective_tol, primal_tol
     )
-    # This function tests convex nonlinear programs. Test failures here should
-    # never be allowed, because even local NLP solvers should find the global
-    # optimum.
-    MINLPTests.test_nlp_cvx_expr(Optimizer_Uno_filtersqp;
-        include = strip_prefix(instances, "nlp_cvx_expr_"),
+end
+# This function tests convex nonlinear programs. Test failures here should
+# never be allowed, because even local NLP solvers should find the global
+# optimum.
+nlp_cvx_expr_instances = strip_prefix(instances, "nlp_cvx_expr_")
+if !isempty(nlp_cvx_expr_instances)
+    MINLPTests.test_directory(
+        "nlp-cvx-expr",
+        Optimizer_Uno_ipopt;
+        include = nlp_cvx_expr_instances,
         exclude = [
             "110_010" # HiGHS cannot solve the first QP (https://github.com/ERGO-Code/HiGHS/issues/2489)
         ],
-        primal_target,
-        primal_tol,
-        objective_tol)
+        primal_target, objective_tol, primal_tol
+    )
 end
 
 # This testset runs the full gamut of MOI.Test.runtests. There are a number of
