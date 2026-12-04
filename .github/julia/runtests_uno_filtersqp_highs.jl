@@ -82,7 +82,7 @@ nlp_cvx_expr_instances = setdiff(nlp_cvx_expr_instances, nlp_cvx_expr_excluded)
 if !isempty(nlp_cvx_expr_instances)
     MINLPTests.test_directory(
         "nlp-cvx-expr",
-        Optimizer_Uno_ipopt;
+        Optimizer_Uno_filtersqp;
         include = nlp_cvx_expr_instances,
         primal_target, objective_tol, primal_tol
     )
