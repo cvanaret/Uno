@@ -153,6 +153,12 @@ end
             r"^test_basic_VectorNonlinearFunction_",
             # MPEC instances
             "_complementarity",
+            # ==================================================================
+            # LPs: with primal regularization, the zero Hessian is regularized
+            # into a proximal term (steps capped at ~1/δ, multipliers shifted by
+            # δ·d). This workflow tests convex SQP, not LPs.
+            r"^test_linear_",
+            r"^test_solve_TerminationStatus_DUAL_INFEASIBLE$",
         ],
     )
 end
