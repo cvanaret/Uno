@@ -189,6 +189,9 @@ namespace uno {
       options.set_double("TR_radius", 10.);
       // TR radius increase factor
       options.set_double("TR_increase_factor", 2);
+      // number of consecutive oscillations of the TR radius (increase, then rejection at the increased radius) after which
+      // the radius is no longer increased (0: never)
+      options.set_integer("TR_max_radius_oscillations", 0);
       // TR radius decrease factor
       options.set_double("TR_decrease_factor", 2);
       // TR aggressive radius decrease factor
@@ -238,7 +241,7 @@ namespace uno {
       // BQPD's tolerance (common block epsc): residuals below it are considered zero. BQPD's default is 1e-12
       options.set_double("BQPD_tolerance", 1e-12);
       // scale the general constraints of the BQPD subproblems to unit gradient norm (as BQPD's cscale)
-      options.set_bool("BQPD_scale_constraints", true);
+      options.set_bool("BQPD_scale_constraints", false);
 
       /** HiGHS options **/
       // primal and dual feasibility tolerances of HiGHS (its default, 1e-7, makes Uno stall above its own tolerances)
