@@ -86,6 +86,7 @@ namespace uno {
       double fmin{-1e20};
       int peq_solution{0}, ifail{0};
 
+      const double tolerance;
       const bool print_subproblem;
       // whether the last BQPD run was aborted by a failing Hessian-vector product (the next run is a cold start)
       bool previous_run_aborted{false};
