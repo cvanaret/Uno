@@ -29,7 +29,8 @@ namespace uno {
          radius_reset_threshold(options.get_double("TR_radius_reset_threshold")),
          h_type_step_factor(options.get_double("TR_h_type_step_factor")),
          h_type_step_exponent(options.get_double("TR_h_type_step_exponent")),
-         print_minor_iterations(options.get_bool("print_minor_iterations")) {
+         print_minor_iterations(options.get_bool("print_minor_iterations")),
+         max_radius_oscillations(options.get_unsigned_int("TR_max_radius_oscillations")) {
       if (!(0. < this->radius)) {
          throw std::runtime_error("The trust-region radius should be positive");
       }
@@ -155,11 +156,26 @@ namespace uno {
                set_primal_statistics(statistics, model, trial_iterate, evaluation_cache.trial_evaluations);
                if (is_acceptable) {
                   // possibly increase the radius if trust region is active
+                  // the radius increased at the last iteration was not rejected: no oscillation
+                  if (number_iterations == 1) {
+                     this->number_consecutive_radius_oscillations = 0;
+                  }
+                  this->radius_increased_at_last_iteration = false;
                   this->possibly_increase_radius(direction.norm);
                   set_dual_residuals_statistics(statistics, trial_iterate);
                   termination = true;
                }
                else {
+                  // first trial step rejected at a radius increased at the last iteration: oscillation
+                  if (number_iterations == 1 && this->radius_increased_at_last_iteration) {
+                     ++this->number_consecutive_radius_oscillations;
+                     if (0 < this->max_radius_oscillations && !this->radius_increase_frozen &&
+                           this->max_radius_oscillations <= this->number_consecutive_radius_oscillations) {
+                        DEBUG << "The trust-region radius oscillates: it will no longer be increased\n";
+                        this->radius_increase_frozen = true;
+                     }
+                  }
+                  this->radius_increased_at_last_iteration = false;
                   this->decrease_radius(direction.norm);
                   if (decision.reason == RejectionReason::H_TYPE_STEP_TOO_LONG) {
                      // geometric decrease with the bound b < ||d|| as a floor: the radii between b and the radius are
@@ -313,8 +329,9 @@ namespace uno {
 
    void TrustRegionStrategy::possibly_increase_radius(double step_norm) {
       // increase the radius if the trust-region is active
-      if (step_norm >= this->radius - this->activity_tolerance) {
+      if (step_norm >= this->radius - this->activity_tolerance && !this->radius_increase_frozen) {
          this->radius *= this->increase_factor;
+         this->radius_increased_at_last_iteration = true;
          DEBUG << "Trust-region radius increased to " << this->radius << '\n';
       }
    }
