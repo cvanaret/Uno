@@ -43,6 +43,9 @@ namespace uno {
       bool radius_increased_at_last_iteration{false};
       bool radius_increase_frozen{false};
       const bool use_second_order_corrections;
+      // number of accepted iterations during which the radius is not increased after oscillations (0: until the end)
+      const size_t radius_freeze_iterations;
+      size_t number_remaining_frozen_iterations{0};
 
       [[nodiscard]] double h_type_step_bound(double reference_infeasibility) const;
       [[nodiscard]] Decision is_iterate_acceptable(Statistics& statistics, const Model& model, Iterate& current_iterate,
