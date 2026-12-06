@@ -79,6 +79,13 @@ namespace uno {
 
       // lower and upper bounds of variables and constraints (concatenated, length n + m)
       std::vector<double> lower_bounds{}, upper_bounds{};
+      // copies of the constraint bounds before a shift (second-order corrections)
+      std::vector<double> unshifted_constraints_lower_bounds{}, unshifted_constraints_upper_bounds{};
+      bool constraint_bounds_shifted{false};
+
+      [[nodiscard]] bool supports_constraint_bound_shifts() const override { return true; }
+      void shift_constraint_bounds(const Vector<double>& shift) override;
+      void restore_constraint_bounds() override;
       
       Vector<double> constraints{};
       Vector<double> gradients{};

@@ -150,6 +150,7 @@ namespace uno {
       {"BQPD_kmax_heuristic", OptionType::STRING},
       {"BQPD_tolerance", OptionType::DOUBLE},
       {"TR_max_radius_oscillations", OptionType::INTEGER},
+      {"TR_second_order_corrections", OptionType::BOOL},
       {"BQPD_scale_constraints", OptionType::BOOL},
       {"HiGHS_feasibility_tolerance", OptionType::DOUBLE},
       {"HiGHS_warm_start", OptionType::BOOL},
