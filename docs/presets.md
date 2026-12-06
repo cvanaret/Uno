@@ -29,7 +29,8 @@ The **default preset** `auto` decides between `filtersqp` and `ipopt`, depending
 | `primal_tolerance`                                     | double | 1e-6                      |
 | `dual_tolerance`                                       | double | 1e-6                      |
 | `switch_to_optimality_requires_linearized_feasibility` | bool   | true                      |
-| `protect_actual_reduction_against_roundoff`            | bool   | false                     |
+| `protect_actual_reduction_against_roundoff`            | bool   | true                      |
+| `TR_second_order_corrections`                          | bool   | true                      |
 
 If not provided, the QP solver is chosen automatically from the available QP solvers (if any).
 

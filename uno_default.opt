@@ -220,6 +220,9 @@ filter_reset_iteration_threshold 5
 # Maximum number of filter resets (integer)
 max_number_filter_resets 5
 
+# Fletcher filter method: maximum number of filter resets after filter_reset_iteration_threshold consecutive filter rejections, bounded as required by the convergence theory (0: no reset) (integer)
+fletcher_filter_max_number_resets 0
+
 # Number of consecutive line searches limited by the infeasibility upper bound before the bound is raised, 0 to disable (integer)
 filter_ubd_raise_trigger 0
 
@@ -404,6 +407,15 @@ TR_h_type_step_factor 100
 # Exponent of the h-type step bound, in (1/2, 1) (double)
 TR_h_type_step_exponent 0.75
 
+# Number of consecutive oscillations of the radius (increase, then rejection at the increased radius) after which the radius is no longer increased (0: never) (integer)
+TR_max_radius_oscillations 0
+
+# Whether a second-order correction is computed for the first rejected trial step (QP subproblems, as in filterSQP) (bool)
+TR_second_order_corrections false
+
+# Number of accepted iterations during which the radius is not increased once it oscillates (with TR_max_radius_oscillations) (0: until the end) (integer)
+TR_radius_freeze_iterations 0
+
 # --------------------------------
 ## Feasibility restoration options
 # --------------------------------
@@ -484,6 +496,12 @@ bound_relaxation_factor 1e-8
 
 # Heuristic used to pick upper bound on nullspace size (kmax) (filtersqp|minotaur)
 BQPD_kmax_heuristic filtersqp
+
+# BQPD's tolerance (common block epsc): residuals below it are considered zero (BQPD's default: 1e-12) (double)
+BQPD_tolerance 1e-12
+
+# Whether the general constraints of the BQPD subproblems are scaled to unit gradient norm (as BQPD's cscale) (bool)
+BQPD_scale_constraints false
 
 # --------------
 ## HiGHS options

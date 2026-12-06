@@ -479,6 +479,8 @@ def minimize(
         "constraint_violation_tolerance" : float
         "bound_relaxation_factor" : float
         "BQPD_kmax_heuristic" : str
+        "BQPD_tolerance" : float
+        "BQPD_scale_constraints" : bool
         "HiGHS_feasibility_tolerance" : float
         "QP_solver" : str
         "LP_solver" : str

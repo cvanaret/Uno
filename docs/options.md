@@ -135,6 +135,7 @@ For each dumped iteration, two files are written to `dump_kkt_path`:
 | `filter_switch_back_infeasibility_threshold` | double | 1e-8 | Below this infeasibility, a restoration iterate acceptable to the optimality filter leaves restoration (Fletcher filter) |
 | `filter_reset_iteration_threshold`                | integer | 5       | Number of consecutive filter rejections before the filter is reset                     |
 | `max_number_filter_resets`                        | integer | 5       | Maximum number of filter resets                                                        |
+| `fletcher_filter_max_number_resets`               | integer | 0       | Fletcher filter method: maximum number of filter resets after `filter_reset_iteration_threshold` consecutive filter rejections, bounded as required by the convergence theory (0: no reset) |
 | `filter_ubd_raise_trigger`                        | integer | 0       | Line searches limited by the infeasibility upper bound before it is raised (0: off) |
 | `filter_ubd_raise_factor`                         | double  | 100     | Factor by which the infeasibility upper bound is raised                                |
 | `filter_ubd_max_raises`                           | integer | 4       | Maximum number of raises of the infeasibility upper bound                              |
@@ -234,6 +235,9 @@ See [Linear system scaling](methods.md#linear-system-scaling) for how and when t
 | `TR_radius_reset_threshold`     | double | 1e-4    | Smallest value to which the radius is reset at the beginning of an iteration |
 | `TR_h_type_step_factor` | double | 100 | If the infeasibility is at most the small-infeasibility threshold (`barrier_small_infeasibility_factor`, which must be positive with a trust region), an h-type iterate is accepted only if the step norm is at most factor * tau^exponent, tau being the smallest infeasibility of the filter (width of the funnel) |
 | `TR_h_type_step_exponent` | double | 0.75 | Exponent of the h-type step bound, in (1/2, 1) |
+| `TR_max_radius_oscillations` | integer | 0 | Number of consecutive oscillations of the radius (increase, then rejection at the increased radius) after which the radius is no longer increased (0: never) |
+| `TR_second_order_corrections` | bool | `false` | Whether a second-order correction is computed for the first rejected trial step (QP subproblems with the constraint bounds shifted by the linearization error, as in filterSQP) |
+| `TR_radius_freeze_iterations` | integer | 0 | Number of accepted iterations during which the radius is not increased once it oscillates (with `TR_max_radius_oscillations`) (0: until the end) |
 
 ## Feasibility restoration options
 
@@ -279,6 +283,11 @@ See [Linear system scaling](methods.md#linear-system-scaling) for how and when t
 | Option                | Possible values         | Default     | Description                                                   |
 | :---                  | :---                    | :---        |:--------------------------------------------------------------|
 | `BQPD_kmax_heuristic` | `filtersqp`, `minotaur` | `filtersqp` | Heuristic used to pick upper bound on nullspace size (`kmax`) |
+
+| Option                   | Type   | Default | Description |
+| :---                     | :---   | :---    | :---        |
+| `BQPD_tolerance`         | double | 1e-12   | BQPD's tolerance (common block `epsc`): residuals below it are considered zero (BQPD's default: 1e-12). Loosened automatically (up to 1e-8) after a numerically infeasible subproblem |
+| `BQPD_scale_constraints` | bool   | `false` | Whether the general constraints of the BQPD subproblems are scaled to unit gradient norm (as BQPD's `cscale`) |
 
 ## HiGHS options
 
