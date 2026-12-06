@@ -78,6 +78,7 @@ namespace uno {
          alp(static_cast<size_t>(this->mlp)),
          lp(static_cast<size_t>(this->mlp)),
          tolerance(options.get_double("BQPD_tolerance")),
+         current_tolerance(this->tolerance),
          use_constraint_scaling(options.get_bool("BQPD_scale_constraints")),
          print_subproblem(options.get_bool("print_subproblem")) {
       INFO << "Running BQPD v2011.10.05\n";
@@ -249,7 +250,7 @@ namespace uno {
       }
       this->scale_constraints();
       // the common block is shared by all the BQPD instances: set the tolerance before each run
-      EPSC.tol = this->tolerance;
+      EPSC.tol = this->current_tolerance;
       // solve the LP/QP
       bool termination = false;
       size_t number_workspace_increases = 0;
@@ -284,6 +285,22 @@ namespace uno {
             DEBUG << "BQPD max restarts reached, solving again from a cold start\n";
             mode = BQPDMode::COLD_START;
          }
+         // the subproblem is declared infeasible although the null step is feasible up to roundoff (1e-10): the infeasibility is
+         // numerical (BQPD's zero test on the residuals is absolute, e.g. degenerate or badly scaled linear constraints
+         // whose right-hand sides disagree at roundoff level). Loosen the tolerance of this solver for the rest of the run
+         // (by a factor 100 the first time, then 10, up to loosest_tolerance) and solve again from a cold start
+         // (on an infeasible problem, BQPD returns the sum of the constraint infeasibilities in f: a genuine (even small)
+         // inconsistency of the linearized constraints, e.g. ALLINITA (~1e-7), is not loosened)
+         else if (bqpd_status == BQPDStatus::INFEASIBLE && this->current_tolerance < BQPDSolver::loosest_tolerance &&
+               direction.subproblem_objective <= BQPDSolver::numerical_infeasibility_threshold &&
+               this->is_null_step_almost_feasible()) {
+            this->current_tolerance = std::min(BQPDSolver::loosest_tolerance, (this->current_tolerance == this->tolerance) ?
+               100. * this->current_tolerance : 10. * this->current_tolerance);
+            EPSC.tol = this->current_tolerance;
+            DEBUG << "BQPD: numerically infeasible subproblem (sum of infeasibilities " << direction.subproblem_objective <<
+               "), the tolerance is loosened to " << this->current_tolerance << '\n';
+            mode = BQPDMode::COLD_START;
+         }
          else {
             termination = true;
             direction.status = status_from_bqpd_status(bqpd_status);
@@ -297,6 +314,17 @@ namespace uno {
       }
       // gather the multipliers (the dual-displacement mapping is performed by IQPSolver)
       this->set_multipliers(quadratic_program.number_variables, direction.multipliers);
+   }
+
+   // the null step d = 0 satisfies the bounds of the subproblem up to a small violation
+   bool BQPDSolver::is_null_step_almost_feasible() const {
+      constexpr double threshold = 1e-10;
+      for (size_t index: Range(this->scaled_lower_bounds.size())) {
+         if (threshold < this->scaled_lower_bounds[index] || this->scaled_upper_bounds[index] < -threshold) {
+            return false;
+         }
+      }
+      return true;
    }
 
    void BQPDSolver::scale_constraints() {
