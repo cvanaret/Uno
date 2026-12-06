@@ -265,6 +265,12 @@ namespace uno {
             ++number_workspace_increases;
             mode = BQPDMode::COLD_START;
          }
+         // too many restarts (BQPD's refactorizations upon loss of accuracy) from an active set provided by Uno: the
+         // active set may be the cause (e.g. that of a previous, aborted run). Solve once more from a cold start
+         else if (bqpd_status == BQPDStatus::MAX_RESTARTS_REACHED && mode != BQPDMode::COLD_START) {
+            DEBUG << "BQPD max restarts reached, solving again from a cold start\n";
+            mode = BQPDMode::COLD_START;
+         }
          else {
             termination = true;
             direction.status = status_from_bqpd_status(bqpd_status);
