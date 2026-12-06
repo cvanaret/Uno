@@ -155,6 +155,8 @@ class BaseUnoSettings(BaseOptimizerSettings, BaseGradientBasedAlgorithmSettings)
     constraint_violation_tolerance: float | None = None
     bound_relaxation_factor: float | None = None
     BQPD_kmax_heuristic: str | None = None
+    BQPD_tolerance: float | None = None
+    BQPD_scale_constraints: bool | None = None
     HiGHS_feasibility_tolerance: float | None = None
     HiGHS_warm_start: bool | None = None
     QP_solver: str | None = None
