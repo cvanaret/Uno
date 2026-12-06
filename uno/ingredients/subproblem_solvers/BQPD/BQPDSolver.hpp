@@ -77,6 +77,11 @@ namespace uno {
       std::vector<double> ws{};
       std::vector<int> lws{};
       int k{0};
+      // constraint scaling (as in BQPD's cscale): the gradient of each general constraint is scaled to unit l2 norm.
+      // BQPD's tolerances assume a well-scaled problem; badly scaled constraint gradients cause near-singular basis
+      // updates and repeated restarts (ifail = 8). The scaled data are copies, the original QP is left untouched
+      std::vector<double> constraint_scaling{};
+      std::vector<double> scaled_gradients{}, scaled_lower_bounds{}, scaled_upper_bounds{};
       int iprint{0}, nout{6};
       double fmin{-1e20};
       int peq_solution{0}, ifail{0};
@@ -85,6 +90,7 @@ namespace uno {
       // whether the last BQPD run was aborted by a failing Hessian-vector product (the next run is a cold start)
       bool previous_run_aborted{false};
 
+      void scale_constraints();
       [[nodiscard]] size_t compute_mxws() const;
       [[nodiscard]] size_t compute_mxlws() const;
       void display_subproblem(const Vector<double>& initial_point) const;
