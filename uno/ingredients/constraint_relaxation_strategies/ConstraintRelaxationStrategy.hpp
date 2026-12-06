@@ -85,6 +85,8 @@ namespace uno {
       // failure in the optimality phase, steps that reduce the primal-dual error are accepted before the feasibility
       // restoration phase is entered. By default, there is no soft restoration phase
       [[nodiscard]] virtual bool supports_soft_restoration() const { return false; }
+      // reset the Hessian approximation (quasi-Newton) of the current phase. Returns true if it changed
+      virtual bool reset_hessian_approximation() { return false; }
       // the soft restoration phase starts at the current iterate: add it to the filter, as when entering the restoration
       // phase (IPOPT, PrepareRestoPhaseStart). A restoration phase entered from the soft restoration phase does not add
       // its current iterate again

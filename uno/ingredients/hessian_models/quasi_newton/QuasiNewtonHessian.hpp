@@ -21,6 +21,8 @@ namespace uno {
 
       [[nodiscard]] bool has_hessian_operator() const override;
       [[nodiscard]] bool has_curvature() const override;
+      // empty the limited memory: the approximation becomes δ I (δ is kept)
+      bool reset_approximation() override;
 
    protected:
       const Model& model;

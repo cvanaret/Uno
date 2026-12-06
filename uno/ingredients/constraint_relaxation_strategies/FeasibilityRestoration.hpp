@@ -23,6 +23,7 @@ namespace uno {
 
    class FeasibilityRestoration : public ConstraintRelaxationStrategy {
    public:
+      bool reset_hessian_approximation() override;
       FeasibilityRestoration(const Model& model, bool use_trust_region, const Options& options,
          std::vector<OptionOverride>& option_overrides);
       ~FeasibilityRestoration() override;
