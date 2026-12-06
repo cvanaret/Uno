@@ -194,6 +194,8 @@ namespace uno {
       options.set_integer("TR_max_radius_oscillations", 0);
       // second-order correction of the first rejected trial step (trust-region method, filterSQP)
       options.set_bool("TR_second_order_corrections", false);
+      // number of accepted iterations during which the radius is not increased once it oscillates (0: until the end)
+      options.set_integer("TR_radius_freeze_iterations", 0);
       // TR radius decrease factor
       options.set_double("TR_decrease_factor", 2);
       // TR aggressive radius decrease factor

@@ -32,7 +32,8 @@ namespace uno {
          h_type_step_exponent(options.get_double("TR_h_type_step_exponent")),
          print_minor_iterations(options.get_bool("print_minor_iterations")),
          max_radius_oscillations(options.get_unsigned_int("TR_max_radius_oscillations")),
-         use_second_order_corrections(options.get_bool("TR_second_order_corrections")) {
+         use_second_order_corrections(options.get_bool("TR_second_order_corrections")),
+         radius_freeze_iterations(options.get_unsigned_int("TR_radius_freeze_iterations")) {
       if (!(0. < this->radius)) {
          throw std::runtime_error("The trust-region radius should be positive");
       }
@@ -175,6 +176,14 @@ namespace uno {
                   }
                   this->radius_increased_at_last_iteration = false;
                   this->possibly_increase_radius(direction.norm);
+                  // temporary freeze: count down the accepted iterations
+                  if (this->radius_increase_frozen && 0 < this->radius_freeze_iterations) {
+                     --this->number_remaining_frozen_iterations;
+                     if (this->number_remaining_frozen_iterations == 0) {
+                        this->radius_increase_frozen = false;
+                        this->number_consecutive_radius_oscillations = 0;
+                     }
+                  }
                   set_dual_residuals_statistics(statistics, trial_iterate);
                   termination = true;
                }
@@ -184,8 +193,13 @@ namespace uno {
                      ++this->number_consecutive_radius_oscillations;
                      if (0 < this->max_radius_oscillations && !this->radius_increase_frozen &&
                            this->max_radius_oscillations <= this->number_consecutive_radius_oscillations) {
-                        DEBUG << "The trust-region radius oscillates: it will no longer be increased\n";
+                        DEBUG << "The trust-region radius oscillates: it will not be increased";
+                        if (0 < this->radius_freeze_iterations) {
+                           DEBUG << " during the next " << this->radius_freeze_iterations << " accepted iterations";
+                        }
+                        DEBUG << '\n';
                         this->radius_increase_frozen = true;
+                        this->number_remaining_frozen_iterations = this->radius_freeze_iterations;
                      }
                   }
                   this->radius_increased_at_last_iteration = false;
