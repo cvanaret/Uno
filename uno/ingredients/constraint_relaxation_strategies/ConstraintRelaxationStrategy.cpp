@@ -155,6 +155,18 @@ namespace uno {
          model.unscaled_complementarity(iterate.scaled_residuals.complementarity) <= complementarity_tolerance;
    }
 
+   // an infeasible stationary point must be infeasible for the original (unscaled) constraints, beyond the primal tolerance,
+   // and its infeasibility must not be at roundoff level relative to the magnitude of the constraints (e.g. constraints of
+   // magnitude 1e11 cannot be satisfied to better than ~1e-5 in double precision)
+   bool ConstraintRelaxationStrategy::is_infeasible_beyond_roundoff(const Iterate& iterate, const Evaluations& evaluations,
+         double unscaled_primal_infeasibility) const {
+      constexpr double machine_epsilon = std::numeric_limits<double>::epsilon();
+      const double constraint_magnitude = evaluations.constraints.empty() ? 0. : norm_inf(evaluations.constraints);
+      const double roundoff_infeasibility = 1e3 * machine_epsilon * std::max(1., constraint_magnitude);
+      return this->primal_tolerance < unscaled_primal_infeasibility &&
+         roundoff_infeasibility < iterate.scaled_residuals.primal_infeasibility;
+   }
+
    SolutionStatus ConstraintRelaxationStrategy::check_termination(const OptimizationProblem& problem, const Iterate& iterate,
          Evaluations& evaluations) {
       // diverging iterate
@@ -184,8 +196,11 @@ namespace uno {
          return status_tight_tolerance;
       }
       else if (status_tight_tolerance == SolutionStatus::INFEASIBLE_STATIONARY_POINT) {
-         // the point should also be infeasible for the original (unscaled) constraints
-         if (this->tight_unscaled_primal_infeasibility_tolerance < unscaled_primal_infeasibility) {
+         // the point should also be infeasible for the original (unscaled) constraints. The threshold is the primal
+         // tolerance, not the (looser) unscaled tolerance of the optimality test: a stationary point of the violation whose
+         // violation lies between the two (e.g. the least-squares solution of an inconsistent system with a small
+         // residual) is neither feasible nor infeasible otherwise, and the algorithm stalls in the restoration phase
+         if (is_infeasible_beyond_roundoff(iterate, evaluations, unscaled_primal_infeasibility)) {
             return status_tight_tolerance;
          }
       }
@@ -226,7 +241,7 @@ namespace uno {
       // acceptable infeasible stationary point (IPOPT: the restoration phase converged to an acceptable point of local
       // infeasibility). As in the tight test, the point should also be infeasible for the original (unscaled) constraints
       if (status == SolutionStatus::INFEASIBLE_STATIONARY_POINT) {
-         return (this->tight_unscaled_primal_infeasibility_tolerance < unscaled_primal_infeasibility) ? status :
+         return is_infeasible_beyond_roundoff(iterate, evaluations, unscaled_primal_infeasibility) ? status :
             SolutionStatus::NOT_OPTIMAL;
       }
       if (status != SolutionStatus::FEASIBLE_KKT_POINT) {

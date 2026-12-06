@@ -169,6 +169,8 @@ namespace uno {
          double unscaled_primal_infeasibility, double stationarity_tolerance, double primal_infeasibility_tolerance,
          double complementarity_tolerance);
       [[nodiscard]] SolutionStatus check_termination(const OptimizationProblem& problem, const Iterate& iterate, Evaluations& evaluations);
+      [[nodiscard]] bool is_infeasible_beyond_roundoff(const Iterate& iterate, const Evaluations& evaluations,
+         double unscaled_primal_infeasibility) const;
       [[nodiscard]] SolutionStatus check_acceptable_termination(const OptimizationProblem& problem, const Iterate& iterate,
          const Evaluations& evaluations) const;
       [[nodiscard]] bool fall_back_after_line_search_failure(const OptimizationProblem& problem, const Iterate& current_iterate,
