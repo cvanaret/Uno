@@ -235,6 +235,8 @@ namespace uno {
 
       /** BQPD options **/
       options.set_string("BQPD_kmax_heuristic", "filtersqp");
+      // BQPD's tolerance (common block epsc): residuals below it are considered zero. BQPD's default is 1e-12
+      options.set_double("BQPD_tolerance", 1e-12);
 
       /** HiGHS options **/
       // primal and dual feasibility tolerances of HiGHS (its default, 1e-7, makes Uno stall above its own tolerances)

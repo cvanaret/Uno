@@ -18,6 +18,7 @@
 #include "fortran_interface.h"
 
 #define WSC FC_GLOBAL(wsc, WSC)
+#define EPSC FC_GLOBAL(epsc, EPSC)
 #define BQPD FC_GLOBAL(bqpd, BQPD)
 #define hessian_vector_product FC_GLOBAL(gdotx, GDOTX)
 
@@ -29,6 +30,12 @@ extern "C" {
    extern struct {
       int kk, ll, kkk, lll, mxws, mxlws;
    } WSC;
+
+   // fortran common block used in bqpd/bqpd.f: machine precision, tolerance (hoped-for relative accuracy, also the
+   // absolute threshold below which residuals are considered zero) and emin
+   extern struct {
+      double eps, tol, emin;
+   } EPSC;
 
    extern void BQPD(const int* n, const int* m, int* k, int* kmax, double* a, int* la, double* x, double* bl, double* bu,
       double* f, double* fmin, double* g, double* r, double* w, double* e, int* ls, double* alp, int* lp, int* mlp, int* peq,
@@ -70,6 +77,7 @@ namespace uno {
          pick_kmax(options.get_string("BQPD_kmax_heuristic") == "minotaur" ? pick_kmax_minotaur : pick_kmax_filtersqp),
          alp(static_cast<size_t>(this->mlp)),
          lp(static_cast<size_t>(this->mlp)),
+         tolerance(options.get_double("BQPD_tolerance")),
          print_subproblem(options.get_bool("print_subproblem")) {
       INFO << "Running BQPD v2011.10.05\n";
       // construct an empty BQPD-native quadratic program so that get_quadratic_program() can be used to build
@@ -239,6 +247,8 @@ namespace uno {
          this->previous_run_aborted = false;
       }
       this->scale_constraints();
+      // the common block is shared by all the BQPD instances: set the tolerance before each run
+      EPSC.tol = this->tolerance;
       // solve the LP/QP
       bool termination = false;
       size_t number_workspace_increases = 0;

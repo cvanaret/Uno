@@ -144,6 +144,7 @@ namespace uno {
       {"constraint_violation_tolerance", OptionType::DOUBLE},
       {"bound_relaxation_factor", OptionType::DOUBLE},
       {"BQPD_kmax_heuristic", OptionType::STRING},
+      {"BQPD_tolerance", OptionType::DOUBLE},
       {"HiGHS_feasibility_tolerance", OptionType::DOUBLE},
       {"QP_solver", OptionType::STRING},
       {"LP_solver", OptionType::STRING},
