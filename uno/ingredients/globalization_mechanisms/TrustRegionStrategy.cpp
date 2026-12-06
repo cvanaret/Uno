@@ -159,11 +159,13 @@ namespace uno {
                // second-order correction (Fletcher & Leyffer's filterSQP): the first trial step (full radius) was rejected
                // and increased the infeasibility (Maratos effect). Solve the subproblem again with the constraints
                // corrected by their curvature along the step and test the corrected trial iterate, with the predicted
-               // reductions of the original step
+               // reductions of the original step. The infeasibility must strictly increase: without general constraints
+               // (unconstrained or bound-constrained problems), it is 0 at both iterates and the correction would solve the
+               // same subproblem again (with a quasi-Newton Hessian already updated with the rejected step, e.g. L-SR1)
                if (!is_acceptable && number_iterations == 1 && this->use_second_order_corrections &&
                      !this->constraint_relaxation_strategy->solving_feasibility_problem() &&
                      this->constraint_relaxation_strategy->has_second_order_corrections() &&
-                     current_iterate.progress.infeasibility <= trial_iterate.progress.infeasibility) {
+                     current_iterate.progress.infeasibility < trial_iterate.progress.infeasibility) {
                   is_acceptable = this->try_second_order_correction(statistics, model, current_iterate, trial_iterate,
                      direction, evaluation_cache, warmstart_information, user_callbacks);
                }
