@@ -107,6 +107,8 @@ namespace uno {
       options.set_double("filter_switch_back_infeasibility_threshold", 1e-8);
       options.set_integer("filter_reset_iteration_threshold", 5); // >= 1
       options.set_integer("max_number_filter_resets", 5); // >= 0
+      // maximum number of filter resets of the Fletcher filter method (0: disabled). Bounded, as required by the theory
+      options.set_integer("fletcher_filter_max_number_resets", 0); // >= 0
       options.set_integer("filter_ubd_raise_trigger", 0); // 0: disabled
       options.set_double("filter_ubd_raise_factor", 100.); // > 1
       options.set_integer("filter_ubd_max_raises", 4);

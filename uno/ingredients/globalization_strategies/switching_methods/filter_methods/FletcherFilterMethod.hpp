@@ -22,6 +22,13 @@ namespace uno {
    protected:
       const double sufficient_infeasibility_decrease_factor;
       const double switch_back_infeasibility_threshold;
+      bool last_rejection_due_to_filter{false};
+      size_t number_successive_filter_rejections{0};
+      const size_t filter_reset_iteration_threshold; // >= 1
+      size_t number_filter_resets{0};
+      const size_t max_number_filter_resets; // >= 0
+
+      void possibly_reset_filter();
    };
 } // namespace
 

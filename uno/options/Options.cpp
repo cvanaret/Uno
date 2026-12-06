@@ -70,6 +70,7 @@ namespace uno {
       {"filter_switch_back_infeasibility_threshold", OptionType::DOUBLE},
       {"filter_reset_iteration_threshold", OptionType::INTEGER},
       {"max_number_filter_resets", OptionType::INTEGER},
+      {"fletcher_filter_max_number_resets", OptionType::INTEGER},
       {"filter_ubd_raise_trigger", OptionType::INTEGER},
       {"filter_ubd_raise_factor", OptionType::DOUBLE},
       {"filter_ubd_max_raises", OptionType::INTEGER},
