@@ -81,6 +81,7 @@ class BaseUnoSettings(BaseOptimizerSettings, BaseGradientBasedAlgorithmSettings)
     filter_switch_back_infeasibility_threshold: float | None = None
     filter_reset_iteration_threshold: int | None = None
     max_number_filter_resets: int | None = None
+    fletcher_filter_max_number_resets: int | None = None
     filter_ubd_raise_trigger: int | None = None
     filter_ubd_raise_factor: float | None = None
     filter_ubd_max_raises: int | None = None
@@ -124,6 +125,9 @@ class BaseUnoSettings(BaseOptimizerSettings, BaseGradientBasedAlgorithmSettings)
     iterative_refinement_improvement_factor: float | None = None
     TR_radius: float | None = None
     TR_increase_factor: float | None = None
+    TR_max_radius_oscillations: int | None = None
+    TR_second_order_corrections: bool | None = None
+    TR_radius_freeze_iterations: int | None = None
     TR_decrease_factor: float | None = None
     TR_aggressive_decrease_factor: float | None = None
     TR_activity_tolerance: float | None = None
