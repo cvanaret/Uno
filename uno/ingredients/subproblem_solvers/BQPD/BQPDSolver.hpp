@@ -53,6 +53,7 @@ namespace uno {
       [[nodiscard]] bool requires_hessian_matrix(const Subproblem& subproblem) const override;
 
       [[nodiscard]] QuadraticProgram& get_quadratic_program() override;
+      [[nodiscard]] bool supports_second_order_corrections() const override { return true; }
 
       void solve(Statistics& statistics, const Vector<double>& initial_point, Direction& direction,
          const WarmstartInformation& warmstart_information) override;

@@ -16,6 +16,7 @@
 #include "options/Options.hpp"
 #include "tools/Logger.hpp"
 #include "tools/Statistics.hpp"
+#include "tools/Symbols.hpp"
 
 namespace uno {
    TrustRegionStrategy::TrustRegionStrategy(const Model& model, const Options& options, std::vector<OptionOverride>& option_overrides) :
@@ -30,7 +31,8 @@ namespace uno {
          h_type_step_factor(options.get_double("TR_h_type_step_factor")),
          h_type_step_exponent(options.get_double("TR_h_type_step_exponent")),
          print_minor_iterations(options.get_bool("print_minor_iterations")),
-         max_radius_oscillations(options.get_unsigned_int("TR_max_radius_oscillations")) {
+         max_radius_oscillations(options.get_unsigned_int("TR_max_radius_oscillations")),
+         use_second_order_corrections(options.get_bool("TR_second_order_corrections")) {
       if (!(0. < this->radius)) {
          throw std::runtime_error("The trust-region radius should be positive");
       }
@@ -150,9 +152,20 @@ namespace uno {
                evaluation_cache.trial_evaluations.reset();
                this->reset_active_trust_region_multipliers(model, direction, trial_iterate);
 
-               const Decision decision = this->is_iterate_acceptable(statistics, model, current_iterate, trial_iterate,
+               Decision decision = this->is_iterate_acceptable(statistics, model, current_iterate, trial_iterate,
                   direction, evaluation_cache, warmstart_information, user_callbacks);
                is_acceptable = decision.accepted;
+               // second-order correction (Fletcher & Leyffer's filterSQP): the first trial step (full radius) was rejected
+               // and increased the infeasibility (Maratos effect). Solve the subproblem again with the constraints
+               // corrected by their curvature along the step and test the corrected trial iterate, with the predicted
+               // reductions of the original step
+               if (!is_acceptable && number_iterations == 1 && this->use_second_order_corrections &&
+                     !this->constraint_relaxation_strategy->solving_feasibility_problem() &&
+                     this->constraint_relaxation_strategy->has_second_order_corrections() &&
+                     current_iterate.progress.infeasibility <= trial_iterate.progress.infeasibility) {
+                  is_acceptable = this->try_second_order_correction(statistics, model, current_iterate, trial_iterate,
+                     direction, evaluation_cache, warmstart_information, user_callbacks);
+               }
                set_primal_statistics(statistics, model, trial_iterate, evaluation_cache.trial_evaluations);
                if (is_acceptable) {
                   // possibly increase the radius if trust region is active
@@ -308,6 +321,41 @@ namespace uno {
       return this->constraint_relaxation_strategy->is_iterate_acceptable(statistics, model, current_iterate,
          trial_iterate, direction, 1., true, evaluation_cache.current_evaluations, evaluation_cache.trial_evaluations,
          predicted_reductions, warmstart_information, user_callbacks);
+   }
+
+   bool TrustRegionStrategy::try_second_order_correction(Statistics& statistics, const Model& model, Iterate& current_iterate,
+         Iterate& trial_iterate, const Direction& direction, EvaluationCache& evaluation_cache,
+         WarmstartInformation& warmstart_information, UserCallbacks& user_callbacks) {
+      DEBUG << "\nTrying a second-order correction\n";
+      try {
+         this->constraint_relaxation_strategy->initialize_second_order_corrections(current_iterate, trial_iterate,
+            evaluation_cache.current_evaluations, evaluation_cache.trial_evaluations);
+         const Direction& direction_SOC = this->constraint_relaxation_strategy->compute_second_order_correction(statistics,
+            current_iterate);
+         if (direction_SOC.status != SubproblemStatus::OPTIMAL || !direction_SOC.is_finite()) {
+            DEBUG << "The second-order correction could not be computed\n";
+            // the internal data of the subproblem solver may be inconsistent after a failure: a warm start from them may
+            // abort BQPD ('malfunction detected in eptsol', BRITGAS). The next subproblem is solved from scratch
+            warmstart_information.whole_problem_changed();
+            return false;
+         }
+         assemble_trial_iterate(current_iterate, trial_iterate, direction_SOC, direction_SOC.primal_dual_step_length,
+            direction_SOC.primal_dual_step_length, direction_SOC.bound_dual_step_length);
+         evaluation_cache.trial_evaluations.reset();
+         this->reset_active_trust_region_multipliers(model, direction_SOC, trial_iterate);
+         // predicted reductions of the original step (as in the line search, see the IPOPT paper)
+         const Decision decision = this->is_iterate_acceptable(statistics, model, current_iterate, trial_iterate, direction,
+            evaluation_cache, warmstart_information, user_callbacks);
+         if (decision.accepted) {
+            DEBUG << "The second-order correction was accepted\n";
+            statistics.set("Status", std::string(symbols::check) + " (SOC)");
+         }
+         return decision.accepted;
+      }
+      catch (const EvaluationError&) {
+         DEBUG << "An evaluation error occurred during the second-order correction\n";
+         return false;
+      }
    }
 
    // check whether the algorithm can terminate at an iterate (with computed residuals) after a rejected step with very

@@ -42,6 +42,7 @@ namespace uno {
       size_t number_consecutive_radius_oscillations{0};
       bool radius_increased_at_last_iteration{false};
       bool radius_increase_frozen{false};
+      const bool use_second_order_corrections;
 
       [[nodiscard]] double h_type_step_bound(double reference_infeasibility) const;
       [[nodiscard]] Decision is_iterate_acceptable(Statistics& statistics, const Model& model, Iterate& current_iterate,
@@ -52,6 +53,9 @@ namespace uno {
       void decrease_radius();
       void decrease_radius_aggressively();
       void reset_radius();
+      bool try_second_order_correction(Statistics& statistics, const Model& model, Iterate& current_iterate,
+         Iterate& trial_iterate, const Direction& direction, EvaluationCache& evaluation_cache,
+         WarmstartInformation& warmstart_information, UserCallbacks& user_callbacks);
       void reset_active_trust_region_multipliers(const Model& model, const Direction& direction, Iterate& trial_iterate) const;
       [[nodiscard]] bool check_termination_with_small_step(Iterate& iterate) const;
       void set_TR_statistics(Statistics& statistics, size_t number_iterations) const;
