@@ -35,6 +35,13 @@ namespace uno {
       const double h_type_step_factor;
       const double h_type_step_exponent;
       const bool print_minor_iterations;
+      // radius oscillations (an increase of the radius after an accepted step, then the rejection of the first trial step
+      // at the increased radius): after max_radius_oscillations consecutive oscillations, the radius is no longer
+      // increased (0: never frozen). The convergence theory never requires an increase of the radius
+      const size_t max_radius_oscillations;
+      size_t number_consecutive_radius_oscillations{0};
+      bool radius_increased_at_last_iteration{false};
+      bool radius_increase_frozen{false};
 
       [[nodiscard]] double h_type_step_bound(double reference_infeasibility) const;
       [[nodiscard]] Decision is_iterate_acceptable(Statistics& statistics, const Model& model, Iterate& current_iterate,
