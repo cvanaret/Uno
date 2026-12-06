@@ -15,6 +15,7 @@ namespace uno {
 
    class NoRelaxation : public ConstraintRelaxationStrategy {
    public:
+      bool reset_hessian_approximation() override;
       NoRelaxation(const Model& model, const Options& options);
       ~NoRelaxation() override;
 

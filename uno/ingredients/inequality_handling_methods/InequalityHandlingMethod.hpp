@@ -84,6 +84,8 @@ namespace uno {
       }
 
       [[nodiscard]] virtual std::string get_name() const = 0;
+      // reset the Hessian approximation (quasi-Newton). Returns true if it changed
+      virtual bool reset_hessian_approximation() { return false; }
 
    protected:
       const OptimizationProblem& problem;

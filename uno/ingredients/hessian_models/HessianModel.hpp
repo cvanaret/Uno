@@ -40,6 +40,9 @@ namespace uno {
          double objective_multiplier, const Vector<double>& constraint_multipliers, View<double> hessian_values) = 0;
       virtual void compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
          const Vector<double>& constraint_multipliers, View<double> result) = 0;
+      // discard the information accumulated by an approximation (quasi-Newton memory). Returns true if the
+      // approximation changed
+      virtual bool reset_approximation() { return false; }
    };
 } // namespace
 

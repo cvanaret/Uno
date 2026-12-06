@@ -145,4 +145,7 @@ namespace uno {
       return this->name + " with " + this->hessian_model->name + " Hessian and " + this->inertia_correction_strategy->get_name()
          + " inertia correction";
    }
+   bool NoInequalityReformulation::reset_hessian_approximation() {
+      return this->hessian_model->reset_approximation();
+   }
 } // namespace

@@ -547,6 +547,10 @@ namespace uno {
          trial_iterate.scaled_residuals.stationarity, trial_iterate.scaled_residuals.complementarity);
    }
 
+   bool FeasibilityRestoration::reset_hessian_approximation() {
+      return this->current().inequality_handling_method.reset_hessian_approximation();
+   }
+
    // FLT treat the restoration phase as a black box: the step-length bound of h-type iterates only applies to the
    // optimality phase (in the restoration phase, the infeasibility of the relaxed constraints is about zero)
    void FeasibilityRestoration::set_h_type_iterates_allowed(bool allowed) {

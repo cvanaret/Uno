@@ -61,6 +61,8 @@ namespace uno {
       const size_t watchdog_max_trial_iterations;
       size_t number_shortened_iterations{0};
       bool in_watchdog{false};
+      // whether the Hessian approximation was reset after a line-search failure in the current iteration
+      bool hessian_reset_attempted{false};
       size_t watchdog_trial_iterations{0};
       std::optional<Iterate> watchdog_iterate{};
       std::optional<Evaluations> watchdog_evaluations{};

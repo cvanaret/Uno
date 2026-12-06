@@ -160,6 +160,10 @@ namespace uno {
       return parameterization_updated;
    }
 
+   bool NoRelaxation::reset_hessian_approximation() {
+      return this->inequality_handling_method->reset_hessian_approximation();
+   }
+
    bool NoRelaxation::terminate_at_line_search_failure(const Iterate& current_iterate, Iterate& trial_iterate,
          const Evaluations& current_evaluations, Evaluations& trial_evaluations) {
       return this->fall_back_after_line_search_failure(this->original_problem, current_iterate, trial_iterate,
