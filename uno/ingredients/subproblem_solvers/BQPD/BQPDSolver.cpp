@@ -78,6 +78,7 @@ namespace uno {
          alp(static_cast<size_t>(this->mlp)),
          lp(static_cast<size_t>(this->mlp)),
          tolerance(options.get_double("BQPD_tolerance")),
+         use_constraint_scaling(options.get_bool("BQPD_scale_constraints")),
          print_subproblem(options.get_bool("print_subproblem")) {
       INFO << "Running BQPD v2011.10.05\n";
       // construct an empty BQPD-native quadratic program so that get_quadratic_program() can be used to build
@@ -306,6 +307,9 @@ namespace uno {
       this->scaled_lower_bounds.assign(quadratic_program.lower_bounds.begin(), quadratic_program.lower_bounds.end());
       this->scaled_upper_bounds.assign(quadratic_program.upper_bounds.begin(), quadratic_program.upper_bounds.end());
       this->constraint_scaling.assign(number_constraints, 1.);
+      if (!this->use_constraint_scaling) {
+         return;
+      }
       // la(0) points to the column starts: la(la(0) + j) is the (1-based) start of column j in a (column 0: objective)
       const auto& la = quadratic_program.gradients_sparsity;
       const size_t position_of_column_starts = static_cast<size_t>(la[0]);
