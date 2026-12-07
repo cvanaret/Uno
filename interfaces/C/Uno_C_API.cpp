@@ -686,7 +686,7 @@ uno_int uno_set_model_name(uno_model* model, const char* name) UNO_NOEXCEPT {
       std::optional<std::string> model_name = read_c_string(name);
       if (!model_name.has_value()) {
          WARNING << "The model name has more than " << Options::max_string_length << " characters." << std::endl;
-         return UNO_MODEL_INVALID_ARGUMENT;
+         return UNO_MODEL_INVALID_VALUE;
       }
       user_model->name = std::move(*model_name);
       return UNO_MODEL_SUCCESS;

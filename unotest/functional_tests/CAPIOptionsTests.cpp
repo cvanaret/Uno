@@ -187,13 +187,13 @@ TEST_F(CAPIOptionsTests, StringsHaveABoundedLength) {
 }
 
 TEST(CAPIStrings, ModelNameHasABoundedLength) {
-   void* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 1, UNO_ZERO_BASED_INDEXING);
+   uno_model* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 1, UNO_ZERO_BASED_INDEXING);
    ASSERT_NE(model, nullptr);
    const std::string longest(Options::max_string_length, 'a');
    const std::string too_long(Options::max_string_length + 1, 'a');
-   EXPECT_TRUE(uno_set_model_name(model, longest.c_str()));
-   EXPECT_FALSE(uno_set_model_name(model, too_long.c_str()));
-   EXPECT_TRUE(uno_set_model_name(model, nullptr));
+   EXPECT_EQ(uno_set_model_name(model, longest.c_str()), UNO_MODEL_SUCCESS);
+   EXPECT_EQ(uno_set_model_name(model, too_long.c_str()), UNO_MODEL_INVALID_VALUE);
+   EXPECT_EQ(uno_set_model_name(model, nullptr), UNO_MODEL_SUCCESS);
    uno_destroy_model(model);
 }
 
@@ -218,8 +218,8 @@ TEST_F(CAPIOptionsTests, UnterminatedStringsAreNotReadPastTheMaximumLength) {
    EXPECT_EQ(uno_get_solver_option_type(this->solver, string), UNO_OPTION_TYPE_NOT_FOUND);
    bool value{};
    EXPECT_EQ(uno_get_solver_bool_option(this->solver, string, &value), UNO_OPTIONS_NOT_FOUND);
-   void* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 1, UNO_ZERO_BASED_INDEXING);
-   EXPECT_FALSE(uno_set_model_name(model, string));
+   uno_model* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 1, UNO_ZERO_BASED_INDEXING);
+   EXPECT_EQ(uno_set_model_name(model, string), UNO_MODEL_INVALID_VALUE);
    uno_destroy_model(model);
    munmap(memory, number_pages * page_size);
 }
