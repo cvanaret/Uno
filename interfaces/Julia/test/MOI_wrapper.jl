@@ -84,17 +84,11 @@ function test_ConstraintDualStart(; preset="filtersqp")
         MOI.LessThan(1.5),
     )
     @test MOI.supports(model, MOI.ConstraintDualStart(), typeof(c))
-    @test MOI.supports(model, MOI.NLPBlockDualStart())
     @test MOI.get(model, MOI.ConstraintDualStart(), c) === nothing
-    @test MOI.get(model, MOI.NLPBlockDualStart()) === nothing
     MOI.set(model, MOI.ConstraintDualStart(), c, 2.0)
-    MOI.set(model, MOI.NLPBlockDualStart(), [1.0, 2.0])
     @test MOI.get(model, MOI.ConstraintDualStart(), c) == 2.0
-    @test MOI.get(model, MOI.NLPBlockDualStart()) == [1.0, 2.0]
     MOI.set(model, MOI.ConstraintDualStart(), c, nothing)
-    MOI.set(model, MOI.NLPBlockDualStart(), nothing)
     @test MOI.get(model, MOI.ConstraintDualStart(), c) === nothing
-    @test MOI.get(model, MOI.NLPBlockDualStart()) === nothing
     return
 end
 
@@ -141,19 +135,6 @@ function test_barrier_iterations(; preset="filtersqp")
     @test MOI.get(model, MOI.BarrierIterations()) == 0
     MOI.optimize!(model)
     @test MOI.get(model, MOI.BarrierIterations()) > 0
-    return
-end
-
-# Model structure for test_check_derivatives_for_naninf()
-struct Issue136 <: MOI.AbstractNLPEvaluator end
-MOI.initialize(::Issue136, ::Vector{Symbol}) = nothing
-MOI.features_available(::Issue136) = [:Grad, :Jac]
-MOI.eval_objective(::Issue136, x) = x[1]
-MOI.eval_constraint(::Issue136, g, x) = (g[1] = x[1]^(1 / 3))
-MOI.eval_objective_gradient(::Issue136, grad_f, x) = (grad_f[1] = 1.0)
-MOI.jacobian_structure(::Issue136) = Tuple{Int64,Int64}[(1, 1)]
-function MOI.eval_constraint_jacobian(::Issue136, J, x)
-    J[1] = (1 / 3) * x[1]^(1 / 3 - 1)
     return
 end
 
@@ -271,19 +252,6 @@ function test_scalar_nonlinear_function_is_valid(; preset="filtersqp")
     c = MOI.add_constraint(model, f, MOI.EqualTo(0.0))
     @test c isa MOI.ConstraintIndex{F,S}
     @test MOI.is_valid(model, c) == true
-    return
-end
-
-function test_scalar_nonlinear_function_nlp_block(; preset="filtersqp")
-    model = UnoSolver.Optimizer(preset=preset)
-    MOI.set(model, MOI.Silent(), true)
-    x = MOI.add_variable(model)
-    f = MOI.ScalarNonlinearFunction(:^, Any[x, 4])
-    MOI.add_constraint(model, f, MOI.LessThan(1.0))
-    MOI.optimize!(model)
-    block = MOI.get(model, MOI.NLPBlock())
-    @test !block.has_objective
-    @test block.evaluator isa MOI.Nonlinear.Evaluator
     return
 end
 
@@ -430,7 +398,9 @@ function test_ad_backend(; preset="filtersqp")
     @test MOI.get(model, attr) == MOI.Nonlinear.SparseReverseMode()
     MOI.optimize!(model)
     @test model.inner isa UnoSolver.Model
+    inner_model = model.model
     MOI.set(model, attr, MOI.Nonlinear.ExprGraphOnly())
+    @test model.model === inner_model
     @test MOI.get(model, attr) == MOI.Nonlinear.ExprGraphOnly()
     @test model.inner === nothing
     f = MOI.ScalarNonlinearFunction(:^, Any[x, 4])
@@ -492,28 +462,33 @@ function test_ad_backend_custom_model(; preset = "filtersqp")
     return
 end
 
-function test_mixing_new_old_api(; preset = "filtersqp")
-    # new then old
+function test_unsupported_nlp_block(; preset = "filtersqp")
     model = UnoSolver.Optimizer(preset = preset)
-    MOI.add_constrained_variable(model, MOI.Parameter(2.0))
-    bounds = MOI.NLPBoundsPair.([25.0, 40.0], [Inf, 40.0])
-    block_data = MOI.NLPBlockData(bounds, MOI.Test.HS071(true), true)
-    err = ErrorException("Cannot mix the new and legacy nonlinear APIs")
-    @test_throws err MOI.set(model, MOI.NLPBlock(), block_data)
-    # old then new
+    block = MOI.NLPBlockData(MOI.NLPBoundsPair[], MOI.Test.HS071(true), true)
+    for backend in (MOI.Nonlinear.SparseReverseMode(), _CustomAD())
+        MOI.set(model, MOI.AutomaticDifferentiationBackend(), backend)
+        @test !MOI.supports(model, MOI.NLPBlock())
+        @test !MOI.supports(model, MOI.NLPBlockDualStart())
+        @test_throws MOI.UnsupportedAttribute MOI.set(model, MOI.NLPBlock(), block)
+    end
+    return
+end
+
+function test_ad_backend_unconstrained_objective(; preset = "filtersqp")
     model = UnoSolver.Optimizer(preset = preset)
-    bounds = MOI.NLPBoundsPair.([25.0, 40.0], [Inf, 40.0])
-    block_data = MOI.NLPBlockData(bounds, MOI.Test.HS071(true), true)
-    MOI.set(model, MOI.NLPBlock(), block_data)
-    err = ErrorException("Cannot mix the new and legacy nonlinear APIs")
-    @test_throws err MOI.add_constrained_variable(model, MOI.Parameter(2.0))
-    # A quadratic objective can coexist with a legacy NLPBlock.
-    model = UnoSolver.Optimizer(preset = preset)
-    x = MOI.add_variables(model, 4)
-    f = 1.0 * x[1] * x[1]
+    MOI.set(model, MOI.Silent(), true)
+    MOI.set(model, MOI.AutomaticDifferentiationBackend(), _CustomAD())
+    x = MOI.add_variable(model)
+    f = MOI.ScalarNonlinearFunction(:-, Any[5.0, (x - 3.0)^2])
     MOI.set(model, MOI.ObjectiveFunction{typeof(f)}(), f)
-    MOI.set(model, MOI.NLPBlock(), block_data)
-    @test MOI.get(model, MOI.NLPBlock()) === block_data
+    MOI.set(model, MOI.ObjectiveSense(), MOI.MAX_SENSE)
+    MOI.optimize!(model)
+    @test MOI.get(model, MOI.TerminationStatus()) == MOI.LOCALLY_SOLVED
+    @test MOI.get(model, MOI.VariablePrimal(), x) ≈ 3.0 atol = 1e-5
+    @test MOI.get(model, MOI.ObjectiveValue()) ≈ 5.0 atol = 1e-5
+    MOI.set(model, MOI.ObjectiveSense(), MOI.FEASIBILITY_SENSE)
+    MOI.optimize!(model)
+    @test MOI.get(model, MOI.ObjectiveValue()) == 0.0
     return
 end
 
@@ -630,39 +605,6 @@ function test_RawOptimizerAttribute_invalid_preset(; preset="filtersqp")
     @test_throws ErrorException MOI.get(model, MOI.RawOptimizerAttribute("max_iterations"))
     attr = MOI.RawOptimizerAttribute("max_iteration")
     @test_throws MOI.GetAttributeNotAllowed{typeof(attr)} MOI.get(model, attr)
-    return
-end
-
-function test_empty_nlp_evaluator(; preset="filtersqp")
-    model = UnoSolver.Optimizer(preset=preset)
-    block = MOI.get(model, MOI.NLPBlock())
-    evaluator = block.evaluator
-    @test MOI.features_available(evaluator) == [:Grad, :Jac, :Hess, :JacVec, :HessVec]
-    MOI.initialize(evaluator, [:Grad, :Jac, :Hess, :JacVec, :HessVec])
-    x = Float64[]
-    @test MOI.eval_constraint(evaluator, Float64[], x) === nothing
-    @test MOI.jacobian_structure(evaluator) == Tuple{Int,Int}[]
-    @test MOI.hessian_lagrangian_structure(evaluator) == Tuple{Int,Int}[]
-    @test MOI.eval_constraint_jacobian(evaluator, Float64[], x) === nothing
-    H, mu = Float64[], Float64[]
-    @test MOI.eval_hessian_lagrangian(evaluator, H, x, 1.0, mu) === nothing
-    return
-end
-
-function test_NLPBlockDualStart(; preset="filtersqp")
-    model = UnoSolver.Optimizer(preset=preset)
-    MOI.set(model, MOI.Silent(), true)
-    x = MOI.add_variables(model, 4)
-    MOI.set.(model, MOI.VariablePrimalStart(), x, 1.0)
-    block = MOI.NLPBlockData(
-        MOI.NLPBoundsPair.([25.0, 40.0], [Inf, 40.0]),
-        MOI.Test.HS071(false),
-        true,
-    )
-    MOI.set(model, MOI.NLPBlock(), block)
-    MOI.set(model, MOI.NLPBlockDualStart(), [1.0, -1.0])
-    MOI.optimize!(model)
-    @test isapprox(MOI.get(model, MOI.NLPBlockDual()), [0.0, 0.0]; atol = 1e-6)
     return
 end
 
@@ -1214,8 +1156,13 @@ function test_isempty(; preset="filtersqp")
 end
 
 function test_constraint_bounds(; preset = "filtersqp")
-    @testset "legacy NLPBlock = $legacy" for legacy in (false, true)
+    # The custom backend puts oracle rows before the affine and quadratic rows.
+    for (backend, lower, upper) in (
+        (MOI.Nonlinear.SparseReverseMode(), [-Inf, 2, -3, -4, 7, 9], [1, Inf, 5, 6, Inf, 10]),
+        (_CustomAD(), [-3, -4, -Inf, 2, 7, 9], [5, 6, 1, Inf, Inf, 10]),
+    )
         model = UnoSolver.Optimizer(preset = preset)
+        MOI.set(model, MOI.AutomaticDifferentiationBackend(), backend)
         x = MOI.add_variables(model, 4)
         MOI.add_constraint(model, 1.0 * x[1], MOI.LessThan(1.0))
         MOI.add_constraint(model, 1.0 * x[2] * x[2], MOI.GreaterThan(2.0))
@@ -1230,28 +1177,13 @@ function test_constraint_bounds(; preset = "filtersqp")
             eval_hessian_lagrangian = (ret, x, mu) -> nothing,
         )
         MOI.add_constraint(model, MOI.VectorOfVariables(x), oracle)
-        if legacy
-            block = MOI.NLPBlockData(
-                MOI.NLPBoundsPair.([7.0, 9.0], [Inf, 10.0]),
-                MOI.Test.HS071(true),
-                false,
-            )
-            MOI.set(model, MOI.NLPBlock(), block)
-        else
-            f = MOI.ScalarNonlinearFunction(:sin, Any[x[3]])
-            g = MOI.ScalarNonlinearFunction(:cos, Any[x[4]])
-            MOI.add_constraint(model, f, MOI.GreaterThan(7.0))
-            MOI.add_constraint(model, g, MOI.Interval(9.0, 10.0))
-        end
-        for setup in (false, true)
-            if setup
-                ext = Base.get_extension(UnoSolver, :UnoSolverMathOptInterfaceExt)
-                ext._setup_model(model)
-            end
-            bounds = MOI.Utilities.constraint_bounds(model)
-            @test bounds.lower == [-Inf, 2.0, -3.0, -4.0, 7.0, 9.0]
-            @test bounds.upper == [1.0, Inf, 5.0, 6.0, Inf, 10.0]
-        end
+        f = MOI.ScalarNonlinearFunction(:sin, Any[x[3]])
+        g = MOI.ScalarNonlinearFunction(:cos, Any[x[4]])
+        MOI.add_constraint(model, f, MOI.GreaterThan(7.0))
+        MOI.add_constraint(model, g, MOI.Interval(9.0, 10.0))
+        bounds = MOI.Utilities.constraint_bounds(model)
+        @test bounds.lower == lower
+        @test bounds.upper == upper
     end
     return
 end

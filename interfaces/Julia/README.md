@@ -22,6 +22,11 @@ julia> Pkg.test("UnoSolver")
 
 To get started with Uno, check out the [official documentation](https://unosolver.readthedocs.io/en/latest).
 
+Use `@objective` and `@constraint` for nonlinear JuMP models. UnoSolver has
+dropped support for the legacy `MOI.NLPBlock` used by `@NLobjective` and
+`@NLconstraint`. To select an AD backend with a different model type, set
+`MOI.AutomaticDifferentiationBackend()` before adding model data.
+
 ## Examples
 
 Below are examples showing how to use `UnoSolver.jl` with the interfaces for `NLPModels.jl` and `MathOptInterface.jl`.
