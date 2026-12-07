@@ -1055,6 +1055,7 @@ uno_int uno_set_initial_primal_iterate_component(uno_model* model, uno_int index
          user_model->initial_primal_iterate[static_cast<size_t>(index)] = initial_primal_component;
          return UNO_MODEL_SUCCESS;
       }
+      WARNING << "Please specify a valid index."  << std::endl;
       return UNO_MODEL_INVALID_INDEX;
    });
 }
@@ -1072,6 +1073,7 @@ uno_int uno_set_initial_dual_iterate_component(uno_model* model, uno_int index, 
          user_model->initial_dual_iterate[static_cast<size_t>(index)] = initial_dual_component;
          return UNO_MODEL_SUCCESS;
       }
+      WARNING << "Please specify a valid index."  << std::endl;
       return UNO_MODEL_INVALID_INDEX;
    });
 }
@@ -1090,6 +1092,7 @@ uno_int uno_set_initial_primal_iterate(uno_model* model, const double* initial_p
          }
          return UNO_MODEL_SUCCESS;
       }
+      WARNING << "Please specify a valid iterate."  << std::endl;
       return UNO_MODEL_INVALID_ARGUMENT;
    });
 }
@@ -1108,6 +1111,7 @@ uno_int uno_set_initial_dual_iterate(uno_model* model, const double* initial_dua
          }
          return UNO_MODEL_SUCCESS;
       }
+      WARNING << "Please specify a valid iterate."  << std::endl;
       return UNO_MODEL_INVALID_ARGUMENT;
    });
 }
