@@ -1414,11 +1414,10 @@ uno_int uno_optimize(uno_solver* solver, uno_model* model) UNO_NOEXCEPT {
       report_error("Please specify a valid solver.");
       return UNO_OPTIMIZE_INVALID_ARGUMENT;
    }
-   uno_solver* const solver_data = solver;
    // the output of the optimization goes to the logger stream of the solver (if any). The logger level set by the
    // options applies to this optimization only
-   const LoggerScope logger_scope = solver_logger_scope(*solver_data);
-   if (solver_data->optimizing) {
+   const LoggerScope logger_scope = solver_logger_scope(*solver);
+   if (solver->optimizing) {
       report_error("A solver cannot be used by another optimization during its optimization.");
       return UNO_OPTIMIZE_INVALID_ARGUMENT;
    }
@@ -1430,11 +1429,11 @@ uno_int uno_optimize(uno_solver* solver, uno_model* model) UNO_NOEXCEPT {
       OptimizingFlag(const OptimizingFlag&) = delete;
       OptimizingFlag& operator=(const OptimizingFlag&) = delete;
    };
-   const OptimizingFlag optimizing_flag{solver_data->optimizing};
+   const OptimizingFlag optimizing_flag{solver->optimizing};
    // the result of a previous optimization does not correspond to this optimization
-   solver_data->result.reset();
-   solver_data->options_consistent_with_solve = false;
-   solver_data->solve_options = Options{};
+   solver->result.reset();
+   solver->options_consistent_with_solve = false;
+   solver->solve_options = Options{};
 
    if (model == nullptr) {
       report_error("Please specify a valid model.");
@@ -1454,30 +1453,30 @@ uno_int uno_optimize(uno_solver* solver, uno_model* model) UNO_NOEXCEPT {
 
       // defaults -> preset -> user options
       failure_status = UNO_OPTIMIZE_INVALID_OPTIONS;
-      Options full_options = solver_data->default_options;
-      const std::string preset = solver_data->user_options.get_string_optional("preset").value_or(solver_data->default_options.get_string("preset"));
+      Options full_options = solver->default_options;
+      const std::string preset = solver->user_options.get_string_optional("preset").value_or(solver->default_options.get_string("preset"));
       if (preset == "auto") {
          Presets::set(uno_model, full_options, preset);
       }
       else {
-         full_options.overwrite(solver_data->preset_options);
+         full_options.overwrite(solver->preset_options);
       }
-      full_options.overwrite(solver_data->user_options);
+      full_options.overwrite(solver->user_options);
 
       // resolve logger (restored at the end of the optimization)
       Logger::set_logger(full_options.get_string("logger"));
 
-      solver_data->user_options.print("User options");
+      solver->user_options.print("User options");
 
       // solve the model. Uno::solve reports its errors in the result
       failure_status = UNO_OPTIMIZE_ERROR;
-      Result result = solver_data->solver->solve(uno_model, full_options, *solver_data->user_callbacks);
+      Result result = solver->solver->solve(uno_model, full_options, *solver->user_callbacks);
       // move the new result into uno_solver
-      solver_data->result = std::make_unique<Result>(std::move(result));
+      solver->result = std::make_unique<Result>(std::move(result));
       // keep the options used by the solve, so that the getters can return them (including the values picked by the
       // "auto" preset)
-      solver_data->solve_options = std::move(full_options);
-      solver_data->options_consistent_with_solve = true;
+      solver->solve_options = std::move(full_options);
+      solver->options_consistent_with_solve = true;
       // flush the logger
       Logger::flush();
       return UNO_OPTIMIZE_SUCCESS;
@@ -1519,7 +1518,6 @@ namespace {
          report_error("Please specify a valid pointer to the option value.");
          return UNO_OPTIONS_INVALID_ARGUMENT;
       }
-      const uno_solver* const solver_data = solver;
       uno_int status = UNO_OPTIONS_NOT_SET;
       const uno_int guard_status = guard_options([&]() {
          const std::string name = read_c_string<OptionNotFound>(option_name, "option name");
@@ -1529,9 +1527,9 @@ namespace {
          }
          // after a solve (and until the options are modified), the options used by the solve. Otherwise, the user
          // options, then the preset options, then the default options
-         const std::array<const Options*, 3> sources = solver_data->options_consistent_with_solve ?
-            std::array<const Options*, 3>{&solver_data->solve_options, nullptr, nullptr} :
-            std::array<const Options*, 3>{&solver_data->user_options, &solver_data->preset_options, &solver_data->default_options};
+         const std::array<const Options*, 3> sources = solver->options_consistent_with_solve ?
+            std::array<const Options*, 3>{&solver->solve_options, nullptr, nullptr} :
+            std::array<const Options*, 3>{&solver->user_options, &solver->preset_options, &solver->default_options};
          for (const Options* options: sources) {
             if (options != nullptr && options->contains(name)) {
                *option_value = read(*options, name);
