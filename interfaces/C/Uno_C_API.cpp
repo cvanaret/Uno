@@ -1341,6 +1341,10 @@ uno_int uno_set_solver_callbacks(uno_solver* solver, uno_notify_acceptable_itera
 }
 
 uno_int uno_set_logger_stream_callback(uno_logger_stream_callback logger_stream_callback, void* user_data) UNO_NOEXCEPT {
+   if (logger_stream_callback == nullptr) {
+      report_error("Please specify a valid logger stream callback.");
+      return UNO_SOLVER_INVALID_ARGUMENT;
+   }
    return guard(UNO_SOLVER_ERROR, [&]() -> uno_int {
       // the logger never refers to a deleted stream
       COStream* stream = new COStream(logger_stream_callback, user_data);
