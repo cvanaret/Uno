@@ -215,6 +215,11 @@ namespace uno {
       return this->current().inequality_handling_method.update_second_order_corrections(trial_iterate, trial_evaluations);
    }
 
+   void FeasibilityRestoration::notify_hessian_model(Statistics& statistics, const Iterate& current_iterate, const Iterate& trial_iterate,
+         Evaluations& current_evaluations, Evaluations& trial_evaluations) {
+      this->current().inequality_handling_method.notify_trial_iterate(statistics, current_iterate, trial_iterate, current_evaluations, trial_evaluations);
+   }
+
    PhaseIngredientsView FeasibilityRestoration::current() const {
       return (this->current_phase == Phase::OPTIMALITY) ? this->optimality.view() : this->feasibility.view();
    }
@@ -360,7 +365,7 @@ namespace uno {
       // the progress measures of the trial iterate are evaluated after its postprocessing
       const Decision decision = is_iterate_acceptable(statistics, current_ingredients.globalization_strategy,
          reformulated_problem, current_iterate, trial_iterate, direction, trial_evaluations, predicted_reductions);
-      if (uses_trust_region || decision.accepted) {
+      if (this->notifies_hessian_model(decision.accepted, uses_trust_region)) {
          current_ingredients.inequality_handling_method.notify_trial_iterate(statistics, current_iterate, trial_iterate,
             current_evaluations, trial_evaluations);
       }
