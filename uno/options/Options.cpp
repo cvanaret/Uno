@@ -166,11 +166,6 @@ namespace uno {
    };
 
    namespace {
-      struct PossibleValue {
-         std::string value;
-         bool case_sensitive{true};
-      };
-
       // possible values of the string options whose values are enumerated. The other string options (option_file,
       // libhsl_path, dump_kkt_path) accept any string. The values are the ones known to Uno, regardless of whether they
       // are available in this build (e.g. a solver that was not compiled in, or an HSL library loaded at runtime from
