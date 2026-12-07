@@ -27,11 +27,13 @@ program test_strings
     model = uno_create_model(UNO_PROBLEM_NONLINEAR//c_null_char, 1, lower_bounds, upper_bounds, UNO_ONE_BASED_INDEXING)
     call check(c_associated(model), "uno_create_model accepts a trailing c_null_char")
     if (c_associated(model)) then
-        call check(logical(uno_set_model_name(model, "hs015"//c_null_char)), "uno_set_model_name accepts a trailing c_null_char")
+        call check(uno_set_model_name(model, "hs015"//c_null_char) == UNO_MODEL_SUCCESS, &
+            "uno_set_model_name accepts a trailing c_null_char")
         ! a lone c_null_char is the empty name, which falls back to the default name
-        call check(logical(uno_set_model_name(model, c_null_char)), "uno_set_model_name accepts a lone c_null_char")
+        call check(uno_set_model_name(model, c_null_char) == UNO_MODEL_SUCCESS, &
+            "uno_set_model_name accepts a lone c_null_char")
         ! a c_null_char in the middle is rejected (C would see the valid name "hs015")
-        call check(.not. logical(uno_set_model_name(model, "hs015"//c_null_char//"junk")), &
+        call check(uno_set_model_name(model, "hs015"//c_null_char//"junk") == UNO_MODEL_INVALID_VALUE, &
             "uno_set_model_name rejects a c_null_char in the middle")
         call uno_destroy_model(model)
     end if

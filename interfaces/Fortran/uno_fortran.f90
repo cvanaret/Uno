@@ -123,7 +123,7 @@ function uno_set_model_name(model, name) result(status)
       if (name(n:n) == c_null_char) n = n - 1
    end if
    if (index(name(1:n), c_null_char) > 0) then
-      success = .false.
+      status = UNO_MODEL_INVALID_VALUE
       return
    end if
    allocate(name_c(n+1))
