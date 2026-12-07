@@ -265,8 +265,8 @@ extern "C" {
    // creates an optimization model that can be solved by Uno.
    // initially, the model contains "number_variables" variables, no objective function, and no constraints.
    // takes as inputs the type of problem (UNO_PROBLEM_LINEAR, UNO_PROBLEM_QUADRATIC, or UNO_PROBLEM_NONLINEAR), the
-   // number of variables, two arrays of lower and upper bounds of size "number_variables", and the vector indexing
-   // (0 for C-style indexing, 1 for Fortran-style indexing).
+   // number of variables, two arrays of lower and upper bounds of size "number_variables" (NULL means -inf for the lower
+   // bounds, +inf for the upper bounds), and the vector indexing (0 for C-style indexing, 1 for Fortran-style indexing).
    // bounds (of variables and constraints) whose magnitude is at least 1e20 are infinite.
    uno_model* uno_create_model(const char* problem_type, uno_int number_variables, const double* variables_lower_bounds,
       const double* variables_upper_bounds, uno_int base_indexing) UNO_NOEXCEPT;
@@ -286,13 +286,13 @@ extern "C" {
 
    // [optional]
    // sets the variables lower bounds of a given model.
-   // takes as inputs an array of lower bounds of size "number_variables".
+   // takes as inputs an array of lower bounds of size "number_variables", different from NULL.
    // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
    uno_int uno_set_variables_lower_bounds(uno_model* model, const double* variables_lower_bounds) UNO_NOEXCEPT;
 
    // [optional]
    // sets the variables upper bounds of a given model.
-   // takes as inputs an array of upper bounds of size "number_variables".
+   // takes as inputs an array of upper bounds of size "number_variables", different from NULL.
    // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
    uno_int uno_set_variables_upper_bounds(uno_model* model, const double* variables_upper_bounds) UNO_NOEXCEPT;
 
@@ -330,13 +330,13 @@ extern "C" {
 
    // [optional]
    // sets the constraints lower bounds of a given model.
-   // takes as inputs an array of lower bounds of size "number_constraints".
+   // takes as inputs an array of lower bounds of size "number_constraints", different from NULL.
    // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
    uno_int uno_set_constraints_lower_bounds(uno_model* model, const double* constraints_lower_bounds) UNO_NOEXCEPT;
 
    // [optional]
    // sets the constraints upper bounds of a given model.
-   // takes as inputs an array of upper bounds of size "number_constraints".
+   // takes as inputs an array of upper bounds of size "number_constraints", different from NULL.
    // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
    uno_int uno_set_constraints_upper_bounds(uno_model* model, const double* constraints_upper_bounds) UNO_NOEXCEPT;
 
@@ -467,7 +467,7 @@ extern "C" {
    // sets the default logger stream callback, shared by all the solvers that have no logger stream of their own
    // (see uno_set_solver_logger_stream_callback). The default logger stream is not synchronized: solvers that run
    // concurrently on different threads must have their own logger streams.
-   // returns UNO_SOLVER_SUCCESS (0) if it succeeded, otherwise UNO_SOLVER_ERROR.
+   // returns UNO_SOLVER_SUCCESS (0) if it succeeded, otherwise UNO_SOLVER_INVALID_ARGUMENT or UNO_SOLVER_ERROR.
    uno_int uno_set_logger_stream_callback(uno_logger_stream_callback logger_stream_callback, void* user_data) UNO_NOEXCEPT;
 
    // [optional]
