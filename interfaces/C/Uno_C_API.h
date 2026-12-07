@@ -280,41 +280,39 @@ extern "C" {
    // [optional]
    // sets the name of a given model (used e.g. in logs and KKT system dumps).
    // an empty name falls back to the interface default.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT,
    // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
    uno_int uno_set_model_name(uno_model* model, const char* name) UNO_NOEXCEPT;
 
    // [optional]
    // sets the variables lower bounds of a given model.
    // takes as inputs an array of lower bounds of size "number_variables".
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
    uno_int uno_set_variables_lower_bounds(uno_model* model, const double* variables_lower_bounds) UNO_NOEXCEPT;
 
    // [optional]
    // sets the variables upper bounds of a given model.
    // takes as inputs an array of upper bounds of size "number_variables".
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
    uno_int uno_set_variables_upper_bounds(uno_model* model, const double* variables_upper_bounds) UNO_NOEXCEPT;
 
    // [optional]
    // sets the lower bound of a given variable.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX
+   // or UNO_MODEL_ERROR.
    uno_int uno_set_variable_lower_bound(uno_model* model, uno_int variable_index, double lower_bound) UNO_NOEXCEPT;
 
    // [optional]
    // sets the upper bound of a given variable.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX
+   // or UNO_MODEL_ERROR.
    uno_int uno_set_variable_upper_bound(uno_model* model, uno_int variable_index, double upper_bound) UNO_NOEXCEPT;
 
    // [optional]
    // sets the objective and objective gradient of a given model.
    // takes as inputs the optimization sense (UNO_MINIMIZE or UNO_MAXIMIZE), a function pointer of the objective
    // function and a function pointer of its gradient function.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT,
    // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
    uno_int uno_set_objective(uno_model* model, uno_int optimization_sense, uno_objective_callback objective_function,
       uno_objective_gradient_callback objective_gradient) UNO_NOEXCEPT;
@@ -325,8 +323,7 @@ extern "C" {
    // upper bounds of size "number_constraints" (NULL means -inf for the lower bounds, +inf for the upper bounds), the
    // number of nonzero elements of the Jacobian, two arrays of row and column indices for the constraint Jacobian in
    // COOrdinate format, and a function pointer of the constraint Jacobian.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
    uno_int uno_set_constraints(uno_model* model, uno_int number_constraints, uno_constraints_callback constraint_functions,
       const double* constraints_lower_bounds, const double* constraints_upper_bounds, uno_int number_jacobian_nonzeros,
       const uno_int* jacobian_row_indices, const uno_int* jacobian_column_indices, uno_constraints_jacobian_callback jacobian) UNO_NOEXCEPT;
@@ -334,39 +331,35 @@ extern "C" {
    // [optional]
    // sets the constraints lower bounds of a given model.
    // takes as inputs an array of lower bounds of size "number_constraints".
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
    uno_int uno_set_constraints_lower_bounds(uno_model* model, const double* constraints_lower_bounds) UNO_NOEXCEPT;
 
    // [optional]
    // sets the constraints upper bounds of a given model.
    // takes as inputs an array of upper bounds of size "number_constraints".
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
    uno_int uno_set_constraints_upper_bounds(uno_model* model, const double* constraints_upper_bounds) UNO_NOEXCEPT;
 
    // [optional]
    // sets the lower bound of a given constraint.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX
+   // or UNO_MODEL_ERROR.
    uno_int uno_set_constraint_lower_bound(uno_model* model, uno_int constraint_index, double lower_bound) UNO_NOEXCEPT;
 
    // [optional]
    // sets the upper bound of a given constraint.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX
+   // or UNO_MODEL_ERROR.
    uno_int uno_set_constraint_upper_bound(uno_model* model, uno_int constraint_index, double upper_bound) UNO_NOEXCEPT;
 
    // [optional]
    // sets the Jacobian operator (computes Jacobian-vector products) of a given model.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
    uno_int uno_set_jacobian_operator(uno_model* model, uno_constraints_jacobian_operator_callback jacobian_operator) UNO_NOEXCEPT;
 
    // [optional]
    // sets the Jacobian transposed operator (computes Jacobian^T-vector products) of a given model.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
    uno_int uno_set_jacobian_transposed_operator(uno_model* model, uno_constraints_jacobian_transposed_operator_callback jacobian_transposed_operator) UNO_NOEXCEPT;
 
    // [optional]
@@ -375,7 +368,7 @@ extern "C" {
    // takes as inputs the number of nonzero elements of the Lagrangian Hessian, a character that specifies whether the
    // lower ('L') or upper ('U') triangular part is provided, two arrays of row and column indices for the Hessian in
    // COOrdinate format, and a function pointer of the Hessian.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT,
    // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
    uno_int uno_set_lagrangian_hessian(uno_model* model, uno_int number_hessian_nonzeros, char hessian_triangular_part,
       const uno_int* hessian_row_indices, const uno_int* hessian_column_indices, uno_lagrangian_hessian_callback lagrangian_hessian) UNO_NOEXCEPT;
@@ -383,8 +376,7 @@ extern "C" {
    // [optional]
    // sets the Lagrangian Hessian operator (computes Hessian-vector products) of a given model.
    // takes as inputs a function pointer of the Hessian operator.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
    uno_int uno_set_lagrangian_hessian_operator(uno_model* model, uno_lagrangian_hessian_operator_callback lagrangian_hessian_operator) UNO_NOEXCEPT;
 
    // [optional]
@@ -392,38 +384,35 @@ extern "C" {
    // if "lagrangian_sign_convention" == UNO_MULTIPLIER_POSITIVE, the Lagrangian is rho*f(x) + y^T c(x)
    // if "lagrangian_sign_convention" == UNO_MULTIPLIER_NEGATIVE, the Lagrangian is rho*f(x) - y^T c(x)
    // if not set, Uno defaults to UNO_MULTIPLIER_NEGATIVE.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT,
    // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
    uno_int uno_set_lagrangian_sign_convention(uno_model* model, uno_int lagrangian_sign_convention) UNO_NOEXCEPT;
 
    // [optional]
    // sets the user data of a given model.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
    uno_int uno_set_user_data(uno_model* model, void* user_data) UNO_NOEXCEPT;
 
    // [optional]
    // sets one component of the initial primal iterate for a given model.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX
+   // or UNO_MODEL_ERROR.
    uno_int uno_set_initial_primal_iterate_component(uno_model* model, uno_int index, double initial_primal_component) UNO_NOEXCEPT;
 
    // [optional]
    // sets one component of the initial dual iterate for a given model.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX
+   // or UNO_MODEL_ERROR.
    uno_int uno_set_initial_dual_iterate_component(uno_model* model, uno_int index, double initial_dual_component) UNO_NOEXCEPT;
 
    // [optional]
    // sets the initial primal iterate of a given model.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
    uno_int uno_set_initial_primal_iterate(uno_model* model, const double* initial_primal_iterate) UNO_NOEXCEPT;
 
    // [optional]
    // sets the initial dual iterate of a given model.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
    uno_int uno_set_initial_dual_iterate(uno_model* model, const double* initial_dual_iterate) UNO_NOEXCEPT;
 
    // creates the Uno solver.
