@@ -406,7 +406,6 @@ def minimize(
         "filter_switch_back_infeasibility_threshold" : float
         "filter_reset_iteration_threshold" : int
         "max_number_filter_resets" : int
-        "fletcher_filter_max_number_resets" : int
         "filter_ubd_raise_trigger" : int
         "filter_ubd_raise_factor" : float
         "filter_ubd_max_raises" : int
@@ -450,9 +449,7 @@ def minimize(
         "iterative_refinement_improvement_factor" : float
         "TR_radius" : float
         "TR_increase_factor" : float
-        "TR_max_radius_oscillations" : int
         "TR_second_order_corrections" : bool
-        "TR_radius_freeze_iterations" : int
         "TR_decrease_factor" : float
         "TR_aggressive_decrease_factor" : float
         "TR_activity_tolerance" : float
@@ -484,7 +481,6 @@ def minimize(
         "bound_relaxation_factor" : float
         "BQPD_kmax_heuristic" : str
         "BQPD_tolerance" : float
-        "BQPD_scale_constraints" : bool
         "HiGHS_feasibility_tolerance" : float
         "QP_solver" : str
         "LP_solver" : str

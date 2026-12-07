@@ -107,8 +107,6 @@ namespace uno {
       options.set_double("filter_switch_back_infeasibility_threshold", 1e-8);
       options.set_integer("filter_reset_iteration_threshold", 5); // >= 1
       options.set_integer("max_number_filter_resets", 5); // >= 0
-      // maximum number of filter resets of the Fletcher filter method (0: disabled). Bounded, as required by the theory
-      options.set_integer("fletcher_filter_max_number_resets", 0); // >= 0
       options.set_integer("filter_ubd_raise_trigger", 0); // 0: disabled
       options.set_double("filter_ubd_raise_factor", 100.); // > 1
       options.set_integer("filter_ubd_max_raises", 4);
@@ -189,13 +187,8 @@ namespace uno {
       options.set_double("TR_radius", 10.);
       // TR radius increase factor
       options.set_double("TR_increase_factor", 2);
-      // number of consecutive oscillations of the TR radius (increase, then rejection at the increased radius) after which
-      // the radius is no longer increased (0: never)
-      options.set_integer("TR_max_radius_oscillations", 0);
       // second-order correction of the first rejected trial step (trust-region method, filterSQP)
       options.set_bool("TR_second_order_corrections", false);
-      // number of accepted iterations during which the radius is not increased once it oscillates (0: until the end)
-      options.set_integer("TR_radius_freeze_iterations", 0);
       // TR radius decrease factor
       options.set_double("TR_decrease_factor", 2);
       // TR aggressive radius decrease factor
@@ -244,8 +237,6 @@ namespace uno {
       options.set_string("BQPD_kmax_heuristic", "filtersqp");
       // BQPD's tolerance (common block epsc): residuals below it are considered zero. BQPD's default is 1e-12
       options.set_double("BQPD_tolerance", 1e-12);
-      // scale the general constraints of the BQPD subproblems to unit gradient norm (as BQPD's cscale)
-      options.set_bool("BQPD_scale_constraints", false);
 
       /** HiGHS options **/
       // primal and dual feasibility tolerances of HiGHS (its default, 1e-7, makes Uno stall above its own tolerances)

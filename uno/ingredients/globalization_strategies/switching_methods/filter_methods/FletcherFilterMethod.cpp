@@ -14,31 +14,7 @@ namespace uno {
    FletcherFilterMethod::FletcherFilterMethod(const Options& options):
          FilterMethod(options),
          sufficient_infeasibility_decrease_factor(options.get_double("filter_sufficient_infeasibility_decrease_factor")),
-         switch_back_infeasibility_threshold(options.get_double("filter_switch_back_infeasibility_threshold")),
-         filter_reset_iteration_threshold(options.get_unsigned_int("filter_reset_iteration_threshold")),
-         max_number_filter_resets(options.get_unsigned_int("fletcher_filter_max_number_resets")) {
-   }
-
-   // filter reset heuristic (as in the Waechter filter method, IPOPT): old entries of the filter may block the progress of
-   // the iterates. When trial iterates were rejected by the filter in filter_reset_iteration_threshold consecutive
-   // iterations, the filter is emptied. The number of resets is bounded (max_number_filter_resets): from the last reset on,
-   // the filter is monotone and the global convergence theory (FLT) applies to the tail of the sequence
-   void FletcherFilterMethod::possibly_reset_filter() {
-      if (this->number_filter_resets < this->max_number_filter_resets) {
-         if (this->last_rejection_due_to_filter) {
-            ++this->number_successive_filter_rejections;
-            if (this->filter_reset_iteration_threshold <= this->number_successive_filter_rejections) {
-               DEBUG << "Resetting the filter\n";
-               this->filter.reset();
-               ++this->number_filter_resets;
-               this->number_successive_filter_rejections = 0;
-            }
-         }
-         else {
-            this->number_successive_filter_rejections = 0;
-         }
-      }
-      this->last_rejection_due_to_filter = false;
+         switch_back_infeasibility_threshold(options.get_double("filter_switch_back_infeasibility_threshold")) {
    }
 
    Decision FletcherFilterMethod::is_iterate_acceptable(Statistics& statistics, const ProgressMeasures& current_progress,
@@ -80,7 +56,6 @@ namespace uno {
          DEBUG << "Unconstrained actual reduction = " << actual_merit_reduction << '\n';
          if (this->armijo_sufficient_decrease(merit_predicted_reduction, actual_merit_reduction)) {
             DEBUG << "Trial iterate (f-type) was accepted by satisfying the Armijo condition\n";
-            this->possibly_reset_filter();
             decision = Decision::accept();
          }
          else { // switching condition holds, but not Armijo condition
@@ -103,14 +78,10 @@ namespace uno {
       // switching condition violated: predicted reduction is not promising (h-type)
       else {
          DEBUG << "Trial iterate (h-type) was accepted by violating the switching condition\n";
-         this->possibly_reset_filter();
          decision = Decision::accept();
          this->filter.add(current_progress.infeasibility, current_merit);
          DEBUG << "Current iterate was added to the filter\n";
          scenario = "h-type";
-      }
-      if (!decision.accepted) {
-         this->last_rejection_due_to_filter = (decision.reason == RejectionReason::FILTER);
       }
       statistics.set("Status", std::string(decision.accepted ? symbols::check : symbols::fail) + " (" + scenario + ")");
       return decision;

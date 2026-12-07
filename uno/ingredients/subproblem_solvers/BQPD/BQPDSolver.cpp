@@ -1,7 +1,6 @@
 // Copyright (c) 2018-2024 Charlie Vanaret
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
-#include <cmath>
 #include <algorithm>
 #include <cassert>
 #include "BQPDSolver.hpp"
@@ -79,7 +78,6 @@ namespace uno {
          lp(static_cast<size_t>(this->mlp)),
          tolerance(options.get_double("BQPD_tolerance")),
          current_tolerance(this->tolerance),
-         use_constraint_scaling(options.get_bool("BQPD_scale_constraints")),
          print_subproblem(options.get_bool("print_subproblem")) {
       INFO << "Running BQPD v2011.10.05\n";
       // construct an empty BQPD-native quadratic program so that get_quadratic_program() can be used to build
@@ -248,7 +246,6 @@ namespace uno {
          mode = BQPDMode::COLD_START;
          this->previous_run_aborted = false;
       }
-      this->scale_constraints();
       // the common block is shared by all the BQPD instances: set the tolerance before each run
       EPSC.tol = this->current_tolerance;
       // solve the LP/QP
@@ -257,9 +254,9 @@ namespace uno {
       while (!termination) {
          DEBUG2 << "Running BQPD\n";
          const int mode_integer = static_cast<int>(mode);
-         BQPD(&n, &m, &this->k, &this->kmax, this->scaled_gradients.data(),
+         BQPD(&n, &m, &this->k, &this->kmax, quadratic_program.gradients.data(),
             quadratic_program.gradients_sparsity.data(), direction.primals.data(),
-            this->scaled_lower_bounds.data(), this->scaled_upper_bounds.data(), &direction.subproblem_objective,
+            quadratic_program.lower_bounds.data(), quadratic_program.upper_bounds.data(), &direction.subproblem_objective,
             &this->fmin, this->gradient_solution.data(), this->residuals.data(), this->w.data(), this->e.data(),
             this->active_set.data(), this->alp.data(), this->lp.data(), &this->mlp, &this->peq_solution,
             this->ws.data(), this->lws.data(), &mode_integer, &this->ifail, this->info.data(), &this->iprint, &this->nout);
@@ -319,53 +316,13 @@ namespace uno {
    // the null step d = 0 satisfies the bounds of the subproblem up to a small violation
    bool BQPDSolver::is_null_step_almost_feasible() const {
       constexpr double threshold = 1e-10;
-      for (size_t index: Range(this->scaled_lower_bounds.size())) {
-         if (threshold < this->scaled_lower_bounds[index] || this->scaled_upper_bounds[index] < -threshold) {
+      const BQPDQuadraticProgram& quadratic_program = *this->quadratic_program;
+      for (size_t index: Range(quadratic_program.lower_bounds.size())) {
+         if (threshold < quadratic_program.lower_bounds[index] || quadratic_program.upper_bounds[index] < -threshold) {
             return false;
          }
       }
       return true;
-   }
-
-   void BQPDSolver::scale_constraints() {
-      const BQPDQuadraticProgram& quadratic_program = *this->quadratic_program;
-      const size_t number_variables = quadratic_program.number_variables;
-      const size_t number_constraints = quadratic_program.number_constraints;
-      this->scaled_gradients.assign(quadratic_program.gradients.begin(), quadratic_program.gradients.end());
-      this->scaled_lower_bounds.assign(quadratic_program.lower_bounds.begin(), quadratic_program.lower_bounds.end());
-      this->scaled_upper_bounds.assign(quadratic_program.upper_bounds.begin(), quadratic_program.upper_bounds.end());
-      this->constraint_scaling.assign(number_constraints, 1.);
-      if (!this->use_constraint_scaling) {
-         return;
-      }
-      // la(0) points to the column starts: la(la(0) + j) is the (1-based) start of column j in a (column 0: objective)
-      const auto& la = quadratic_program.gradients_sparsity;
-      const size_t position_of_column_starts = static_cast<size_t>(la[0]);
-      constexpr double infinite_bound = 1e30; // BQPD's infinite bounds (see BQPDQuadraticProgram)
-      for (size_t constraint_index: Range(number_constraints)) {
-         const size_t start = static_cast<size_t>(la[position_of_column_starts + 1 + constraint_index]) - 1;
-         const size_t end = static_cast<size_t>(la[position_of_column_starts + 2 + constraint_index]) - 1;
-         double squared_norm = 0.;
-         for (size_t position = start; position < end; ++position) {
-            squared_norm += this->scaled_gradients[position] * this->scaled_gradients[position];
-         }
-         const double norm = std::sqrt(squared_norm);
-         if (0. < norm && std::isfinite(norm)) {
-            const double scaling = 1. / norm;
-            this->constraint_scaling[constraint_index] = scaling;
-            for (size_t position = start; position < end; ++position) {
-               this->scaled_gradients[position] *= scaling;
-            }
-            double& lower_bound = this->scaled_lower_bounds[number_variables + constraint_index];
-            double& upper_bound = this->scaled_upper_bounds[number_variables + constraint_index];
-            if (-infinite_bound < lower_bound) {
-               lower_bound *= scaling;
-            }
-            if (upper_bound < infinite_bound) {
-               upper_bound *= scaling;
-            }
-         }
-      }
    }
 
    BQPDMode BQPDSolver::determine_mode(const WarmstartInformation& warmstart_information) {
@@ -410,14 +367,13 @@ namespace uno {
             }
          }
          else {
-            // general constraint (the multiplier of the scaled constraint s c is s times that of c)
+            // general constraint
             size_t constraint_index = index - number_variables;
-            const double scaling = this->constraint_scaling[constraint_index];
             if (0 <= this->active_set[active_constraint_index]) { // lower bound active
-               direction_multipliers.constraints[constraint_index] = scaling * this->residuals[index];
+               direction_multipliers.constraints[constraint_index] = this->residuals[index];
             }
             else { // upper bound active
-               direction_multipliers.constraints[constraint_index] = -scaling * this->residuals[index];
+               direction_multipliers.constraints[constraint_index] = -this->residuals[index];
             }
          }
       }
