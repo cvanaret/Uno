@@ -33,7 +33,6 @@ TEST(BQPDSolver, LP) {
    Options options;
    options.set_string("BQPD_kmax_heuristic", "filtersqp");
    options.set_double("BQPD_tolerance", 1e-12);
-   options.set_bool("BQPD_scale_constraints", false);
    options.set_bool("print_subproblem", false);
    BQPDSolver solver(options);
 
@@ -97,7 +96,6 @@ TEST(BQPDSolver, QP) {
    Options options;
    options.set_string("BQPD_kmax_heuristic", "filtersqp");
    options.set_double("BQPD_tolerance", 1e-12);
-   options.set_bool("BQPD_scale_constraints", false);
    options.set_bool("print_subproblem", false);
    BQPDSolver solver(options);
 
