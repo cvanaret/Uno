@@ -22,6 +22,7 @@ Used together, `uno_c.f90` and `uno_fortran.f90` provide complete access to the 
 Both files must be included when using Uno from Fortran and linked against the Uno library (`libuno`).
 
 An example program is available in [`example_uno.f90`](example_uno.f90).
+The handling of `c_null_char` in the strings passed to Uno is tested in [`test_strings.f90`](test_strings.f90).
 
 ### Basic usage
 
