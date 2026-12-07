@@ -705,10 +705,8 @@ uno_int uno_set_variables_lower_bounds(uno_model* model, const double* variables
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
       // copy the bounds internally
-      {
-         for (size_t variable_index: Range(static_cast<size_t>(user_model->number_variables))) {
-            user_model->variables_lower_bounds[variable_index] = variables_lower_bounds[variable_index];
-         }
+      for (size_t variable_index: Range(static_cast<size_t>(user_model->number_variables))) {
+         user_model->variables_lower_bounds[variable_index] = variables_lower_bounds[variable_index];
       }
       return UNO_MODEL_SUCCESS;
    });
@@ -726,12 +724,9 @@ uno_int uno_set_variables_upper_bounds(uno_model* model, const double* variables
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
       // copy the bounds internally
-      {
-         for (size_t variable_index: Range(static_cast<size_t>(user_model->number_variables))) {
-            user_model->variables_upper_bounds[variable_index] = variables_upper_bounds[variable_index];
-         }
+      for (size_t variable_index: Range(static_cast<size_t>(user_model->number_variables))) {
+         user_model->variables_upper_bounds[variable_index] = variables_upper_bounds[variable_index];
       }
-
       return UNO_MODEL_SUCCESS;
    });
 }
@@ -862,10 +857,8 @@ uno_int uno_set_constraints_lower_bounds(uno_model* model, const double* constra
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
       // copy the bounds internally
-      {
-         for (size_t constraint_index: Range(static_cast<size_t>(user_model->number_constraints))) {
-            user_model->constraints_lower_bounds[constraint_index] = constraints_lower_bounds[constraint_index];
-         }
+      for (size_t constraint_index: Range(static_cast<size_t>(user_model->number_constraints))) {
+         user_model->constraints_lower_bounds[constraint_index] = constraints_lower_bounds[constraint_index];
       }
       return UNO_MODEL_SUCCESS;
    });
@@ -883,10 +876,8 @@ uno_int uno_set_constraints_upper_bounds(uno_model* model, const double* constra
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
       // copy the bounds internally
-      {
-         for (size_t constraint_index: Range(static_cast<size_t>(user_model->number_constraints))) {
-            user_model->constraints_upper_bounds[constraint_index] = constraints_upper_bounds[constraint_index];
-         }
+      for (size_t constraint_index: Range(static_cast<size_t>(user_model->number_constraints))) {
+         user_model->constraints_upper_bounds[constraint_index] = constraints_upper_bounds[constraint_index];
       }
       return UNO_MODEL_SUCCESS;
    });
