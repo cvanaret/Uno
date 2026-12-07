@@ -1609,7 +1609,7 @@ uno_int uno_get_method_description(void* solver, const char** method_description
       const uno_int status = get_result(uno_solver, method_description != nullptr, result);
       if (status == UNO_RESULT_SUCCESS) {
          // built from the names of the components: shorter than UNO_MAX_STRING_LENGTH
-         *method_description = static_cast<const Solver*>(solver)->solver->get_method_description().c_str();
+         *method_description = uno_solver.solver->get_method_description().c_str();
       }
       return status;
    });
