@@ -72,7 +72,15 @@ jobs:
                                    -Wl,-rpath,${{github.workspace}}/dependencies/lib \
                                    -lhighs -lhighs_extras -ldmumps -lmumps_common -lmpiseq -lpord -lmetis \
                                    -lbqpd -lspral -llapack -lcblas -lblas -lstdc++
+          gfortran test_strings.f90 -o test_strings \
+                                    -L../../build -luno \
+                                    -L${{github.workspace}}/dependencies/lib \
+                                    -Wl,-rpath,${{github.workspace}}/dependencies/lib \
+                                    -lhighs -lhighs_extras -ldmumps -lmumps_common -lmpiseq -lpord -lmetis \
+                                    -lbqpd -lspral -llapack -lcblas -lblas -lstdc++
 
       - name: Run Fortran tests
         working-directory: ${{github.workspace}}/interfaces/Fortran
-        run: ./example_uno
+        run: |
+          ./example_uno
+          ./test_strings

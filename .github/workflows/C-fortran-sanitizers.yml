@@ -92,3 +92,18 @@ jobs:
       - name: Run Fortran example
         working-directory: ${{github.workspace}}/interfaces/Fortran
         run: ./example_uno
+
+      - name: Compile Fortran string tests
+        working-directory: ${{github.workspace}}/interfaces/Fortran
+        run: |
+          gfortran -g -O1 \
+            -fsanitize=address,undefined \
+            -fno-omit-frame-pointer \
+            -fcheck=all -fbacktrace \
+            test_strings.f90 -o test_strings \
+            /usr/local/lib/libuno.so \
+            -Wl,-rpath,/usr/local/lib
+
+      - name: Run Fortran string tests
+        working-directory: ${{github.workspace}}/interfaces/Fortran
+        run: ./test_strings
