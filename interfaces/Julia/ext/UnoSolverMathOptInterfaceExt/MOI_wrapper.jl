@@ -114,8 +114,8 @@ end
 
 function MOI.supports_constraint(
     model::Optimizer,
-    F::Type{<:Union{MOI.VariableIndex,_FUNCTIONS,MOI.VectorOfVariables}},
-    S::Type{<:Union{_SETS,MOI.VectorNonlinearOracle{Float64}}},
+    F::Type{<:MOI.AbstractFunction},
+    S::Type{<:MOI.AbstractSet},
 )
     return MOI.supports_constraint(model.model, F, S)
 end
@@ -270,8 +270,8 @@ end
 
 function MOI.add_constraint(
     model::Optimizer,
-    f::Union{MOI.VariableIndex,_FUNCTIONS,MOI.VectorOfVariables},
-    set::Union{_SETS,MOI.VectorNonlinearOracle{Float64}},
+    f::MOI.AbstractFunction,
+    set::MOI.AbstractSet,
 )
     ci = MOI.add_constraint(model.model, f, set)
     model.has_nonaffine_constraints |= !(f isa Union{MOI.VariableIndex,MOI.ScalarAffineFunction})

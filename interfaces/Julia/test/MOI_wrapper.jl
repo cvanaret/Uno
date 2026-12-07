@@ -410,6 +410,27 @@ function test_ad_backend(; preset="filtersqp")
     return
 end
 
+struct _ScalarizeAD <: MOI.Nonlinear.AbstractAutomaticDifferentiation end
+
+function MOI.Nonlinear.model(::_ScalarizeAD)
+    inner = MOI.Nonlinear.model(MOI.Nonlinear.SparseReverseMode())
+    return MOI.Bridges.Constraint.Scalarize{Float64}(inner)
+end
+
+function test_constraint_type_forwarding(; preset = "filtersqp")
+    model = UnoSolver.Optimizer(preset = preset)
+    F, S = MOI.VectorAffineFunction{Float64}, MOI.Nonnegatives
+    @test !MOI.supports_constraint(model, F, S)
+    MOI.set(model, MOI.AutomaticDifferentiationBackend(), _ScalarizeAD())
+    @test MOI.supports_constraint(model, F, S)
+    x = MOI.add_variable(model)
+    f = MOI.Utilities.vectorize([2.0 * x, -1.0 * x])
+    ci = MOI.add_constraint(model, f, S(2))
+    @test ci isa MOI.ConstraintIndex{F,S}
+    @test MOI.get(model, MOI.ConstraintFunction(), ci) ≈ f
+    return
+end
+
 struct _CustomAD <: MOI.Nonlinear.AbstractAutomaticDifferentiation end
 
 function MOI.Nonlinear.model(::_CustomAD)
