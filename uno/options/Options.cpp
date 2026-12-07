@@ -462,7 +462,7 @@ namespace uno {
          throw OptionNotFound("The option with name " + abbreviate(option_name) + " does not exist");
       }
       if (type->second != expected_type) {
-         throw OptionWrongType("The option with name " + option_name + " has a different type");
+         throw OptionWrongType("The option with name " + abbreviate(option_name) + " has a different type");
       }
    }
 
