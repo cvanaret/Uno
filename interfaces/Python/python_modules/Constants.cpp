@@ -36,24 +36,24 @@ namespace uno {
       module.attr("MAX_STRING_LENGTH") = static_cast<uno_int>(UNO_MAX_STRING_LENGTH);
 
       // Optimization status
-      module.attr("SUCCESS") = static_cast<uno_int>(UNO_SUCCESS);
-      module.attr("ITERATION_LIMIT") = static_cast<uno_int>(UNO_ITERATION_LIMIT);
-      module.attr("TIME_LIMIT") = static_cast<uno_int>(UNO_TIME_LIMIT);
-      module.attr("EVALUATION_ERROR") = static_cast<uno_int>(UNO_EVALUATION_ERROR);
-      module.attr("ALGORITHMIC_ERROR") = static_cast<uno_int>(UNO_ALGORITHMIC_ERROR);
-      module.attr("USER_TERMINATION") = static_cast<uno_int>(UNO_USER_TERMINATION);
-      module.attr("USER_INTERRUPTION") = static_cast<uno_int>(UNO_USER_INTERRUPTION);
-      module.attr("STAGNATION") = static_cast<uno_int>(UNO_STAGNATION);
+      module.attr("SUCCESS") = static_cast<uno_int>(UNO_OPTIMIZATION_SUCCESS);
+      module.attr("ITERATION_LIMIT") = static_cast<uno_int>(UNO_OPTIMIZATION_ITERATION_LIMIT);
+      module.attr("TIME_LIMIT") = static_cast<uno_int>(UNO_OPTIMIZATION_TIME_LIMIT);
+      module.attr("EVALUATION_ERROR") = static_cast<uno_int>(UNO_OPTIMIZATION_EVALUATION_ERROR);
+      module.attr("ALGORITHMIC_ERROR") = static_cast<uno_int>(UNO_OPTIMIZATION_ALGORITHMIC_ERROR);
+      module.attr("USER_TERMINATION") = static_cast<uno_int>(UNO_OPTIMIZATION_USER_TERMINATION);
+      module.attr("USER_INTERRUPTION") = static_cast<uno_int>(UNO_OPTIMIZATION_USER_INTERRUPTION);
+      module.attr("STAGNATION") = static_cast<uno_int>(UNO_OPTIMIZATION_STAGNATION);
 
-      // Iterate status
-      module.attr("NOT_OPTIMAL") = static_cast<uno_int>(UNO_NOT_OPTIMAL);
-      module.attr("FEASIBLE_KKT_POINT") = static_cast<uno_int>(UNO_FEASIBLE_KKT_POINT);
-      module.attr("FEASIBLE_FJ_POINT") = static_cast<uno_int>(UNO_FEASIBLE_FJ_POINT);
-      module.attr("INFEASIBLE_STATIONARY_POINT") = static_cast<uno_int>(UNO_INFEASIBLE_STATIONARY_POINT);
-      module.attr("FEASIBLE_SMALL_STEP") = static_cast<uno_int>(UNO_FEASIBLE_SMALL_STEP);
-      module.attr("INFEASIBLE_SMALL_STEP") = static_cast<uno_int>(UNO_INFEASIBLE_SMALL_STEP);
-      module.attr("DIVERGING_ITERATE") = static_cast<uno_int>(UNO_DIVERGING_ITERATE);
-      module.attr("UNBOUNDED_OBJECTIVE") = static_cast<uno_int>(UNO_UNBOUNDED_OBJECTIVE);
+      // Solution status
+      module.attr("NOT_OPTIMAL") = static_cast<uno_int>(UNO_SOLUTION_NOT_OPTIMAL);
+      module.attr("FEASIBLE_KKT_POINT") = static_cast<uno_int>(UNO_SOLUTION_FEASIBLE_KKT_POINT);
+      module.attr("FEASIBLE_FJ_POINT") = static_cast<uno_int>(UNO_SOLUTION_FEASIBLE_FJ_POINT);
+      module.attr("INFEASIBLE_STATIONARY_POINT") = static_cast<uno_int>(UNO_SOLUTION_INFEASIBLE_STATIONARY_POINT);
+      module.attr("FEASIBLE_SMALL_STEP") = static_cast<uno_int>(UNO_SOLUTION_FEASIBLE_SMALL_STEP);
+      module.attr("INFEASIBLE_SMALL_STEP") = static_cast<uno_int>(UNO_SOLUTION_INFEASIBLE_SMALL_STEP);
+      module.attr("DIVERGING_ITERATE") = static_cast<uno_int>(UNO_SOLUTION_DIVERGING_ITERATE);
+      module.attr("UNBOUNDED_OBJECTIVE") = static_cast<uno_int>(UNO_SOLUTION_UNBOUNDED_OBJECTIVE);
 
       // current Uno version
       module.attr("VERSION_MAJOR") = static_cast<uno_int>(UNO_VERSION_MAJOR);

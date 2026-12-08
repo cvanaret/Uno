@@ -1653,43 +1653,43 @@ function MOI.optimize!(model::Optimizer)
 end
 
 function _status_code_mapping(uno_termination_status::Cint, uno_solution_status::Cint)
-    if uno_termination_status == UnoSolver.UNO_ITERATION_LIMIT
+    if uno_termination_status == UnoSolver.UNO_OPTIMIZATION_ITERATION_LIMIT
         return (MOI.ITERATION_LIMIT, MOI.UNKNOWN_RESULT_STATUS) # here we could test feasibility
-    elseif uno_termination_status == UnoSolver.UNO_TIME_LIMIT
+    elseif uno_termination_status == UnoSolver.UNO_OPTIMIZATION_TIME_LIMIT
         return (MOI.TIME_LIMIT, MOI.UNKNOWN_RESULT_STATUS) # here we could test feasibility
-    elseif uno_termination_status == UnoSolver.UNO_EVALUATION_ERROR
+    elseif uno_termination_status == UnoSolver.UNO_OPTIMIZATION_EVALUATION_ERROR
         return (MOI.INVALID_MODEL, MOI.UNKNOWN_RESULT_STATUS)
-    elseif uno_termination_status == UnoSolver.UNO_ALGORITHMIC_ERROR
+    elseif uno_termination_status == UnoSolver.UNO_OPTIMIZATION_ALGORITHMIC_ERROR
         return (MOI.OTHER_ERROR, MOI.UNKNOWN_RESULT_STATUS)
-    elseif uno_termination_status == UnoSolver.UNO_USER_TERMINATION
+    elseif uno_termination_status == UnoSolver.UNO_OPTIMIZATION_USER_TERMINATION
         return (MOI.INTERRUPTED, MOI.UNKNOWN_RESULT_STATUS) # here we could test feasibility
-    elseif uno_termination_status == UnoSolver.UNO_USER_INTERRUPTION
+    elseif uno_termination_status == UnoSolver.UNO_OPTIMIZATION_USER_INTERRUPTION
         return (MOI.INTERRUPTED, MOI.UNKNOWN_RESULT_STATUS) # here we could test feasibility
-    elseif uno_termination_status == UnoSolver.UNO_STAGNATION
+    elseif uno_termination_status == UnoSolver.UNO_OPTIMIZATION_STAGNATION
         # no progress before a solution could be certified: the solution status tells whether the point is feasible
-        if uno_solution_status == UnoSolver.UNO_FEASIBLE_SMALL_STEP
+        if uno_solution_status == UnoSolver.UNO_SOLUTION_FEASIBLE_SMALL_STEP
             return (MOI.SLOW_PROGRESS, MOI.FEASIBLE_POINT)
-        elseif uno_solution_status == UnoSolver.UNO_INFEASIBLE_SMALL_STEP
+        elseif uno_solution_status == UnoSolver.UNO_SOLUTION_INFEASIBLE_SMALL_STEP
             return (MOI.SLOW_PROGRESS, MOI.INFEASIBLE_POINT)
         else
             return (MOI.SLOW_PROGRESS, MOI.UNKNOWN_RESULT_STATUS)
         end
-    else # UNO_SUCCESS
-        if uno_solution_status == UnoSolver.UNO_FEASIBLE_KKT_POINT
+    else # UNO_OPTIMIZATION_SUCCESS
+        if uno_solution_status == UnoSolver.UNO_SOLUTION_FEASIBLE_KKT_POINT
             return (MOI.LOCALLY_SOLVED, MOI.FEASIBLE_POINT)
-        elseif uno_solution_status == UnoSolver.UNO_FEASIBLE_FJ_POINT
+        elseif uno_solution_status == UnoSolver.UNO_SOLUTION_FEASIBLE_FJ_POINT
             return (MOI.LOCALLY_SOLVED, MOI.FEASIBLE_POINT)
-        elseif uno_solution_status == UnoSolver.UNO_INFEASIBLE_STATIONARY_POINT
+        elseif uno_solution_status == UnoSolver.UNO_SOLUTION_INFEASIBLE_STATIONARY_POINT
             return (MOI.LOCALLY_INFEASIBLE, MOI.INFEASIBLE_POINT)
-        elseif uno_solution_status == UnoSolver.UNO_FEASIBLE_SMALL_STEP
+        elseif uno_solution_status == UnoSolver.UNO_SOLUTION_FEASIBLE_SMALL_STEP
             return (MOI.SLOW_PROGRESS, MOI.FEASIBLE_POINT)
-        elseif uno_solution_status == UnoSolver.UNO_INFEASIBLE_SMALL_STEP
+        elseif uno_solution_status == UnoSolver.UNO_SOLUTION_INFEASIBLE_SMALL_STEP
             return (MOI.SLOW_PROGRESS, MOI.INFEASIBLE_POINT)
-        elseif uno_solution_status == UnoSolver.UNO_DIVERGING_ITERATE
+        elseif uno_solution_status == UnoSolver.UNO_SOLUTION_DIVERGING_ITERATE
             return (MOI.DUAL_INFEASIBLE, MOI.INFEASIBLE_POINT)
-        elseif uno_solution_status == UnoSolver.UNO_UNBOUNDED_OBJECTIVE
+        elseif uno_solution_status == UnoSolver.UNO_SOLUTION_UNBOUNDED_OBJECTIVE
             return (MOI.DUAL_INFEASIBLE, MOI.FEASIBLE_POINT)
-        else # UNO_NOT_OPTIMAL
+        else # UNO_SOLUTION_NOT_OPTIMAL
             return (MOI.SLOW_PROGRESS, MOI.UNKNOWN_RESULT_STATUS) # here we could test feasibility
         end
     end
@@ -1791,7 +1791,7 @@ end
 
 ### MOI.SolveTimeSec
 
-MOI.get(model::Optimizer, ::MOI.SolveTimeSec) = isnothing(model.solver) ? NaN : UnoSolver.uno_get_cpu_time(model.solver)
+MOI.get(model::Optimizer, ::MOI.SolveTimeSec) = isnothing(model.solver) ? NaN : UnoSolver.uno_get_solve_time(model.solver)
 
 ### MOI.BarrierIterations
 

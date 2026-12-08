@@ -275,8 +275,8 @@ end
     upper_bound_dual_solution = Vector{Float64}(undef, nvar)
     UnoSolver.uno_get_upper_bound_dual_solution(solver, upper_bound_dual_solution)
 
-    @test optimization_status == 0  # UNO_SUCCESS
-    @test solution_status == 1      # UNO_FEASIBLE_KKT_POINT
+    @test optimization_status == 0  # UNO_OPTIMIZATION_SUCCESS
+    @test solution_status == 1      # UNO_SOLUTION_FEASIBLE_KKT_POINT
     @test primal_solution[1] ≈ 1.0000000000000000 atol = 1e-5
     @test primal_solution[2] ≈ 4.7429996418092970 atol = 1e-5
     @test primal_solution[3] ≈ 3.8211499817883077 atol = 1e-5
@@ -343,8 +343,8 @@ end
     upper_bound_dual_solution = Vector{Float64}(undef, nvar)
     UnoSolver.uno_get_upper_bound_dual_solution(solver, upper_bound_dual_solution)
 
-    @test optimization_status == 0  # UNO_SUCCESS
-    @test solution_status == 1      # UNO_FEASIBLE_KKT_POINT
+    @test optimization_status == 0  # UNO_OPTIMIZATION_SUCCESS
+    @test solution_status == 1      # UNO_SOLUTION_FEASIBLE_KKT_POINT
     @test primal_solution[1] ≈ 1.0000000000000000 atol = 1e-5
     @test primal_solution[2] ≈ 4.7429996418092970 atol = 1e-5
     @test primal_solution[3] ≈ 3.8211499817883077 atol = 1e-5
@@ -389,8 +389,8 @@ end
       print_solution=true,
     )
 
-    @test stats.optimization_status == 0  # UNO_SUCCESS
-    @test stats.solution_status == 1      # UNO_FEASIBLE_KKT_POINT
+    @test stats.optimization_status == 0  # UNO_OPTIMIZATION_SUCCESS
+    @test stats.solution_status == 1      # UNO_SOLUTION_FEASIBLE_KKT_POINT
     @test stats.solution[1] ≈ 1.0000000000000000 atol = 1e-5
     @test stats.solution[2] ≈ 4.7429996418092970 atol = 1e-5
     @test stats.solution[3] ≈ 3.8211499817883077 atol = 1e-5
@@ -526,8 +526,8 @@ end
     upper_bound_dual_solution = Vector{Float64}(undef, nvar)
     UnoSolver.uno_get_upper_bound_dual_solution(solver, upper_bound_dual_solution)
 
-    @test optimization_status == 0  # UNO_SUCCESS
-    @test solution_status == 1      # UNO_FEASIBLE_KKT_POINT
+    @test optimization_status == 0  # UNO_OPTIMIZATION_SUCCESS
+    @test solution_status == 1      # UNO_SOLUTION_FEASIBLE_KKT_POINT
     @test primal_solution[1] ≈ -0.5471975484809134 atol = 1e-5
     @test primal_solution[2] ≈ -1.5471975484809133 atol = 1e-5
     @test solution_objective ≈ -1.9132229549810362 atol = 1e-5
@@ -581,8 +581,8 @@ end
     upper_bound_dual_solution = Vector{Float64}(undef, nvar)
     UnoSolver.uno_get_upper_bound_dual_solution(solver, upper_bound_dual_solution)
 
-    @test optimization_status == 0  # UNO_SUCCESS
-    @test solution_status == 1      # UNO_FEASIBLE_KKT_POINT
+    @test optimization_status == 0  # UNO_OPTIMIZATION_SUCCESS
+    @test solution_status == 1      # UNO_SOLUTION_FEASIBLE_KKT_POINT
     @test primal_solution[1] ≈ -0.5471975484809134 atol = 1e-5
     @test primal_solution[2] ≈ -1.5471975484809133 atol = 1e-5
     @test solution_objective ≈ -1.9132229549810362 atol = 1e-5
@@ -614,8 +614,8 @@ end
       print_solution=true,
     )
 
-    @test stats.optimization_status == 0  # UNO_SUCCESS
-    @test stats.solution_status == 1      # UNO_FEASIBLE_KKT_POINT
+    @test stats.optimization_status == 0  # UNO_OPTIMIZATION_SUCCESS
+    @test stats.solution_status == 1      # UNO_SOLUTION_FEASIBLE_KKT_POINT
     @test stats.solution[1] ≈ -0.5471975484809134 atol = 1e-5
     @test stats.solution[2] ≈ -1.5471975484809133 atol = 1e-5
     @test stats.objective ≈ -1.9132229549810362 atol = 1e-5
@@ -783,7 +783,7 @@ end
   # successful solve
   @test uno_optimize(solver, model) == UnoSolver.UNO_OPTIMIZE_SUCCESS
   @test UnoSolver.uno_has_result(solver)
-  @test UnoSolver.uno_get_optimization_status(solver) == UnoSolver.UNO_SUCCESS
+  @test UnoSolver.uno_get_optimization_status(solver) == UnoSolver.UNO_OPTIMIZATION_SUCCESS
   @test UnoSolver.uno_get_solution_objective(solver) ≈ 0.0 atol = 1e-8
   x = UnoSolver.uno_get_primal_solution(solver, zeros(2))
   @test x ≈ [1.0, 2.0] atol = 1e-6

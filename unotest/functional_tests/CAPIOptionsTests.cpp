@@ -651,7 +651,7 @@ TEST(CAPIOptimize, UnavailableLinearSolverIsReportedByTheOptimizationStatus) {
    EXPECT_EQ(uno_optimize(solver, model), UNO_OPTIMIZE_SUCCESS);
    uno_int optimization_status{-1};
    EXPECT_EQ(uno_get_optimization_status(solver, &optimization_status), UNO_RESULT_SUCCESS);
-   EXPECT_EQ(optimization_status, UNO_ALGORITHMIC_ERROR);
+   EXPECT_EQ(optimization_status, UNO_OPTIMIZATION_ALGORITHMIC_ERROR);
    uno_destroy_model(model);
    uno_destroy_solver(solver);
 }
@@ -670,9 +670,9 @@ TEST(CAPIOptimize, SolveAfterRejectedOption) {
    uno_int optimization_status{-1};
    uno_int solution_status{-1};
    EXPECT_EQ(uno_get_optimization_status(solver, &optimization_status), UNO_RESULT_SUCCESS);
-   EXPECT_EQ(optimization_status, UNO_SUCCESS);
+   EXPECT_EQ(optimization_status, UNO_OPTIMIZATION_SUCCESS);
    EXPECT_EQ(uno_get_solution_status(solver, &solution_status), UNO_RESULT_SUCCESS);
-   EXPECT_EQ(solution_status, UNO_FEASIBLE_KKT_POINT);
+   EXPECT_EQ(solution_status, UNO_SOLUTION_FEASIBLE_KKT_POINT);
    uno_destroy_model(model);
    uno_destroy_solver(solver);
 }

@@ -62,7 +62,7 @@ TEST_F(CAPICallbackTests, TerminationCallbackReturningZeroContinues) {
    TerminationState state{0, 0};
    uno_set_solver_callbacks(this->solver, nullptr, termination_callback, &state);
    ASSERT_EQ(uno_optimize(this->solver, this->model), UNO_OPTIMIZE_SUCCESS);
-   EXPECT_EQ(this->optimization_status(), UNO_SUCCESS);
+   EXPECT_EQ(this->optimization_status(), UNO_OPTIMIZATION_SUCCESS);
    EXPECT_GT(state.number_calls, 1);
 }
 
@@ -71,7 +71,7 @@ TEST_F(CAPICallbackTests, TerminationCallbackReturningNonzeroStops) {
    TerminationState state{1, 0};
    uno_set_solver_callbacks(this->solver, nullptr, termination_callback, &state);
    ASSERT_EQ(uno_optimize(this->solver, this->model), UNO_OPTIMIZE_SUCCESS);
-   EXPECT_EQ(this->optimization_status(), UNO_USER_TERMINATION);
+   EXPECT_EQ(this->optimization_status(), UNO_OPTIMIZATION_USER_TERMINATION);
    EXPECT_EQ(state.number_calls, 1);
 }
 
@@ -181,17 +181,17 @@ namespace {
 
 // a negative return code is a user termination request
 TEST_P(CAPIEvaluationReturnCodeTests, NegativeReturnCodeRequestsTermination) {
-   EXPECT_EQ(this->solve(-1), UNO_USER_TERMINATION);
+   EXPECT_EQ(this->solve(-1), UNO_OPTIMIZATION_USER_TERMINATION);
 }
 
 // a zero return code is a success: the optimization converges
 TEST_P(CAPIEvaluationReturnCodeTests, ZeroReturnCodeIsSuccess) {
-   EXPECT_EQ(this->solve(0), UNO_SUCCESS);
+   EXPECT_EQ(this->solve(0), UNO_OPTIMIZATION_SUCCESS);
 }
 
 // a positive return code is an evaluation error, never a user termination
 TEST_P(CAPIEvaluationReturnCodeTests, PositiveReturnCodeIsNotATermination) {
-   EXPECT_NE(this->solve(1), UNO_USER_TERMINATION);
+   EXPECT_NE(this->solve(1), UNO_OPTIMIZATION_USER_TERMINATION);
 }
 
 namespace {
@@ -345,7 +345,7 @@ TEST_P(CAPICallbackIterateTests, LastNotifiedIterateIsTheSolution) {
    uno_destroy_model(model);
    uno_int status{-1};
    ASSERT_EQ(uno_get_optimization_status(this->solver, &status), UNO_RESULT_SUCCESS);
-   ASSERT_EQ(status, UNO_SUCCESS);
+   ASSERT_EQ(status, UNO_OPTIMIZATION_SUCCESS);
    ASSERT_FALSE(this->recorder.notified.empty());
    const RecordedIterate& last = this->recorder.notified.back();
    ASSERT_EQ(last.number_variables, number_variables);

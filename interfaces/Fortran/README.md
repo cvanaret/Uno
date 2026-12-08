@@ -310,7 +310,7 @@ integer(uno_int) :: status
 status = uno_optimize(solver, model)
 ```
 
-`uno_optimize` returns `UNO_OPTIMIZE_SUCCESS` if the optimization was carried out (its outcome is given by the optimization status below), otherwise `UNO_OPTIMIZE_INVALID_ARGUMENT` (the solver or the model is not valid), `UNO_OPTIMIZE_INVALID_MODEL` (neither an objective nor constraints), `UNO_OPTIMIZE_INVALID_OPTIONS` (the options cannot be resolved, e.g. the `auto` preset without any subproblem solver available) or `UNO_OPTIMIZE_ERROR`. An error raised during the optimization itself (e.g. a linear solver that is not available in your build) is reported by the optimization status `UNO_ALGORITHMIC_ERROR`.
+`uno_optimize` returns `UNO_OPTIMIZE_SUCCESS` if the optimization was carried out (its outcome is given by the optimization status below), otherwise `UNO_OPTIMIZE_INVALID_ARGUMENT` (the solver or the model is not valid), `UNO_OPTIMIZE_INVALID_MODEL` (neither an objective nor constraints), `UNO_OPTIMIZE_INVALID_OPTIONS` (the options cannot be resolved, e.g. the `auto` preset without any subproblem solver available) or `UNO_OPTIMIZE_ERROR`. An error raised during the optimization itself (e.g. a linear solver that is not available in your build) is reported by the optimization status `UNO_OPTIMIZATION_ALGORITHMIC_ERROR`.
 
 ### Inspecting the result
 
@@ -376,10 +376,10 @@ status = uno_get_solution_complementarity(solver, complementarity)
 
 ```fortran
 integer(uno_int) :: number_iterations
-real(c_double) :: cpu_time
+real(c_double) :: solve_time ! wall-clock time, in seconds
 
 status = uno_get_number_iterations(solver, number_iterations)
-status = uno_get_cpu_time(solver, cpu_time)
+status = uno_get_solve_time(solver, solve_time)
 ```
 
 * description of the method:

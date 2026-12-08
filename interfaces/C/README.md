@@ -118,7 +118,7 @@ current optimization), and `false` otherwise, in which case the quantities that 
 Each evaluation callback returns:
 - 0 if the evaluation succeeded;
 - a positive integer if the evaluation failed: Uno handles the error (for example, by backtracking to a closer point);
-- a negative integer to stop the optimization immediately: the optimization status is then `UNO_USER_TERMINATION`, and the
+- a negative integer to stop the optimization immediately: the optimization status is then `UNO_OPTIMIZATION_USER_TERMINATION`, and the
 result is the last accepted iterate.
 
 The memory for the model is allocated by the C interface and must be freed by a call to the function:
@@ -158,7 +158,7 @@ The option setters and `uno_optimize` never throw. The functions that set option
 - `UNO_OPTIONS_INVALID_ARGUMENT`: the solver, the option name, the option value or the file name is null;
 - `UNO_OPTIONS_NOT_FOUND`: no option has this name;
 - `UNO_OPTIONS_WRONG_TYPE`: the option exists, but has a different type;
-- `UNO_OPTIONS_INVALID_VALUE`: the value is not valid for this option. The value of a string option with enumerated values (e.g. `logger`, `hessian_model`, `linear_solver`, `preset`) must be one of its possible values. Whether a solver (e.g. `MA57`) is available in your build is only checked during the optimization (optimization status `UNO_ALGORITHMIC_ERROR`);
+- `UNO_OPTIONS_INVALID_VALUE`: the value is not valid for this option. The value of a string option with enumerated values (e.g. `logger`, `hessian_model`, `linear_solver`, `preset`) must be one of its possible values. Whether a solver (e.g. `MA57`) is available in your build is only checked during the optimization (optimization status `UNO_OPTIMIZATION_ALGORITHMIC_ERROR`);
 - `UNO_OPTIONS_INVALID_FILE`: the option file cannot be opened or is malformed;
 - `UNO_OPTIONS_ERROR`: any other error.
 
@@ -232,7 +232,7 @@ Setting the user callbacks to the Uno solver:
 uno_set_solver_callbacks(solver, notify_acceptable_iterate_callback, user_termination_callback, user_data);
 ```
 The termination callback is called at each iterate and returns 0 to continue the optimization, or a nonzero value to
-stop it (the optimization status is then `UNO_USER_TERMINATION`).
+stop it (the optimization status is then `UNO_OPTIMIZATION_USER_TERMINATION`).
 Both callbacks receive the iterate in the space of the model (its numbers of variables and constraints, without the
 slack or elastic variables that Uno may introduce), with multipliers in the Lagrangian sign convention of the model, as
 returned by the result getters.
@@ -276,7 +276,7 @@ uno_int status = uno_optimize(solver, model);
 - `UNO_OPTIMIZE_INVALID_OPTIONS`: the options cannot be resolved (e.g. the `auto` preset without any subproblem solver available);
 - `UNO_OPTIMIZE_ERROR`: any other error (e.g. out of memory).
 
-In all cases, the result of a previous optimization is discarded. An error raised during the optimization itself, including the construction of the subproblem solvers (e.g. a linear solver that is not available in your build), is reported by the optimization status `UNO_ALGORITHMIC_ERROR`.
+In all cases, the result of a previous optimization is discarded. An error raised during the optimization itself, including the construction of the subproblem solvers (e.g. a linear solver that is not available in your build), is reported by the optimization status `UNO_OPTIMIZATION_ALGORITHMIC_ERROR`.
 
 ### Inspecting the result
 
@@ -289,12 +289,12 @@ A set of functions allows you to inspect the result of the optimization. They wr
 
 The value is written only if the status is `UNO_RESULT_SUCCESS`.
 
-- the optimization status (`UNO_SUCCESS`, `UNO_ITERATION_LIMIT`, `UNO_TIME_LIMIT`, `UNO_EVALUATION_ERROR`, `UNO_ALGORITHMIC_ERROR`, `UNO_USER_TERMINATION`, `UNO_USER_INTERRUPTION`, `UNO_STAGNATION`). `UNO_STAGNATION` means that Uno could not make progress (round-off steps or too small trust region) before a solution was certified; the solution status (`UNO_FEASIBLE_SMALL_STEP` or `UNO_INFEASIBLE_SMALL_STEP`) then tells whether the final iterate is feasible:
+- the optimization status (`UNO_OPTIMIZATION_SUCCESS`, `UNO_OPTIMIZATION_ITERATION_LIMIT`, `UNO_OPTIMIZATION_TIME_LIMIT`, `UNO_OPTIMIZATION_EVALUATION_ERROR`, `UNO_OPTIMIZATION_ALGORITHMIC_ERROR`, `UNO_OPTIMIZATION_USER_TERMINATION`, `UNO_OPTIMIZATION_USER_INTERRUPTION`, `UNO_OPTIMIZATION_STAGNATION`). `UNO_OPTIMIZATION_STAGNATION` means that Uno could not make progress (round-off steps or too small trust region) before a solution was certified; the solution status (`UNO_SOLUTION_FEASIBLE_SMALL_STEP` or `UNO_SOLUTION_INFEASIBLE_SMALL_STEP`) then tells whether the final iterate is feasible:
 ```c
 uno_int optimization_status;
 uno_int status = uno_get_optimization_status(solver, &optimization_status);
 ```
-- the solution status (`UNO_NOT_OPTIMAL`, `UNO_FEASIBLE_KKT_POINT`, `UNO_FEASIBLE_FJ_POINT`, `UNO_INFEASIBLE_STATIONARY_POINT`, `UNO_FEASIBLE_SMALL_STEP`, `UNO_INFEASIBLE_SMALL_STEP`, `UNO_DIVERGING_ITERATE`, `UNO_UNBOUNDED_OBJECTIVE`):
+- the solution status (`UNO_SOLUTION_NOT_OPTIMAL`, `UNO_SOLUTION_FEASIBLE_KKT_POINT`, `UNO_SOLUTION_FEASIBLE_FJ_POINT`, `UNO_SOLUTION_INFEASIBLE_STATIONARY_POINT`, `UNO_SOLUTION_FEASIBLE_SMALL_STEP`, `UNO_SOLUTION_INFEASIBLE_SMALL_STEP`, `UNO_SOLUTION_DIVERGING_ITERATE`, `UNO_SOLUTION_UNBOUNDED_OBJECTIVE`):
 ```c
 uno_int solution_status;
 status = uno_get_solution_status(solver, &solution_status);
@@ -338,12 +338,12 @@ status = uno_get_solution_complementarity(solver, &complementarity);
 - the statistics of the solve:
 ```c
 uno_int number_iterations, number_evaluations;
-double cpu_time;
+double solve_time; // wall-clock time, in seconds
 status = uno_get_number_iterations(solver, &number_iterations);
-status = uno_get_cpu_time(solver, &cpu_time);
+status = uno_get_solve_time(solver, &solve_time);
 status = uno_get_number_objective_evaluations(solver, &number_evaluations);
 // also: uno_get_number_constraint_evaluations, uno_get_number_objective_gradient_evaluations,
-// uno_get_number_jacobian_evaluations, uno_get_number_hessian_evaluations, uno_get_number_subproblem_solved_evaluations
+// uno_get_number_jacobian_evaluations, uno_get_number_hessian_evaluations, uno_get_number_subproblems_solved
 ```
 - the description of the method used by Uno (the string is owned by the solver). Like the other getters, it returns `UNO_RESULT_NOT_AVAILABLE` if there is no result:
 ```c

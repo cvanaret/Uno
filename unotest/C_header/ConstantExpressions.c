@@ -15,28 +15,28 @@
 
 const char* uno_header_optimization_status_name(uno_int status) {
    switch (status) {
-      case UNO_SUCCESS: return "success";
-      case UNO_ITERATION_LIMIT: return "iteration limit";
-      case UNO_TIME_LIMIT: return "time limit";
-      case UNO_EVALUATION_ERROR: return "evaluation error";
-      case UNO_ALGORITHMIC_ERROR: return "algorithmic error";
-      case UNO_USER_TERMINATION: return "user termination";
-      case UNO_USER_INTERRUPTION: return "user interruption";
-      case UNO_STAGNATION: return "stagnation";
+      case UNO_OPTIMIZATION_SUCCESS: return "success";
+      case UNO_OPTIMIZATION_ITERATION_LIMIT: return "iteration limit";
+      case UNO_OPTIMIZATION_TIME_LIMIT: return "time limit";
+      case UNO_OPTIMIZATION_EVALUATION_ERROR: return "evaluation error";
+      case UNO_OPTIMIZATION_ALGORITHMIC_ERROR: return "algorithmic error";
+      case UNO_OPTIMIZATION_USER_TERMINATION: return "user termination";
+      case UNO_OPTIMIZATION_USER_INTERRUPTION: return "user interruption";
+      case UNO_OPTIMIZATION_STAGNATION: return "stagnation";
       default: return "unknown";
    }
 }
 
 const char* uno_header_solution_status_name(uno_int status) {
    switch (status) {
-      case UNO_NOT_OPTIMAL: return "not optimal";
-      case UNO_FEASIBLE_KKT_POINT: return "feasible KKT point";
-      case UNO_FEASIBLE_FJ_POINT: return "feasible FJ point";
-      case UNO_INFEASIBLE_STATIONARY_POINT: return "infeasible stationary point";
-      case UNO_FEASIBLE_SMALL_STEP: return "feasible small step";
-      case UNO_INFEASIBLE_SMALL_STEP: return "infeasible small step";
-      case UNO_DIVERGING_ITERATE: return "diverging iterate";
-      case UNO_UNBOUNDED_OBJECTIVE: return "unbounded objective";
+      case UNO_SOLUTION_NOT_OPTIMAL: return "not optimal";
+      case UNO_SOLUTION_FEASIBLE_KKT_POINT: return "feasible KKT point";
+      case UNO_SOLUTION_FEASIBLE_FJ_POINT: return "feasible FJ point";
+      case UNO_SOLUTION_INFEASIBLE_STATIONARY_POINT: return "infeasible stationary point";
+      case UNO_SOLUTION_FEASIBLE_SMALL_STEP: return "feasible small step";
+      case UNO_SOLUTION_INFEASIBLE_SMALL_STEP: return "infeasible small step";
+      case UNO_SOLUTION_DIVERGING_ITERATE: return "diverging iterate";
+      case UNO_SOLUTION_UNBOUNDED_OBJECTIVE: return "unbounded objective";
       default: return "unknown";
    }
 }

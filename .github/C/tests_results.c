@@ -60,7 +60,7 @@ static void check_not_available(const uno_solver* solver) {
    CHECK(uno_get_primal_solution_component(solver, 0, &double_value) == UNO_RESULT_NOT_AVAILABLE);
    CHECK(uno_get_primal_solution(solver, vector) == UNO_RESULT_NOT_AVAILABLE);
    CHECK(uno_get_number_iterations(solver, &integer_value) == UNO_RESULT_NOT_AVAILABLE);
-   CHECK(uno_get_cpu_time(solver, &double_value) == UNO_RESULT_NOT_AVAILABLE);
+   CHECK(uno_get_solve_time(solver, &double_value) == UNO_RESULT_NOT_AVAILABLE);
    const char* description = NULL;
    CHECK(uno_get_method_description(solver, &description) == UNO_RESULT_NOT_AVAILABLE && description == NULL);
    CHECK(integer_value == -1 && double_value == -1. && vector[0] == -1. && vector[1] == -1.);
@@ -97,7 +97,7 @@ int main(void) {
    CHECK(uno_optimize(solver, model) == UNO_OPTIMIZE_SUCCESS);
    uno_int optimization_status = -1;
    CHECK(uno_get_optimization_status(solver, &optimization_status) == UNO_RESULT_SUCCESS);
-   CHECK(optimization_status == UNO_SUCCESS);
+   CHECK(optimization_status == UNO_OPTIMIZATION_SUCCESS);
    double primal_solution[2];
    CHECK(uno_get_primal_solution(solver, primal_solution) == UNO_RESULT_SUCCESS);
    CHECK(fabs(primal_solution[0] - 1.) < 1e-6 && fabs(primal_solution[1] - 2.) < 1e-6);

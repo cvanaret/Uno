@@ -36,22 +36,22 @@
 using namespace uno;
 
 // the statuses of the result are converted to uno_int by value: the C constants must match the enumerations
-static_assert(UNO_SUCCESS == static_cast<uno_int>(OptimizationStatus::SUCCESS));
-static_assert(UNO_ITERATION_LIMIT == static_cast<uno_int>(OptimizationStatus::ITERATION_LIMIT));
-static_assert(UNO_TIME_LIMIT == static_cast<uno_int>(OptimizationStatus::TIME_LIMIT));
-static_assert(UNO_EVALUATION_ERROR == static_cast<uno_int>(OptimizationStatus::EVALUATION_ERROR));
-static_assert(UNO_ALGORITHMIC_ERROR == static_cast<uno_int>(OptimizationStatus::ALGORITHMIC_ERROR));
-static_assert(UNO_USER_TERMINATION == static_cast<uno_int>(OptimizationStatus::USER_TERMINATION));
-static_assert(UNO_USER_INTERRUPTION == static_cast<uno_int>(OptimizationStatus::USER_INTERRUPTION));
-static_assert(UNO_STAGNATION == static_cast<uno_int>(OptimizationStatus::STAGNATION));
-static_assert(UNO_NOT_OPTIMAL == static_cast<uno_int>(SolutionStatus::NOT_OPTIMAL));
-static_assert(UNO_FEASIBLE_KKT_POINT == static_cast<uno_int>(SolutionStatus::FEASIBLE_KKT_POINT));
-static_assert(UNO_FEASIBLE_FJ_POINT == static_cast<uno_int>(SolutionStatus::FEASIBLE_FJ_POINT));
-static_assert(UNO_INFEASIBLE_STATIONARY_POINT == static_cast<uno_int>(SolutionStatus::INFEASIBLE_STATIONARY_POINT));
-static_assert(UNO_FEASIBLE_SMALL_STEP == static_cast<uno_int>(SolutionStatus::FEASIBLE_SMALL_STEP));
-static_assert(UNO_INFEASIBLE_SMALL_STEP == static_cast<uno_int>(SolutionStatus::INFEASIBLE_SMALL_STEP));
-static_assert(UNO_DIVERGING_ITERATE == static_cast<uno_int>(SolutionStatus::DIVERGING_ITERATE));
-static_assert(UNO_UNBOUNDED_OBJECTIVE == static_cast<uno_int>(SolutionStatus::UNBOUNDED_OBJECTIVE));
+static_assert(UNO_OPTIMIZATION_SUCCESS == static_cast<uno_int>(OptimizationStatus::SUCCESS));
+static_assert(UNO_OPTIMIZATION_ITERATION_LIMIT == static_cast<uno_int>(OptimizationStatus::ITERATION_LIMIT));
+static_assert(UNO_OPTIMIZATION_TIME_LIMIT == static_cast<uno_int>(OptimizationStatus::TIME_LIMIT));
+static_assert(UNO_OPTIMIZATION_EVALUATION_ERROR == static_cast<uno_int>(OptimizationStatus::EVALUATION_ERROR));
+static_assert(UNO_OPTIMIZATION_ALGORITHMIC_ERROR == static_cast<uno_int>(OptimizationStatus::ALGORITHMIC_ERROR));
+static_assert(UNO_OPTIMIZATION_USER_TERMINATION == static_cast<uno_int>(OptimizationStatus::USER_TERMINATION));
+static_assert(UNO_OPTIMIZATION_USER_INTERRUPTION == static_cast<uno_int>(OptimizationStatus::USER_INTERRUPTION));
+static_assert(UNO_OPTIMIZATION_STAGNATION == static_cast<uno_int>(OptimizationStatus::STAGNATION));
+static_assert(UNO_SOLUTION_NOT_OPTIMAL == static_cast<uno_int>(SolutionStatus::NOT_OPTIMAL));
+static_assert(UNO_SOLUTION_FEASIBLE_KKT_POINT == static_cast<uno_int>(SolutionStatus::FEASIBLE_KKT_POINT));
+static_assert(UNO_SOLUTION_FEASIBLE_FJ_POINT == static_cast<uno_int>(SolutionStatus::FEASIBLE_FJ_POINT));
+static_assert(UNO_SOLUTION_INFEASIBLE_STATIONARY_POINT == static_cast<uno_int>(SolutionStatus::INFEASIBLE_STATIONARY_POINT));
+static_assert(UNO_SOLUTION_FEASIBLE_SMALL_STEP == static_cast<uno_int>(SolutionStatus::FEASIBLE_SMALL_STEP));
+static_assert(UNO_SOLUTION_INFEASIBLE_SMALL_STEP == static_cast<uno_int>(SolutionStatus::INFEASIBLE_SMALL_STEP));
+static_assert(UNO_SOLUTION_DIVERGING_ITERATE == static_cast<uno_int>(SolutionStatus::DIVERGING_ITERATE));
+static_assert(UNO_SOLUTION_UNBOUNDED_OBJECTIVE == static_cast<uno_int>(SolutionStatus::UNBOUNDED_OBJECTIVE));
 
 static_assert(static_cast<size_t>(UNO_MAX_STRING_LENGTH) == Options::max_string_length,
    "UNO_MAX_STRING_LENGTH and Options::max_string_length must match");
@@ -1712,12 +1712,12 @@ uno_int uno_get_number_iterations(const uno_solver* solver, uno_int* number_iter
    return get_result_value(solver, number_iterations, &Result::number_iterations);
 }
 
-uno_int uno_get_cpu_time(const uno_solver* solver, double* cpu_time) UNO_NOEXCEPT {
+uno_int uno_get_solve_time(const uno_solver* solver, double* solve_time) UNO_NOEXCEPT {
    return with_solver(solver, UNO_RESULT_INVALID_ARGUMENT, [&](const uno_solver& solver_data) -> uno_int {
       const Result* result{nullptr};
-      const uno_int status = get_result(solver_data, cpu_time != nullptr, result);
+      const uno_int status = get_result(solver_data, solve_time != nullptr, result);
       if (status == UNO_RESULT_SUCCESS) {
-         *cpu_time = result->timers.solve.get_duration();
+         *solve_time = result->timers.solve.get_duration();
       }
       return status;
    });
@@ -1743,7 +1743,7 @@ uno_int uno_get_number_hessian_evaluations(const uno_solver* solver, uno_int* nu
    return get_result_value(solver, number_evaluations, &Result::number_hessian_evaluations);
 }
 
-uno_int uno_get_number_subproblem_solved_evaluations(const uno_solver* solver, uno_int* number_subproblems) UNO_NOEXCEPT {
+uno_int uno_get_number_subproblems_solved(const uno_solver* solver, uno_int* number_subproblems) UNO_NOEXCEPT {
    return get_result_value(solver, number_subproblems, &Result::number_subproblems_solved);
 }
 

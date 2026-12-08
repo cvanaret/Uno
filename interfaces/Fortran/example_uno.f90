@@ -15,7 +15,7 @@ program example_uno
     integer(uno_int) :: optimization_status, iterate_status, option_type, status
     logical(c_bool) :: print_solution = .true.
     integer(uno_int) :: number_iterations, max_iterations = 1000
-    real(c_double) ::  cpu_time, dual_tolerance, primal_tolerance = 1.0d-6
+    real(c_double) ::  solve_time, dual_tolerance, primal_tolerance = 1.0d-6
     character(:), allocatable :: logger, option_file
     character(:), allocatable :: method_description
     character(len=32) :: preset = "filtersqp"  ! can be overridden by the first command-line argument
@@ -219,9 +219,9 @@ program example_uno
     call check_status(status, UNO_RESULT_SUCCESS, "uno_get_number_iterations")
     print *, 'number_iterations = ', number_iterations
 
-    status = uno_get_cpu_time(solver, cpu_time)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_cpu_time")
-    print *, 'cpu_time = ', cpu_time
+    status = uno_get_solve_time(solver, solve_time)
+    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_solve_time")
+    print *, 'solve_time = ', solve_time
 
     status = uno_get_optimization_status(solver, optimization_status)
     call check_status(status, UNO_RESULT_SUCCESS, "uno_get_optimization_status")
@@ -279,7 +279,7 @@ program example_uno
     !---------------------------------------------------
     ! Check the solution (hs015: f* = 306.5 at x* = (0.5, 2))
     !---------------------------------------------------
-    if (optimization_status /= UNO_SUCCESS) error stop 'The optimization did not succeed'
+    if (optimization_status /= UNO_OPTIMIZATION_SUCCESS) error stop 'The optimization did not succeed'
     ! relative tolerance on the objective: an interior-point method stops close to, not at, the optimum
     if (abs(solution_objective - 306.5d0) > 1.0d-6 * 306.5d0) error stop 'Wrong solution objective'
     if (any(abs(primal_solution - [0.5d0, 2.0d0]) > 1.0d-6)) error stop 'Wrong primal solution'

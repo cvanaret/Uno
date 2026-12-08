@@ -57,23 +57,23 @@ const UNO_OPTIMIZE_INVALID_MODEL = Cint(2)
 const UNO_OPTIMIZE_INVALID_OPTIONS = Cint(3)
 const UNO_OPTIMIZE_ERROR = Cint(4)
 
-const UNO_SUCCESS = Cint(0)
-const UNO_ITERATION_LIMIT = Cint(1)
-const UNO_TIME_LIMIT = Cint(2)
-const UNO_EVALUATION_ERROR = Cint(3)
-const UNO_ALGORITHMIC_ERROR = Cint(4)
-const UNO_USER_TERMINATION = Cint(5)
-const UNO_USER_INTERRUPTION = Cint(6)
-const UNO_STAGNATION = Cint(7)
+const UNO_OPTIMIZATION_SUCCESS = Cint(0)
+const UNO_OPTIMIZATION_ITERATION_LIMIT = Cint(1)
+const UNO_OPTIMIZATION_TIME_LIMIT = Cint(2)
+const UNO_OPTIMIZATION_EVALUATION_ERROR = Cint(3)
+const UNO_OPTIMIZATION_ALGORITHMIC_ERROR = Cint(4)
+const UNO_OPTIMIZATION_USER_TERMINATION = Cint(5)
+const UNO_OPTIMIZATION_USER_INTERRUPTION = Cint(6)
+const UNO_OPTIMIZATION_STAGNATION = Cint(7)
 
-const UNO_NOT_OPTIMAL = Cint(0)
-const UNO_FEASIBLE_KKT_POINT = Cint(1)
-const UNO_FEASIBLE_FJ_POINT = Cint(2)
-const UNO_INFEASIBLE_STATIONARY_POINT = Cint(3)
-const UNO_FEASIBLE_SMALL_STEP = Cint(4)
-const UNO_INFEASIBLE_SMALL_STEP = Cint(5)
-const UNO_DIVERGING_ITERATE = Cint(6)
-const UNO_UNBOUNDED_OBJECTIVE = Cint(7)
+const UNO_SOLUTION_NOT_OPTIMAL = Cint(0)
+const UNO_SOLUTION_FEASIBLE_KKT_POINT = Cint(1)
+const UNO_SOLUTION_FEASIBLE_FJ_POINT = Cint(2)
+const UNO_SOLUTION_INFEASIBLE_STATIONARY_POINT = Cint(3)
+const UNO_SOLUTION_FEASIBLE_SMALL_STEP = Cint(4)
+const UNO_SOLUTION_INFEASIBLE_SMALL_STEP = Cint(5)
+const UNO_SOLUTION_DIVERGING_ITERATE = Cint(6)
+const UNO_SOLUTION_UNBOUNDED_OBJECTIVE = Cint(7)
 
 function uno_get_version(major, minor, patch)
     @ccall libuno.uno_get_version(major::Ptr{Int32}, minor::Ptr{Int32},
@@ -402,8 +402,8 @@ function uno_get_number_iterations(solver, number_iterations)
                                             number_iterations::Ptr{Int32})::Int32
 end
 
-function uno_get_cpu_time(solver, cpu_time)
-    @ccall libuno.uno_get_cpu_time(solver::Ptr{Cvoid}, cpu_time::Ptr{Cdouble})::Int32
+function uno_get_solve_time(solver, solve_time)
+    @ccall libuno.uno_get_solve_time(solver::Ptr{Cvoid}, solve_time::Ptr{Cdouble})::Int32
 end
 
 function uno_get_number_objective_evaluations(solver, number_evaluations)
@@ -431,9 +431,9 @@ function uno_get_number_hessian_evaluations(solver, number_evaluations)
                                                      number_evaluations::Ptr{Int32})::Int32
 end
 
-function uno_get_number_subproblem_solved_evaluations(solver, number_subproblems)
-    @ccall libuno.uno_get_number_subproblem_solved_evaluations(solver::Ptr{Cvoid},
-                                                               number_subproblems::Ptr{Int32})::Int32
+function uno_get_number_subproblems_solved(solver, number_subproblems)
+    @ccall libuno.uno_get_number_subproblems_solved(solver::Ptr{Cvoid},
+                                                    number_subproblems::Ptr{Int32})::Int32
 end
 
 function uno_destroy_model(model)
