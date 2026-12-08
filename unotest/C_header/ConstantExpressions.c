@@ -96,6 +96,10 @@ int uno_header_other_constants(uno_int value, char triangle) {
       case UNO_MULTIPLIER_NEGATIVE: sum += 512; break;
       default: break;
    }
+   switch (value) {
+      case UNO_PROBLEM_LINEAR: case UNO_PROBLEM_QUADRATIC: case UNO_PROBLEM_NONLINEAR: sum += 4096; break;
+      default: break;
+   }
    switch (triangle) {
       case UNO_LOWER_TRIANGLE: sum += 1024; break;
       case UNO_UPPER_TRIANGLE: sum += 2048; break;

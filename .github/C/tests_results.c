@@ -68,7 +68,7 @@ static void check_not_available(const uno_solver* solver) {
 
 int main(void) {
    // invalid models
-   CHECK(uno_create_unconstrained_model(NULL, 2, UNO_ZERO_BASED_INDEXING) == NULL);
+   CHECK(uno_create_unconstrained_model(-1, 2, UNO_ZERO_BASED_INDEXING) == NULL);
    CHECK(uno_create_model(UNO_PROBLEM_NONLINEAR, 0, NULL, NULL, UNO_ZERO_BASED_INDEXING) == NULL);
 
    uno_model* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING);

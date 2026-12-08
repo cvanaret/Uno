@@ -18,10 +18,10 @@ namespace uno {
       module.attr("MULTIPLIER_POSITIVE") = static_cast<uno_int>(UNO_MULTIPLIER_POSITIVE);
       module.attr("MULTIPLIER_NEGATIVE") = static_cast<uno_int>(UNO_MULTIPLIER_NEGATIVE);
 
-      // Problem type: "LP" = linear, "QP" = quadratic, "NLP" = nonlinear
-      module.attr("PROBLEM_LINEAR") = UNO_PROBLEM_LINEAR;
-      module.attr("PROBLEM_QUADRATIC") = UNO_PROBLEM_QUADRATIC;
-      module.attr("PROBLEM_NONLINEAR") = UNO_PROBLEM_NONLINEAR;
+      // Problem type: "LP" = linear, "QP" = quadratic, "NLP" = nonlinear (strings in Python, enumerators in the C API)
+      module.attr("PROBLEM_LINEAR") = "LP";
+      module.attr("PROBLEM_QUADRATIC") = "QP";
+      module.attr("PROBLEM_NONLINEAR") = "NLP";
 
       // Base indexing style: 0-based (C) or 1-based (Fortran)
       module.attr("ZERO_BASED_INDEXING") = static_cast<uno_int>(UNO_ZERO_BASED_INDEXING);

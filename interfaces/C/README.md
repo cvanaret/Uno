@@ -25,6 +25,8 @@ or (for an unconstrained model):
 ```c
 uno_model* model = uno_create_unconstrained_model(problem_type, number_variables, base_indexing);
 ```
+where `problem_type` is `UNO_PROBLEM_LINEAR`, `UNO_PROBLEM_QUADRATIC` or `UNO_PROBLEM_NONLINEAR`, and `base_indexing` is
+`UNO_ZERO_BASED_INDEXING` or `UNO_ONE_BASED_INDEXING`.
 Bounds (of the variables and of the constraints) whose magnitude is at least `UNO_INFINITY` (1e20) are infinite; a
 `NULL` array of bounds means infinite bounds.
 
@@ -80,6 +82,7 @@ uno_set_constraint_upper_bound(model, constraint_index, upper_bound)
 uno_set_lagrangian_hessian(model, number_hessian_nonzeros, hessian_triangular_part, 
    hessian_row_indices, hessian_column_indices, lagrangian_hessian);
 ```
+where `hessian_triangular_part` is `UNO_LOWER_TRIANGLE` or `UNO_UPPER_TRIANGLE`;
 - a Jacobian operator (performs Jacobian-vector products);
 ```c
 uno_set_jacobian_operator(model, jacobian_operator);

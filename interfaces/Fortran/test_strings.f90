@@ -24,9 +24,8 @@ program test_strings
     !---------------------------------------------------
     ! Models
     !---------------------------------------------------
-    ! a single trailing c_null_char is accepted
-    model = uno_create_model(UNO_PROBLEM_NONLINEAR//c_null_char, 1, lower_bounds, upper_bounds, UNO_ONE_BASED_INDEXING)
-    call check(c_associated(model), "uno_create_model accepts a trailing c_null_char")
+    model = uno_create_model(UNO_PROBLEM_NONLINEAR, 1, lower_bounds, upper_bounds, UNO_ONE_BASED_INDEXING)
+    call check(c_associated(model), "uno_create_model")
     if (c_associated(model)) then
         call check(uno_set_model_name(model, "hs015"//c_null_char) == UNO_MODEL_SUCCESS, &
             "uno_set_model_name accepts a trailing c_null_char")
@@ -39,20 +38,12 @@ program test_strings
         call uno_destroy_model(model)
     end if
 
-    model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR//c_null_char, 1, UNO_ONE_BASED_INDEXING)
-    call check(c_associated(model), "uno_create_unconstrained_model accepts a trailing c_null_char")
+    ! the problem type is an integer constant (no string conversion)
+    model = uno_create_unconstrained_model(UNO_PROBLEM_LINEAR, 1, UNO_ONE_BASED_INDEXING)
+    call check(c_associated(model), "uno_create_unconstrained_model")
     if (c_associated(model)) call uno_destroy_model(model)
-
-    ! a c_null_char in the middle is rejected (C would see the valid problem type "NLP")
-    model = uno_create_model(UNO_PROBLEM_NONLINEAR//c_null_char//"x", 1, lower_bounds, upper_bounds, UNO_ONE_BASED_INDEXING)
-    call check(.not. c_associated(model), "uno_create_model rejects a c_null_char in the middle")
-    if (c_associated(model)) call uno_destroy_model(model)
-    model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR//c_null_char//"x", 1, UNO_ONE_BASED_INDEXING)
-    call check(.not. c_associated(model), "uno_create_unconstrained_model rejects a c_null_char in the middle")
-    if (c_associated(model)) call uno_destroy_model(model)
-    ! only a single trailing c_null_char is dropped
-    model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR//c_null_char//c_null_char, 1, UNO_ONE_BASED_INDEXING)
-    call check(.not. c_associated(model), "uno_create_unconstrained_model rejects two trailing c_null_char")
+    model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR + 1_uno_int, 1, UNO_ONE_BASED_INDEXING)
+    call check(.not. c_associated(model), "uno_create_unconstrained_model rejects an invalid problem type")
     if (c_associated(model)) call uno_destroy_model(model)
 
     !---------------------------------------------------

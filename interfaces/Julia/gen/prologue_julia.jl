@@ -6,18 +6,18 @@ const UNO_MAXIMIZE = Cint(-1)
 const UNO_MULTIPLIER_POSITIVE = Cint(1)
 const UNO_MULTIPLIER_NEGATIVE = Cint(-1)
 
-# Problem type: "LP" = linear problem, "QP" = quadratic problem, "NLP" = nonlinear problem
-const UNO_PROBLEM_LINEAR    = "LP"
-const UNO_PROBLEM_QUADRATIC = "QP"
-const UNO_PROBLEM_NONLINEAR = "NLP"
+# Problem type: linear, quadratic or nonlinear problem
+const UNO_PROBLEM_LINEAR    = Cint(0)
+const UNO_PROBLEM_QUADRATIC = Cint(1)
+const UNO_PROBLEM_NONLINEAR = Cint(2)
 
 # Base indexing style: 0-based (C) or 1-based (Fortran)
 const UNO_ZERO_BASED_INDEXING = Cint(0)
 const UNO_ONE_BASED_INDEXING  = Cint(1)
 
-# Triangular part: 'L' = lower, 'U' = upper
-const UNO_LOWER_TRIANGLE = Cchar('L')
-const UNO_UPPER_TRIANGLE = Cchar('U')
+# Triangular part: 'L' = lower, 'U' = upper (the character codes)
+const UNO_LOWER_TRIANGLE = Cint('L')
+const UNO_UPPER_TRIANGLE = Cint('U')
 
 const UNO_MAX_STRING_LENGTH = Cint(4095)
 

@@ -4,7 +4,6 @@
 #ifndef UNO_USERMODEL_H
 #define UNO_USERMODEL_H
 
-#include <cstring>
 #include <optional>
 #include <string>
 #include <vector>
@@ -13,27 +12,14 @@
 #include "optimization/ProblemType.hpp"
 
 namespace uno {
-   inline ProblemType problem_type_from_string(const char* problem_type) {
-      if (strcmp(problem_type, UNO_PROBLEM_LINEAR) == 0) {
-         return ProblemType::LINEAR;
-      }
-      else if (strcmp(problem_type, UNO_PROBLEM_QUADRATIC) == 0) {
-         return ProblemType::QUADRATIC;
-      }
-      else {
-         return ProblemType::NONLINEAR;
-      }
-   }
-
    // UserModel contains the description of the model provided by the user
    template <typename Objective, typename ObjectiveGradient, typename Constraints, typename Jacobian,
       typename JacobianOperator, typename JacobianTransposedOperator, typename Hessian, typename HessianOperator,
       typename DoubleVector, typename UserDataType>
    class UserModel {
    public:
-      // problem_type is "LP" for linear, "QP" for quadratic, "NLP" for nonlinear
-      UserModel(const char* problem_type, uno_int number_variables, uno_int base_indexing):
-            problem_type(problem_type_from_string(problem_type)),
+      UserModel(ProblemType problem_type, uno_int number_variables, uno_int base_indexing):
+            problem_type(problem_type),
             base_indexing(base_indexing),
             number_variables(number_variables) {
       }

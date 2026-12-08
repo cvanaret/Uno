@@ -496,8 +496,6 @@ end
 # The length is checked by the C layer (at most UNO_MAX_STRING_LENGTH characters). Every string argument of the C API
 # must have an entry
 const NULL_CHARACTER_FAILURE = Dict(
-  ("uno_create_model", "problem_type")               => "c_null_ptr",
-  ("uno_create_unconstrained_model", "problem_type") => "c_null_ptr",
   ("uno_set_model_name", "name")                     => "UNO_MODEL_INVALID_VALUE",
   ("uno_set_solver_integer_option", "option_name")   => "UNO_OPTIONS_NOT_FOUND",
   ("uno_set_solver_double_option", "option_name")    => "UNO_OPTIONS_NOT_FOUND",

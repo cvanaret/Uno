@@ -7,15 +7,15 @@ const UNO_MAXIMIZE = Cint(-1)
 const UNO_MULTIPLIER_POSITIVE = Cint(1)
 const UNO_MULTIPLIER_NEGATIVE = Cint(-1)
 
-const UNO_PROBLEM_LINEAR = "LP"
-const UNO_PROBLEM_QUADRATIC = "QP"
-const UNO_PROBLEM_NONLINEAR = "NLP"
+const UNO_PROBLEM_LINEAR = Cint(0)
+const UNO_PROBLEM_QUADRATIC = Cint(1)
+const UNO_PROBLEM_NONLINEAR = Cint(2)
 
 const UNO_ZERO_BASED_INDEXING = Cint(0)
 const UNO_ONE_BASED_INDEXING = Cint(1)
 
-const UNO_LOWER_TRIANGLE = Cchar('L')
-const UNO_UPPER_TRIANGLE = Cchar('U')
+const UNO_LOWER_TRIANGLE = Cint('L')
+const UNO_UPPER_TRIANGLE = Cint('U')
 
 const UNO_MAX_STRING_LENGTH = Cint(4095)
 
@@ -84,14 +84,14 @@ end
 
 function uno_create_model(problem_type, number_variables, variables_lower_bounds,
                           variables_upper_bounds, base_indexing)
-    @ccall libuno.uno_create_model(problem_type::Cstring, number_variables::Int32,
+    @ccall libuno.uno_create_model(problem_type::Int32, number_variables::Int32,
                                    variables_lower_bounds::Ptr{Cdouble},
                                    variables_upper_bounds::Ptr{Cdouble},
                                    base_indexing::Int32)::Ptr{Cvoid}
 end
 
 function uno_create_unconstrained_model(problem_type, number_variables, base_indexing)
-    @ccall libuno.uno_create_unconstrained_model(problem_type::Cstring,
+    @ccall libuno.uno_create_unconstrained_model(problem_type::Int32,
                                                  number_variables::Int32,
                                                  base_indexing::Int32)::Ptr{Cvoid}
 end
@@ -176,7 +176,7 @@ function uno_set_lagrangian_hessian(model, number_hessian_nonzeros, hessian_tria
                                     lagrangian_hessian)
     @ccall libuno.uno_set_lagrangian_hessian(model::Ptr{Cvoid},
                                              number_hessian_nonzeros::Int32,
-                                             hessian_triangular_part::Cchar,
+                                             hessian_triangular_part::Int32,
                                              hessian_row_indices::Ptr{Int32},
                                              hessian_column_indices::Ptr{Int32},
                                              lagrangian_hessian::Ptr{Cvoid})::Int32

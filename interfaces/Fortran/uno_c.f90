@@ -27,9 +27,9 @@ integer(uno_int), parameter :: UNO_MULTIPLIER_NEGATIVE = -1
 !---------------------------------------------
 ! Problem type
 !---------------------------------------------
-character(len=2), parameter :: UNO_PROBLEM_LINEAR    = "LP"
-character(len=2), parameter :: UNO_PROBLEM_QUADRATIC = "QP"
-character(len=3), parameter :: UNO_PROBLEM_NONLINEAR = "NLP"
+integer(uno_int), parameter :: UNO_PROBLEM_LINEAR    = 0
+integer(uno_int), parameter :: UNO_PROBLEM_QUADRATIC = 1
+integer(uno_int), parameter :: UNO_PROBLEM_NONLINEAR = 2
 
 !---------------------------------------------
 ! Base indexing style
@@ -40,8 +40,8 @@ integer(uno_int), parameter :: UNO_ONE_BASED_INDEXING  = 1
 !---------------------------------------------
 ! Triangular part
 !---------------------------------------------
-character(c_char), parameter :: UNO_LOWER_TRIANGLE = 'L'
-character(c_char), parameter :: UNO_UPPER_TRIANGLE = 'U'
+integer(uno_int), parameter :: UNO_LOWER_TRIANGLE = iachar('L')
+integer(uno_int), parameter :: UNO_UPPER_TRIANGLE = iachar('U')
 
 !---------------------------------------------
 ! Maximum number of characters of a string passed to or returned by Uno
@@ -381,6 +381,40 @@ interface
 end interface
 
 !---------------------------------------------
+! uno_create_model
+!---------------------------------------------
+interface
+   function uno_create_model(problem_type, number_variables, variables_lower_bounds, &
+                             variables_upper_bounds, base_indexing) &
+      result(model) &
+      bind(C, name="uno_create_model")
+      import :: uno_int, c_double, c_ptr
+      integer(uno_int), value :: problem_type
+      integer(uno_int), value :: number_variables
+      real(c_double) :: variables_lower_bounds(*)
+      real(c_double) :: variables_upper_bounds(*)
+      integer(uno_int), value :: base_indexing
+      type(c_ptr) :: model
+   end function uno_create_model
+end interface
+
+!---------------------------------------------
+! uno_create_unconstrained_model
+!---------------------------------------------
+interface
+   function uno_create_unconstrained_model(problem_type, number_variables, &
+                                           base_indexing) &
+      result(model) &
+      bind(C, name="uno_create_unconstrained_model")
+      import :: uno_int, c_ptr
+      integer(uno_int), value :: problem_type
+      integer(uno_int), value :: number_variables
+      integer(uno_int), value :: base_indexing
+      type(c_ptr) :: model
+   end function uno_create_unconstrained_model
+end interface
+
+!---------------------------------------------
 ! uno_set_variables_lower_bounds
 !---------------------------------------------
 interface
@@ -574,10 +608,10 @@ interface
                                        hessian_column_indices, lagrangian_hessian) &
       result(status) &
       bind(C, name="uno_set_lagrangian_hessian")
-      import :: c_ptr, uno_int, c_char, c_funptr
+      import :: c_ptr, uno_int, c_funptr
       type(c_ptr), value :: model
       integer(uno_int), value :: number_hessian_nonzeros
-      character(c_char), value :: hessian_triangular_part
+      integer(uno_int), value :: hessian_triangular_part
       integer(uno_int) :: hessian_row_indices(*)
       integer(uno_int) :: hessian_column_indices(*)
       type(c_funptr), value :: lagrangian_hessian

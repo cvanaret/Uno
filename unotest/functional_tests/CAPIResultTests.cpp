@@ -17,8 +17,8 @@ using namespace uno::capi_test;
 
 // the declarations are noexcept for C++ callers
 static_assert(noexcept(uno_get_version(nullptr, nullptr, nullptr)));
-static_assert(noexcept(uno_create_model(nullptr, 0, nullptr, nullptr, 0)));
-static_assert(noexcept(uno_create_unconstrained_model(nullptr, 0, 0)));
+static_assert(noexcept(uno_create_model(0, 0, nullptr, nullptr, 0)));
+static_assert(noexcept(uno_create_unconstrained_model(0, 0, 0)));
 static_assert(noexcept(uno_set_constraints(nullptr, 0, nullptr, nullptr, nullptr, 0, nullptr, nullptr, nullptr)));
 static_assert(noexcept(uno_set_lagrangian_hessian(nullptr, 0, 'L', nullptr, nullptr, nullptr)));
 static_assert(noexcept(uno_create_solver()));
@@ -252,14 +252,31 @@ TEST_F(CAPIResultTests, NotAvailableResultPrintsNothing) {
    EXPECT_NE(messages_invalid_argument, "");
 }
 
+TEST(CAPIModel, ProblemTypesAreEnumerators) {
+   for (uno_int problem_type: {UNO_PROBLEM_LINEAR, UNO_PROBLEM_QUADRATIC, UNO_PROBLEM_NONLINEAR}) {
+      uno_model* model = uno_create_unconstrained_model(problem_type, 2, UNO_ZERO_BASED_INDEXING);
+      EXPECT_NE(model, nullptr) << problem_type;
+      uno_destroy_model(model);
+   }
+   // the Hessian triangle is a uno_int (the character codes 'L' and 'U')
+   uno_model* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING);
+   ASSERT_NE(model, nullptr);
+   uno_int indices[] = {0};
+   const uno_int upper_triangle = UNO_UPPER_TRIANGLE;
+   EXPECT_EQ(uno_set_lagrangian_hessian(model, 1, upper_triangle, indices, indices, lagrangian_hessian), UNO_MODEL_SUCCESS);
+   EXPECT_EQ(uno_set_lagrangian_hessian(model, 1, 'L', indices, indices, lagrangian_hessian), UNO_MODEL_SUCCESS);
+   EXPECT_EQ(uno_set_lagrangian_hessian(model, 1, 'L' + 256, indices, indices, lagrangian_hessian), UNO_MODEL_INVALID_VALUE);
+   uno_destroy_model(model);
+}
+
 TEST(CAPIModel, InvalidArgumentsAreRejected) {
    uno_int major{-1};
    uno_get_version(&major, nullptr, nullptr);
    EXPECT_EQ(major, UNO_VERSION_MAJOR);
-   EXPECT_EQ(uno_create_unconstrained_model(nullptr, 2, UNO_ZERO_BASED_INDEXING), nullptr);
-   EXPECT_EQ(uno_create_unconstrained_model("MINLP", 2, UNO_ZERO_BASED_INDEXING), nullptr);
+   EXPECT_EQ(uno_create_unconstrained_model(-1, 2, UNO_ZERO_BASED_INDEXING), nullptr);
+   EXPECT_EQ(uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR + 1, 2, UNO_ZERO_BASED_INDEXING), nullptr);
    EXPECT_EQ(uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 0, UNO_ZERO_BASED_INDEXING), nullptr);
-   EXPECT_EQ(uno_create_model(nullptr, 2, nullptr, nullptr, UNO_ZERO_BASED_INDEXING), nullptr);
+   EXPECT_EQ(uno_create_model(-1, 2, nullptr, nullptr, UNO_ZERO_BASED_INDEXING), nullptr);
    EXPECT_EQ(uno_create_model(UNO_PROBLEM_NONLINEAR, 2, nullptr, nullptr, 2), nullptr);
 
    uno_model* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING);

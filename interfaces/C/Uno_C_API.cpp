@@ -24,6 +24,7 @@
 #include "optimization/EvaluationErrors.hpp"
 #include "optimization/Iterate.hpp"
 #include "optimization/OptimizationStatus.hpp"
+#include "optimization/ProblemType.hpp"
 #include "optimization/SolutionStatus.hpp"
 #include "optimization/UserTermination.hpp"
 #include "symbolic/IntegerRange.hpp"
@@ -53,6 +54,9 @@ static_assert(UNO_SOLUTION_INFEASIBLE_SMALL_STEP == static_cast<uno_int>(Solutio
 static_assert(UNO_SOLUTION_DIVERGING_ITERATE == static_cast<uno_int>(SolutionStatus::DIVERGING_ITERATE));
 static_assert(UNO_SOLUTION_UNBOUNDED_OBJECTIVE == static_cast<uno_int>(SolutionStatus::UNBOUNDED_OBJECTIVE));
 
+static_assert(UNO_PROBLEM_LINEAR == static_cast<uno_int>(ProblemType::LINEAR));
+static_assert(UNO_PROBLEM_QUADRATIC == static_cast<uno_int>(ProblemType::QUADRATIC));
+static_assert(UNO_PROBLEM_NONLINEAR == static_cast<uno_int>(ProblemType::NONLINEAR));
 static_assert(UNO_INFINITY == infinite_bound_threshold, "UNO_INFINITY and infinite_bound_threshold must match");
 static_assert(static_cast<size_t>(UNO_MAX_STRING_LENGTH) == Options::max_string_length,
    "UNO_MAX_STRING_LENGTH and Options::max_string_length must match");
@@ -629,7 +633,7 @@ void uno_get_version(uno_int* major, uno_int* minor, uno_int* patch) UNO_NOEXCEP
    }
 }
 
-uno_model* uno_create_model(const char* problem_type, uno_int number_variables, const double* variables_lower_bounds,
+uno_model* uno_create_model(uno_int problem_type, uno_int number_variables, const double* variables_lower_bounds,
       const double* variables_upper_bounds, uno_int base_indexing) UNO_NOEXCEPT {
    return guard(static_cast<uno_model*>(nullptr), [&]() -> uno_model* {
       uno_model* model = uno_create_unconstrained_model(problem_type, number_variables, base_indexing);
@@ -647,14 +651,13 @@ uno_model* uno_create_model(const char* problem_type, uno_int number_variables, 
    });
 }
 
-uno_model* uno_create_unconstrained_model(const char* problem_type, uno_int number_variables, uno_int base_indexing) UNO_NOEXCEPT {
+uno_model* uno_create_unconstrained_model(uno_int problem_type, uno_int number_variables, uno_int base_indexing) UNO_NOEXCEPT {
    return guard(static_cast<uno_model*>(nullptr), [&]() -> uno_model* {
       if (number_variables <= 0) {
          WARNING << "Please specify a positive number of variables."  << std::endl;
          return nullptr;
       }
-      if (problem_type == nullptr || (strcmp(problem_type, UNO_PROBLEM_LINEAR) != 0 &&
-            strcmp(problem_type, UNO_PROBLEM_QUADRATIC) != 0 && strcmp(problem_type, UNO_PROBLEM_NONLINEAR) != 0)) {
+      if (problem_type != UNO_PROBLEM_LINEAR && problem_type != UNO_PROBLEM_QUADRATIC && problem_type != UNO_PROBLEM_NONLINEAR) {
          WARNING << "Please specify a valid problem type."  << std::endl;
          return nullptr;
       }
@@ -663,7 +666,7 @@ uno_model* uno_create_unconstrained_model(const char* problem_type, uno_int numb
          return nullptr;
       }
       // owned by a unique_ptr until the model is complete
-      auto user_model = std::make_unique<uno_model>(problem_type, number_variables, base_indexing);
+      auto user_model = std::make_unique<uno_model>(static_cast<ProblemType>(problem_type), number_variables, base_indexing);
       // set (-inf, +inf) bounds
       const size_t unsigned_number_variables = static_cast<size_t>(number_variables);
       user_model->variables_lower_bounds.resize(unsigned_number_variables, -Inf);
@@ -948,7 +951,7 @@ uno_int uno_set_jacobian_transposed_operator(uno_model* model, uno_constraints_j
    });
 }
 
-uno_int uno_set_lagrangian_hessian(uno_model* model, uno_int number_hessian_nonzeros, char hessian_triangular_part,
+uno_int uno_set_lagrangian_hessian(uno_model* model, uno_int number_hessian_nonzeros, uno_int hessian_triangular_part,
       const uno_int* hessian_row_indices, const uno_int* hessian_column_indices, uno_lagrangian_hessian_callback lagrangian_hessian) UNO_NOEXCEPT {
    return guard(UNO_MODEL_ERROR, [&]() -> uno_int {
       if (number_hessian_nonzeros < 0) {
