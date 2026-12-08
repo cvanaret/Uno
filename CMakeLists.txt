@@ -474,12 +474,29 @@ if(BUILD_STATIC_LIBS)
    set_target_properties(uno_static PROPERTIES PUBLIC_HEADER "${UNO_PUBLIC_HEADERS}")
 endif()
 
+# the version in the C header (that a program compiled against Uno sees) must be the version of the library: the
+# SOVERSION of the shared library is derived from the latter
+file(READ ${CMAKE_CURRENT_SOURCE_DIR}/interfaces/C/Uno_C_API.h UNO_C_API_HEADER)
+foreach(component MAJOR MINOR PATCH)
+   string(REGEX MATCH "#define[ \t]+UNO_VERSION_${component}[ \t]+([0-9]+)" _ "${UNO_C_API_HEADER}")
+   if(NOT CMAKE_MATCH_1 STREQUAL PROJECT_VERSION_${component})
+      message(FATAL_ERROR "UNO_VERSION_${component} in interfaces/C/Uno_C_API.h (${CMAKE_MATCH_1}) differs from "
+         "PROJECT_VERSION_${component} in CMakeLists.txt (${PROJECT_VERSION_${component}})")
+   endif()
+endforeach()
+unset(UNO_C_API_HEADER)
+
 if(BUILD_SHARED_LIBS)
    add_library(uno_shared SHARED $<TARGET_OBJECTS:compiled_uno_files>)
    # the dependencies are linked into the shared library: consumers do not need them
    target_link_libraries(uno_shared PRIVATE uno_dependencies)
    target_include_directories(uno_shared INTERFACE $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
    set_target_properties(uno_shared PROPERTIES OUTPUT_NAME "uno")
+   # the ABI of the C API changes only with the major version: a program records the soname libuno.so.<major>
+   # (libuno.<major>.dylib on macOS), and the dynamic linker refuses to load a library of another major version
+   # instead of letting it run with mismatched function signatures. The real file is libuno.so.<major>.<minor>.<patch>,
+   # and libuno.so is the symlink used at link time
+   set_target_properties(uno_shared PROPERTIES VERSION ${PROJECT_VERSION} SOVERSION ${PROJECT_VERSION_MAJOR})
    set_target_properties(uno_shared PROPERTIES PUBLIC_HEADER "${UNO_PUBLIC_HEADERS}")
    if (MSVC)
       set_target_properties(uno_shared PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
