@@ -873,7 +873,7 @@ function MOI.get(
     attr::MOI.ConstraintDual,
     ci::MOI.ConstraintIndex{MOI.VariableIndex},
 )
-    return MOI.get(model.model, attr, ci)
+    return MOI.get_fallback(model, attr, ci)
 end
 
 _reduced_cost_to_dual(::Type{S}, rc) where {S} = rc

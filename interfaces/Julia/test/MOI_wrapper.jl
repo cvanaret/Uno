@@ -554,6 +554,14 @@ function MOI.delete(model::MOI.Nonlinear.ModelWithOracles, ci::_LowerBoundIndex{
     return MOI.delete(model, _bound_index(ci))
 end
 
+function MOI.get(
+    ::MOI.Nonlinear.ModelWithOracles,
+    ::MOI.ConstraintDual,
+    ::_LowerBoundIndex{MOI.VariableIndex},
+)
+    error("The AD model has no dual solution.")
+end
+
 function test_backend_constraint_set(; preset = "filtersqp")
     model = UnoSolver.Optimizer(preset = preset)
     MOI.set(model, MOI.Silent(), true)
@@ -567,6 +575,7 @@ function test_backend_constraint_set(; preset = "filtersqp")
     bound = MOI.add_constraint(model, x, _LowerBound(2.0))
     MOI.optimize!(model)
     @test MOI.get(model, MOI.ConstraintPrimal(), bound) ≈ 2.0 atol = 1e-5
+    @test_throws MOI.GetAttributeNotAllowed{MOI.ConstraintDual} MOI.get(model, MOI.ConstraintDual(), bound)
     MOI.set(model, MOI.ConstraintSet(), c, _LowerBound(3.0))
     @test MOI.get(model, MOI.ResultCount()) == 0
     MOI.optimize!(model)
