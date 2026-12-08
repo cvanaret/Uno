@@ -288,10 +288,13 @@ function test_parameter(; preset="filtersqp")
     @test MOI.get(model, MOI.ListOfVariableIndices()) == [p, x]
     MOI.optimize!(model)
     @test MOI.get(model, MOI.VariablePrimal(), p) ≈ 1
+    @test MOI.get(model, MOI.ConstraintPrimal(), ci) ≈ 1
+    @test_throws MOI.GetAttributeNotAllowed MOI.get(model, MOI.ConstraintDual(), ci)
     @test MOI.get(model, MOI.VariablePrimal(), x) ≈ 1
     MOI.set(model, MOI.ConstraintSet(), ci, MOI.Parameter(-2.5))
     MOI.optimize!(model)
     @test MOI.get(model, MOI.VariablePrimal(), p) ≈ -2.5
+    @test MOI.get(model, MOI.ConstraintPrimal(), ci) ≈ -2.5
     @test MOI.get(model, MOI.VariablePrimal(), x) ≈ -2.5
     return
 end
@@ -500,6 +503,78 @@ function test_ad_backend_custom_model(; preset = "filtersqp")
     @test model.model isa MOI.Nonlinear.ModelWithQuad
     MOI.add_variable(model)
     @test_throws err MOI.set(model, attr, _CustomAD())
+    return
+end
+
+struct _LowerBound <: MOI.AbstractScalarSet
+    lower::Float64
+end
+
+const _LowerBoundIndex{F} = MOI.ConstraintIndex{F,_LowerBound}
+
+function _bound_index(ci::_LowerBoundIndex{F}) where {F}
+    return MOI.ConstraintIndex{F,MOI.GreaterThan{Float64}}(ci.value)
+end
+
+function MOI.supports_constraint(
+    model::MOI.Nonlinear.ModelWithOracles,
+    F::Type{<:MOI.AbstractScalarFunction},
+    ::Type{_LowerBound},
+)
+    return MOI.supports_constraint(model, F, MOI.GreaterThan{Float64})
+end
+
+function MOI.add_constraint(
+    model::MOI.Nonlinear.ModelWithOracles,
+    f::F,
+    set::_LowerBound,
+) where {F<:MOI.AbstractScalarFunction}
+    ci = MOI.add_constraint(model, f, MOI.GreaterThan(set.lower))
+    return _LowerBoundIndex{F}(ci.value)
+end
+
+function MOI.is_valid(model::MOI.Nonlinear.ModelWithOracles, ci::_LowerBoundIndex)
+    return MOI.is_valid(model, _bound_index(ci))
+end
+
+function MOI.Utilities.rows(model::MOI.Nonlinear.ModelWithOracles, ci::_LowerBoundIndex)
+    return MOI.Utilities.rows(model, _bound_index(ci))
+end
+
+function MOI.set(
+    model::MOI.Nonlinear.ModelWithOracles,
+    attr::MOI.ConstraintSet,
+    ci::_LowerBoundIndex,
+    set::_LowerBound,
+)
+    return MOI.set(model, attr, _bound_index(ci), MOI.GreaterThan(set.lower))
+end
+
+function MOI.delete(model::MOI.Nonlinear.ModelWithOracles, ci::_LowerBoundIndex{MOI.VariableIndex})
+    return MOI.delete(model, _bound_index(ci))
+end
+
+function test_backend_constraint_set(; preset = "filtersqp")
+    model = UnoSolver.Optimizer(preset = preset)
+    MOI.set(model, MOI.Silent(), true)
+    MOI.set(model, MOI.AutomaticDifferentiationBackend(), _CustomAD())
+    @test MOI.supports_constraint(model, MOI.VariableIndex, _LowerBound)
+    @test MOI.supports_constraint(model, MOI.ScalarAffineFunction{Float64}, _LowerBound)
+    x = MOI.add_variable(model)
+    MOI.set(model, MOI.ObjectiveSense(), MOI.MIN_SENSE)
+    MOI.set(model, MOI.ObjectiveFunction{MOI.VariableIndex}(), x)
+    c = MOI.add_constraint(model, 1.0 * x, _LowerBound(1.0))
+    bound = MOI.add_constraint(model, x, _LowerBound(2.0))
+    MOI.optimize!(model)
+    @test MOI.get(model, MOI.ConstraintPrimal(), bound) ≈ 2.0 atol = 1e-5
+    MOI.set(model, MOI.ConstraintSet(), c, _LowerBound(3.0))
+    @test MOI.get(model, MOI.ResultCount()) == 0
+    MOI.optimize!(model)
+    @test MOI.get(model, MOI.ConstraintPrimal(), c) ≈ 3.0 atol = 1e-5
+    @test MOI.get(model, MOI.ConstraintDual(), c) ≈ 1.0 atol = 1e-5
+    MOI.delete(model, bound)
+    @test !MOI.is_valid(model, bound)
+    @test MOI.get(model, MOI.ResultCount()) == 0
     return
 end
 

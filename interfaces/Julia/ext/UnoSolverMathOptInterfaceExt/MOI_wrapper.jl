@@ -52,13 +52,6 @@ mutable struct Optimizer <: MOI.AbstractOptimizer
     end
 end
 
-const _SETS = Union{
-    MOI.GreaterThan{Float64},
-    MOI.LessThan{Float64},
-    MOI.EqualTo{Float64},
-    MOI.Interval{Float64},
-}
-
 const _FUNCTIONS = Union{
     MOI.ScalarAffineFunction{Float64},
     MOI.ScalarQuadraticFunction{Float64},
@@ -277,21 +270,26 @@ function MOI.set(
     attr::MOI.ConstraintSet,
     ci::MOI.ConstraintIndex{F,S},
     set::S,
-) where {F,S<:_SETS}
+) where {F,S}
     MOI.set(model.model, attr, ci, set)
-    if model.inner !== nothing
+    inner = model.inner
+    model.inner = nothing
+    model.solver = nothing
+    # Ordinary bounds can be updated in place. Other sets may change the evaluator.
+    if inner !== nothing &&
+       set isa Union{MOI.Utilities.ScalarLinearSet{Float64},MOI.Interval{Float64}}
         if F == MOI.VariableIndex
             bounds = MOI.Utilities.variable_bounds(model.model)
-            UnoSolver.uno_set_variable_lower_bound(model.inner, ci.value, bounds.lower[ci.value])
-            UnoSolver.uno_set_variable_upper_bound(model.inner, ci.value, bounds.upper[ci.value])
+            UnoSolver.uno_set_variable_lower_bound(inner, ci.value, bounds.lower[ci.value])
+            UnoSolver.uno_set_variable_upper_bound(inner, ci.value, bounds.upper[ci.value])
         else
             bounds = MOI.Interval(set)
             r = MOI.Utilities.rows(model.model, ci)
-            UnoSolver.uno_set_constraint_lower_bound(model.inner, r, bounds.lower)
-            UnoSolver.uno_set_constraint_upper_bound(model.inner, r, bounds.upper)
+            UnoSolver.uno_set_constraint_lower_bound(inner, r, bounds.lower)
+            UnoSolver.uno_set_constraint_upper_bound(inner, r, bounds.upper)
         end
+        model.inner = inner
     end
-    model.solver = nothing
     return
 end
 
@@ -305,7 +303,7 @@ function MOI.set(
     return
 end
 
-function MOI.delete(model::Optimizer, ci::MOI.ConstraintIndex{MOI.VariableIndex,<:_SETS})
+function MOI.delete(model::Optimizer, ci::MOI.ConstraintIndex{MOI.VariableIndex})
     MOI.delete(model.model, ci)
     model.inner = nothing
     model.solver = nothing
@@ -838,7 +836,7 @@ end
 function MOI.get(
     model::Optimizer,
     attr::MOI.ConstraintPrimal,
-    ci::MOI.ConstraintIndex{<:_FUNCTIONS,<:_SETS},
+    ci::MOI.ConstraintIndex{<:_FUNCTIONS},
 )
     MOI.check_result_index_bounds(model, attr)
     MOI.throw_if_not_valid(model, ci)
@@ -854,15 +852,11 @@ end
 function MOI.get(
     model::Optimizer,
     attr::MOI.ConstraintPrimal,
-    ci::MOI.ConstraintIndex{MOI.VariableIndex,<:_SETS},
+    ci::MOI.ConstraintIndex{MOI.VariableIndex},
 )
     MOI.check_result_index_bounds(model, attr)
     MOI.throw_if_not_valid(model, ci)
-    # Alexis -- revisit this code when we know how to handle the workspace
-    # model.inner.x[ci.value]
-    x = Vector{Float64}(undef, model.inner.nvar)
-    UnoSolver.uno_get_primal_solution(model.solver, x)
-    return x[ci.value]
+    return MOI.get(model, MOI.VariablePrimal(attr.result_index), MOI.VariableIndex(ci.value))
 end
 
 ### MOI.ConstraintDual
@@ -870,7 +864,7 @@ end
 function MOI.get(
     model::Optimizer,
     attr::MOI.ConstraintDual,
-    ci::MOI.ConstraintIndex{<:_FUNCTIONS,<:_SETS},
+    ci::MOI.ConstraintIndex{<:_FUNCTIONS},
 )
     MOI.check_result_index_bounds(model, attr)
     MOI.throw_if_not_valid(model, ci)
@@ -879,14 +873,14 @@ function MOI.get(
 end
 
 _reduced_cost_to_dual(::Type{S}, rc) where {S} = rc
-_reduced_cost_to_dual(::Type{MOI.GreaterThan{Float64}}, rc) = max(0.0, rc)
-_reduced_cost_to_dual(::Type{MOI.LessThan{Float64}}, rc) = min(0.0, rc)
+_reduced_cost_to_dual(::Type{<:MOI.GreaterThan}, rc) = max(0.0, rc)
+_reduced_cost_to_dual(::Type{<:MOI.LessThan}, rc) = min(0.0, rc)
 
 function MOI.get(
     model::Optimizer,
     attr::MOI.ConstraintDual,
     ci::MOI.ConstraintIndex{MOI.VariableIndex,S},
-) where {S<:_SETS}
+) where {S<:Union{MOI.Utilities.ScalarLinearSet,MOI.Interval}}
     MOI.check_result_index_bounds(model, attr)
     MOI.throw_if_not_valid(model, ci)
     xL_i = UnoSolver.uno_get_lower_bound_dual_solution_component(model.solver, ci.value)
