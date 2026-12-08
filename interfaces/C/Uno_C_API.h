@@ -476,7 +476,8 @@ extern "C" {
    // sets the default logger stream callback, shared by all the solvers that have no logger stream of their own
    // (see uno_set_solver_logger_stream_callback). The default logger stream is not synchronized: solvers that run
    // concurrently on different threads must have their own logger streams.
-   // returns UNO_SOLVER_SUCCESS (0) if it succeeded, otherwise UNO_SOLVER_INVALID_ARGUMENT or UNO_SOLVER_ERROR.
+   // returns UNO_SOLVER_SUCCESS (0) if it succeeded, otherwise UNO_SOLVER_INVALID_ARGUMENT (null callback)
+   // or UNO_SOLVER_ERROR.
    uno_int uno_set_logger_stream_callback(uno_logger_stream_callback logger_stream_callback, void* user_data) UNO_NOEXCEPT;
 
    // [optional]

@@ -279,9 +279,10 @@ TEST(CAPISolver, CallbacksAndLoggerStream) {
    ASSERT_NE(solver, nullptr);
    EXPECT_NE(uno_set_solver_callbacks(nullptr, nullptr, nullptr, nullptr), UNO_SOLVER_SUCCESS);
    EXPECT_EQ(uno_set_solver_callbacks(solver, nullptr, nullptr, nullptr), UNO_SOLVER_SUCCESS);
-   EXPECT_EQ(uno_set_logger_stream_callback(nullptr, nullptr), UNO_SOLVER_INVALID_ARGUMENT);
-   EXPECT_EQ(uno_reset_logger_stream(), UNO_SOLVER_SUCCESS);
    std::string messages{};
+   EXPECT_EQ(uno_set_logger_stream_callback(nullptr, nullptr), UNO_SOLVER_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_logger_stream_callback(append_to_string, &messages), UNO_SOLVER_SUCCESS);
+   EXPECT_EQ(uno_reset_logger_stream(), UNO_SOLVER_SUCCESS);
    EXPECT_EQ(uno_set_solver_logger_stream_callback(nullptr, append_to_string, &messages), UNO_SOLVER_INVALID_ARGUMENT);
    EXPECT_EQ(uno_set_solver_logger_stream_callback(solver, append_to_string, &messages), UNO_SOLVER_SUCCESS);
    EXPECT_EQ(uno_reset_solver_logger_stream(solver), UNO_SOLVER_SUCCESS);
