@@ -49,7 +49,7 @@ def hs015(hessian="matrix", log=None, triangle=unopy.LOWER_TRIANGLE, convert=lis
 		log.record("hessian", multipliers)
 		hessian_values[:] = hessian_entries(x, objective_multiplier, multipliers)
 
-	def lagrangian_hessian_operator(x, evaluate_at_x, objective_multiplier, multipliers, vector, result):
+	def lagrangian_hessian_operator(x, new_x, objective_multiplier, multipliers, vector, result):
 		log.record("hessian_operator", multipliers)
 		h00, h10, h11 = hessian_entries(x, objective_multiplier, multipliers)
 		result[:] = [h00*vector[0] + h10*vector[1], h10*vector[0] + h11*vector[1]]

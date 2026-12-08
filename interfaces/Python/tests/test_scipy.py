@@ -1653,7 +1653,7 @@ def test_lagrangian_hessian_operator_same_point():
 def test_lagrangian_hessian_operator_same_point_new_multipliers():
     """Check that a constraint term is recomputed when only the multipliers change.
 
-    Uno may keep the point (``evaluate_at_x=False``) and change the multipliers:
+    Uno may keep the point (``new_x=False``) and change the multipliers:
     the objective term is reused but not the constraint term.
     """
     x0 = np.array([1.0, 2.0])

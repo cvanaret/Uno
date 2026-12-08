@@ -5,7 +5,7 @@
 // - the callbacks that depend on the constraints all receive number_variables and number_constraints first;
 // - every callback receives a flag "new_x" right after "x" (as in IPOPT): true if x differs from the point of the
 // previous evaluation (of any function), false otherwise. The values that depend only on x can then be reused;
-// - the operator callbacks have no "evaluate_at_x" flag (Uno always passed true)
+// - the operator callbacks have no "new_x" flag (Uno always passed true)
 
 #include <gtest/gtest.h>
 #include <cmath>

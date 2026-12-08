@@ -171,7 +171,7 @@ model.set_lagrangian_hessian(number_hessian_nonzeros, unopy.LOWER_TRIANGLE,
 Some of the methods implemented in Uno (e.g., SQP methods using the BQPD QP solver) support a Hessian-vector operator:
 
 ```py
-def lagrangian_hessian_operator(x, evaluate_at_x, objective_multiplier, multipliers,
+def lagrangian_hessian_operator(x, new_x, objective_multiplier, multipliers,
 								vector, result):
 	# the modeler should throw an exception if the function cannot be evaluated
 	hessian00 = objective_multiplier*(1200*x[0]**2. - 400.*x[1] + 2.)

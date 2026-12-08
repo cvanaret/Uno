@@ -80,7 +80,7 @@ function c_jacobian_operator_hs71(
   Jv::Vector{Float64},
   x::Vector{Float64},
   v::Vector{Float64},
-  evaluate_at_x::Bool,
+  new_x::Bool,
 )
   Jv[1] = (x[2] * x[3] * x[4]) * v[1] + (x[1] * x[3] * x[4]) * v[2] + (x[1] * x[2] * x[4]) * v[3] + (x[1] * x[2] * x[3]) * v[4]
   Jv[2] = 2 * (x[1] * v[1] + x[2] * v[2] + x[3] * v[3] + x[4] * v[4])
@@ -92,7 +92,7 @@ function c_jacobian_transposed_operator_hs71(
   Jtv::Vector{Float64},
   x::Vector{Float64},
   v::Vector{Float64},
-  evaluate_at_x::Bool,
+  new_x::Bool,
 )
   Jtv[1] = (x[2] * x[3] * x[4]) * v[1] + 2 * x[1] * v[2]
   Jtv[2] = (x[1] * x[3] * x[4]) * v[1] + 2 * x[2] * v[2]
@@ -108,7 +108,7 @@ function c_lagrangian_hessian_operator_hs71(
   objective_multiplier::Float64,
   multipliers::Vector{Float64},
   v::Vector{Float64},
-  evaluate_at_x::Bool,
+  new_x::Bool,
 )
   # Objective
   Hv[1] = objective_multiplier * (2*x[4]*v[1] + x[4]*v[2] + x[4]*v[3] + (2*x[1] + x[2] + x[3])*v[4])
@@ -435,7 +435,7 @@ function c_objective_hessian_operator_hs5(
   objective_multiplier::Float64,
   multipliers::Vector{Float64}, # ignored
   v::Vector{Float64},
-  evaluate_at_x::Bool,
+  new_x::Bool,
 )
   # Objective
   Hv[1] = (-sin(x[1] + x[2]) * (v[1] + v[2]) + 2 * (v[1] - v[2])) * objective_multiplier
