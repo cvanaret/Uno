@@ -464,6 +464,35 @@ function uno_get_solver_option(solver::Solver, option_name::String)
 end
 
 """
+    uno_options()
+
+Return the Uno options as a vector of `option_name => option_type` pairs, sorted by name. The type is the Julia type of
+the values of the option: `Cint`, `Cdouble`, `Bool` or `String` (the types returned by the option getters).
+
+```julia
+for (option_name, option_type) in uno_options()
+  println(option_name, ": ", option_type)
+end
+option_types = Dict(uno_options())  # option name => type
+```
+"""
+function uno_options()
+  number_options = uno_get_number_options()
+  options = Vector{Pair{String,DataType}}(undef, number_options)
+  option_name = Ref{Cstring}(C_NULL)
+  option_type = Ref{Cint}(UNO_OPTION_TYPE_NOT_FOUND)
+  for index in 1:number_options
+    status = uno_get_option(Cint(index - 1), option_name, option_type)
+    status == UNO_OPTIONS_SUCCESS || error("Unable to get the option $(index - 1): $(uno_options_status_message(status)).")
+    type = option_type[] == UNO_OPTION_TYPE_INTEGER ? Cint :
+           option_type[] == UNO_OPTION_TYPE_DOUBLE ? Cdouble :
+           option_type[] == UNO_OPTION_TYPE_BOOL ? Bool : String
+    options[index] = unsafe_string(option_name[]) => type
+  end
+  return options
+end
+
+"""
     uno_result_status_message(status::Integer)
 
 Return a description of a status code returned by the functions of the C API that get the result of an optimization.

@@ -1239,25 +1239,6 @@ uno_int uno_get_solver_option_type(const uno_solver* solver, const char* option_
    }
 }
 
-namespace {
-   // the options sorted by name: their positions are the indices of uno_get_option. The names point to the keys of
-   // Options::option_types, which is never modified. Built at the first call (thread-safe initialization)
-   const std::vector<std::pair<const std::string*, OptionType>>& sorted_options() {
-      static const std::vector<std::pair<const std::string*, OptionType>> options = [] {
-         std::vector<std::pair<const std::string*, OptionType>> sorted;
-         sorted.reserve(Options::option_types.size());
-         for (const auto& [name, type]: Options::option_types) {
-            sorted.emplace_back(&name, type);
-         }
-         std::sort(sorted.begin(), sorted.end(), [](const auto& option1, const auto& option2) {
-            return *option1.first < *option2.first;
-         });
-         return sorted;
-      }();
-      return options;
-   }
-} // namespace
-
 uno_int uno_get_number_options() UNO_NOEXCEPT {
    return static_cast<uno_int>(Options::option_types.size());
 }
@@ -1272,8 +1253,8 @@ uno_int uno_get_option(uno_int index, const char** option_name, uno_int* option_
       return UNO_OPTIONS_INVALID_INDEX;
    }
    try {
-      const auto& [name, type] = sorted_options()[static_cast<size_t>(index)];
-      *option_name = name->c_str();
+      const auto& [name, type] = Options::sorted_option_types()[static_cast<size_t>(index)];
+      *option_name = name.c_str();
       *option_type = static_cast<uno_int>(type);
       return UNO_OPTIONS_SUCCESS;
    }

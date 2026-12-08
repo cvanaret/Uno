@@ -473,6 +473,37 @@ namespace uno {
       }
    }
 
+   const std::vector<std::pair<std::string, OptionType>>& Options::sorted_option_types() {
+      static const std::vector<std::pair<std::string, OptionType>> sorted_types = [] {
+         std::vector<std::pair<std::string, OptionType>> types(Options::option_types.begin(), Options::option_types.end());
+         std::sort(types.begin(), types.end(), [](const auto& option1, const auto& option2) {
+            return option1.first < option2.first;
+         });
+         return types;
+      }();
+      return sorted_types;
+   }
+
+   std::string Options::to_string(OptionType type) {
+      switch (type) {
+         case OptionType::INTEGER:
+            return "integer";
+         case OptionType::DOUBLE:
+            return "double";
+         case OptionType::BOOL:
+            return "bool";
+         case OptionType::STRING:
+            return "string";
+      }
+      return "unknown";
+   }
+
+   void Options::list_options() {
+      for (const auto& [option_name, option_type]: Options::sorted_option_types()) {
+         std::cout << option_name << '\t' << Options::to_string(option_type) << '\n';
+      }
+   }
+
    void Options::dump_default_options() {
       Options default_options;
       DefaultOptions::load(default_options);

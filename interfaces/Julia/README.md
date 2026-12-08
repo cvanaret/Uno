@@ -91,6 +91,21 @@ solver = uno_solver()
 stats = uno_statistics(solver, model)
 ```
 
+## Listing the options
+
+`uno_options()` returns the Uno options as a vector of `option_name => option_type` pairs, sorted by name. The type is the Julia type of the values of the option (`Cint`, `Cdouble`, `Bool` or `String`):
+
+```julia
+using UnoSolver
+
+for (option_name, option_type) in uno_options()
+  println(option_name, ": ", option_type)
+end
+
+option_types = Dict(uno_options())  # option name => type
+option_types["max_iterations"]      # Int32
+```
+
 ## Linear solvers
 
 `UnoSolver.jl` supports a number of linear solvers. If not specified by the user, the default linear solver is picked in this order (if available): MA57, MA27, MA86, MUMPS, SSIDS.

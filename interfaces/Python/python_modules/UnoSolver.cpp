@@ -5,6 +5,7 @@
 #include <pybind11/functional.h>
 #include <pybind11/stl.h>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include "../cpp_classes/PythonModel.hpp"
 #include "../cpp_classes/UnoSolverWrapper.hpp"
@@ -108,5 +109,35 @@ namespace uno {
       }, py::arg("model"), "Optimize an optimization model with the Uno solver")
 
       .def("get_method_description", &UnoSolverWrapper::get_method_description);
+
+      // the options with their types (the Python types accepted by UnoSolver.set_option), sorted by name
+      module.def("options", []() {
+         const py::module_ builtins = py::module_::import("builtins");
+         const auto python_type_name = [](OptionType type) {
+            switch (type) {
+               case OptionType::INTEGER:
+                  return "int";
+               case OptionType::DOUBLE:
+                  return "float";
+               case OptionType::BOOL:
+                  return "bool";
+               case OptionType::STRING:
+                  return "str";
+            }
+            throw std::logic_error("Unknown option type");
+         };
+         py::list options;
+         for (const auto& [option_name, option_type]: Options::sorted_option_types()) {
+            options.append(py::make_tuple(option_name, builtins.attr(python_type_name(option_type))));
+         }
+         return options;
+      }, R"doc(Return the list of the Uno options as (name, type) pairs, sorted by name. The type is the Python type of
+the values accepted by UnoSolver.set_option: int, float, bool or str.
+
+Example:
+    for option_name, option_type in unopy.options():
+        print(option_name, option_type.__name__)
+
+    option_types = dict(unopy.options())  # option name -> type)doc");
    }
 } // namespace

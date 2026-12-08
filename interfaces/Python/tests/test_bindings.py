@@ -297,3 +297,24 @@ def test_stagnation(ipopt):
 	assert result.solution_status in (unopy.SolutionStatus.FEASIBLE_SMALL_STEP, unopy.SolutionStatus.INFEASIBLE_SMALL_STEP)
 	assert result.number_iterations < 1000
 	assert int(unopy.OptimizationStatus.STAGNATION) == unopy.STAGNATION == 7
+
+
+def test_options_are_listed_with_their_python_types():
+	options = unopy.options()
+	names = [name for name, _ in options]
+	# sorted by name, without duplicates
+	assert len(names) > 0
+	assert names == sorted(names)
+	assert len(set(names)) == len(names)
+	assert all(option_type in (int, float, bool, str) for _, option_type in options)
+	option_types = dict(options)
+	assert option_types["max_iterations"] is int
+	assert option_types["primal_tolerance"] is float
+	assert option_types["print_solution"] is bool
+	assert option_types["preset"] is str
+	# set_option accepts a value of the listed type
+	solver = unopy.UnoSolver()
+	defaults = {int: 1, float: 1., bool: False}
+	for name, option_type in options:
+		if option_type in defaults:
+			solver.set_option(name, defaults[option_type])

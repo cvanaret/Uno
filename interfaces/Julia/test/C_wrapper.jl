@@ -710,6 +710,20 @@ end
     UnoSolver.uno_get_solver_option(solver, name)
   end
   @test UnoSolver.uno_get_option(Cint(number_options), option_name, option_type) == UnoSolver.UNO_OPTIONS_INVALID_INDEX
+  # high-level listing: name => Julia type, sorted by name
+  options = uno_options()
+  @test length(options) == number_options
+  @test issorted(first.(options))
+  @test allunique(first.(options))
+  option_types = Dict(options)
+  @test option_types["max_iterations"] == Cint
+  @test option_types["primal_tolerance"] == Cdouble
+  @test option_types["print_solution"] == Bool
+  @test option_types["preset"] == String
+  for (name, type) in options
+    value = UnoSolver.uno_get_solver_option(solver, name)
+    @test value === nothing || value isa type
+  end
 
   # low-level status codes: the value is untouched if the getter fails
   value = Ref{Cint}(-1)

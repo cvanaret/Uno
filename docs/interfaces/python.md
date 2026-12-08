@@ -132,6 +132,15 @@ Options can be passed to the Uno solver:
 uno_solver.set_option("print_solution", True)
 ```
 
+`unopy.options()` lists the Uno options as `(name, type)` pairs, sorted by name. The type is the Python type of the values that `set_option` accepts for this option: `int`, `float`, `bool` or `str`:
+```python
+for option_name, option_type in unopy.options():
+    print(option_name, option_type.__name__)
+
+option_types = dict(unopy.options())  # option name -> type
+option_types["max_iterations"]        # int
+```
+
 Uno accepts a callback that is called on accepted iterates:
 ```python
 uno_solver.set_notify_acceptable_iterate_callback(notify_acceptable_iterate_callback)
