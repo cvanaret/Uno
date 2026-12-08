@@ -699,15 +699,17 @@ end
   @test_throws ErrorException UnoSolver.uno_get_solver_option(solver, "max_iteration")
 
   # every option can be queried
-  iterator = Ref(UnoSolver.uno_options_begin_iterator())
-  number_options = 0
-  while iterator[] != UnoSolver.uno_options_end_iterator()
-    name = unsafe_string(UnoSolver.uno_options_iterator_name(iterator[]))
-    UnoSolver.uno_get_solver_option(solver, name)
-    number_options += 1
-    UnoSolver.uno_options_next_iterator(iterator)
-  end
+  number_options = UnoSolver.uno_get_number_options()
   @test number_options > 0
+  option_name = Ref{Cstring}(C_NULL)
+  option_type = Ref{Cint}(UnoSolver.UNO_OPTION_TYPE_NOT_FOUND)
+  for index in 0:number_options-1
+    @test UnoSolver.uno_get_option(Cint(index), option_name, option_type) == UnoSolver.UNO_OPTIONS_SUCCESS
+    name = unsafe_string(option_name[])
+    @test option_type[] == UnoSolver.uno_get_solver_option_type(solver.c_solver, name)
+    UnoSolver.uno_get_solver_option(solver, name)
+  end
+  @test UnoSolver.uno_get_option(Cint(number_options), option_name, option_type) == UnoSolver.UNO_OPTIONS_INVALID_INDEX
 
   # low-level status codes: the value is untouched if the getter fails
   value = Ref{Cint}(-1)

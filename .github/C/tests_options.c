@@ -88,15 +88,21 @@ static void test_getters(void) {
 }
 
 // #925: getting the value of every option never fails, before and after setting a preset
-static void test_iterate_over_options(const char* preset) {
+static void test_list_options(const char* preset) {
    uno_solver* solver = uno_create_solver();
    if (preset != NULL) {
       CHECK(uno_set_solver_preset(solver, preset) == UNO_OPTIONS_SUCCESS);
    }
    size_t number_options = 0;
-   for (uno_options_iterator it = uno_options_begin_iterator(); it != uno_options_end_iterator(); uno_options_next_iterator(&it)) {
-      const char* name = uno_options_iterator_name(it);
-      const uno_int type = uno_options_iterator_type(it);
+   const uno_int total_number_options = uno_get_number_options();
+   for (uno_int index = 0; index < total_number_options; ++index) {
+      const char* name = NULL;
+      uno_int type = UNO_OPTION_TYPE_NOT_FOUND;
+      if (uno_get_option(index, &name, &type) != UNO_OPTIONS_SUCCESS) {
+         fprintf(stderr, "option %d: uno_get_option failed\n", (int)index);
+         ++number_failures;
+         continue;
+      }
       uno_int status = UNO_OPTIONS_ERROR;
       if (type == UNO_OPTION_TYPE_INTEGER) {
          uno_int value;
@@ -138,9 +144,9 @@ static void test_optimize_with_invalid_arguments(void) {
 int main(void) {
    test_setters();
    test_getters();
-   test_iterate_over_options(NULL);
-   test_iterate_over_options("filtersqp");
-   test_iterate_over_options("ipopt");
+   test_list_options(NULL);
+   test_list_options("filtersqp");
+   test_list_options("ipopt");
    test_optimize_with_invalid_arguments();
    if (number_failures > 0) {
       fprintf(stderr, "%d check(s) failed\n", number_failures);

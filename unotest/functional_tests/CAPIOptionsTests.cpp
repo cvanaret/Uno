@@ -32,7 +32,8 @@ static_assert(noexcept(uno_set_solver_string_option(nullptr, nullptr, nullptr)))
 static_assert(noexcept(uno_get_solver_option_type(nullptr, nullptr)));
 static_assert(noexcept(uno_load_solver_option_file(nullptr, nullptr)));
 static_assert(noexcept(uno_set_solver_preset(nullptr, nullptr)));
-static_assert(noexcept(uno_options_begin_iterator()));
+static_assert(noexcept(uno_get_number_options()));
+static_assert(noexcept(uno_get_option(0, nullptr, nullptr)));
 static_assert(noexcept(uno_optimize(nullptr, nullptr)));
 static_assert(std::is_same_v<decltype(uno_optimize(nullptr, nullptr)), uno_int>);
 static_assert(noexcept(uno_get_solver_integer_option(nullptr, nullptr, nullptr)));
@@ -269,21 +270,37 @@ TEST_F(CAPIOptionsTests, OptionFileErrorsLeaveTheOptionsUnchanged) {
    EXPECT_EQ(this->integer_option("max_iterations"), 7);
 }
 
-TEST_F(CAPIOptionsTests, IteratorVisitsAllOptions) {
-   size_t number_options = 0;
-   for (uno_options_iterator iterator = uno_options_begin_iterator(); iterator != uno_options_end_iterator();
-         uno_options_next_iterator(&iterator)) {
-      const char* name = uno_options_iterator_name(iterator);
+TEST_F(CAPIOptionsTests, GetOptionVisitsAllOptionsSortedByName) {
+   const uno_int number_options = uno_get_number_options();
+   ASSERT_EQ(static_cast<size_t>(number_options), Options::option_types.size());
+   std::string previous_name{};
+   for (uno_int index = 0; index < number_options; ++index) {
+      const char* name = nullptr;
+      uno_int type = UNO_OPTION_TYPE_NOT_FOUND;
+      ASSERT_EQ(uno_get_option(index, &name, &type), UNO_OPTIONS_SUCCESS) << index;
       ASSERT_NE(name, nullptr);
-      EXPECT_EQ(uno_options_iterator_type(iterator), uno_get_solver_option_type(this->solver, name)) << name;
-      ++number_options;
+      EXPECT_EQ(type, uno_get_solver_option_type(this->solver, name)) << name;
+      // sorted by name, without duplicates
+      EXPECT_LT(previous_name, std::string(name)) << index;
+      previous_name = name;
+      // the name remains valid: a second call returns the same pointer
+      const char* same_name = nullptr;
+      uno_int same_type = UNO_OPTION_TYPE_NOT_FOUND;
+      ASSERT_EQ(uno_get_option(index, &same_name, &same_type), UNO_OPTIONS_SUCCESS);
+      EXPECT_EQ(same_name, name);
    }
-   EXPECT_EQ(number_options, Options::option_types.size());
-   // null iterators are handled
-   uno_options_next_iterator(nullptr);
-   uno_options_destroy_iterator(nullptr);
-   EXPECT_EQ(uno_options_iterator_name(nullptr), nullptr);
-   EXPECT_EQ(uno_options_iterator_type(nullptr), UNO_OPTION_TYPE_NOT_FOUND);
+}
+
+TEST_F(CAPIOptionsTests, GetOptionReportsInvalidArguments) {
+   const char* name = "untouched";
+   uno_int type = -42;
+   EXPECT_EQ(uno_get_option(-1, &name, &type), UNO_OPTIONS_INVALID_INDEX);
+   EXPECT_EQ(uno_get_option(uno_get_number_options(), &name, &type), UNO_OPTIONS_INVALID_INDEX);
+   EXPECT_EQ(uno_get_option(0, nullptr, &type), UNO_OPTIONS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_get_option(0, &name, nullptr), UNO_OPTIONS_INVALID_ARGUMENT);
+   // the outputs are written only if it succeeded
+   EXPECT_STREQ(name, "untouched");
+   EXPECT_EQ(type, -42);
 }
 
 TEST_F(CAPIOptionsTests, GettersReportUnknownOptions) {
@@ -360,17 +377,18 @@ TEST_F(CAPIOptionsTests, OptionsWithoutDefaultAreNotSet) {
    EXPECT_EQ(this->string_option("globalization_mechanism"), "LS");
 }
 
-// #925: iterating over the options and getting their values never throws. Exactly the options without a default value
+// #925: listing the options and getting their values never throws. Exactly the options without a default value
 // are not set: the preset-dependent options, the options that are paths (option_file, libhsl_path, dump_kkt_path) and,
 // in a build without the corresponding solvers, QP_solver, LP_solver and linear_solver
 TEST_F(CAPIOptionsTests, AllOptionsCanBeQueried) {
    Options default_options;
    DefaultOptions::load(default_options);
    std::set<std::string> options_not_set{};
-   for (uno_options_iterator iterator = uno_options_begin_iterator(); iterator != uno_options_end_iterator();
-         uno_options_next_iterator(&iterator)) {
-      const char* name = uno_options_iterator_name(iterator);
-      const uno_int type = uno_options_iterator_type(iterator);
+   const uno_int number_options = uno_get_number_options();
+   for (uno_int index = 0; index < number_options; ++index) {
+      const char* name{nullptr};
+      uno_int type{UNO_OPTION_TYPE_NOT_FOUND};
+      ASSERT_EQ(uno_get_option(index, &name, &type), UNO_OPTIONS_SUCCESS) << index;
       uno_int status{UNO_OPTIONS_ERROR};
       if (type == UNO_OPTION_TYPE_INTEGER) {
          uno_int value{};

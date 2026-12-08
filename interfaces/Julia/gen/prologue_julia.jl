@@ -37,6 +37,7 @@ const UNO_OPTIONS_INVALID_VALUE    = Cint(4)
 const UNO_OPTIONS_INVALID_FILE     = Cint(5)
 const UNO_OPTIONS_ERROR            = Cint(6)
 const UNO_OPTIONS_NOT_SET          = Cint(7)
+const UNO_OPTIONS_INVALID_INDEX    = Cint(8)
 
 # Status codes returned by the functions that build a model
 const UNO_MODEL_SUCCESS          = Cint(0)

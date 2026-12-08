@@ -10,6 +10,8 @@
 #include <optional>
 #include <streambuf>
 #include <string>
+#include <utility>
+#include <vector>
 #include "Uno_C_API.h"
 #include "../UserModel.hpp"
 #include "Uno.hpp"
@@ -49,8 +51,6 @@ static_assert(UNO_FEASIBLE_SMALL_STEP == static_cast<uno_int>(SolutionStatus::FE
 static_assert(UNO_INFEASIBLE_SMALL_STEP == static_cast<uno_int>(SolutionStatus::INFEASIBLE_SMALL_STEP));
 static_assert(UNO_DIVERGING_ITERATE == static_cast<uno_int>(SolutionStatus::DIVERGING_ITERATE));
 static_assert(UNO_UNBOUNDED_OBJECTIVE == static_cast<uno_int>(SolutionStatus::UNBOUNDED_OBJECTIVE));
-
-using OptionIterator = decltype(Options::option_types)::const_iterator;
 
 static_assert(static_cast<size_t>(UNO_MAX_STRING_LENGTH) == Options::max_string_length,
    "UNO_MAX_STRING_LENGTH and Options::max_string_length must match");
@@ -1239,65 +1239,52 @@ uno_int uno_get_solver_option_type(const uno_solver* solver, const char* option_
    }
 }
 
-uno_options_iterator uno_options_begin_iterator() UNO_NOEXCEPT {
-   if (Options::option_types.begin() == Options::option_types.end()) {
-      // empty list
-      return nullptr;
+namespace {
+   // the options sorted by name: their positions are the indices of uno_get_option. The names point to the keys of
+   // Options::option_types, which is never modified. Built at the first call (thread-safe initialization)
+   const std::vector<std::pair<const std::string*, OptionType>>& sorted_options() {
+      static const std::vector<std::pair<const std::string*, OptionType>> options = [] {
+         std::vector<std::pair<const std::string*, OptionType>> sorted;
+         sorted.reserve(Options::option_types.size());
+         for (const auto& [name, type]: Options::option_types) {
+            sorted.emplace_back(&name, type);
+         }
+         std::sort(sorted.begin(), sorted.end(), [](const auto& option1, const auto& option2) {
+            return *option1.first < *option2.first;
+         });
+         return sorted;
+      }();
+      return options;
+   }
+} // namespace
+
+uno_int uno_get_number_options() UNO_NOEXCEPT {
+   return static_cast<uno_int>(Options::option_types.size());
+}
+
+uno_int uno_get_option(uno_int index, const char** option_name, uno_int* option_type) UNO_NOEXCEPT {
+   if (option_name == nullptr || option_type == nullptr) {
+      report_error("Please specify valid pointers to the option name and type.");
+      return UNO_OPTIONS_INVALID_ARGUMENT;
+   }
+   if (index < 0 || static_cast<size_t>(index) >= Options::option_types.size()) {
+      report_error("Please specify a valid option index.");
+      return UNO_OPTIONS_INVALID_INDEX;
    }
    try {
-      return new OptionIterator(Options::option_types.begin());
+      const auto& [name, type] = sorted_options()[static_cast<size_t>(index)];
+      *option_name = name->c_str();
+      *option_type = static_cast<uno_int>(type);
+      return UNO_OPTIONS_SUCCESS;
+   }
+   catch (const std::exception& exception) {
+      report_error(exception.what());
+      return UNO_OPTIONS_ERROR;
    }
    catch (...) {
-      return nullptr;
+      report_error("An unknown error occurred");
+      return UNO_OPTIONS_ERROR;
    }
-}
-
-uno_options_iterator uno_options_end_iterator() UNO_NOEXCEPT {
-   // nullptr is the sentinel for end iterator
-   return nullptr;
-}
-
-void uno_options_next_iterator(uno_options_iterator* iterator) UNO_NOEXCEPT {
-   if (iterator == nullptr) {
-      report_error("Please specify a valid options iterator.");
-      return;
-   }
-   if (*iterator == nullptr) {
-      // do not increment if end has been reached
-      return;
-   }
-   auto& uno_iterator = *static_cast<OptionIterator*>(*iterator);
-   ++uno_iterator;
-   if (uno_iterator == Options::option_types.end()) {
-      // end reached: destroy
-      uno_options_destroy_iterator(iterator);
-   }
-}
-
-const char* uno_options_iterator_name(uno_options_iterator iterator) UNO_NOEXCEPT {
-   if (iterator == nullptr) {
-      // nullptr if iterator is null
-      return nullptr;
-   }
-   const auto& uno_iterator = *static_cast<OptionIterator*>(iterator);
-   return uno_iterator->first.c_str();
-}
-
-uno_int uno_options_iterator_type(uno_options_iterator iterator) UNO_NOEXCEPT {
-   if (iterator == nullptr) {
-      // option not found if iterator is null
-      return UNO_OPTION_TYPE_NOT_FOUND;
-   }
-   const auto& uno_iterator = *static_cast<OptionIterator*>(iterator);
-   return static_cast<uno_int>(uno_iterator->second);
-}
-
-void uno_options_destroy_iterator(uno_options_iterator* iterator) UNO_NOEXCEPT {
-   if (iterator == nullptr || *iterator == nullptr) {
-      return;
-   }
-   delete static_cast<OptionIterator*>(*iterator);
-   *iterator = nullptr;
 }
 
 uno_int uno_load_solver_option_file(uno_solver* solver, const char* file_name) UNO_NOEXCEPT {

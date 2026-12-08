@@ -14,6 +14,7 @@ program test_strings
     real(c_double), dimension(1) :: lower_bounds = [-huge(1.0d0)], upper_bounds = [huge(1.0d0)]
     type(c_ptr) :: model, solver
     integer(uno_int) :: integer_value
+    integer(uno_int) :: number_options, option_index, option_type
     real(c_double) :: double_value
     logical(c_bool) :: bool_value
     character(:), allocatable :: string_value
@@ -174,6 +175,28 @@ program test_strings
     call check_status(uno_get_solver_string_option(solver, "logger", string_value), UNO_OPTIONS_SUCCESS, &
         "uno_get_solver_string_option")
     call check_string(string_value, "WARNING", "logger is unchanged")
+
+    !---------------------------------------------------
+    ! Listing the options: the names are returned without the C null terminator
+    !---------------------------------------------------
+    number_options = uno_get_number_options()
+    call check(number_options > 0, "uno_get_number_options is positive")
+    do option_index = 0, number_options - 1
+        call check_status(uno_get_option(option_index, string_value, option_type), UNO_OPTIONS_SUCCESS, &
+            "uno_get_option")
+        if (index(string_value, c_null_char) > 0) call check(.false., "uno_get_option returns a name without c_null_char")
+        call check(option_type == uno_get_solver_option_type(solver, string_value), &
+            "uno_get_option returns the type of the option " // string_value)
+    end do
+    ! an invalid index leaves the outputs unchanged
+    string_value = "unchanged"
+    option_type = -42
+    call check_status(uno_get_option(number_options, string_value, option_type), UNO_OPTIONS_INVALID_INDEX, &
+        "uno_get_option rejects an index past the end")
+    call check_status(uno_get_option(-1_uno_int, string_value, option_type), UNO_OPTIONS_INVALID_INDEX, &
+        "uno_get_option rejects a negative index")
+    call check_string(string_value, "unchanged", "uno_get_option leaves the name unchanged")
+    call check(option_type == -42, "uno_get_option leaves the type unchanged")
 
     !---------------------------------------------------
     ! Cleanup

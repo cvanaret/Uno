@@ -595,6 +595,7 @@ function uno_options_status_message(status::Integer)
   status == UNO_OPTIONS_INVALID_VALUE && return "the value is not valid for this option"
   status == UNO_OPTIONS_INVALID_FILE && return "the option file cannot be opened or is malformed"
   status == UNO_OPTIONS_NOT_SET && return "the option has no value"
+  status == UNO_OPTIONS_INVALID_INDEX && return "the index of the option is not valid"
   return "an error occurred"
 end
 

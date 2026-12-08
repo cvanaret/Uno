@@ -90,9 +90,13 @@ void print_uno_options() {
    // temporary solver for default options
    uno_solver* solver = uno_create_solver();
    printf("Uno options:\n");
-   for (uno_options_iterator it = uno_options_begin_iterator(); it != uno_options_end_iterator(); uno_options_next_iterator(&it)) {
-      const char* name = uno_options_iterator_name(it);
-      uno_int type = uno_options_iterator_type(it);
+   const uno_int number_options = uno_get_number_options();
+   for (uno_int index = 0; index < number_options; ++index) {
+      const char* name;
+      uno_int type;
+      if (uno_get_option(index, &name, &type) != UNO_OPTIONS_SUCCESS) {
+         continue;
+      }
       uno_int status = UNO_OPTIONS_ERROR;
       if (type == UNO_OPTION_TYPE_DOUBLE) {
          double value;

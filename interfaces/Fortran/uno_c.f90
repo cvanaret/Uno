@@ -68,6 +68,7 @@ integer(uno_int), parameter :: UNO_OPTIONS_INVALID_VALUE    = 4
 integer(uno_int), parameter :: UNO_OPTIONS_INVALID_FILE     = 5
 integer(uno_int), parameter :: UNO_OPTIONS_ERROR            = 6
 integer(uno_int), parameter :: UNO_OPTIONS_NOT_SET          = 7
+integer(uno_int), parameter :: UNO_OPTIONS_INVALID_INDEX    = 8
 
 !---------------------------------------------
 ! Status codes returned by the functions that build a model
@@ -693,62 +694,15 @@ interface
 end interface
 
 !---------------------------------------------
-! uno_options_begin_iterator
+! uno_get_number_options
 !---------------------------------------------
 interface
-   function uno_options_begin_iterator() &
-      result(options_begin_iterator) &
-      bind(C, name="uno_options_begin_iterator")
-      import :: c_ptr
-      type(c_ptr) :: options_begin_iterator
-   end function uno_options_begin_iterator
-end interface
-
-!---------------------------------------------
-! uno_options_end_iterator
-!---------------------------------------------
-interface
-   function uno_options_end_iterator() &
-      result(options_end_iterator) &
-      bind(C, name="uno_options_end_iterator")
-      import :: c_ptr
-      type(c_ptr) :: options_end_iterator
-   end function uno_options_end_iterator
-end interface
-
-!---------------------------------------------
-! uno_options_next_iterator
-!---------------------------------------------
-interface
-   subroutine uno_options_next_iterator(iterator) &
-      bind(C, name="uno_options_next_iterator")
-      import :: c_ptr
-      type(c_ptr), value :: iterator
-   end subroutine uno_options_next_iterator
-end interface
-
-!---------------------------------------------
-! uno_options_iterator_type
-!---------------------------------------------
-interface
-   function uno_options_iterator_type(iterator) &
-      result(options_iterator_type) &
-      bind(C, name="uno_options_iterator_type")
-      import :: c_ptr, uno_int
-      type(c_ptr), value :: iterator
-      integer(uno_int) :: options_iterator_type
-   end function uno_options_iterator_type
-end interface
-
-!---------------------------------------------
-! uno_options_destroy_iterator
-!---------------------------------------------
-interface
-   subroutine uno_options_destroy_iterator(iterator) &
-      bind(C, name="uno_options_destroy_iterator")
-      import :: c_ptr
-      type(c_ptr), value :: iterator
-   end subroutine uno_options_destroy_iterator
+   function uno_get_number_options() &
+      result(number_options) &
+      bind(C, name="uno_get_number_options")
+      import :: uno_int
+      integer(uno_int) :: number_options
+   end function uno_get_number_options
 end interface
 
 !---------------------------------------------

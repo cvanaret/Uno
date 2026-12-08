@@ -349,42 +349,46 @@ function uno_get_solver_option_type(solver, option_name) result(solver_option_ty
 end function uno_get_solver_option_type
 
 !---------------------------------------------
-! uno_options_iterator_name
+! uno_get_option
 !---------------------------------------------
-function uno_options_iterator_name(iterator) &
-   result(options_iterator_name)
-   type(c_ptr), value :: iterator
-   character(:), allocatable :: options_iterator_name
-   type(c_ptr) :: ptr_options_iterator_name_c
+function uno_get_option(index, option_name, option_type) result(status)
+   integer(uno_int), value :: index
+   character(:), allocatable, intent(inout) :: option_name
+   integer(uno_int) :: option_type
+   integer(uno_int) :: status
+   type(c_ptr) :: ptr_option_name_c
    integer :: i, n
-   character(c_char), pointer :: options_iterator_name_c(:)
+   character(c_char), pointer :: option_name_c(:)
 
    interface
-      function uno_options_iterator_name_c(iterator) &
-         result(options_iterator_name) &
-         bind(C, name="uno_options_iterator_name")
-         import :: c_ptr
-         type(c_ptr), value :: iterator
-         type(c_ptr) :: options_iterator_name
-      end function uno_options_iterator_name_c
+      function uno_get_option_c(index, option_name, option_type) &
+         result(status) &
+         bind(C, name="uno_get_option")
+         import :: c_ptr, uno_int
+         integer(uno_int), value :: index
+         type(c_ptr) :: option_name
+         integer(uno_int) :: option_type
+         integer(uno_int) :: status
+      end function uno_get_option_c
    end interface
 
-   ptr_options_iterator_name_c = uno_options_iterator_name_c(iterator)
-   if (.not. c_associated(ptr_options_iterator_name_c)) then
-      options_iterator_name = ""
-      return
+   ptr_option_name_c = c_null_ptr
+   status = uno_get_option_c(index, ptr_option_name_c, option_type)
+   ! option_name is assigned only if the C function wrote it
+   if (c_associated(ptr_option_name_c)) then
+      call c_f_pointer(ptr_option_name_c, option_name_c, [UNO_MAX_STRING_LENGTH + 1])
+      n = 0
+      do while (n < UNO_MAX_STRING_LENGTH)
+         if (option_name_c(n+1) == c_null_char) exit
+         n = n + 1
+      end do
+      if (allocated(option_name)) deallocate(option_name)
+      allocate(character(len=n)::option_name)
+      do i = 1, n
+         option_name(i:i) = option_name_c(i)
+      end do
    end if
-   call c_f_pointer(ptr_options_iterator_name_c, options_iterator_name_c, [UNO_MAX_STRING_LENGTH + 1])
-   n = 0
-   do while (n < UNO_MAX_STRING_LENGTH)
-      if (options_iterator_name_c(n+1) == c_null_char) exit
-      n = n + 1
-   end do
-   allocate(character(len=n)::options_iterator_name)
-   do i = 1, n
-      options_iterator_name(i:i) = options_iterator_name_c(i)
-   end do
-end function uno_options_iterator_name
+end function uno_get_option
 
 !---------------------------------------------
 ! uno_load_solver_option_file
