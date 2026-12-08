@@ -49,6 +49,11 @@ character(c_char), parameter :: UNO_UPPER_TRIANGLE = 'U'
 integer(uno_int), parameter :: UNO_MAX_STRING_LENGTH = 4095
 
 !---------------------------------------------
+! Bounds whose magnitude is at least UNO_INFINITY are infinite
+!---------------------------------------------
+real(c_double), parameter :: UNO_INFINITY = 1.0e20_c_double
+
+!---------------------------------------------
 ! Option type
 !---------------------------------------------
 integer(uno_int), parameter :: UNO_OPTION_TYPE_INTEGER   =  0

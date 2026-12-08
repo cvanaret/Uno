@@ -25,6 +25,8 @@ or (for an unconstrained model):
 ```c
 uno_model* model = uno_create_unconstrained_model(problem_type, number_variables, base_indexing);
 ```
+Bounds (of the variables and of the constraints) whose magnitude is at least `UNO_INFINITY` (1e20) are infinite; a
+`NULL` array of bounds means infinite bounds.
 
 The following optional elements can be added or set to the model separately:
 - a name for the model (used in Uno's logs and outputs):

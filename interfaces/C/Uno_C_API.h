@@ -60,6 +60,11 @@ extern "C" {
    // file-scope array) and defines no symbol
    enum uno_string_limits { UNO_MAX_STRING_LENGTH = 4095 };
 
+   // Bounds (of the variables and of the constraints) whose magnitude is at least UNO_INFINITY are infinite: a lower
+   // bound <= -UNO_INFINITY is -inf and an upper bound >= UNO_INFINITY is +inf (IEEE infinities are accepted too).
+   // A preprocessor macro, since a double constant cannot be an enumerator
+#define UNO_INFINITY 1e20
+
    // Option type: 0 = integer, 1 = double, 2 = boolean, 3 = string, -1 = not found
    enum uno_option_type {
       UNO_OPTION_TYPE_INTEGER = 0,
@@ -274,7 +279,7 @@ extern "C" {
    // takes as inputs the type of problem (UNO_PROBLEM_LINEAR, UNO_PROBLEM_QUADRATIC, or UNO_PROBLEM_NONLINEAR), the
    // number of variables, two arrays of lower and upper bounds of size "number_variables" (NULL means -inf for the lower
    // bounds, +inf for the upper bounds), and the vector indexing (0 for C-style indexing, 1 for Fortran-style indexing).
-   // bounds (of variables and constraints) whose magnitude is at least 1e20 are infinite.
+   // bounds (of variables and constraints) whose magnitude is at least UNO_INFINITY (1e20) are infinite.
    uno_model* uno_create_model(const char* problem_type, uno_int number_variables, const double* variables_lower_bounds,
       const double* variables_upper_bounds, uno_int base_indexing) UNO_NOEXCEPT;
 

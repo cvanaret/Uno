@@ -53,6 +53,7 @@ static_assert(UNO_SOLUTION_INFEASIBLE_SMALL_STEP == static_cast<uno_int>(Solutio
 static_assert(UNO_SOLUTION_DIVERGING_ITERATE == static_cast<uno_int>(SolutionStatus::DIVERGING_ITERATE));
 static_assert(UNO_SOLUTION_UNBOUNDED_OBJECTIVE == static_cast<uno_int>(SolutionStatus::UNBOUNDED_OBJECTIVE));
 
+static_assert(UNO_INFINITY == infinite_bound_threshold, "UNO_INFINITY and infinite_bound_threshold must match");
 static_assert(static_cast<size_t>(UNO_MAX_STRING_LENGTH) == Options::max_string_length,
    "UNO_MAX_STRING_LENGTH and Options::max_string_length must match");
 

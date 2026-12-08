@@ -35,6 +35,9 @@ namespace uno {
       // an enumerator: cast, since pybind11 cannot convert an unregistered enum type
       module.attr("MAX_STRING_LENGTH") = static_cast<uno_int>(UNO_MAX_STRING_LENGTH);
 
+      // Bounds whose magnitude is at least INFINITY are infinite
+      module.attr("INFINITY") = static_cast<double>(UNO_INFINITY);
+
       // Optimization status
       module.attr("SUCCESS") = static_cast<uno_int>(UNO_OPTIMIZATION_SUCCESS);
       module.attr("ITERATION_LIMIT") = static_cast<uno_int>(UNO_OPTIMIZATION_ITERATION_LIMIT);
