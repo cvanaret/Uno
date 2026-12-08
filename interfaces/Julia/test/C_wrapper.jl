@@ -794,3 +794,63 @@ end
   @test UnoSolver.uno_get_number_iterations(solver) > 0
   @test !isempty(uno_get_method_description(solver))
 end
+
+# the solver callbacks of the C API receive an opaque iterate that is queried with uno_iterate_get_*.
+# user_data is a vector of counters: [notify calls, termination calls, termination call at which to stop (0: never)]
+function _notify_iterate(iterate::Ptr{Cvoid}, user_data::Ptr{Cvoid})::Cvoid
+  counts = unsafe_pointer_to_objref(user_data)::Vector{Int}
+  number_variables = Ref{Cint}(0)
+  if UnoSolver.uno_iterate_get_number_variables(iterate, number_variables) == UnoSolver.UNO_RESULT_SUCCESS
+    primals = zeros(number_variables[])
+    if UnoSolver.uno_iterate_get_primals(iterate, primals) == UnoSolver.UNO_RESULT_SUCCESS
+      counts[1] += 1
+    end
+  end
+  return nothing
+end
+
+function _terminate_iterate(iterate::Ptr{Cvoid}, user_data::Ptr{Cvoid})::Cint
+  counts = unsafe_pointer_to_objref(user_data)::Vector{Int}
+  stationarity = Ref{Cdouble}(-1.0)
+  UnoSolver.uno_iterate_get_stationarity(iterate, stationarity) == UnoSolver.UNO_RESULT_SUCCESS || return Cint(1)
+  counts[2] += 1
+  return (counts[2] == counts[3]) ? Cint(1) : Cint(0)
+end
+
+@testset "Solver callbacks" begin
+  # Rosenbrock function without Hessian (L-BFGS): several iterations
+  objective(userdata, x) = (1.0 - x[1])^2 + 100.0 * (x[2] - x[1]^2)^2
+  function gradient(userdata, g, x)
+    g[1] = -2.0 * (1.0 - x[1]) - 400.0 * x[1] * (x[2] - x[1]^2)
+    g[2] = 200.0 * (x[2] - x[1]^2)
+    return g
+  end
+  model = uno_model("NLP", true, 2, [-Inf, -Inf], [Inf, Inf], Cint[], Cint[], 0, objective, gradient, nothing, nothing,
+                    nothing, 'L', 1, [-1.2, 1.0])
+  solver = uno_solver(logger="SILENT", preset="filtersqp")
+  notify = @cfunction(_notify_iterate, Cvoid, (Ptr{Cvoid}, Ptr{Cvoid}))
+  terminate = @cfunction(_terminate_iterate, Cint, (Ptr{Cvoid}, Ptr{Cvoid}))
+
+  # both callbacks are called
+  counts = [0, 0, 0]
+  GC.@preserve counts begin
+    @test UnoSolver.uno_set_solver_callbacks(solver.c_solver, notify, terminate, pointer_from_objref(counts)) ==
+      UnoSolver.UNO_SOLVER_SUCCESS
+    @test uno_optimize(solver, model) == UnoSolver.UNO_OPTIMIZE_SUCCESS
+  end
+  @test counts[1] > 0
+  @test counts[2] > 0
+  @test UnoSolver.uno_get_optimization_status(solver) == UnoSolver.UNO_OPTIMIZATION_SUCCESS
+
+  # a nonzero return value of the termination callback stops the optimization
+  counts = [0, 0, 1]
+  GC.@preserve counts begin
+    @test UnoSolver.uno_set_solver_callbacks(solver.c_solver, C_NULL, terminate, pointer_from_objref(counts)) ==
+      UnoSolver.UNO_SOLVER_SUCCESS
+    @test uno_optimize(solver, model) == UnoSolver.UNO_OPTIMIZE_SUCCESS
+  end
+  @test counts[1] == 0
+  @test counts[2] == 1
+  @test UnoSolver.uno_get_optimization_status(solver) == UnoSolver.UNO_OPTIMIZATION_USER_TERMINATION
+  @test UnoSolver.uno_set_solver_callbacks(solver.c_solver, C_NULL, C_NULL, C_NULL) == UnoSolver.UNO_SOLVER_SUCCESS
+end

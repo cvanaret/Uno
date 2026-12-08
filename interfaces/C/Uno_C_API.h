@@ -163,9 +163,10 @@ extern "C" {
 #define UNO_VERSION_MINOR 9
 #define UNO_VERSION_PATCH 3
 
-   // opaque handles of an optimization model and of a Uno solver
+   // opaque handles of an optimization model, of a Uno solver and of an iterate (passed to the solver callbacks)
    typedef struct uno_model uno_model;
    typedef struct uno_solver uno_solver;
+   typedef struct uno_iterate uno_iterate;
 
    // The evaluation callbacks receive a flag "new_x" right after "x", with the same meaning as in Ipopt:
    // - "new_x" is false if the previous evaluation, by any of the evaluation callbacks, was at the same "x" (all the
@@ -247,27 +248,19 @@ extern "C" {
       bool new_x, double objective_multiplier, const double* multipliers, const double* vector, double* result,
       void* user_data);
 
-   // - takes as inputs the number of variables, the number of constraints, a vector "primals" of size "number_variables",
-   // the lower and upper bound multipliers of size "number_variables", a vector "constraint_multipliers" of size
-   // "number_constraints", an objective multiplier, the primal feasibility residual, the dual feasibility residual, and
-   // the complementarity residual.
-   // - the iterate is in the space of the model ("number_variables" and "number_constraints" of the model, no slack or
-   // elastic variables), and the multipliers follow the Lagrangian sign convention of the model, as in the result.
-   typedef void (*uno_notify_acceptable_iterate_callback)(uno_int number_variables, uno_int number_constraints, const double* primals,
-      const double* lower_bound_multipliers, const double* upper_bound_multipliers, const double* constraint_multipliers,
-      double objective_multiplier, double primal_feasibility_residual, double stationarity_residual,
-      double complementarity_residual, void* user_data);
+   // The two solver callbacks receive a handle "iterate" and the object "user_data" (the same for both callbacks).
+   // The iterate is in the space of the model ("number_variables" and "number_constraints" of the model, no slack or
+   // elastic variables), and the multipliers follow the Lagrangian sign convention of the model, as in the result. It is
+   // queried with the uno_iterate_get_* functions, and is valid only during the call.
 
-   // - takes as inputs the number of variables, the number of constraints, a vector "primals" of size "number_variables",
-   // the lower and upper bound multipliers of size "number_variables", a vector "constraint_multipliers" of size
-   // "number_constraints", an objective multiplier, the primal feasibility residual, the dual feasibility residual, and
-   // the complementarity residual.
-   // - the iterate is in the space of the model, as for uno_notify_acceptable_iterate_callback.
+   // - called at each acceptable iterate (an iterate accepted by the globalization mechanism, also in the feasibility
+   // restoration phase and at the final iterate).
+   typedef void (*uno_notify_acceptable_iterate_callback)(const uno_iterate* iterate, void* user_data);
+
+   // - called once per iteration, after the iterate was accepted, unless the optimization already stops (convergence,
+   // small step, iteration limit or time limit).
    // - returns 0 to continue the optimization, and a nonzero value to stop it (UNO_OPTIMIZATION_USER_TERMINATION).
-   typedef uno_int (*uno_termination_callback)(uno_int number_variables, uno_int number_constraints, const double* primals,
-      const double* lower_bound_multipliers, const double* upper_bound_multipliers, const double* constraint_multipliers,
-      double objective_multiplier, double primal_feasibility_residual, double stationarity_residual,
-      double complementarity_residual, void* user_data);
+   typedef uno_int (*uno_termination_callback)(const uno_iterate* iterate, void* user_data);
 
    // - takes as inputs a vector "buffer" of size "length" (not null-terminated) and an object "user_data".
    // - returns the number of characters written ("length" upon success).
@@ -476,10 +469,37 @@ extern "C" {
    uno_int uno_set_solver_preset(uno_solver* solver, const char* preset_name) UNO_NOEXCEPT;
 
    // [optional]
-   // sets the user callbacks for solver. Fails if called during uno_optimize with this solver (e.g. from a callback).
+   // sets the user callbacks for solver (a null callback is not called). "user_data" is passed to both callbacks.
+   // Fails if called during uno_optimize with this solver (e.g. from a callback).
    // returns UNO_SOLVER_SUCCESS (0) if it succeeded, otherwise UNO_SOLVER_INVALID_ARGUMENT or UNO_SOLVER_ERROR.
    uno_int uno_set_solver_callbacks(uno_solver* solver, uno_notify_acceptable_iterate_callback notify_acceptable_iterate_callback,
       uno_termination_callback termination_callback, void* user_data) UNO_NOEXCEPT;
+
+   // the following functions query the iterate passed to the solver callbacks (only during the call).
+   // they write the value into their last argument and return UNO_RESULT_SUCCESS if it succeeded, otherwise
+   // UNO_RESULT_INVALID_ARGUMENT (null iterate or pointer; a null array is allowed if it is empty). The value is written
+   // only if it succeeded.
+
+   // gets the number of variables and the number of constraints of the model
+   uno_int uno_iterate_get_number_variables(const uno_iterate* iterate, uno_int* number_variables) UNO_NOEXCEPT;
+   uno_int uno_iterate_get_number_constraints(const uno_iterate* iterate, uno_int* number_constraints) UNO_NOEXCEPT;
+
+   // gets the primal iterate (array of size "number_variables")
+   uno_int uno_iterate_get_primals(const uno_iterate* iterate, double* primals) UNO_NOEXCEPT;
+
+   // gets the multipliers of the constraints (array of size "number_constraints"), of the lower bounds and of the upper
+   // bounds (arrays of size "number_variables")
+   uno_int uno_iterate_get_constraint_multipliers(const uno_iterate* iterate, double* constraint_multipliers) UNO_NOEXCEPT;
+   uno_int uno_iterate_get_lower_bound_multipliers(const uno_iterate* iterate, double* lower_bound_multipliers) UNO_NOEXCEPT;
+   uno_int uno_iterate_get_upper_bound_multipliers(const uno_iterate* iterate, double* upper_bound_multipliers) UNO_NOEXCEPT;
+
+   // gets the objective multiplier
+   uno_int uno_iterate_get_objective_multiplier(const uno_iterate* iterate, double* objective_multiplier) UNO_NOEXCEPT;
+
+   // gets the primal feasibility, stationarity and complementarity residuals of the iterate
+   uno_int uno_iterate_get_primal_feasibility(const uno_iterate* iterate, double* primal_feasibility) UNO_NOEXCEPT;
+   uno_int uno_iterate_get_stationarity(const uno_iterate* iterate, double* stationarity) UNO_NOEXCEPT;
+   uno_int uno_iterate_get_complementarity(const uno_iterate* iterate, double* complementarity) UNO_NOEXCEPT;
 
    // [optional]
    // sets the default logger stream callback, shared by all the solvers that have no logger stream of their own

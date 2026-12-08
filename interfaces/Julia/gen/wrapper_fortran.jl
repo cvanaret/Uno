@@ -88,6 +88,7 @@ is_typedef_kind(k) = k == Clang.CXType_Elaborated || k == Clang.CXType_Typedef
 # names of the double* arguments that are scalar outputs (the other double* arguments are arrays)
 const DOUBLE_SCALAR_OUTPUTS = String[
   "option_value",
+  "objective_multiplier",
   "solution_objective",
   "primal_component",
   "constraint_dual_component",

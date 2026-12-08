@@ -232,15 +232,44 @@ for (uno_int index = 0; index < number_options; ++index) {
 
 ## Setting solver callbacks
 
-Setting the user callbacks to the Uno solver:
+Setting the user callbacks to the Uno solver (either can be `NULL`; `user_data` is passed to both):
 ```c
-uno_set_solver_callbacks(solver, notify_acceptable_iterate_callback, user_termination_callback, user_data);
+void notify_acceptable_iterate_callback(const uno_iterate* iterate, void* user_data) {
+   double primal_feasibility;
+   uno_iterate_get_primal_feasibility(iterate, &primal_feasibility);
+   // ...
+}
+
+uno_int termination_callback(const uno_iterate* iterate, void* user_data) {
+   double primal_feasibility, stationarity;
+   uno_iterate_get_primal_feasibility(iterate, &primal_feasibility);
+   uno_iterate_get_stationarity(iterate, &stationarity);
+   return (primal_feasibility < 1e-3 && stationarity < 1e-3) ? 1 : 0; // stop early
+}
+
+uno_set_solver_callbacks(solver, notify_acceptable_iterate_callback, termination_callback, user_data);
 ```
-The termination callback is called at each iterate and returns 0 to continue the optimization, or a nonzero value to
-stop it (the optimization status is then `UNO_OPTIMIZATION_USER_TERMINATION`).
-Both callbacks receive the iterate in the space of the model (its numbers of variables and constraints, without the
-slack or elastic variables that Uno may introduce), with multipliers in the Lagrangian sign convention of the model, as
-returned by the result getters.
+The notify callback is called at each acceptable iterate (also in the feasibility restoration phase, and at the final
+iterate). The termination callback is called once per iteration, unless the optimization already stops (convergence,
+small step, iteration or time limit), and returns 0 to continue the optimization, or a nonzero value to stop it (the
+optimization status is then `UNO_OPTIMIZATION_USER_TERMINATION`).
+
+Both callbacks receive an opaque handle `const uno_iterate*`, valid only during the call. The iterate is in the space of
+the model (its numbers of variables and constraints, without the slack or elastic variables that Uno may introduce),
+with multipliers in the Lagrangian sign convention of the model, as returned by the result getters. It is queried with
+the following functions, which return `UNO_RESULT_SUCCESS` or `UNO_RESULT_INVALID_ARGUMENT`:
+```c
+uno_iterate_get_number_variables(iterate, &number_variables);
+uno_iterate_get_number_constraints(iterate, &number_constraints);
+uno_iterate_get_primals(iterate, primals); // array of size number_variables
+uno_iterate_get_constraint_multipliers(iterate, constraint_multipliers); // array of size number_constraints
+uno_iterate_get_lower_bound_multipliers(iterate, lower_bound_multipliers); // array of size number_variables
+uno_iterate_get_upper_bound_multipliers(iterate, upper_bound_multipliers); // array of size number_variables
+uno_iterate_get_objective_multiplier(iterate, &objective_multiplier);
+uno_iterate_get_primal_feasibility(iterate, &primal_feasibility);
+uno_iterate_get_stationarity(iterate, &stationarity);
+uno_iterate_get_complementarity(iterate, &complementarity);
+```
 
 Setting the logger stream callback of the solver: the output of the functions that take this solver as argument (`uno_optimize`, the options and the result functions) goes to this callback. Each solver has its own logger: the output of solvers that have their own logger streams and are used concurrently from different threads does not get mixed up:
 ```c

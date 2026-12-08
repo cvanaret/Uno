@@ -403,6 +403,16 @@ protected:
    const std::vector<double> constraints_upper_bounds;
 };
 
+// the opaque iterate handle of the C API: a view of the iterate passed to the solver callbacks, valid during the call
+struct uno_iterate {
+   const Vector<double>& primals;
+   const Multipliers& multipliers;
+   const double objective_multiplier;
+   const double primal_feasibility;
+   const double stationarity;
+   const double complementarity;
+};
+
 class CUserCallbacks: public UserCallbacks {
 public:
    CUserCallbacks(uno_notify_acceptable_iterate_callback notify_acceptable_iterate_callback,
@@ -414,30 +424,31 @@ public:
    void notify_acceptable_iterate(const Vector<double>& primals, const Multipliers& multipliers, double objective_multiplier,
          double primal_feasibility_residual, double stationarity_residual, double complementarity_residual) override {
       if (this->notify_acceptable_iterate_callback != nullptr) {
-         this->notify_acceptable_iterate_callback(static_cast<uno_int>(primals.size()),
-            static_cast<uno_int>(multipliers.constraints.size()), primals.data(), multipliers.lower_bounds.data(),
-            multipliers.upper_bounds.data(), multipliers.constraints.data(), objective_multiplier, primal_feasibility_residual,
-            stationarity_residual, complementarity_residual, this->user_data);
+         const uno_iterate iterate{primals, multipliers, objective_multiplier, primal_feasibility_residual,
+            stationarity_residual, complementarity_residual};
+         this->notify_acceptable_iterate_callback(&iterate, this->user_data);
       }
    }
 
    bool termination(const Vector<double>& primals, const Multipliers& multipliers, double objective_multiplier,
          double primal_feasibility_residual, double stationarity_residual, double complementarity_residual) override {
-      if (this->termination_callback) {
-         return this->termination_callback(static_cast<uno_int>(primals.size()),
-            static_cast<uno_int>(multipliers.constraints.size()), primals.data(), multipliers.lower_bounds.data(),
-            multipliers.upper_bounds.data(), multipliers.constraints.data(), objective_multiplier, primal_feasibility_residual,
-            stationarity_residual, complementarity_residual, this->user_data) != 0;
+      if (this->termination_callback != nullptr) {
+         const uno_iterate iterate{primals, multipliers, objective_multiplier, primal_feasibility_residual,
+            stationarity_residual, complementarity_residual};
+         return this->termination_callback(&iterate, this->user_data) != 0;
       }
-      else {
-         return false; // no user termination
-      }
+      return false; // no user termination
+   }
+
+   // without callbacks, Uno does not map the iterates to the space of the model
+   [[nodiscard]] bool is_active() const override {
+      return (this->notify_acceptable_iterate_callback != nullptr || this->termination_callback != nullptr);
    }
 
 private:
-   uno_notify_acceptable_iterate_callback notify_acceptable_iterate_callback;
-   uno_termination_callback termination_callback;
-   void* user_data;
+   const uno_notify_acceptable_iterate_callback notify_acceptable_iterate_callback;
+   const uno_termination_callback termination_callback;
+   void* const user_data;
 };
 
 // std::streambuf wrapper around uno_logger_stream_callback
@@ -1315,6 +1326,84 @@ uno_int uno_set_solver_callbacks(uno_solver* solver, uno_notify_acceptable_itera
          return UNO_SOLVER_SUCCESS;
       });
    });
+}
+
+namespace {
+   // checks the iterate and the output pointer, then writes the value
+   template <typename T, typename Getter>
+   uno_int get_iterate_value(const uno_iterate* iterate, T* value, Getter&& get) noexcept {
+      if (iterate == nullptr || value == nullptr) {
+         report_error("Please specify a valid iterate and a valid pointer to the value.");
+         return UNO_RESULT_INVALID_ARGUMENT;
+      }
+      *value = get(*iterate);
+      return UNO_RESULT_SUCCESS;
+   }
+
+   // copies a vector of the iterate. A null pointer is allowed for an empty vector
+   template <typename Vector>
+   uno_int get_iterate_vector(const uno_iterate* iterate, double* values, const Vector& (*vector)(const uno_iterate&)) noexcept {
+      if (iterate == nullptr) {
+         report_error("Please specify a valid iterate.");
+         return UNO_RESULT_INVALID_ARGUMENT;
+      }
+      const Vector& iterate_vector = vector(*iterate);
+      const size_t number_values = iterate_vector.size();
+      if (values == nullptr && 0 < number_values) {
+         report_error("Please specify a valid pointer to the values.");
+         return UNO_RESULT_INVALID_ARGUMENT;
+      }
+      for (size_t index: Range(number_values)) {
+         values[index] = iterate_vector[index];
+      }
+      return UNO_RESULT_SUCCESS;
+   }
+} // namespace
+
+uno_int uno_iterate_get_number_variables(const uno_iterate* iterate, uno_int* number_variables) UNO_NOEXCEPT {
+   return get_iterate_value(iterate, number_variables,
+      [](const uno_iterate& data) { return static_cast<uno_int>(data.primals.size()); });
+}
+
+uno_int uno_iterate_get_number_constraints(const uno_iterate* iterate, uno_int* number_constraints) UNO_NOEXCEPT {
+   return get_iterate_value(iterate, number_constraints,
+      [](const uno_iterate& data) { return static_cast<uno_int>(data.multipliers.constraints.size()); });
+}
+
+uno_int uno_iterate_get_primals(const uno_iterate* iterate, double* primals) UNO_NOEXCEPT {
+   return get_iterate_vector(iterate, primals,
+      +[](const uno_iterate& data) -> const Vector<double>& { return data.primals; });
+}
+
+uno_int uno_iterate_get_constraint_multipliers(const uno_iterate* iterate, double* constraint_multipliers) UNO_NOEXCEPT {
+   return get_iterate_vector(iterate, constraint_multipliers,
+      +[](const uno_iterate& data) -> const Vector<double>& { return data.multipliers.constraints; });
+}
+
+uno_int uno_iterate_get_lower_bound_multipliers(const uno_iterate* iterate, double* lower_bound_multipliers) UNO_NOEXCEPT {
+   return get_iterate_vector(iterate, lower_bound_multipliers,
+      +[](const uno_iterate& data) -> const Vector<double>& { return data.multipliers.lower_bounds; });
+}
+
+uno_int uno_iterate_get_upper_bound_multipliers(const uno_iterate* iterate, double* upper_bound_multipliers) UNO_NOEXCEPT {
+   return get_iterate_vector(iterate, upper_bound_multipliers,
+      +[](const uno_iterate& data) -> const Vector<double>& { return data.multipliers.upper_bounds; });
+}
+
+uno_int uno_iterate_get_objective_multiplier(const uno_iterate* iterate, double* objective_multiplier) UNO_NOEXCEPT {
+   return get_iterate_value(iterate, objective_multiplier, [](const uno_iterate& data) { return data.objective_multiplier; });
+}
+
+uno_int uno_iterate_get_primal_feasibility(const uno_iterate* iterate, double* primal_feasibility) UNO_NOEXCEPT {
+   return get_iterate_value(iterate, primal_feasibility, [](const uno_iterate& data) { return data.primal_feasibility; });
+}
+
+uno_int uno_iterate_get_stationarity(const uno_iterate* iterate, double* stationarity) UNO_NOEXCEPT {
+   return get_iterate_value(iterate, stationarity, [](const uno_iterate& data) { return data.stationarity; });
+}
+
+uno_int uno_iterate_get_complementarity(const uno_iterate* iterate, double* complementarity) UNO_NOEXCEPT {
+   return get_iterate_value(iterate, complementarity, [](const uno_iterate& data) { return data.complementarity; });
 }
 
 uno_int uno_set_logger_stream_callback(uno_logger_stream_callback logger_stream_callback, void* user_data) UNO_NOEXCEPT {

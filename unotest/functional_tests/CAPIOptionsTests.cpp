@@ -522,10 +522,7 @@ namespace {
    };
 
    // a termination callback that modifies the options of the solver during the solve
-   uno_int option_modifying_termination(uno_int /*number_variables*/, uno_int /*number_constraints*/,
-         const double* /*primals*/, const double* /*lower_bound_multipliers*/, const double* /*upper_bound_multipliers*/,
-         const double* /*constraint_multipliers*/, double /*objective_multiplier*/, double /*primal_feasibility_residual*/,
-         double /*stationarity_residual*/, double /*complementarity_residual*/, void* user_data) {
+   uno_int option_modifying_termination(const uno_iterate* /*iterate*/, void* user_data) {
       auto* state = static_cast<OptionModifyingState*>(user_data);
       ++state->number_calls;
       uno_set_solver_integer_option(state->solver, "max_iterations", 7);
