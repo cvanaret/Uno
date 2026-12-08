@@ -248,6 +248,12 @@ end
     @test UnoSolver.uno_get_solver_string_option(solver_auto, "hessian_model") == "exact"
     @test uno_set_solver_integer_option(solver_auto, "max_iterations", 100) == UnoSolver.UNO_OPTIONS_SUCCESS
     @test UnoSolver.uno_get_solver_string_option(solver_auto, "globalization_mechanism") === nothing
+    # the getters are exported. uno_get_solver_option returns the value of an option of any type
+    @test uno_get_solver_option(solver_auto, "max_iterations") == 100
+    @test uno_get_solver_integer_option(solver_auto, "max_iterations") == 100
+    @test uno_get_solver_option(solver_auto, "globalization_mechanism") === nothing
+    @test uno_get_solver_option(solver_auto, "preset") == "auto"
+    @test_throws ErrorException uno_get_solver_option(solver_auto, "max_iteration")
 
     optimization_status = UnoSolver.uno_get_optimization_status(solver)
     solution_status = UnoSolver.uno_get_solution_status(solver)

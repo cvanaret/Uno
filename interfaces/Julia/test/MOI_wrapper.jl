@@ -503,10 +503,74 @@ end
 function test_RawOptimizerAttribute(; preset="filtersqp")
     model = UnoSolver.Optimizer(preset=preset)
     attr = MOI.RawOptimizerAttribute("print_solution")
-    @test_throws MOI.GetAttributeNotAllowed{typeof(attr)} MOI.get(model, attr)
+    # default value
+    @test MOI.get(model, attr) === false
     @test MOI.supports(model, attr)
     MOI.set(model, attr, 0)
     @test MOI.get(model, attr) == 0
+    # neither an option of Uno nor set by the user
+    attr = MOI.RawOptimizerAttribute("max_iteration")
+    @test_throws MOI.GetAttributeNotAllowed{typeof(attr)} MOI.get(model, attr)
+    return
+end
+
+# the value set by the user, then the value of the preset, then the default value. After MOI.optimize!, and until an
+# option is set, the value used by the optimization
+function test_RawOptimizerAttribute_values(; preset="filtersqp")
+    model = UnoSolver.Optimizer(preset=preset)
+    MOI.set(model, MOI.Silent(), true)
+    relaxation = MOI.RawOptimizerAttribute("constraint_relaxation_strategy")
+    # the value set by the user
+    @test MOI.get(model, MOI.RawOptimizerAttribute("preset")) == preset
+    # the default value
+    @test MOI.get(model, MOI.RawOptimizerAttribute("max_iterations")) == 2000
+    # the value of the preset. The "auto" preset picks the ingredients only when the model is known
+    preset_relaxation = (preset == "auto") ? nothing : "feasibility_restoration"
+    @test MOI.get(model, relaxation) == preset_relaxation
+    # an unconstrained model: the solver uses no relaxation
+    x = MOI.add_variable(model)
+    MOI.set(model, MOI.ObjectiveSense(), MOI.MIN_SENSE)
+    f = MOI.ScalarQuadraticFunction([MOI.ScalarQuadraticTerm(2.0, x, x)], [MOI.ScalarAffineTerm(-2.0, x)], 1.0)
+    MOI.set(model, MOI.ObjectiveFunction{typeof(f)}(), f)
+    MOI.optimize!(model)
+    @test MOI.get(model, relaxation) == "no_relaxation"
+    @test MOI.get(model, MOI.RawOptimizerAttribute("preset")) == preset
+    @test MOI.get(model, MOI.RawOptimizerAttribute("logger")) == "SILENT"
+    # the "auto" preset picked the ingredients
+    @test MOI.get(model, MOI.RawOptimizerAttribute("hessian_model")) isa String
+    # setting an option discards the values of the optimization
+    MOI.set(model, MOI.RawOptimizerAttribute("max_iterations"), 100)
+    @test MOI.get(model, MOI.RawOptimizerAttribute("max_iterations")) == 100
+    @test MOI.get(model, relaxation) == preset_relaxation
+    # a new optimization
+    MOI.optimize!(model)
+    @test MOI.get(model, relaxation) == "no_relaxation"
+    @test MOI.get(model, MOI.RawOptimizerAttribute("max_iterations")) == 100
+    # setting MOI.Silent discards the values of the optimization (the logger option)
+    MOI.set(model, MOI.Silent(), false)
+    @test MOI.get(model, relaxation) == preset_relaxation
+    return
+end
+
+# before MOI.optimize!, the logger is the one that MOI.optimize! would use: given by MOI.Silent, unless set by the user
+function test_RawOptimizerAttribute_logger(; preset="filtersqp")
+    model = UnoSolver.Optimizer(preset=preset)
+    logger = MOI.RawOptimizerAttribute("logger")
+    @test MOI.get(model, logger) == "INFO"
+    MOI.set(model, MOI.Silent(), true)
+    @test MOI.get(model, logger) == "SILENT"
+    MOI.set(model, logger, "DEBUG")
+    @test MOI.get(model, logger) == "DEBUG"
+    return
+end
+
+# an invalid preset is reported when an option of Uno is read, an unknown option name is reported first
+function test_RawOptimizerAttribute_invalid_preset(; preset="filtersqp")
+    model = UnoSolver.Optimizer(preset="bogus")
+    @test MOI.get(model, MOI.RawOptimizerAttribute("preset")) == "bogus"
+    @test_throws ErrorException MOI.get(model, MOI.RawOptimizerAttribute("max_iterations"))
+    attr = MOI.RawOptimizerAttribute("max_iteration")
+    @test_throws MOI.GetAttributeNotAllowed{typeof(attr)} MOI.get(model, attr)
     return
 end
 
