@@ -301,28 +301,10 @@ end interface
 ! uno_notify_acceptable_iterate_callback
 !---------------------------------------------
 abstract interface
-   subroutine uno_notify_acceptable_iterate_callback(number_variables, &
-                                                     number_constraints, primals, &
-                                                     lower_bound_multipliers, &
-                                                     upper_bound_multipliers, &
-                                                     constraint_multipliers, &
-                                                     objective_multiplier, &
-                                                     primal_feasibility_residual, &
-                                                     stationarity_residual, &
-                                                     complementarity_residual, &
-                                                     user_data) &
+   subroutine uno_notify_acceptable_iterate_callback(iterate, user_data) &
       bind(C)
-      import :: uno_int, c_double, c_ptr
-      integer(uno_int), value :: number_variables
-      integer(uno_int), value :: number_constraints
-      real(c_double), intent(in) :: primals(*)
-      real(c_double), intent(in) :: lower_bound_multipliers(*)
-      real(c_double), intent(in) :: upper_bound_multipliers(*)
-      real(c_double), intent(in) :: constraint_multipliers(*)
-      real(c_double), value :: objective_multiplier
-      real(c_double), value :: primal_feasibility_residual
-      real(c_double), value :: stationarity_residual
-      real(c_double), value :: complementarity_residual
+      import :: c_ptr
+      type(c_ptr), value :: iterate
       type(c_ptr), value :: user_data
    end subroutine
 end interface
@@ -331,23 +313,10 @@ end interface
 ! uno_termination_callback
 !---------------------------------------------
 abstract interface
-   function uno_termination_callback(number_variables, number_constraints, primals, &
-                                     lower_bound_multipliers, upper_bound_multipliers, &
-                                     constraint_multipliers, objective_multiplier, &
-                                     primal_feasibility_residual, stationarity_residual, &
-                                     complementarity_residual, user_data) &
+   function uno_termination_callback(iterate, user_data) &
       bind(C)
-      import :: uno_int, c_double, c_ptr
-      integer(uno_int), value :: number_variables
-      integer(uno_int), value :: number_constraints
-      real(c_double), intent(in) :: primals(*)
-      real(c_double), intent(in) :: lower_bound_multipliers(*)
-      real(c_double), intent(in) :: upper_bound_multipliers(*)
-      real(c_double), intent(in) :: constraint_multipliers(*)
-      real(c_double), value :: objective_multiplier
-      real(c_double), value :: primal_feasibility_residual
-      real(c_double), value :: stationarity_residual
-      real(c_double), value :: complementarity_residual
+      import :: uno_int, c_ptr
+      type(c_ptr), value :: iterate
       type(c_ptr), value :: user_data
       integer(uno_int) :: uno_termination_callback
    end function
@@ -759,6 +728,146 @@ interface
       type(c_ptr), value :: user_data
       integer(uno_int) :: status
    end function uno_set_solver_callbacks
+end interface
+
+!---------------------------------------------
+! uno_iterate_get_number_variables
+!---------------------------------------------
+interface
+   function uno_iterate_get_number_variables(iterate, number_variables) &
+      result(status) &
+      bind(C, name="uno_iterate_get_number_variables")
+      import :: c_ptr, uno_int
+      type(c_ptr), value :: iterate
+      integer(uno_int) :: number_variables
+      integer(uno_int) :: status
+   end function uno_iterate_get_number_variables
+end interface
+
+!---------------------------------------------
+! uno_iterate_get_number_constraints
+!---------------------------------------------
+interface
+   function uno_iterate_get_number_constraints(iterate, number_constraints) &
+      result(status) &
+      bind(C, name="uno_iterate_get_number_constraints")
+      import :: c_ptr, uno_int
+      type(c_ptr), value :: iterate
+      integer(uno_int) :: number_constraints
+      integer(uno_int) :: status
+   end function uno_iterate_get_number_constraints
+end interface
+
+!---------------------------------------------
+! uno_iterate_get_primals
+!---------------------------------------------
+interface
+   function uno_iterate_get_primals(iterate, primals) &
+      result(status) &
+      bind(C, name="uno_iterate_get_primals")
+      import :: c_ptr, c_double, uno_int
+      type(c_ptr), value :: iterate
+      real(c_double) :: primals(*)
+      integer(uno_int) :: status
+   end function uno_iterate_get_primals
+end interface
+
+!---------------------------------------------
+! uno_iterate_get_constraint_multipliers
+!---------------------------------------------
+interface
+   function uno_iterate_get_constraint_multipliers(iterate, constraint_multipliers) &
+      result(status) &
+      bind(C, name="uno_iterate_get_constraint_multipliers")
+      import :: c_ptr, c_double, uno_int
+      type(c_ptr), value :: iterate
+      real(c_double) :: constraint_multipliers(*)
+      integer(uno_int) :: status
+   end function uno_iterate_get_constraint_multipliers
+end interface
+
+!---------------------------------------------
+! uno_iterate_get_lower_bound_multipliers
+!---------------------------------------------
+interface
+   function uno_iterate_get_lower_bound_multipliers(iterate, lower_bound_multipliers) &
+      result(status) &
+      bind(C, name="uno_iterate_get_lower_bound_multipliers")
+      import :: c_ptr, c_double, uno_int
+      type(c_ptr), value :: iterate
+      real(c_double) :: lower_bound_multipliers(*)
+      integer(uno_int) :: status
+   end function uno_iterate_get_lower_bound_multipliers
+end interface
+
+!---------------------------------------------
+! uno_iterate_get_upper_bound_multipliers
+!---------------------------------------------
+interface
+   function uno_iterate_get_upper_bound_multipliers(iterate, upper_bound_multipliers) &
+      result(status) &
+      bind(C, name="uno_iterate_get_upper_bound_multipliers")
+      import :: c_ptr, c_double, uno_int
+      type(c_ptr), value :: iterate
+      real(c_double) :: upper_bound_multipliers(*)
+      integer(uno_int) :: status
+   end function uno_iterate_get_upper_bound_multipliers
+end interface
+
+!---------------------------------------------
+! uno_iterate_get_objective_multiplier
+!---------------------------------------------
+interface
+   function uno_iterate_get_objective_multiplier(iterate, objective_multiplier) &
+      result(status) &
+      bind(C, name="uno_iterate_get_objective_multiplier")
+      import :: c_ptr, c_double, uno_int
+      type(c_ptr), value :: iterate
+      real(c_double) :: objective_multiplier
+      integer(uno_int) :: status
+   end function uno_iterate_get_objective_multiplier
+end interface
+
+!---------------------------------------------
+! uno_iterate_get_primal_feasibility
+!---------------------------------------------
+interface
+   function uno_iterate_get_primal_feasibility(iterate, primal_feasibility) &
+      result(status) &
+      bind(C, name="uno_iterate_get_primal_feasibility")
+      import :: c_ptr, c_double, uno_int
+      type(c_ptr), value :: iterate
+      real(c_double) :: primal_feasibility
+      integer(uno_int) :: status
+   end function uno_iterate_get_primal_feasibility
+end interface
+
+!---------------------------------------------
+! uno_iterate_get_stationarity
+!---------------------------------------------
+interface
+   function uno_iterate_get_stationarity(iterate, stationarity) &
+      result(status) &
+      bind(C, name="uno_iterate_get_stationarity")
+      import :: c_ptr, c_double, uno_int
+      type(c_ptr), value :: iterate
+      real(c_double) :: stationarity
+      integer(uno_int) :: status
+   end function uno_iterate_get_stationarity
+end interface
+
+!---------------------------------------------
+! uno_iterate_get_complementarity
+!---------------------------------------------
+interface
+   function uno_iterate_get_complementarity(iterate, complementarity) &
+      result(status) &
+      bind(C, name="uno_iterate_get_complementarity")
+      import :: c_ptr, c_double, uno_int
+      type(c_ptr), value :: iterate
+      real(c_double) :: complementarity
+      integer(uno_int) :: status
+   end function uno_iterate_get_complementarity
 end interface
 
 !---------------------------------------------

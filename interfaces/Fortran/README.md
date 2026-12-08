@@ -304,6 +304,35 @@ integer(uno_int) :: status
 status = uno_set_solver_preset(solver, "filtersqp")
 ```
 
+### Setting the solver callbacks
+
+The two solver callbacks (either can be `c_null_funptr`) receive an opaque handle to the iterate, valid only during the
+call. The notify callback is called at each acceptable iterate; the termination callback is called once per iteration,
+and returns 0 to continue the optimization or a nonzero value to stop it (`UNO_OPTIMIZATION_USER_TERMINATION`):
+
+```fortran
+subroutine notify_callback(iterate, user_data) bind(C)
+   type(c_ptr), value :: iterate, user_data
+   integer(uno_int) :: status
+   real(c_double) :: primal_feasibility
+   status = uno_iterate_get_primal_feasibility(iterate, primal_feasibility)
+end subroutine notify_callback
+
+function termination_callback(iterate, user_data) result(res) bind(C)
+   type(c_ptr), value :: iterate, user_data
+   integer(uno_int) :: res
+   res = 0
+end function termination_callback
+
+status = uno_set_solver_callbacks(solver, c_funloc(notify_callback), c_funloc(termination_callback), user_data)
+```
+
+The iterate is queried with `uno_iterate_get_number_variables`, `uno_iterate_get_number_constraints`,
+`uno_iterate_get_primals`, `uno_iterate_get_constraint_multipliers`, `uno_iterate_get_lower_bound_multipliers`,
+`uno_iterate_get_upper_bound_multipliers`, `uno_iterate_get_objective_multiplier`, `uno_iterate_get_primal_feasibility`,
+`uno_iterate_get_stationarity` and `uno_iterate_get_complementarity`, which return `UNO_RESULT_SUCCESS` or
+`UNO_RESULT_INVALID_ARGUMENT`.
+
 ### Solving the model
 
 Solve the optimization problem with:

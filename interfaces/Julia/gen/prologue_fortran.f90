@@ -291,28 +291,10 @@ end interface
 ! uno_notify_acceptable_iterate_callback
 !---------------------------------------------
 abstract interface
-   subroutine uno_notify_acceptable_iterate_callback(number_variables, &
-                                                     number_constraints, primals, &
-                                                     lower_bound_multipliers, &
-                                                     upper_bound_multipliers, &
-                                                     constraint_multipliers, &
-                                                     objective_multiplier, &
-                                                     primal_feasibility_residual, &
-                                                     stationarity_residual, &
-                                                     complementarity_residual, &
-                                                     user_data) &
+   subroutine uno_notify_acceptable_iterate_callback(iterate, user_data) &
       bind(C)
-      import :: uno_int, c_double, c_ptr
-      integer(uno_int), value :: number_variables
-      integer(uno_int), value :: number_constraints
-      real(c_double), intent(in) :: primals(*)
-      real(c_double), intent(in) :: lower_bound_multipliers(*)
-      real(c_double), intent(in) :: upper_bound_multipliers(*)
-      real(c_double), intent(in) :: constraint_multipliers(*)
-      real(c_double), value :: objective_multiplier
-      real(c_double), value :: primal_feasibility_residual
-      real(c_double), value :: stationarity_residual
-      real(c_double), value :: complementarity_residual
+      import :: c_ptr
+      type(c_ptr), value :: iterate
       type(c_ptr), value :: user_data
    end subroutine
 end interface
@@ -321,23 +303,10 @@ end interface
 ! uno_termination_callback
 !---------------------------------------------
 abstract interface
-   function uno_termination_callback(number_variables, number_constraints, primals, &
-                                     lower_bound_multipliers, upper_bound_multipliers, &
-                                     constraint_multipliers, objective_multiplier, &
-                                     primal_feasibility_residual, stationarity_residual, &
-                                     complementarity_residual, user_data) &
+   function uno_termination_callback(iterate, user_data) &
       bind(C)
-      import :: uno_int, c_double, c_ptr
-      integer(uno_int), value :: number_variables
-      integer(uno_int), value :: number_constraints
-      real(c_double), intent(in) :: primals(*)
-      real(c_double), intent(in) :: lower_bound_multipliers(*)
-      real(c_double), intent(in) :: upper_bound_multipliers(*)
-      real(c_double), intent(in) :: constraint_multipliers(*)
-      real(c_double), value :: objective_multiplier
-      real(c_double), value :: primal_feasibility_residual
-      real(c_double), value :: stationarity_residual
-      real(c_double), value :: complementarity_residual
+      import :: uno_int, c_ptr
+      type(c_ptr), value :: iterate
       type(c_ptr), value :: user_data
       integer(uno_int) :: uno_termination_callback
    end function

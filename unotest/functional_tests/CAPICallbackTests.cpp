@@ -18,10 +18,7 @@ namespace {
       int number_calls{0};
    };
 
-   uno_int termination_callback(uno_int /*number_variables*/, uno_int /*number_constraints*/, const double* /*primals*/,
-         const double* /*lower_bound_multipliers*/, const double* /*upper_bound_multipliers*/,
-         const double* /*constraint_multipliers*/, double /*objective_multiplier*/, double /*primal_feasibility_residual*/,
-         double /*stationarity_residual*/, double /*complementarity_residual*/, void* user_data) {
+   uno_int termination_callback(const uno_iterate* /*iterate*/, void* user_data) {
       auto* state = static_cast<TerminationState*>(user_data);
       ++state->number_calls;
       return state->return_value;
@@ -60,7 +57,7 @@ namespace {
 // a termination callback that returns 0 lets the optimization run to convergence
 TEST_F(CAPICallbackTests, TerminationCallbackReturningZeroContinues) {
    TerminationState state{0, 0};
-   uno_set_solver_callbacks(this->solver, nullptr, termination_callback, &state);
+   ASSERT_EQ(uno_set_solver_callbacks(this->solver, nullptr, termination_callback, &state), UNO_SOLVER_SUCCESS);
    ASSERT_EQ(uno_optimize(this->solver, this->model), UNO_OPTIMIZE_SUCCESS);
    EXPECT_EQ(this->optimization_status(), UNO_OPTIMIZATION_SUCCESS);
    EXPECT_GT(state.number_calls, 1);
@@ -69,10 +66,53 @@ TEST_F(CAPICallbackTests, TerminationCallbackReturningZeroContinues) {
 // a termination callback that returns a nonzero value stops the optimization at the first call
 TEST_F(CAPICallbackTests, TerminationCallbackReturningNonzeroStops) {
    TerminationState state{1, 0};
-   uno_set_solver_callbacks(this->solver, nullptr, termination_callback, &state);
+   ASSERT_EQ(uno_set_solver_callbacks(this->solver, nullptr, termination_callback, &state), UNO_SOLVER_SUCCESS);
    ASSERT_EQ(uno_optimize(this->solver, this->model), UNO_OPTIMIZE_SUCCESS);
    EXPECT_EQ(this->optimization_status(), UNO_OPTIMIZATION_USER_TERMINATION);
    EXPECT_EQ(state.number_calls, 1);
+}
+
+// the iterate can only be queried with valid arguments
+namespace {
+   struct IterateQueries {
+      uno_int null_iterate{UNO_RESULT_SUCCESS};
+      uno_int null_value{UNO_RESULT_SUCCESS};
+      uno_int null_array{UNO_RESULT_SUCCESS};
+      double objective_multiplier{-1.};
+      double primal_feasibility{-1.};
+      double stationarity{-1.};
+      double complementarity{-1.};
+   };
+
+   void query_iterate(const uno_iterate* iterate, void* user_data) {
+      auto* queries = static_cast<IterateQueries*>(user_data);
+      double value{};
+      queries->null_iterate = uno_iterate_get_primal_feasibility(nullptr, &value);
+      queries->null_value = uno_iterate_get_stationarity(iterate, nullptr);
+      queries->null_array = uno_iterate_get_primals(iterate, nullptr);
+      uno_iterate_get_objective_multiplier(iterate, &queries->objective_multiplier);
+      uno_iterate_get_primal_feasibility(iterate, &queries->primal_feasibility);
+      uno_iterate_get_stationarity(iterate, &queries->stationarity);
+      uno_iterate_get_complementarity(iterate, &queries->complementarity);
+   }
+} // namespace
+
+// the notify callback sees the final iterate: its residuals are those of the solution
+TEST_F(CAPICallbackTests, IterateGetters) {
+   IterateQueries queries;
+   ASSERT_EQ(uno_set_solver_callbacks(this->solver, query_iterate, nullptr, &queries), UNO_SOLVER_SUCCESS);
+   ASSERT_EQ(uno_optimize(this->solver, this->model), UNO_OPTIMIZE_SUCCESS);
+   EXPECT_EQ(queries.null_iterate, UNO_RESULT_INVALID_ARGUMENT);
+   EXPECT_EQ(queries.null_value, UNO_RESULT_INVALID_ARGUMENT);
+   EXPECT_EQ(queries.null_array, UNO_RESULT_INVALID_ARGUMENT);
+   EXPECT_EQ(queries.objective_multiplier, 1.);
+   double primal_feasibility{}, stationarity{}, complementarity{};
+   ASSERT_EQ(uno_get_solution_primal_feasibility(this->solver, &primal_feasibility), UNO_RESULT_SUCCESS);
+   ASSERT_EQ(uno_get_solution_stationarity(this->solver, &stationarity), UNO_RESULT_SUCCESS);
+   ASSERT_EQ(uno_get_solution_complementarity(this->solver, &complementarity), UNO_RESULT_SUCCESS);
+   EXPECT_DOUBLE_EQ(queries.primal_feasibility, primal_feasibility);
+   EXPECT_DOUBLE_EQ(queries.stationarity, stationarity);
+   EXPECT_DOUBLE_EQ(queries.complementarity, complementarity);
 }
 
 // return codes of the evaluation callbacks: 0 = success, positive = evaluation error, negative = user termination
@@ -221,29 +261,30 @@ namespace {
       std::vector<RecordedIterate> termination_checks;
    };
 
-   RecordedIterate record(uno_int number_variables, uno_int number_constraints, const double* primals,
-         const double* lower_bound_multipliers, const double* upper_bound_multipliers, const double* constraint_multipliers) {
-      const auto n = static_cast<size_t>(number_variables);
-      const auto m = static_cast<size_t>(number_constraints);
-      return {number_variables, number_constraints, {primals, primals + n},
-         {lower_bound_multipliers, lower_bound_multipliers + n}, {upper_bound_multipliers, upper_bound_multipliers + n},
-         {constraint_multipliers, constraint_multipliers + m}};
+   // records the iterate through the uno_iterate_get_* functions
+   RecordedIterate record(const uno_iterate* iterate) {
+      RecordedIterate recorded;
+      EXPECT_EQ(uno_iterate_get_number_variables(iterate, &recorded.number_variables), UNO_RESULT_SUCCESS);
+      EXPECT_EQ(uno_iterate_get_number_constraints(iterate, &recorded.number_constraints), UNO_RESULT_SUCCESS);
+      const auto n = static_cast<size_t>(recorded.number_variables);
+      const auto m = static_cast<size_t>(recorded.number_constraints);
+      recorded.primals.resize(n);
+      recorded.lower_bound_multipliers.resize(n);
+      recorded.upper_bound_multipliers.resize(n);
+      recorded.constraint_multipliers.resize(m);
+      EXPECT_EQ(uno_iterate_get_primals(iterate, recorded.primals.data()), UNO_RESULT_SUCCESS);
+      EXPECT_EQ(uno_iterate_get_lower_bound_multipliers(iterate, recorded.lower_bound_multipliers.data()), UNO_RESULT_SUCCESS);
+      EXPECT_EQ(uno_iterate_get_upper_bound_multipliers(iterate, recorded.upper_bound_multipliers.data()), UNO_RESULT_SUCCESS);
+      EXPECT_EQ(uno_iterate_get_constraint_multipliers(iterate, recorded.constraint_multipliers.data()), UNO_RESULT_SUCCESS);
+      return recorded;
    }
 
-   void recording_notify(uno_int number_variables, uno_int number_constraints, const double* primals,
-         const double* lower_bound_multipliers, const double* upper_bound_multipliers, const double* constraint_multipliers,
-         double /*objective_multiplier*/, double /*primal_feasibility_residual*/, double /*stationarity_residual*/,
-         double /*complementarity_residual*/, void* user_data) {
-      static_cast<IterateRecorder*>(user_data)->notified.push_back(record(number_variables, number_constraints, primals,
-         lower_bound_multipliers, upper_bound_multipliers, constraint_multipliers));
+   void recording_notify(const uno_iterate* iterate, void* user_data) {
+      static_cast<IterateRecorder*>(user_data)->notified.push_back(record(iterate));
    }
 
-   uno_int recording_termination(uno_int number_variables, uno_int number_constraints, const double* primals,
-         const double* lower_bound_multipliers, const double* upper_bound_multipliers, const double* constraint_multipliers,
-         double /*objective_multiplier*/, double /*primal_feasibility_residual*/, double /*stationarity_residual*/,
-         double /*complementarity_residual*/, void* user_data) {
-      static_cast<IterateRecorder*>(user_data)->termination_checks.push_back(record(number_variables, number_constraints,
-         primals, lower_bound_multipliers, upper_bound_multipliers, constraint_multipliers));
+   uno_int recording_termination(const uno_iterate* iterate, void* user_data) {
+      static_cast<IterateRecorder*>(user_data)->termination_checks.push_back(record(iterate));
       return 0;
    }
 
@@ -315,7 +356,8 @@ namespace {
          ASSERT_NE(this->solver, nullptr);
          ASSERT_EQ(uno_set_solver_string_option(this->solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);
          ASSERT_EQ(uno_set_solver_preset(this->solver, available_preset()), UNO_OPTIONS_SUCCESS);
-         uno_set_solver_callbacks(this->solver, recording_notify, recording_termination, &this->recorder);
+         ASSERT_EQ(uno_set_solver_callbacks(this->solver, recording_notify, recording_termination, &this->recorder),
+            UNO_SOLVER_SUCCESS);
       }
 
       void TearDown() override {

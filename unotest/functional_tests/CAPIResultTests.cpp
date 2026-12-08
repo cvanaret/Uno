@@ -23,6 +23,7 @@ static_assert(noexcept(uno_set_constraints(nullptr, 0, nullptr, nullptr, nullptr
 static_assert(noexcept(uno_set_lagrangian_hessian(nullptr, 0, 'L', nullptr, nullptr, nullptr)));
 static_assert(noexcept(uno_create_solver()));
 static_assert(noexcept(uno_set_solver_callbacks(nullptr, nullptr, nullptr, nullptr)));
+static_assert(noexcept(uno_iterate_get_primals(nullptr, nullptr)));
 static_assert(noexcept(uno_set_logger_stream_callback(nullptr, nullptr)));
 static_assert(noexcept(uno_reset_logger_stream()));
 static_assert(noexcept(uno_get_method_description(nullptr, nullptr)));

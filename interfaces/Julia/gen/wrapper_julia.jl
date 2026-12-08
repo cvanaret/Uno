@@ -23,8 +23,8 @@ function main_julia()
                "uno_logger_stream_callback"]
 
 
-  # the opaque handles uno_model and uno_solver are passed as Ptr{Cvoid}
-  handles = ["uno_model", "uno_solver"]
+  # the opaque handles uno_model, uno_solver and uno_iterate are passed as Ptr{Cvoid}
+  handles = ["uno_model", "uno_solver", "uno_iterate"]
   # the constants (enumerators and version macros) are defined in the prologue, as Cint
   constants = ["uno_optimization_sense", "uno_multiplier_sign_convention", "uno_problem_type", "uno_base_indexing",
                "uno_triangular_part",

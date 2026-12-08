@@ -354,8 +354,7 @@ namespace {
       uno_int set_callbacks{UNO_SOLVER_SUCCESS};
    };
 
-   uno_int replace_during_optimization(uno_int, uno_int, const double*, const double*, const double*, const double*,
-         double, double, double, double, void* user_data) {
+   uno_int replace_during_optimization(const uno_iterate* /*iterate*/, void* user_data) {
       auto* replacement = static_cast<Replacement*>(user_data);
       if (replacement->calls++ == 0) {
          replacement->set_stream = uno_set_solver_logger_stream_callback(replacement->solver, append_to_string,

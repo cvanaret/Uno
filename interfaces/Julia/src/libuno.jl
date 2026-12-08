@@ -270,6 +270,55 @@ function uno_set_solver_callbacks(solver, notify_acceptable_iterate_callback,
                                            user_data::Ptr{Cvoid})::Int32
 end
 
+function uno_iterate_get_number_variables(iterate, number_variables)
+    @ccall libuno.uno_iterate_get_number_variables(iterate::Ptr{Cvoid},
+                                                   number_variables::Ptr{Int32})::Int32
+end
+
+function uno_iterate_get_number_constraints(iterate, number_constraints)
+    @ccall libuno.uno_iterate_get_number_constraints(iterate::Ptr{Cvoid},
+                                                     number_constraints::Ptr{Int32})::Int32
+end
+
+function uno_iterate_get_primals(iterate, primals)
+    @ccall libuno.uno_iterate_get_primals(iterate::Ptr{Cvoid}, primals::Ptr{Cdouble})::Int32
+end
+
+function uno_iterate_get_constraint_multipliers(iterate, constraint_multipliers)
+    @ccall libuno.uno_iterate_get_constraint_multipliers(iterate::Ptr{Cvoid},
+                                                         constraint_multipliers::Ptr{Cdouble})::Int32
+end
+
+function uno_iterate_get_lower_bound_multipliers(iterate, lower_bound_multipliers)
+    @ccall libuno.uno_iterate_get_lower_bound_multipliers(iterate::Ptr{Cvoid},
+                                                          lower_bound_multipliers::Ptr{Cdouble})::Int32
+end
+
+function uno_iterate_get_upper_bound_multipliers(iterate, upper_bound_multipliers)
+    @ccall libuno.uno_iterate_get_upper_bound_multipliers(iterate::Ptr{Cvoid},
+                                                          upper_bound_multipliers::Ptr{Cdouble})::Int32
+end
+
+function uno_iterate_get_objective_multiplier(iterate, objective_multiplier)
+    @ccall libuno.uno_iterate_get_objective_multiplier(iterate::Ptr{Cvoid},
+                                                       objective_multiplier::Ptr{Cdouble})::Int32
+end
+
+function uno_iterate_get_primal_feasibility(iterate, primal_feasibility)
+    @ccall libuno.uno_iterate_get_primal_feasibility(iterate::Ptr{Cvoid},
+                                                     primal_feasibility::Ptr{Cdouble})::Int32
+end
+
+function uno_iterate_get_stationarity(iterate, stationarity)
+    @ccall libuno.uno_iterate_get_stationarity(iterate::Ptr{Cvoid},
+                                               stationarity::Ptr{Cdouble})::Int32
+end
+
+function uno_iterate_get_complementarity(iterate, complementarity)
+    @ccall libuno.uno_iterate_get_complementarity(iterate::Ptr{Cvoid},
+                                                  complementarity::Ptr{Cdouble})::Int32
+end
+
 function uno_set_logger_stream_callback(logger_stream_callback, user_data)
     @ccall libuno.uno_set_logger_stream_callback(logger_stream_callback::Ptr{Cvoid},
                                                  user_data::Ptr{Cvoid})::Int32

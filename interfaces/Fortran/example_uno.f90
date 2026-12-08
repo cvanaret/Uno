@@ -15,6 +15,8 @@ program example_uno
     integer(uno_int) :: optimization_status, iterate_status, option_type, status
     logical(c_bool) :: print_solution = .true.
     integer(uno_int) :: number_iterations, max_iterations = 1000
+    ! counters of the calls to the solver callbacks: acceptable iterates, termination checks
+    integer(uno_int), dimension(2), target :: number_callback_calls = 0
     real(c_double) ::  solve_time, dual_tolerance, primal_tolerance = 1.0d-6
     character(:), allocatable :: logger, option_file
     character(:), allocatable :: method_description
@@ -165,8 +167,17 @@ program example_uno
     call check_status(status, UNO_MODEL_SUCCESS, "uno_set_lagrangian_hessian")
     status = uno_set_lagrangian_sign_convention(model, lagrangian_sign_convention)
     call check_status(status, UNO_MODEL_SUCCESS, "uno_set_lagrangian_sign_convention")
+    ! the solver callbacks count their calls (user_data points to the counters)
+    status = uno_set_solver_callbacks(solver, c_funloc(notify_hs15), c_funloc(termination_hs15), c_loc(number_callback_calls))
+    call check_status(status, UNO_SOLVER_SUCCESS, "uno_set_solver_callbacks")
     status = uno_optimize(solver, model)
     call check_status(status, UNO_OPTIMIZE_SUCCESS, "uno_optimize")
+    print *, 'number of acceptable iterates = ', number_callback_calls(1)
+    print *, 'number of termination checks = ', number_callback_calls(2)
+    if (number_callback_calls(1) <= 0) error stop 'the notify callback was not called'
+    if (number_callback_calls(2) <= 0) error stop 'the termination callback was not called'
+    status = uno_set_solver_callbacks(solver, c_null_funptr, c_null_funptr, c_null_ptr)
+    call check_status(status, UNO_SOLVER_SUCCESS, "uno_set_solver_callbacks (removal)")
 
     !---------------------------------------------------
     ! Get method description
@@ -303,6 +314,41 @@ contains
             error stop 1
         end if
     end subroutine check_status
+
+    ! Notify callback: counts the acceptable iterates and checks the iterate
+    subroutine notify_hs15(iterate, user_data) &
+        bind(C)
+        type(c_ptr), value :: iterate
+        type(c_ptr), value :: user_data
+        integer(uno_int), pointer :: counters(:)
+        integer(uno_int) :: n, status
+        real(c_double) :: primals(2), primal_feasibility
+
+        status = uno_iterate_get_number_variables(iterate, n)
+        if (status /= UNO_RESULT_SUCCESS .or. n /= 2) error stop 'uno_iterate_get_number_variables'
+        status = uno_iterate_get_primals(iterate, primals)
+        if (status /= UNO_RESULT_SUCCESS) error stop 'uno_iterate_get_primals'
+        status = uno_iterate_get_primal_feasibility(iterate, primal_feasibility)
+        if (status /= UNO_RESULT_SUCCESS) error stop 'uno_iterate_get_primal_feasibility'
+        call c_f_pointer(user_data, counters, [2])
+        counters(1) = counters(1) + 1
+    end subroutine notify_hs15
+
+    ! Termination callback: counts the termination checks and continues the optimization
+    function termination_hs15(iterate, user_data) result(res) &
+        bind(C)
+        type(c_ptr), value :: iterate
+        type(c_ptr), value :: user_data
+        integer(uno_int) :: res
+        integer(uno_int), pointer :: counters(:)
+        integer(uno_int) :: m, status
+
+        status = uno_iterate_get_number_constraints(iterate, m)
+        if (status /= UNO_RESULT_SUCCESS .or. m /= 2) error stop 'uno_iterate_get_number_constraints'
+        call c_f_pointer(user_data, counters, [2])
+        counters(2) = counters(2) + 1
+        res = 0 ! continue the optimization
+    end function termination_hs15
 
     ! Objective
     function objective_hs15(number_variables, x, new_x, objective_value, user_data) result(res) &
