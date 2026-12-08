@@ -52,12 +52,6 @@ mutable struct Optimizer <: MOI.AbstractOptimizer
     end
 end
 
-const _FUNCTIONS = Union{
-    MOI.ScalarAffineFunction{Float64},
-    MOI.ScalarQuadraticFunction{Float64},
-    MOI.ScalarNonlinearFunction,
-}
-
 MOI.get(::Optimizer, ::MOI.SolverVersion) = UnoSolver.uno_version() |> string
 
 function MOI.empty!(model::Optimizer)
@@ -459,7 +453,7 @@ end
 
 function MOI.supports(
     model::Optimizer,
-    attr::MOI.ObjectiveFunction{<:Union{MOI.VariableIndex,_FUNCTIONS}},
+    attr::MOI.ObjectiveFunction{<:MOI.AbstractScalarFunction},
 )
     return MOI.supports(model.model, attr)
 end
@@ -468,7 +462,7 @@ function MOI.set(
     model::Optimizer,
     attr::MOI.ObjectiveFunction{F},
     func::F,
-) where {F<:Union{MOI.VariableIndex,_FUNCTIONS}}
+) where {F<:MOI.AbstractScalarFunction}
     MOI.set(model.model, attr, func)
     model.objective_type = F
     model.inner = nothing
@@ -547,12 +541,14 @@ function _setup_model(model::Optimizer)
     hessian = has_hessian ? MOI.hessian_lagrangian_structure(evaluator) : Tuple{Int,Int}[]
     if has_hessian && isempty(hessian)
         problem_type = "LP"
-    elseif model.has_nonaffine_constraints || model.objective_type == MOI.ScalarNonlinearFunction
-        problem_type = "NLP"
-    elseif model.objective_type == MOI.ScalarQuadraticFunction{Float64}
+    elseif !model.has_nonaffine_constraints &&
+           model.objective_type <: MOI.ScalarQuadraticFunction
         problem_type = "QP"
-    else
+    elseif !model.has_nonaffine_constraints &&
+           model.objective_type <: Union{MOI.VariableIndex,MOI.ScalarAffineFunction}
         problem_type = "LP"
+    else
+        problem_type = "NLP"
     end
 
     variables = MOI.Utilities.variable_bounds(model.model)
@@ -836,7 +832,7 @@ end
 function MOI.get(
     model::Optimizer,
     attr::MOI.ConstraintPrimal,
-    ci::MOI.ConstraintIndex{<:_FUNCTIONS},
+    ci::MOI.ConstraintIndex{<:MOI.AbstractScalarFunction},
 )
     MOI.check_result_index_bounds(model, attr)
     MOI.throw_if_not_valid(model, ci)
@@ -864,12 +860,20 @@ end
 function MOI.get(
     model::Optimizer,
     attr::MOI.ConstraintDual,
-    ci::MOI.ConstraintIndex{<:_FUNCTIONS},
+    ci::MOI.ConstraintIndex{<:MOI.AbstractScalarFunction},
 )
     MOI.check_result_index_bounds(model, attr)
     MOI.throw_if_not_valid(model, ci)
     λ = UnoSolver.uno_get_constraint_dual_solution_component(model.solver, MOI.Utilities.rows(model.model, ci))
     return -λ
+end
+
+function MOI.get(
+    model::Optimizer,
+    attr::MOI.ConstraintDual,
+    ci::MOI.ConstraintIndex{MOI.VariableIndex},
+)
+    return MOI.get(model.model, attr, ci)
 end
 
 _reduced_cost_to_dual(::Type{S}, rc) where {S} = rc

@@ -608,6 +608,82 @@ function test_ad_backend_unconstrained_objective(; preset = "filtersqp")
     return
 end
 
+const _CustomModel = MOI.Nonlinear.ModelWithOracles{Float64,<:MOI.Nonlinear.ModelWithQuad}
+
+struct _CustomScalarFunction <: MOI.AbstractScalarFunction
+    quadratic::MOI.ScalarQuadraticFunction{Float64}
+end
+
+function MOI.supports(::_CustomModel, ::MOI.ObjectiveFunction{_CustomScalarFunction})
+    return true
+end
+
+function MOI.set(
+    model::_CustomModel,
+    ::MOI.ObjectiveFunction{_CustomScalarFunction},
+    f::_CustomScalarFunction,
+)
+    return MOI.set(model.inner, MOI.ObjectiveFunction{typeof(f.quadratic)}(), f.quadratic)
+end
+
+function MOI.get(model::_CustomModel, ::MOI.ObjectiveFunction{_CustomScalarFunction})
+    attr = MOI.ObjectiveFunction{MOI.ScalarQuadraticFunction{Float64}}()
+    return _CustomScalarFunction(MOI.get(model.inner, attr))
+end
+
+const _CustomFunctionIndex = MOI.ConstraintIndex{_CustomScalarFunction,MOI.LessThan{Float64}}
+
+function _quadratic_index(ci::_CustomFunctionIndex)
+    return MOI.ConstraintIndex{MOI.ScalarQuadraticFunction{Float64},MOI.LessThan{Float64}}(ci.value)
+end
+
+function MOI.supports_constraint(
+    ::_CustomModel,
+    ::Type{_CustomScalarFunction},
+    ::Type{MOI.LessThan{Float64}},
+)
+    return true
+end
+
+function MOI.add_constraint(model::_CustomModel, f::_CustomScalarFunction, set::MOI.LessThan{Float64})
+    ci = MOI.add_constraint(model.inner, f.quadratic, set)
+    return _CustomFunctionIndex(ci.value)
+end
+
+function MOI.is_valid(model::_CustomModel, ci::_CustomFunctionIndex)
+    return MOI.is_valid(model.inner, _quadratic_index(ci))
+end
+
+function MOI.Utilities.rows(model::_CustomModel, ci::_CustomFunctionIndex)
+    return MOI.Utilities.rows(model, _quadratic_index(ci))
+end
+
+function test_backend_scalar_function(; preset = "filtersqp")
+    model = UnoSolver.Optimizer(preset = preset)
+    MOI.set(model, MOI.Silent(), true)
+    F = _CustomScalarFunction
+    attr = MOI.ObjectiveFunction{F}()
+    @test !MOI.supports(model, attr)
+    MOI.set(model, MOI.AutomaticDifferentiationBackend(), _CustomAD())
+    @test MOI.supports(model, attr)
+    x = MOI.add_variable(model)
+    MOI.set(model, MOI.VariablePrimalStart(), x, 0.5)
+    MOI.set(model, MOI.ObjectiveSense(), MOI.MIN_SENSE)
+    f = F((x - 2.0)^2)
+    MOI.set(model, attr, f)
+    @test MOI.get(model, MOI.ObjectiveFunctionType()) == F
+    @test MOI.get(model, attr).quadratic ≈ f.quadratic
+    MOI.optimize!(model)
+    @test MOI.get(model, MOI.VariablePrimal(), x) ≈ 2.0 atol = 1e-5
+    @test MOI.supports_constraint(model, F, MOI.LessThan{Float64})
+    ci = MOI.add_constraint(model, F(1.0 * x * x), MOI.LessThan(1.0))
+    MOI.optimize!(model)
+    @test MOI.get(model, MOI.TerminationStatus()) == MOI.LOCALLY_SOLVED
+    @test MOI.get(model, MOI.ConstraintPrimal(), ci) ≈ 1.0 atol = 1e-5
+    @test MOI.get(model, MOI.ConstraintDual(), ci) ≈ -1.0 atol = 1e-5
+    return
+end
+
 function test_nlp_model_objective_function_type(; preset="filtersqp")
     model = UnoSolver.Optimizer(preset=preset)
     x = MOI.add_variable(model)
