@@ -314,12 +314,12 @@
     CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_number_hessian_evaluations' )
     WRITE( out, "( ' Hessian evaluations: ', 12X, I0 )" )                      &
       number_hessian_evaluations
-    uno_status = uno_get_number_subproblem_solved_evaluations( solver, number_subproblems_solved )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_number_subproblem_solved_evaluations' )
+    uno_status = uno_get_number_subproblems_solved( solver, number_subproblems_solved )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_number_subproblems_solved' )
     WRITE( out, "( ' Number of subproblems solved: ', 3X, I0 )" )              &
       number_subproblems_solved
-    uno_status = uno_get_cpu_time( solver, cpu_time )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_cpu_time' )
+    uno_status = uno_get_solve_time( solver, cpu_time )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_solve_time' )
     WRITE( out, "( ' CPU time (secs) ', 13X, F9.3 ) ") cpu_time
 
     uno_status = uno_get_solver_bool_option( solver, "write_solution_to_file", &
@@ -484,7 +484,7 @@
     END IF  
 
     SELECT CASE ( optimization_status )
-    CASE ( UNO_SUCCESS )
+    CASE ( UNO_OPTIMIZATION_SUCCESS )
       WRITE( output_summary,                                                   &
         "( A10, 1X, I8, 1X, I8, ES16.8, 3ES9.1, bn, I9, F12.2, I6 )" )         &
         p_name, n, m, solution_objective, solution_primal_feasibility,         &

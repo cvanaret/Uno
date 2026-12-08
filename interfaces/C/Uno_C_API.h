@@ -126,29 +126,29 @@ extern "C" {
 
    // Optimization status
    enum uno_optimization_status {
-      UNO_SUCCESS = 0,
-      UNO_ITERATION_LIMIT = 1,
-      UNO_TIME_LIMIT = 2,
-      UNO_EVALUATION_ERROR = 3,
-      UNO_ALGORITHMIC_ERROR = 4,
-      UNO_USER_TERMINATION = 5,
-      UNO_USER_INTERRUPTION = 6,
+      UNO_OPTIMIZATION_SUCCESS = 0,
+      UNO_OPTIMIZATION_ITERATION_LIMIT = 1,
+      UNO_OPTIMIZATION_TIME_LIMIT = 2,
+      UNO_OPTIMIZATION_EVALUATION_ERROR = 3,
+      UNO_OPTIMIZATION_ALGORITHMIC_ERROR = 4,
+      UNO_OPTIMIZATION_USER_TERMINATION = 5,
+      UNO_OPTIMIZATION_USER_INTERRUPTION = 6,
       // Uno cannot make progress (round-off steps or too small trust region) before a solution could be certified. The
-      // solution status (UNO_FEASIBLE_SMALL_STEP or UNO_INFEASIBLE_SMALL_STEP) tells whether the final iterate is
-      // feasible
-      UNO_STAGNATION = 7,
+      // solution status (UNO_SOLUTION_FEASIBLE_SMALL_STEP or UNO_SOLUTION_INFEASIBLE_SMALL_STEP) tells whether the final
+      // iterate is feasible
+      UNO_OPTIMIZATION_STAGNATION = 7,
    };
 
-   // Iterate status
+   // Solution status
    enum uno_solution_status {
-      UNO_NOT_OPTIMAL = 0,
-      UNO_FEASIBLE_KKT_POINT = 1, // feasible stationary point
-      UNO_FEASIBLE_FJ_POINT = 2, // stationary point without constraint qualification
-      UNO_INFEASIBLE_STATIONARY_POINT = 3, // infeasible stationary point of constraint violation
-      UNO_FEASIBLE_SMALL_STEP = 4,
-      UNO_INFEASIBLE_SMALL_STEP = 5,
-      UNO_DIVERGING_ITERATE = 6,
-      UNO_UNBOUNDED_OBJECTIVE = 7,
+      UNO_SOLUTION_NOT_OPTIMAL = 0,
+      UNO_SOLUTION_FEASIBLE_KKT_POINT = 1, // feasible stationary point
+      UNO_SOLUTION_FEASIBLE_FJ_POINT = 2, // stationary point without constraint qualification
+      UNO_SOLUTION_INFEASIBLE_STATIONARY_POINT = 3, // infeasible stationary point of constraint violation
+      UNO_SOLUTION_FEASIBLE_SMALL_STEP = 4,
+      UNO_SOLUTION_INFEASIBLE_SMALL_STEP = 5,
+      UNO_SOLUTION_DIVERGING_ITERATE = 6,
+      UNO_SOLUTION_UNBOUNDED_OBJECTIVE = 7,
    };
 
    // current Uno version (preprocessor macros: the version can be tested with #if)
@@ -176,21 +176,21 @@ extern "C" {
    // - takes as inputs a vector "x" of size "number_variables", the flag "new_x" and an object "user_data", and
    // stores the objective value of "x" in "objective_value".
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
-   // negative integer to stop the optimization (UNO_USER_TERMINATION).
+   // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_objective_callback)(uno_int number_variables, const double* x, bool new_x, double* objective_value,
       void* user_data);
 
    // - takes as inputs a vector "x" of size "number_variables" and an object "user_data", and stores the constraint
    // values at "x" in the vector "constraint_values" of size "number_constraints".
    // - returns 0 if the evaluations succeeded, a positive integer if they failed (Uno may then try another point), or a
-   // negative integer to stop the optimization (UNO_USER_TERMINATION).
+   // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_constraints_callback)(uno_int number_variables, uno_int number_constraints, const double* x, bool new_x,
       double* constraint_values, void* user_data);
 
    // - takes as inputs a vector "x" of size "number_variables" and an object "user_data", and stores the dense objective
    // gradient at "x" in the vector "gradient" of size "number_variables".
    // - returns 0 if the evaluations succeeded, a positive integer if they failed (Uno may then try another point), or a
-   // negative integer to stop the optimization (UNO_USER_TERMINATION).
+   // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_objective_gradient_callback)(uno_int number_variables, const double* x, bool new_x, double* gradient,
       void* user_data);
 
@@ -199,7 +199,7 @@ extern "C" {
    // "number_jacobian_nonzeros". The values should be in the same order as the Jacobian indices passed to
    // uno_set_constraints.
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
-   // negative integer to stop the optimization (UNO_USER_TERMINATION).
+   // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_constraints_jacobian_callback)(uno_int number_variables, uno_int number_constraints,
       uno_int number_jacobian_nonzeros, const double* x, bool new_x, double* jacobian_values, void* user_data);
 
@@ -209,7 +209,7 @@ extern "C" {
    // in the same order as the Hessian indices passed to uno_set_lagrangian_hessian.
    // Only the lower triangular part of the symmetric Lagrangian Hessian should be provided.
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
-   // negative integer to stop the optimization (UNO_USER_TERMINATION).
+   // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_lagrangian_hessian_callback)(uno_int number_variables, uno_int number_constraints, uno_int number_hessian_nonzeros,
       const double* x, bool new_x, double objective_multiplier, const double* multipliers, double* hessian_values,
       void* user_data);
@@ -218,7 +218,7 @@ extern "C" {
    // object "user_data", and stores the product of the Jacobian at "x" with "vector" in the vector "result" of size
    // "number_constraints".
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
-   // negative integer to stop the optimization (UNO_USER_TERMINATION).
+   // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_constraints_jacobian_operator_callback)(uno_int number_variables, uno_int number_constraints, const double* x,
       bool new_x, const double* vector, double* result, void* user_data);
 
@@ -226,7 +226,7 @@ extern "C" {
    // object "user_data", and stores the product of the transposed Jacobian at "x" with "vector" in the vector "result"
    // of size "number_variables".
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
-   // negative integer to stop the optimization (UNO_USER_TERMINATION).
+   // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_constraints_jacobian_transposed_operator_callback)(uno_int number_variables, uno_int number_constraints, const double* x,
       bool new_x, const double* vector, double* result, void* user_data);
 
@@ -235,7 +235,7 @@ extern "C" {
    // "user_data", and stores the product of the Lagrangian Hessian at "x" with "vector" in the vector "result" of size
    // "number_variables".
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
-   // negative integer to stop the optimization (UNO_USER_TERMINATION).
+   // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_lagrangian_hessian_operator_callback)(uno_int number_variables, uno_int number_constraints, const double* x,
       bool new_x, double objective_multiplier, const double* multipliers, const double* vector, double* result,
       void* user_data);
@@ -256,7 +256,7 @@ extern "C" {
    // "number_constraints", an objective multiplier, the primal feasibility residual, the dual feasibility residual, and
    // the complementarity residual.
    // - the iterate is in the space of the model, as for uno_notify_acceptable_iterate_callback.
-   // - returns 0 to continue the optimization, and a nonzero value to stop it (UNO_USER_TERMINATION).
+   // - returns 0 to continue the optimization, and a nonzero value to stop it (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_termination_callback)(uno_int number_variables, uno_int number_constraints, const double* primals,
       const double* lower_bound_multipliers, const double* upper_bound_multipliers, const double* constraint_multipliers,
       double objective_multiplier, double primal_feasibility_residual, double stationarity_residual,
@@ -514,7 +514,7 @@ extern "C" {
    // uno_get_optimization_status), otherwise UNO_OPTIMIZE_INVALID_ARGUMENT, UNO_OPTIMIZE_INVALID_MODEL,
    // UNO_OPTIMIZE_INVALID_OPTIONS or UNO_OPTIMIZE_ERROR. An error raised during the optimization itself (including the
    // construction of the subproblem solvers, e.g. an unavailable linear solver) is reported by the optimization status
-   // UNO_ALGORITHMIC_ERROR. The result of a previous optimization is discarded in all cases.
+   // UNO_OPTIMIZATION_ALGORITHMIC_ERROR. The result of a previous optimization is discarded in all cases.
    uno_int uno_optimize(uno_solver* solver, uno_model* model) UNO_NOEXCEPT;
 
    // gets the description of the optimization method used by Uno to solve the model
@@ -549,10 +549,10 @@ extern "C" {
    // UNO_RESULT_INVALID_INDEX (for the components) or UNO_RESULT_ERROR. The value is written only if the status is
    // UNO_RESULT_SUCCESS. The indices of the components follow the base indexing of the model.
 
-   // gets the optimization status (UNO_SUCCESS, UNO_ITERATION_LIMIT, ...)
+   // gets the optimization status (UNO_OPTIMIZATION_SUCCESS, UNO_OPTIMIZATION_ITERATION_LIMIT, ...)
    uno_int uno_get_optimization_status(const uno_solver* solver, uno_int* optimization_status) UNO_NOEXCEPT;
 
-   // gets the solution status (UNO_FEASIBLE_KKT_POINT, ...)
+   // gets the solution status (UNO_SOLUTION_FEASIBLE_KKT_POINT, ...)
    uno_int uno_get_solution_status(const uno_solver* solver, uno_int* solution_status) UNO_NOEXCEPT;
 
    // gets the objective value at the solution
@@ -597,8 +597,8 @@ extern "C" {
    // gets the number of outer iterations required by the solver
    uno_int uno_get_number_iterations(const uno_solver* solver, uno_int* number_iterations) UNO_NOEXCEPT;
 
-   // gets the solve time required by the solver
-   uno_int uno_get_cpu_time(const uno_solver* solver, double* cpu_time) UNO_NOEXCEPT;
+   // gets the time (wall-clock, in seconds) of the optimization
+   uno_int uno_get_solve_time(const uno_solver* solver, double* solve_time) UNO_NOEXCEPT;
 
    // gets the number of objective evaluations required by the solver
    uno_int uno_get_number_objective_evaluations(const uno_solver* solver, uno_int* number_evaluations) UNO_NOEXCEPT;
@@ -616,7 +616,7 @@ extern "C" {
    uno_int uno_get_number_hessian_evaluations(const uno_solver* solver, uno_int* number_evaluations) UNO_NOEXCEPT;
 
    // gets the number of subproblems solved by the solver
-   uno_int uno_get_number_subproblem_solved_evaluations(const uno_solver* solver, uno_int* number_subproblems) UNO_NOEXCEPT;
+   uno_int uno_get_number_subproblems_solved(const uno_solver* solver, uno_int* number_subproblems) UNO_NOEXCEPT;
 
    // destroys a given Uno model. Once destroyed, the model cannot be used anymore.
    void uno_destroy_model(uno_model* model) UNO_NOEXCEPT;

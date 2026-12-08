@@ -161,7 +161,7 @@ TEST_F(InterruptTests, TerminatesAtEndOfOuterIteration) {
    problem.optimize();
 
    ASSERT_TRUE(data.raised);
-   EXPECT_EQ(optimization_status(problem.solver), UNO_USER_INTERRUPTION);
+   EXPECT_EQ(optimization_status(problem.solver), UNO_OPTIMIZATION_USER_INTERRUPTION);
    EXPECT_EQ(number_iterations(problem.solver), 1);
 
    std::vector<double> primals(number_variables);
@@ -182,7 +182,7 @@ TEST_F(InterruptTests, InnerLoopRunsToCompletion) {
    problem.optimize();
 
    ASSERT_TRUE(data.raised);
-   EXPECT_EQ(optimization_status(problem.solver), UNO_USER_INTERRUPTION);
+   EXPECT_EQ(optimization_status(problem.solver), UNO_OPTIMIZATION_USER_INTERRUPTION);
    EXPECT_EQ(number_iterations(problem.solver), 1);
    EXPECT_GT(data.objective_evaluations, 1);
 }
@@ -193,12 +193,12 @@ TEST_F(InterruptTests, FlagIsResetBetweenSolves) {
    data.raise_at_evaluation = 2;
    HS015 problem(data);
    problem.optimize();
-   ASSERT_EQ(optimization_status(problem.solver), UNO_USER_INTERRUPTION);
+   ASSERT_EQ(optimization_status(problem.solver), UNO_OPTIMIZATION_USER_INTERRUPTION);
 
    // same solver and model, no signal this time
    data.raise_at_evaluation = 0;
    problem.optimize();
-   EXPECT_NE(optimization_status(problem.solver), UNO_USER_INTERRUPTION);
+   EXPECT_NE(optimization_status(problem.solver), UNO_OPTIMIZATION_USER_INTERRUPTION);
    EXPECT_GT(number_iterations(problem.solver), 1);
 }
 
@@ -213,7 +213,7 @@ TEST_F(InterruptTests, RestoresHostHandler) {
       data.raise_at_evaluation = 2;
       HS015 problem(data);
       problem.optimize();
-      ASSERT_EQ(optimization_status(problem.solver), UNO_USER_INTERRUPTION);
+      ASSERT_EQ(optimization_status(problem.solver), UNO_OPTIMIZATION_USER_INTERRUPTION);
    }
    EXPECT_EQ(sentinel_calls, 0); // the solver's handler intercepted the signal
 

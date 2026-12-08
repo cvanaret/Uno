@@ -195,10 +195,10 @@ int main() {
    // get the solution
    uno_int optimization_status;
    check_result(uno_get_optimization_status(solver, &optimization_status), "uno_get_optimization_status");
-   assert(optimization_status == UNO_SUCCESS);
+   assert(optimization_status == UNO_OPTIMIZATION_SUCCESS);
    uno_int iterate_status;
    check_result(uno_get_solution_status(solver, &iterate_status), "uno_get_solution_status");
-   assert(iterate_status == UNO_FEASIBLE_KKT_POINT);
+   assert(iterate_status == UNO_SOLUTION_FEASIBLE_KKT_POINT);
    double solution_objective;
    check_result(uno_get_solution_objective(solver, &solution_objective), "uno_get_solution_objective");
    printf("Solution objective = %g\n", solution_objective);
@@ -221,9 +221,9 @@ int main() {
    printf("Method used: %s\n", method_description(solver));
    // get the solution
    check_result(uno_get_optimization_status(solver, &optimization_status), "uno_get_optimization_status");
-   assert(optimization_status == UNO_SUCCESS);
+   assert(optimization_status == UNO_OPTIMIZATION_SUCCESS);
    check_result(uno_get_solution_status(solver, &iterate_status), "uno_get_solution_status");
-   assert(iterate_status == UNO_FEASIBLE_KKT_POINT);
+   assert(iterate_status == UNO_SOLUTION_FEASIBLE_KKT_POINT);
    check_result(uno_get_solution_objective(solver, &solution_objective), "uno_get_solution_objective");
    printf("Solution objective = %g\n", solution_objective);
    double primal_solution[number_variables];
@@ -263,9 +263,9 @@ int main() {
    assert(optimize_status == UNO_OPTIMIZE_SUCCESS);
    printf("Method used: %s\n", method_description(solver));
    check_result(uno_get_optimization_status(solver, &optimization_status), "uno_get_optimization_status");
-   assert(optimization_status == UNO_SUCCESS);
+   assert(optimization_status == UNO_OPTIMIZATION_SUCCESS);
    check_result(uno_get_solution_status(solver, &iterate_status), "uno_get_solution_status");
-   assert(iterate_status == UNO_FEASIBLE_KKT_POINT);
+   assert(iterate_status == UNO_SOLUTION_FEASIBLE_KKT_POINT);
    check_result(uno_get_solution_objective(solver, &solution_objective), "uno_get_solution_objective");
    printf("Solution objective = %g\n", solution_objective);
 #endif

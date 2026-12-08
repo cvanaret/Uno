@@ -578,10 +578,10 @@ end
 for (getter, T) in ((:uno_get_optimization_status, Cint), (:uno_get_solution_status, Cint),
                     (:uno_get_solution_objective, Cdouble), (:uno_get_solution_primal_feasibility, Cdouble),
                     (:uno_get_solution_stationarity, Cdouble), (:uno_get_solution_complementarity, Cdouble),
-                    (:uno_get_number_iterations, Cint), (:uno_get_cpu_time, Cdouble),
+                    (:uno_get_number_iterations, Cint), (:uno_get_solve_time, Cdouble),
                     (:uno_get_number_objective_evaluations, Cint), (:uno_get_number_constraint_evaluations, Cint),
                     (:uno_get_number_objective_gradient_evaluations, Cint), (:uno_get_number_jacobian_evaluations, Cint),
-                    (:uno_get_number_hessian_evaluations, Cint), (:uno_get_number_subproblem_solved_evaluations, Cint))
+                    (:uno_get_number_hessian_evaluations, Cint), (:uno_get_number_subproblems_solved, Cint))
   @eval function $getter(solver::Solver)
     value = Ref{$T}()
     status = GC.@preserve solver $getter(solver.c_solver, value)
@@ -716,7 +716,7 @@ function uno_statistics(model::Model, solver::Solver)
   multipliers_U = Vector{Float64}(undef, model.nvar)
   uno_get_upper_bound_dual_solution(solver, multipliers_U)
 
-  elapsed_time = uno_get_cpu_time(solver)
+  elapsed_time = uno_get_solve_time(solver)
   objective = uno_get_solution_objective(solver)
   primal_feas = uno_get_solution_primal_feasibility(solver)
   dual_feas = uno_get_solution_stationarity(solver)
@@ -725,42 +725,42 @@ function uno_statistics(model::Model, solver::Solver)
   optimization_status = uno_get_optimization_status(solver)
   solution_status = uno_get_solution_status(solver)
   status = :unknown
-  if optimization_status == UNO_ITERATION_LIMIT
+  if optimization_status == UNO_OPTIMIZATION_ITERATION_LIMIT
     status = :max_iter
-  elseif optimization_status == UNO_TIME_LIMIT
+  elseif optimization_status == UNO_OPTIMIZATION_TIME_LIMIT
     status = :max_time
-  elseif optimization_status == UNO_EVALUATION_ERROR
+  elseif optimization_status == UNO_OPTIMIZATION_EVALUATION_ERROR
     status = :exception
-  elseif optimization_status == UNO_ALGORITHMIC_ERROR
+  elseif optimization_status == UNO_OPTIMIZATION_ALGORITHMIC_ERROR
     status = :exception
-  elseif optimization_status == UNO_USER_TERMINATION
+  elseif optimization_status == UNO_OPTIMIZATION_USER_TERMINATION
     status = :user
-  elseif optimization_status == UNO_USER_INTERRUPTION
+  elseif optimization_status == UNO_OPTIMIZATION_USER_INTERRUPTION
     status = :user
-  elseif optimization_status == UNO_STAGNATION
-    # no progress before a solution could be certified (UNO_FEASIBLE_SMALL_STEP or UNO_INFEASIBLE_SMALL_STEP)
+  elseif optimization_status == UNO_OPTIMIZATION_STAGNATION
+    # no progress before a solution could be certified (UNO_SOLUTION_FEASIBLE_SMALL_STEP or UNO_SOLUTION_INFEASIBLE_SMALL_STEP)
     status = :small_step
   else
-    @assert optimization_status == UNO_SUCCESS
-    if solution_status == UNO_FEASIBLE_KKT_POINT
+    @assert optimization_status == UNO_OPTIMIZATION_SUCCESS
+    if solution_status == UNO_SOLUTION_FEASIBLE_KKT_POINT
       status = :first_order
-    elseif solution_status == UNO_FEASIBLE_FJ_POINT
+    elseif solution_status == UNO_SOLUTION_FEASIBLE_FJ_POINT
       status = :first_order
-    elseif solution_status == UNO_INFEASIBLE_STATIONARY_POINT
+    elseif solution_status == UNO_SOLUTION_INFEASIBLE_STATIONARY_POINT
       status = :infeasible
-    elseif solution_status == UNO_FEASIBLE_SMALL_STEP
+    elseif solution_status == UNO_SOLUTION_FEASIBLE_SMALL_STEP
       status = :small_step
-    elseif solution_status == UNO_INFEASIBLE_SMALL_STEP
+    elseif solution_status == UNO_SOLUTION_INFEASIBLE_SMALL_STEP
       status = :small_step
-    elseif solution_status == UNO_DIVERGING_ITERATE || solution_status == UNO_UNBOUNDED_OBJECTIVE
+    elseif solution_status == UNO_SOLUTION_DIVERGING_ITERATE || solution_status == UNO_SOLUTION_UNBOUNDED_OBJECTIVE
       status = :unbounded
     else
-      @assert solution_status == UNO_NOT_OPTIMAL
+      @assert solution_status == UNO_SOLUTION_NOT_OPTIMAL
     end
   end
 
   iter = uno_get_number_iterations(solver) |> Int
-  number_subproblem_solved_evaluations = uno_get_number_subproblem_solved_evaluations(solver) |> Int
+  number_subproblem_solved_evaluations = uno_get_number_subproblems_solved(solver) |> Int
   number_objective_evaluations = uno_get_number_objective_evaluations(solver) |> Int
   number_constraint_evaluations = uno_get_number_constraint_evaluations(solver) |> Int
   number_objective_gradient_evaluations = uno_get_number_objective_gradient_evaluations(solver) |> Int

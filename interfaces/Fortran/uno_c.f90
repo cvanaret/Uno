@@ -107,26 +107,26 @@ integer(uno_int), parameter :: UNO_OPTIMIZE_ERROR            = 4
 !---------------------------------------------
 ! Optimization status
 !---------------------------------------------
-integer(uno_int), parameter :: UNO_SUCCESS           = 0
-integer(uno_int), parameter :: UNO_ITERATION_LIMIT   = 1
-integer(uno_int), parameter :: UNO_TIME_LIMIT        = 2
-integer(uno_int), parameter :: UNO_EVALUATION_ERROR  = 3
-integer(uno_int), parameter :: UNO_ALGORITHMIC_ERROR = 4
-integer(uno_int), parameter :: UNO_USER_TERMINATION  = 5
-integer(uno_int), parameter :: UNO_USER_INTERRUPTION = 6
-integer(uno_int), parameter :: UNO_STAGNATION        = 7
+integer(uno_int), parameter :: UNO_OPTIMIZATION_SUCCESS           = 0
+integer(uno_int), parameter :: UNO_OPTIMIZATION_ITERATION_LIMIT   = 1
+integer(uno_int), parameter :: UNO_OPTIMIZATION_TIME_LIMIT        = 2
+integer(uno_int), parameter :: UNO_OPTIMIZATION_EVALUATION_ERROR  = 3
+integer(uno_int), parameter :: UNO_OPTIMIZATION_ALGORITHMIC_ERROR = 4
+integer(uno_int), parameter :: UNO_OPTIMIZATION_USER_TERMINATION  = 5
+integer(uno_int), parameter :: UNO_OPTIMIZATION_USER_INTERRUPTION = 6
+integer(uno_int), parameter :: UNO_OPTIMIZATION_STAGNATION        = 7
 
 !---------------------------------------------
-! Iterate status
+! Solution status
 !---------------------------------------------
-integer(uno_int), parameter :: UNO_NOT_OPTIMAL                 = 0
-integer(uno_int), parameter :: UNO_FEASIBLE_KKT_POINT          = 1
-integer(uno_int), parameter :: UNO_FEASIBLE_FJ_POINT           = 2
-integer(uno_int), parameter :: UNO_INFEASIBLE_STATIONARY_POINT = 3
-integer(uno_int), parameter :: UNO_FEASIBLE_SMALL_STEP         = 4
-integer(uno_int), parameter :: UNO_INFEASIBLE_SMALL_STEP       = 5
-integer(uno_int), parameter :: UNO_DIVERGING_ITERATE           = 6
-integer(uno_int), parameter :: UNO_UNBOUNDED_OBJECTIVE         = 7
+integer(uno_int), parameter :: UNO_SOLUTION_NOT_OPTIMAL                 = 0
+integer(uno_int), parameter :: UNO_SOLUTION_FEASIBLE_KKT_POINT          = 1
+integer(uno_int), parameter :: UNO_SOLUTION_FEASIBLE_FJ_POINT           = 2
+integer(uno_int), parameter :: UNO_SOLUTION_INFEASIBLE_STATIONARY_POINT = 3
+integer(uno_int), parameter :: UNO_SOLUTION_FEASIBLE_SMALL_STEP         = 4
+integer(uno_int), parameter :: UNO_SOLUTION_INFEASIBLE_SMALL_STEP       = 5
+integer(uno_int), parameter :: UNO_SOLUTION_DIVERGING_ITERATE           = 6
+integer(uno_int), parameter :: UNO_SOLUTION_UNBOUNDED_OBJECTIVE         = 7
 
 !---------------------------------------------
 ! Uno version
@@ -1023,17 +1023,17 @@ interface
 end interface
 
 !---------------------------------------------
-! uno_get_cpu_time
+! uno_get_solve_time
 !---------------------------------------------
 interface
-   function uno_get_cpu_time(solver, cpu_time) &
+   function uno_get_solve_time(solver, solve_time) &
       result(status) &
-      bind(C, name="uno_get_cpu_time")
+      bind(C, name="uno_get_solve_time")
       import :: c_ptr, c_double, uno_int
       type(c_ptr), value :: solver
-      real(c_double) :: cpu_time
+      real(c_double) :: solve_time
       integer(uno_int) :: status
-   end function uno_get_cpu_time
+   end function uno_get_solve_time
 end interface
 
 !---------------------------------------------
@@ -1107,17 +1107,17 @@ interface
 end interface
 
 !---------------------------------------------
-! uno_get_number_subproblem_solved_evaluations
+! uno_get_number_subproblems_solved
 !---------------------------------------------
 interface
-   function uno_get_number_subproblem_solved_evaluations(solver, number_subproblems) &
+   function uno_get_number_subproblems_solved(solver, number_subproblems) &
       result(status) &
-      bind(C, name="uno_get_number_subproblem_solved_evaluations")
+      bind(C, name="uno_get_number_subproblems_solved")
       import :: c_ptr, uno_int
       type(c_ptr), value :: solver
       integer(uno_int) :: number_subproblems
       integer(uno_int) :: status
-   end function uno_get_number_subproblem_solved_evaluations
+   end function uno_get_number_subproblems_solved
 end interface
 
 !---------------------------------------------

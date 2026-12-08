@@ -54,7 +54,7 @@ namespace {
       uno_int status{-1};
       double x{0.};
       if (uno_optimize(solver, model) == UNO_OPTIMIZE_SUCCESS &&
-            uno_get_optimization_status(solver, &status) == UNO_RESULT_SUCCESS && status == UNO_SUCCESS &&
+            uno_get_optimization_status(solver, &status) == UNO_RESULT_SUCCESS && status == UNO_OPTIMIZATION_SUCCESS &&
             uno_get_primal_solution_component(solver, 0, &x) == UNO_RESULT_SUCCESS) {
          solution = x;
       }

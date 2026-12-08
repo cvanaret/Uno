@@ -96,7 +96,7 @@ const DOUBLE_SCALAR_OUTPUTS = String[
   "primal_feasibility",
   "stationarity",
   "complementarity",
-  "cpu_time",
+  "solve_time",
 ]
 
 # whether a function has an output argument (filled by collect_funcs)

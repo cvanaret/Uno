@@ -166,10 +166,10 @@ void solve_instance(uno_int optimization_sense, uno_int lagrangian_sign_conventi
 	// tests
 	uno_int optimization_status;
 	check_result(uno_get_optimization_status(solver, &optimization_status), "uno_get_optimization_status");
-	assert(optimization_status == UNO_SUCCESS);
+	assert(optimization_status == UNO_OPTIMIZATION_SUCCESS);
 	uno_int iterate_status;
 	check_result(uno_get_solution_status(solver, &iterate_status), "uno_get_solution_status");
-	assert(iterate_status == UNO_FEASIBLE_KKT_POINT);
+	assert(iterate_status == UNO_SOLUTION_FEASIBLE_KKT_POINT);
 	// objective
 	double solution_objective;
 	check_result(uno_get_solution_objective(solver, &solution_objective), "uno_get_solution_objective");

@@ -99,26 +99,26 @@ integer(uno_int), parameter :: UNO_OPTIMIZE_ERROR            = 4
 !---------------------------------------------
 ! Optimization status
 !---------------------------------------------
-integer(uno_int), parameter :: UNO_SUCCESS           = 0
-integer(uno_int), parameter :: UNO_ITERATION_LIMIT   = 1
-integer(uno_int), parameter :: UNO_TIME_LIMIT        = 2
-integer(uno_int), parameter :: UNO_EVALUATION_ERROR  = 3
-integer(uno_int), parameter :: UNO_ALGORITHMIC_ERROR = 4
-integer(uno_int), parameter :: UNO_USER_TERMINATION  = 5
-integer(uno_int), parameter :: UNO_USER_INTERRUPTION = 6
-integer(uno_int), parameter :: UNO_STAGNATION        = 7
+integer(uno_int), parameter :: UNO_OPTIMIZATION_SUCCESS           = 0
+integer(uno_int), parameter :: UNO_OPTIMIZATION_ITERATION_LIMIT   = 1
+integer(uno_int), parameter :: UNO_OPTIMIZATION_TIME_LIMIT        = 2
+integer(uno_int), parameter :: UNO_OPTIMIZATION_EVALUATION_ERROR  = 3
+integer(uno_int), parameter :: UNO_OPTIMIZATION_ALGORITHMIC_ERROR = 4
+integer(uno_int), parameter :: UNO_OPTIMIZATION_USER_TERMINATION  = 5
+integer(uno_int), parameter :: UNO_OPTIMIZATION_USER_INTERRUPTION = 6
+integer(uno_int), parameter :: UNO_OPTIMIZATION_STAGNATION        = 7
 
 !---------------------------------------------
-! Iterate status
+! Solution status
 !---------------------------------------------
-integer(uno_int), parameter :: UNO_NOT_OPTIMAL                 = 0
-integer(uno_int), parameter :: UNO_FEASIBLE_KKT_POINT          = 1
-integer(uno_int), parameter :: UNO_FEASIBLE_FJ_POINT           = 2
-integer(uno_int), parameter :: UNO_INFEASIBLE_STATIONARY_POINT = 3
-integer(uno_int), parameter :: UNO_FEASIBLE_SMALL_STEP         = 4
-integer(uno_int), parameter :: UNO_INFEASIBLE_SMALL_STEP       = 5
-integer(uno_int), parameter :: UNO_DIVERGING_ITERATE           = 6
-integer(uno_int), parameter :: UNO_UNBOUNDED_OBJECTIVE         = 7
+integer(uno_int), parameter :: UNO_SOLUTION_NOT_OPTIMAL                 = 0
+integer(uno_int), parameter :: UNO_SOLUTION_FEASIBLE_KKT_POINT          = 1
+integer(uno_int), parameter :: UNO_SOLUTION_FEASIBLE_FJ_POINT           = 2
+integer(uno_int), parameter :: UNO_SOLUTION_INFEASIBLE_STATIONARY_POINT = 3
+integer(uno_int), parameter :: UNO_SOLUTION_FEASIBLE_SMALL_STEP         = 4
+integer(uno_int), parameter :: UNO_SOLUTION_INFEASIBLE_SMALL_STEP       = 5
+integer(uno_int), parameter :: UNO_SOLUTION_DIVERGING_ITERATE           = 6
+integer(uno_int), parameter :: UNO_SOLUTION_UNBOUNDED_OBJECTIVE         = 7
 
 !---------------------------------------------
 ! Uno version

@@ -81,13 +81,13 @@ namespace {
          EXPECT_EQ(uno_get_solution_stationarity(this->solver, &double_value), expected_status);
          EXPECT_EQ(uno_get_solution_complementarity(this->solver, &double_value), expected_status);
          EXPECT_EQ(uno_get_number_iterations(this->solver, &integer_value), expected_status);
-         EXPECT_EQ(uno_get_cpu_time(this->solver, &double_value), expected_status);
+         EXPECT_EQ(uno_get_solve_time(this->solver, &double_value), expected_status);
          EXPECT_EQ(uno_get_number_objective_evaluations(this->solver, &integer_value), expected_status);
          EXPECT_EQ(uno_get_number_constraint_evaluations(this->solver, &integer_value), expected_status);
          EXPECT_EQ(uno_get_number_objective_gradient_evaluations(this->solver, &integer_value), expected_status);
          EXPECT_EQ(uno_get_number_jacobian_evaluations(this->solver, &integer_value), expected_status);
          EXPECT_EQ(uno_get_number_hessian_evaluations(this->solver, &integer_value), expected_status);
-         EXPECT_EQ(uno_get_number_subproblem_solved_evaluations(this->solver, &integer_value), expected_status);
+         EXPECT_EQ(uno_get_number_subproblems_solved(this->solver, &integer_value), expected_status);
          const char* description{nullptr};
          EXPECT_EQ(uno_get_method_description(this->solver, &description), expected_status);
          if (expected_status != UNO_RESULT_SUCCESS) {
@@ -142,9 +142,9 @@ TEST_F(CAPIResultTests, SolutionValues) {
    uno_int solution_status{-1};
    double objective{};
    EXPECT_EQ(uno_get_optimization_status(this->solver, &optimization_status), UNO_RESULT_SUCCESS);
-   EXPECT_EQ(optimization_status, UNO_SUCCESS);
+   EXPECT_EQ(optimization_status, UNO_OPTIMIZATION_SUCCESS);
    EXPECT_EQ(uno_get_solution_status(this->solver, &solution_status), UNO_RESULT_SUCCESS);
-   EXPECT_EQ(solution_status, UNO_FEASIBLE_KKT_POINT);
+   EXPECT_EQ(solution_status, UNO_SOLUTION_FEASIBLE_KKT_POINT);
    EXPECT_EQ(uno_get_solution_objective(this->solver, &objective), UNO_RESULT_SUCCESS);
    EXPECT_NEAR(objective, 306.5, 1e-6 * 306.5);
 
@@ -172,9 +172,9 @@ TEST_F(CAPIResultTests, SolutionValues) {
    uno_int number_evaluations{};
    EXPECT_EQ(uno_get_number_objective_evaluations(this->solver, &number_evaluations), UNO_RESULT_SUCCESS);
    EXPECT_GT(number_evaluations, 0);
-   double cpu_time{-1.};
-   EXPECT_EQ(uno_get_cpu_time(this->solver, &cpu_time), UNO_RESULT_SUCCESS);
-   EXPECT_GE(cpu_time, 0.);
+   double solve_time{-1.};
+   EXPECT_EQ(uno_get_solve_time(this->solver, &solve_time), UNO_RESULT_SUCCESS);
+   EXPECT_GE(solve_time, 0.);
 }
 
 // tolerances that cannot be reached: Uno stagnates at the solution (zero steps), which is not a success.
@@ -194,8 +194,8 @@ TEST_F(CAPIResultTests, StagnationIsNotSuccess) {
    uno_int solution_status{-1};
    ASSERT_EQ(uno_get_optimization_status(this->solver, &optimization_status), UNO_RESULT_SUCCESS);
    ASSERT_EQ(uno_get_solution_status(this->solver, &solution_status), UNO_RESULT_SUCCESS);
-   EXPECT_TRUE(solution_status == UNO_FEASIBLE_SMALL_STEP || solution_status == UNO_INFEASIBLE_SMALL_STEP) << solution_status;
-   EXPECT_EQ(optimization_status, UNO_STAGNATION);
+   EXPECT_TRUE(solution_status == UNO_SOLUTION_FEASIBLE_SMALL_STEP || solution_status == UNO_SOLUTION_INFEASIBLE_SMALL_STEP) << solution_status;
+   EXPECT_EQ(optimization_status, UNO_OPTIMIZATION_STAGNATION);
    uno_int number_iterations{0};
    ASSERT_EQ(uno_get_number_iterations(this->solver, &number_iterations), UNO_RESULT_SUCCESS);
    EXPECT_LT(number_iterations, 1000);
