@@ -27,6 +27,7 @@ namespace uno {
          if (type != Options::option_types.end()) { // key found
             if (type->second == OptionType::BOOL) { // correct type
                solver.user_options.set_bool(option_name, option_value);
+               solver.invalidate_solve_options();
             }
             else { // incorrect type
                throw py::type_error(option_name + " is not of type bool");
@@ -42,6 +43,7 @@ namespace uno {
          if (type != Options::option_types.end()) { // key found
             if (type->second == OptionType::INTEGER) { // correct type
                solver.user_options.set_integer(option_name, option_value);
+               solver.invalidate_solve_options();
             }
             else { // incorrect type
                throw py::type_error(option_name + " is not of type int");
@@ -57,6 +59,7 @@ namespace uno {
          if (type != Options::option_types.end()) { // key found
             if (type->second == OptionType::DOUBLE) { // correct type
                solver.user_options.set_double(option_name, option_value);
+               solver.invalidate_solve_options();
             }
             else { // incorrect type
                throw py::type_error(option_name + " is not of type double");
@@ -76,6 +79,7 @@ namespace uno {
                }
                else {
                   solver.user_options.set_string(option_name, std::move(option_value));
+                  solver.invalidate_solve_options();
                }
             }
             else { // incorrect type
@@ -86,6 +90,23 @@ namespace uno {
             throw py::key_error(abbreviate(option_name) + " does not exist");
          }
       }, py::arg("option_name"), py::arg("option_value"))
+
+      .def("get_option", [](const UnoSolverWrapper& solver, const std::string& option_name) {
+         if (Options::option_types.find(option_name) == Options::option_types.end()) { // key not found
+            throw py::key_error(abbreviate(option_name) + " does not exist");
+         }
+         return solver.get_option(option_name);
+      }, py::arg("option_name"), R"doc(Return the value of an option, of the type listed by unopy.options(): int, float, bool
+or str (None for an option without a value).
+
+After an optimization, and until an option is set, the value used by the optimization: this includes the values picked
+by the "auto" preset for the model and the options overridden by the solver (e.g. the Hessian model of an LP).
+Otherwise (including during an optimization, e.g. in a callback), the value set by the user, then the value of the
+preset, then the default value.
+
+Example:
+    for option_name, _ in unopy.options():
+        print(option_name, solver.get_option(option_name)))doc")
 
       .def("set_logger_stream", &UnoSolverWrapper::set_logger_stream, py::arg("stream"),
          "Redirects the output of the optimizations of this solver to a stream (an object with a write method). Each "

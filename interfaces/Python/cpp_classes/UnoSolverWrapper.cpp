@@ -3,6 +3,7 @@
 
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
+#include <array>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -74,6 +75,7 @@ namespace uno {
       this->validate_preset(preset);
       this->user_options.set_string("preset", std::move(preset));
       this->refresh_preset_options();
+      this->invalidate_solve_options();
    }
 
    void UnoSolverWrapper::validate_preset(const std::string& preset) {
@@ -89,6 +91,46 @@ namespace uno {
          Presets::set(new_preset_options, preset);
       }
       this->preset_options = std::move(new_preset_options);
+   }
+
+   void UnoSolverWrapper::invalidate_solve_options() {
+      this->options_consistent_with_solve = false;
+      this->solve_options = Options{};
+      this->option_overrides.clear();
+   }
+
+   py::object UnoSolverWrapper::get_option(const std::string& option_name) const {
+      const OptionType type = Options::get_option_type(option_name); // throws OptionNotFound
+      // after an optimization, a (string) option overridden by the solver has the value used by the solver
+      if (this->options_consistent_with_solve) {
+         for (const OptionOverride& option_override: this->option_overrides) {
+            if (option_override.option_name == option_name) {
+               return py::str(option_override.new_value);
+            }
+         }
+      }
+      // after an optimization, the options used by the optimization. Otherwise, the user options, then the preset
+      // options, then the default options
+      const std::array<const Options*, 3> sources = this->options_consistent_with_solve ?
+         std::array<const Options*, 3>{&this->solve_options, nullptr, nullptr} :
+         std::array<const Options*, 3>{&this->user_options, &this->preset_options, &this->default_options};
+      for (const Options* options: sources) {
+         if (options != nullptr && options->contains(option_name)) {
+            switch (type) {
+               case OptionType::INTEGER:
+                  return py::int_(options->get_int(option_name));
+               case OptionType::DOUBLE:
+                  return py::float_(options->get_double(option_name));
+               case OptionType::BOOL:
+                  return py::bool_(options->get_bool(option_name));
+               case OptionType::STRING:
+                  return py::str(options->get_string(option_name));
+            }
+            throw std::logic_error("Unknown option type");
+         }
+      }
+      // an option without a value (no default and not set)
+      return py::none();
    }
 
    void UnoSolverWrapper::check_not_optimizing(const char* action) const {
@@ -119,6 +161,8 @@ namespace uno {
 
    Result UnoSolverWrapper::optimize(const PythonUserModel& user_model) {
       this->check_not_optimizing("optimize");
+      // the options of a previous optimization do not correspond to this optimization (even if it fails)
+      this->invalidate_solve_options();
       // the logger stream and the callbacks cannot be replaced until the end of the optimization
       struct OptimizingFlag {
          bool& optimizing;
@@ -154,6 +198,11 @@ namespace uno {
       UnopyUserCallbacks callbacks{this->notify_acceptable_iterate_callback, this->termination_callback, callback_error};
       Result result = this->uno_solver.solve(model, full_options, callbacks);
       Logger::flush(); // push a partial line (if any) to the Python stream
+      // keep the options used by the optimization, so that get_option can return them (including the values picked by
+      // the "auto" preset and the options overridden by the solver)
+      this->solve_options = std::move(full_options);
+      this->option_overrides = result.option_overrides;
+      this->options_consistent_with_solve = true;
       // an exception raised by a solver callback is raised by optimize
       if (callback_error.has_value()) {
          throw *callback_error;

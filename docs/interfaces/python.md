@@ -141,6 +141,13 @@ option_types = dict(unopy.options())  # option name -> type
 option_types["max_iterations"]        # int
 ```
 
+`get_option` returns the value of an option, of the type listed by `unopy.options()` (`None` for an option without a value). Before an optimization, it is the value set by the user, then the value of the preset, then the default value. After an optimization, and until an option is set, it is the value used by the optimization: this includes the values picked by the `auto` preset for the model and the options overridden by the solver (e.g. `constraint_relaxation_strategy` for an unconstrained model):
+```python
+uno_solver.get_option("max_iterations")  # 2000
+for option_name, _ in unopy.options():
+    print(option_name, uno_solver.get_option(option_name))
+```
+
 Uno accepts a callback that is called on accepted iterates:
 ```python
 uno_solver.set_notify_acceptable_iterate_callback(notify_acceptable_iterate_callback)

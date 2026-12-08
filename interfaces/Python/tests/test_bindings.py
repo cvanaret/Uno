@@ -318,3 +318,86 @@ def test_options_are_listed_with_their_python_types():
 	for name, option_type in options:
 		if option_type in defaults:
 			solver.set_option(name, defaults[option_type])
+
+
+def test_get_option_returns_the_default_preset_and_user_values(solver):
+	# every option can be read; its value has the type listed by unopy.options(), or is None if the option has no value
+	for name, option_type in unopy.options():
+		value = solver.get_option(name)
+		assert value is None or type(value) is option_type, name
+	# default value
+	assert solver.get_option("max_iterations") == 2000
+	assert solver.get_option("preset") == "auto"
+	# the "auto" preset picks the ingredients only when the model is known
+	assert solver.get_option("globalization_strategy") is None
+	# preset value
+	solver.set_preset("ipopt")
+	assert solver.get_option("preset") == "ipopt"
+	assert solver.get_option("globalization_strategy") == "waechter_filter_method"
+	# user value (takes precedence over the preset)
+	solver.set_option("globalization_strategy", "funnel_method")
+	solver.set_option("max_iterations", 50)
+	solver.set_option("primal_tolerance", 1e-6)
+	solver.set_option("print_solution", True)
+	assert solver.get_option("globalization_strategy") == "funnel_method"
+	assert solver.get_option("max_iterations") == 50
+	assert solver.get_option("primal_tolerance") == 1e-6
+	assert solver.get_option("print_solution") is True
+	# the solver is unchanged by reading an option
+	assert solver.get_option("max_iterations") == 50
+
+
+def test_get_option_unknown_option(solver):
+	with pytest.raises(KeyError):
+		solver.get_option("max_iteration")
+
+
+def test_get_option_returns_the_values_picked_by_the_auto_preset(solver):
+	assert solver.get_option("preset") == "auto"
+	assert solver.get_option("hessian_model") is None
+	result = solver.optimize(hs015())
+	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
+	# after the optimization, the values picked for the model
+	assert solver.get_option("preset") == "auto"
+	assert isinstance(solver.get_option("globalization_strategy"), str)
+	assert isinstance(solver.get_option("hessian_model"), str)
+	# the user options are still the ones used by the optimization
+	assert solver.get_option("logger") == "SILENT"
+	# setting an option discards the values of the optimization: the "auto" preset is undecided again
+	solver.set_option("max_iterations", 100)
+	assert solver.get_option("max_iterations") == 100
+	assert solver.get_option("hessian_model") is None
+
+
+def test_get_option_returns_the_options_overridden_by_the_solver(ipopt):
+	assert ipopt.get_option("constraint_relaxation_strategy") == "feasibility_restoration"
+	# hs001 is unconstrained: the solver uses no relaxation
+	result = ipopt.optimize(hs001())
+	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
+	assert ipopt.get_option("constraint_relaxation_strategy") == "no_relaxation"
+	# setting a preset discards the values of the optimization
+	ipopt.set_preset("ipopt")
+	assert ipopt.get_option("constraint_relaxation_strategy") == "feasibility_restoration"
+	# a constrained model after an unconstrained one: the override of the previous optimization does not leak
+	ipopt.optimize(hs001())
+	assert ipopt.get_option("constraint_relaxation_strategy") == "no_relaxation"
+	result = ipopt.optimize(hs015())
+	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
+	assert ipopt.get_option("constraint_relaxation_strategy") == "feasibility_restoration"
+
+
+def test_get_option_during_the_optimization(ipopt):
+	# during an optimization, the options of the previous optimization are discarded: the value set by the user, then the
+	# value of the preset, then the default value
+	ipopt.optimize(hs001())
+	assert ipopt.get_option("constraint_relaxation_strategy") == "no_relaxation"
+	values = []
+
+	def termination(*arguments):
+		values.append(ipopt.get_option("constraint_relaxation_strategy"))
+		return False
+
+	ipopt.set_termination_callback(termination)
+	ipopt.optimize(hs001())
+	assert values and all(value == "feasibility_restoration" for value in values)
+	assert ipopt.get_option("constraint_relaxation_strategy") == "no_relaxation"
