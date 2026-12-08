@@ -78,6 +78,7 @@ or (for an unconstrained model):
 model = uno_create_unconstrained_model(problem_type, number_variables, &
                                        base_indexing)
 ```
+where `problem_type` is the integer constant `UNO_PROBLEM_LINEAR`, `UNO_PROBLEM_QUADRATIC` or `UNO_PROBLEM_NONLINEAR`.
 Bounds whose magnitude is at least `UNO_INFINITY` (1e20) are infinite.
 
 The following optional elements can be added or set to the model separately:
@@ -162,6 +163,7 @@ status = uno_set_lagrangian_hessian(model, number_hessian_nonzeros, &
                                      hessian_row_indices, hessian_column_indices, &
                                      lagrangian_hessian)
 ```
+where `hessian_triangular_part` is the integer constant `UNO_LOWER_TRIANGLE` or `UNO_UPPER_TRIANGLE`.
 
 * a Jacobian operator:
 

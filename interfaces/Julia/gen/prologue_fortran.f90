@@ -19,9 +19,9 @@ integer(uno_int), parameter :: UNO_MULTIPLIER_NEGATIVE = -1
 !---------------------------------------------
 ! Problem type
 !---------------------------------------------
-character(len=2), parameter :: UNO_PROBLEM_LINEAR    = "LP"
-character(len=2), parameter :: UNO_PROBLEM_QUADRATIC = "QP"
-character(len=3), parameter :: UNO_PROBLEM_NONLINEAR = "NLP"
+integer(uno_int), parameter :: UNO_PROBLEM_LINEAR    = 0
+integer(uno_int), parameter :: UNO_PROBLEM_QUADRATIC = 1
+integer(uno_int), parameter :: UNO_PROBLEM_NONLINEAR = 2
 
 !---------------------------------------------
 ! Base indexing style
@@ -32,8 +32,8 @@ integer(uno_int), parameter :: UNO_ONE_BASED_INDEXING  = 1
 !---------------------------------------------
 ! Triangular part
 !---------------------------------------------
-character(c_char), parameter :: UNO_LOWER_TRIANGLE = 'L'
-character(c_char), parameter :: UNO_UPPER_TRIANGLE = 'U'
+integer(uno_int), parameter :: UNO_LOWER_TRIANGLE = iachar('L')
+integer(uno_int), parameter :: UNO_UPPER_TRIANGLE = iachar('U')
 
 !---------------------------------------------
 ! Maximum number of characters of a string passed to or returned by Uno

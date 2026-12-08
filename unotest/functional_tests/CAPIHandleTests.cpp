@@ -9,8 +9,8 @@
 #include "../../interfaces/C/Uno_C_API.h"
 
 // the constructors return typed handles
-static_assert(std::is_same_v<decltype(uno_create_model(nullptr, 0, nullptr, nullptr, 0)), uno_model*>);
-static_assert(std::is_same_v<decltype(uno_create_unconstrained_model(nullptr, 0, 0)), uno_model*>);
+static_assert(std::is_same_v<decltype(uno_create_model(0, 0, nullptr, nullptr, 0)), uno_model*>);
+static_assert(std::is_same_v<decltype(uno_create_unconstrained_model(0, 0, 0)), uno_model*>);
 static_assert(std::is_same_v<decltype(uno_create_solver()), uno_solver*>);
 
 // the model and the solver cannot be swapped

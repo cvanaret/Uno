@@ -67,8 +67,8 @@
     CHARACTER ( LEN = 200 ) :: method_name
     CHARACTER ( : ), ALLOCATABLE :: method_description
     CHARACTER ( LEN = * ), PARAMETER :: options_file_name = "uno.opt"
-    CHARACTER ( LEN = * ), PARAMETER :: problem_type = UNO_PROBLEM_NONLINEAR
-    CHARACTER ( LEN = 1 ), PARAMETER ::                                        &
+    INTEGER ( KIND = uno_int ), PARAMETER :: problem_type = UNO_PROBLEM_NONLINEAR
+    INTEGER ( KIND = uno_int ), PARAMETER ::                                   &
       hessian_triangular_part = UNO_UPPER_TRIANGLE
     CHARACTER ( LEN = 17 ), DIMENSION( 0 : 7 ), PARAMETER :: OPT_STAT =        &
       [ 'Success          ', 'Iteration limit  ', 'Time limit       ',         &

@@ -217,6 +217,14 @@ function uno_set_initial_dual_iterate_component(model::Model, index::Int, initia
   return
 end
 
+# the problem type of the C API: "LP" for linear problem, "QP" for quadratic problem, "NLP" for nonlinear problem
+function _uno_problem_type(problem_type::AbstractString)
+  problem_type == "LP" && return UNO_PROBLEM_LINEAR
+  problem_type == "QP" && return UNO_PROBLEM_QUADRATIC
+  problem_type == "NLP" && return UNO_PROBLEM_NONLINEAR
+  throw(ArgumentError("The problem type must be \"LP\", \"QP\" or \"NLP\" (got \"$problem_type\")."))
+end
+
 function uno_model(
   problem_type::String,
   minimize::Bool,
@@ -258,12 +266,11 @@ function uno_model(
     throw(ArgumentError("The model name has more than $UNO_MAX_STRING_LENGTH characters."))
   occursin('\0', name) && throw(ArgumentError("The model name contains a null character."))
 
-  # "LP" for linear problem, "QP" for quadratic problem, "NLP" for nonlinear problem
-  @assert problem_type == "LP" || problem_type == "QP" || problem_type == "NLP"
-  optimization_sense = minimize ? Cint(1) : Cint(-1)
+  c_problem_type = _uno_problem_type(problem_type)
+  optimization_sense = minimize ? UNO_MINIMIZE : UNO_MAXIMIZE
 
-  base_indexing = Cint(1)  # Fortran-style indexing
-  c_model = uno_create_model(problem_type, Cint(nvar), lvar, uvar, base_indexing)
+  base_indexing = UNO_ONE_BASED_INDEXING  # Fortran-style indexing
+  c_model = uno_create_model(c_problem_type, Cint(nvar), lvar, uvar, base_indexing)
   (c_model == C_NULL) && error("Failed to construct Uno model for some unknown reason.")
   isempty(name) || uno_set_model_name(c_model, name)
   model = Model(c_model, nvar, ncon, eval_objective, eval_constraints, eval_gradient,
@@ -280,7 +287,7 @@ function uno_model(
 
   if !isnothing(eval_hessian)
     eval_hessian_c = @cfunction(uno_lagrangian_hessian, Cint, (Cint, Cint, Cint, Ptr{Float64}, Bool, Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}))
-    flag = uno_set_lagrangian_hessian(c_model, Cint(nnzh), hessian_triangle, hrows, hcols, eval_hessian_c)
+    flag = uno_set_lagrangian_hessian(c_model, Cint(nnzh), Cint(hessian_triangle), hrows, hcols, eval_hessian_c)
     flag == UNO_MODEL_SUCCESS || error("Failed to set Lagrangian Hessian via uno_set_lagrangian_hessian.")
   end
 

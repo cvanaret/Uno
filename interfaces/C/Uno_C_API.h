@@ -34,10 +34,12 @@ extern "C" {
       UNO_MULTIPLIER_NEGATIVE = -1,
    };
 
-   // Problem type: "LP" = Linear Problem, "QP" = Quadratic Problem, "NLP" = Nonlinear Problem
-   static const char UNO_PROBLEM_LINEAR[]    = "LP";
-   static const char UNO_PROBLEM_QUADRATIC[] = "QP";
-   static const char UNO_PROBLEM_NONLINEAR[] = "NLP";
+   // Problem type: linear, quadratic or nonlinear problem
+   enum uno_problem_type {
+      UNO_PROBLEM_LINEAR = 0,
+      UNO_PROBLEM_QUADRATIC = 1,
+      UNO_PROBLEM_NONLINEAR = 2,
+   };
 
    // Base indexing style: 0-based (C) or 1-based (Fortran)
    enum uno_base_indexing {
@@ -45,7 +47,7 @@ extern "C" {
       UNO_ONE_BASED_INDEXING = 1,
    };
 
-   // Triangular part: 'L' = lower, 'U' = upper
+   // Triangular part: 'L' = lower, 'U' = upper (the character codes, passed as uno_int)
    enum uno_triangular_part {
       UNO_LOWER_TRIANGLE = 'L',
       UNO_UPPER_TRIANGLE = 'U',
@@ -280,14 +282,14 @@ extern "C" {
    // number of variables, two arrays of lower and upper bounds of size "number_variables" (NULL means -inf for the lower
    // bounds, +inf for the upper bounds), and the vector indexing (0 for C-style indexing, 1 for Fortran-style indexing).
    // bounds (of variables and constraints) whose magnitude is at least UNO_INFINITY (1e20) are infinite.
-   uno_model* uno_create_model(const char* problem_type, uno_int number_variables, const double* variables_lower_bounds,
+   uno_model* uno_create_model(uno_int problem_type, uno_int number_variables, const double* variables_lower_bounds,
       const double* variables_upper_bounds, uno_int base_indexing) UNO_NOEXCEPT;
 
    // creates an unconstrained optimization model that can be solved by Uno.
    // initially, the model contains "number_variables" variables, no bounds, no objective function, and no constraints.
    // takes as inputs the type of problem (UNO_PROBLEM_LINEAR, UNO_PROBLEM_QUADRATIC, or UNO_PROBLEM_NONLINEAR), the
    // number of variables, and the vector indexing (0 for C-style indexing, 1 for Fortran-style indexing).
-   uno_model* uno_create_unconstrained_model(const char* problem_type, uno_int number_variables, uno_int base_indexing) UNO_NOEXCEPT;
+   uno_model* uno_create_unconstrained_model(uno_int problem_type, uno_int number_variables, uno_int base_indexing) UNO_NOEXCEPT;
 
    // [optional]
    // sets the name of a given model (used e.g. in logs and KKT system dumps).
@@ -377,12 +379,12 @@ extern "C" {
    // [optional]
    // sets the Lagrangian Hessian of a given model.
    // /!\ since the Lagrangian Hessian is symmetric, we ask for either the lower or the triangular part of the matrix.
-   // takes as inputs the number of nonzero elements of the Lagrangian Hessian, a character that specifies whether the
-   // lower ('L') or upper ('U') triangular part is provided, two arrays of row and column indices for the Hessian in
-   // COOrdinate format, and a function pointer of the Hessian.
+   // takes as inputs the number of nonzero elements of the Lagrangian Hessian, UNO_LOWER_TRIANGLE ('L') or
+   // UNO_UPPER_TRIANGLE ('U') depending on which triangular part is provided, two arrays of row and column indices for
+   // the Hessian in COOrdinate format, and a function pointer of the Hessian.
    // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT,
    // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
-   uno_int uno_set_lagrangian_hessian(uno_model* model, uno_int number_hessian_nonzeros, char hessian_triangular_part,
+   uno_int uno_set_lagrangian_hessian(uno_model* model, uno_int number_hessian_nonzeros, uno_int hessian_triangular_part,
       const uno_int* hessian_row_indices, const uno_int* hessian_column_indices, uno_lagrangian_hessian_callback lagrangian_hessian) UNO_NOEXCEPT;
 
    // [optional]

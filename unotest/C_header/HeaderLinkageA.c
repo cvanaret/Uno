@@ -10,5 +10,5 @@
 typedef char uno_string_buffer[UNO_MAX_STRING_LENGTH + 1];
 
 uno_int uno_header_linkage_a(void) {
-   return UNO_MINIMIZE + UNO_ONE_BASED_INDEXING + UNO_VERSION_MAJOR + (uno_int)(UNO_PROBLEM_NONLINEAR[0] == 'N');
+   return UNO_MINIMIZE + UNO_ONE_BASED_INDEXING + UNO_VERSION_MAJOR + UNO_PROBLEM_NONLINEAR;
 }

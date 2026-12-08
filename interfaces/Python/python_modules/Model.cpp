@@ -6,20 +6,38 @@
 #include <pybind11/stl.h>
 #include <utility>
 #include <stdexcept>
+#include <string>
 #include "../unopy.hpp"
+#include "optimization/ProblemType.hpp"
 #include "options/Options.hpp"
 #include "tools/Infinity.hpp"
 
 namespace py = pybind11;
 
 namespace uno {
+   namespace {
+      // the Python interface describes the problem type by a string: "LP" (linear), "QP" (quadratic) or "NLP" (nonlinear)
+      ProblemType problem_type_from_string(const std::string& problem_type) {
+         if (problem_type == "LP") {
+            return ProblemType::LINEAR;
+         }
+         else if (problem_type == "QP") {
+            return ProblemType::QUADRATIC;
+         }
+         else if (problem_type == "NLP") {
+            return ProblemType::NONLINEAR;
+         }
+         throw std::invalid_argument("Please specify a valid problem type: \"LP\", \"QP\" or \"NLP\".");
+      }
+   } // namespace
+
    void define_Model(py::module& module) {
       py::class_<PythonUserModel>(module, "Model")
       // constructor with bounds
       // https://stackoverflow.com/a/62310838/16037994
       .def(py::init<>([](const std::string& problem_type, uno_int number_variables, ArrayLike<double> variables_lower_bounds,
             ArrayLike<double> variables_upper_bounds, uno_int base_indexing) {
-         PythonUserModel model(problem_type.data(), number_variables, base_indexing);
+         PythonUserModel model(problem_type_from_string(problem_type), number_variables, base_indexing);
          const size_t unsigned_number_variables = static_cast<size_t>(number_variables);
          model.variables_lower_bounds = to_vector(variables_lower_bounds, unsigned_number_variables, "variables_lower_bounds");
          model.variables_upper_bounds = to_vector(variables_upper_bounds, unsigned_number_variables, "variables_upper_bounds");
@@ -29,7 +47,7 @@ namespace uno {
 
       // constructor without bounds
       .def(py::init<>([](const std::string& problem_type, uno_int number_variables, uno_int base_indexing) {
-         PythonUserModel model(problem_type.data(), number_variables, base_indexing);
+         PythonUserModel model(problem_type_from_string(problem_type), number_variables, base_indexing);
          const size_t unsigned_number_variables = static_cast<size_t>(number_variables);
          model.variables_lower_bounds.resize(unsigned_number_variables, -Inf);
          model.variables_upper_bounds.resize(unsigned_number_variables, Inf);
