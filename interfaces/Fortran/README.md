@@ -78,6 +78,7 @@ or (for an unconstrained model):
 model = uno_create_unconstrained_model(problem_type, number_variables, &
                                        base_indexing)
 ```
+Bounds whose magnitude is at least `UNO_INFINITY` (1e20) are infinite.
 
 The following optional elements can be added or set to the model separately:
 * a name for the model (used in Uno's logs and outputs):

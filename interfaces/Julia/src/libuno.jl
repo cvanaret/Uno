@@ -19,6 +19,8 @@ const UNO_UPPER_TRIANGLE = Cchar('U')
 
 const UNO_MAX_STRING_LENGTH = Cint(4095)
 
+const UNO_INFINITY = 1.0e20
+
 const UNO_OPTION_TYPE_INTEGER = Cint(0)
 const UNO_OPTION_TYPE_DOUBLE = Cint(1)
 const UNO_OPTION_TYPE_BOOL = Cint(2)
