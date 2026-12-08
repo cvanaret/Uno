@@ -162,9 +162,18 @@ extern "C" {
    typedef struct uno_model uno_model;
    typedef struct uno_solver uno_solver;
 
-   // The evaluation callbacks receive a flag "new_x" right after "x": it is true if "x" differs from the point of the
-   // previous evaluation (of any function, during the current optimization), and false otherwise. When "new_x" is
-   // false, the quantities that depend only on "x" (e.g. computed by a previous callback) can be reused.
+   // The evaluation callbacks receive a flag "new_x" right after "x", with the same meaning as in Ipopt:
+   // - "new_x" is false if the previous evaluation, by any of the evaluation callbacks, was at the same "x" (all the
+   //   components are equal), and true otherwise. It is true at the first evaluation of each call to uno_optimize.
+   // - it allows callbacks to share computations that depend only on "x" (e.g. a simulation, or subexpressions common
+   //   to several functions): when "new_x" is true, the quantities stored by the callbacks are no longer valid; when
+   //   "new_x" is false, those computed at "x" can be reused. The order in which the callbacks are called is not
+   //   specified: "new_x" being false does not mean that a given quantity (e.g. the Jacobian) was computed at "x".
+   //   A robust pattern is to mark all stored quantities invalid when "new_x" is true, and to mark each one valid
+   //   once it is computed successfully (the point is recorded even if the previous evaluation failed).
+   // - "new_x" says nothing about the other inputs (the objective multiplier, the multipliers, or the vector of the
+   //   operators), which may change while "x" does not.
+   // "x" is owned by Uno and is valid only during the call: copy it if needed.
 
    // - takes as inputs a vector "x" of size "number_variables", the flag "new_x" and an object "user_data", and
    // stores the objective value of "x" in "objective_value".
