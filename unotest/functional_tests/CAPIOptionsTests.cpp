@@ -29,7 +29,7 @@ static_assert(noexcept(uno_set_solver_integer_option(nullptr, nullptr, 0)));
 static_assert(noexcept(uno_set_solver_double_option(nullptr, nullptr, 0.)));
 static_assert(noexcept(uno_set_solver_bool_option(nullptr, nullptr, false)));
 static_assert(noexcept(uno_set_solver_string_option(nullptr, nullptr, nullptr)));
-static_assert(noexcept(uno_get_solver_option_type(nullptr, nullptr)));
+static_assert(noexcept(uno_get_option_type(nullptr, nullptr)));
 static_assert(noexcept(uno_load_solver_option_file(nullptr, nullptr)));
 static_assert(noexcept(uno_set_solver_preset(nullptr, nullptr)));
 static_assert(noexcept(uno_get_number_options()));
@@ -46,7 +46,7 @@ namespace {
    class CAPIOptionsTests: public ::testing::Test {
    protected:
       void SetUp() override {
-         this->solver = uno_create_solver();
+         this->solver = new_solver();
          ASSERT_NE(this->solver, nullptr);
       }
 
@@ -184,11 +184,13 @@ TEST_F(CAPIOptionsTests, StringsHaveABoundedLength) {
    const char* string_value{nullptr};
    EXPECT_EQ(uno_get_solver_string_option(this->solver, too_long.c_str(), &string_value), UNO_OPTIONS_NOT_FOUND);
    EXPECT_EQ(string_value, nullptr);
-   EXPECT_EQ(uno_get_solver_option_type(this->solver, too_long.c_str()), UNO_OPTION_TYPE_NOT_FOUND);
+   uno_int type{-2};
+   EXPECT_EQ(uno_get_option_type(too_long.c_str(), &type), UNO_OPTIONS_NOT_FOUND);
+   EXPECT_EQ(type, -2);
 }
 
 TEST(CAPIStrings, ModelNameHasABoundedLength) {
-   uno_model* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 1, UNO_ZERO_BASED_INDEXING);
+   uno_model* model = new_unconstrained_model(UNO_PROBLEM_NONLINEAR, 1, UNO_ZERO_BASED_INDEXING);
    ASSERT_NE(model, nullptr);
    const std::string longest(Options::max_string_length, 'a');
    const std::string too_long(Options::max_string_length + 1, 'a');
@@ -216,25 +218,36 @@ TEST_F(CAPIOptionsTests, UnterminatedStringsAreNotReadPastTheMaximumLength) {
    EXPECT_EQ(uno_set_solver_string_option(this->solver, string, "INFO"), UNO_OPTIONS_NOT_FOUND);
    EXPECT_EQ(uno_set_solver_preset(this->solver, string), UNO_OPTIONS_INVALID_VALUE);
    EXPECT_EQ(uno_load_solver_option_file(this->solver, string), UNO_OPTIONS_INVALID_FILE);
-   EXPECT_EQ(uno_get_solver_option_type(this->solver, string), UNO_OPTION_TYPE_NOT_FOUND);
+   uno_int type{};
+   EXPECT_EQ(uno_get_option_type(string, &type), UNO_OPTIONS_NOT_FOUND);
    bool value{};
    EXPECT_EQ(uno_get_solver_bool_option(this->solver, string, &value), UNO_OPTIONS_NOT_FOUND);
-   uno_model* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 1, UNO_ZERO_BASED_INDEXING);
+   uno_model* model = new_unconstrained_model(UNO_PROBLEM_NONLINEAR, 1, UNO_ZERO_BASED_INDEXING);
    EXPECT_EQ(uno_set_model_name(model, string), UNO_MODEL_INVALID_VALUE);
    uno_destroy_model(model);
    munmap(memory, number_pages * page_size);
 }
 #endif
 
-TEST_F(CAPIOptionsTests, OptionTypes) {
-   EXPECT_EQ(uno_get_solver_option_type(this->solver, "max_iterations"), UNO_OPTION_TYPE_INTEGER);
-   EXPECT_EQ(uno_get_solver_option_type(this->solver, "primal_tolerance"), UNO_OPTION_TYPE_DOUBLE);
-   EXPECT_EQ(uno_get_solver_option_type(this->solver, "print_solution"), UNO_OPTION_TYPE_BOOL);
-   EXPECT_EQ(uno_get_solver_option_type(this->solver, "logger"), UNO_OPTION_TYPE_STRING);
-   EXPECT_EQ(uno_get_solver_option_type(this->solver, "loger"), UNO_OPTION_TYPE_NOT_FOUND);
-   EXPECT_EQ(uno_get_solver_option_type(this->solver, nullptr), UNO_OPTION_TYPE_NOT_FOUND);
-   // used to return false, that is UNO_OPTION_TYPE_INTEGER
-   EXPECT_EQ(uno_get_solver_option_type(nullptr, "logger"), UNO_OPTION_TYPE_NOT_FOUND);
+namespace {
+   // the type of an option, or -2 if uno_get_option_type failed
+   uno_int option_type(const char* option_name, uno_int expected_status = UNO_OPTIONS_SUCCESS) {
+      uno_int type{-2};
+      EXPECT_EQ(uno_get_option_type(option_name, &type), expected_status) << (option_name ? option_name : "null");
+      return type;
+   }
+} // namespace
+
+// the option types do not depend on the solver
+TEST(CAPIOptions, OptionTypes) {
+   EXPECT_EQ(option_type("max_iterations"), UNO_OPTION_TYPE_INTEGER);
+   EXPECT_EQ(option_type("primal_tolerance"), UNO_OPTION_TYPE_DOUBLE);
+   EXPECT_EQ(option_type("print_solution"), UNO_OPTION_TYPE_BOOL);
+   EXPECT_EQ(option_type("logger"), UNO_OPTION_TYPE_STRING);
+   // the type is written only upon success
+   EXPECT_EQ(option_type("loger", UNO_OPTIONS_NOT_FOUND), -2);
+   EXPECT_EQ(option_type(nullptr, UNO_OPTIONS_INVALID_ARGUMENT), -2);
+   EXPECT_EQ(uno_get_option_type("logger", nullptr), UNO_OPTIONS_INVALID_ARGUMENT);
 }
 
 TEST_F(CAPIOptionsTests, OptionFileIsLoaded) {
@@ -279,7 +292,7 @@ TEST_F(CAPIOptionsTests, GetOptionVisitsAllOptionsSortedByName) {
       uno_int type = UNO_OPTION_TYPE_NOT_FOUND;
       ASSERT_EQ(uno_get_option(index, &name, &type), UNO_OPTIONS_SUCCESS) << index;
       ASSERT_NE(name, nullptr);
-      EXPECT_EQ(type, uno_get_solver_option_type(this->solver, name)) << name;
+      EXPECT_EQ(type, option_type(name)) << name;
       // sorted by name, without duplicates
       EXPECT_LT(previous_name, std::string(name)) << index;
       previous_name = name;
@@ -430,7 +443,7 @@ TEST_F(CAPIOptionsTests, StringOverriddenBySolverIsReportedAfterTheSolve) {
       GTEST_SKIP() << "no subproblem solver available";
    }
    // without a Hessian, the solver falls back to L-BFGS
-   uno_model* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, number_variables, UNO_ZERO_BASED_INDEXING);
+   uno_model* model = new_unconstrained_model(UNO_PROBLEM_NONLINEAR, number_variables, UNO_ZERO_BASED_INDEXING);
    double constraints_lower_bounds[] = {1., 0.};
    double constraints_upper_bounds[] = {Inf, Inf};
    uno_int jacobian_row_indices[] = {0, 1, 0, 1};
@@ -458,7 +471,7 @@ TEST(CAPIOptimize, AutoPresetValuesCanBeReadAfterTheSolve) {
    if (available_preset() == nullptr) {
       GTEST_SKIP() << "no subproblem solver available";
    }
-   uno_solver* solver = uno_create_solver();
+   uno_solver* solver = new_solver();
    uno_model* model = create_hs015_model();
    ASSERT_EQ(uno_set_solver_string_option(solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);
    ASSERT_EQ(uno_set_solver_integer_option(solver, "max_iterations", 123), UNO_OPTIONS_SUCCESS);
@@ -538,7 +551,7 @@ TEST(CAPIOptimize, OptionsModifiedDuringTheSolveAreReportedAfterTheSolve) {
    if (available_preset() == nullptr) {
       GTEST_SKIP() << "no subproblem solver available";
    }
-   uno_solver* solver = uno_create_solver();
+   uno_solver* solver = new_solver();
    uno_model* model = create_hs015_model();
    ASSERT_EQ(uno_set_solver_string_option(solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);
    OptionModifyingState state{solver, 0};
@@ -569,7 +582,7 @@ TEST(CAPIOptimize, OverrideOfAnOptionWithoutValueIsReportedAfterTheSolve) {
       GTEST_SKIP() << "no subproblem solver available";
    }
    // hs015 without a Hessian: the solver falls back to L-BFGS
-   uno_model* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, number_variables, UNO_ZERO_BASED_INDEXING);
+   uno_model* model = new_unconstrained_model(UNO_PROBLEM_NONLINEAR, number_variables, UNO_ZERO_BASED_INDEXING);
    double constraints_lower_bounds[] = {1., 0.};
    double constraints_upper_bounds[] = {Inf, Inf};
    uno_int jacobian_row_indices[] = {0, 1, 0, 1};
@@ -580,7 +593,7 @@ TEST(CAPIOptimize, OverrideOfAnOptionWithoutValueIsReportedAfterTheSolve) {
       constraints_upper_bounds, 4, jacobian_row_indices, jacobian_column_indices, jacobian);
    uno_set_variable_upper_bound(model, 0, 0.5);
    uno_set_initial_primal_iterate(model, x0);
-   uno_solver* solver = uno_create_solver();
+   uno_solver* solver = new_solver();
    ASSERT_EQ(uno_set_solver_string_option(solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);
    const char* value{nullptr};
    ASSERT_EQ(uno_get_solver_string_option(solver, "hessian_model", &value), UNO_OPTIONS_NOT_SET);
@@ -592,7 +605,7 @@ TEST(CAPIOptimize, OverrideOfAnOptionWithoutValueIsReportedAfterTheSolve) {
 }
 
 TEST(CAPIOptimize, NullArgumentsAreRejected) {
-   uno_solver* solver = uno_create_solver();
+   uno_solver* solver = new_solver();
    uno_model* model = create_hs015_model();
    EXPECT_EQ(uno_optimize(nullptr, model), UNO_OPTIMIZE_INVALID_ARGUMENT);
    EXPECT_EQ(uno_optimize(solver, nullptr), UNO_OPTIMIZE_INVALID_ARGUMENT);
@@ -602,8 +615,8 @@ TEST(CAPIOptimize, NullArgumentsAreRejected) {
 }
 
 TEST(CAPIOptimize, ModelWithoutObjectiveAndConstraintsIsRejected) {
-   uno_solver* solver = uno_create_solver();
-   uno_model* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING);
+   uno_solver* solver = new_solver();
+   uno_model* model = new_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING);
    EXPECT_EQ(uno_optimize(solver, model), UNO_OPTIMIZE_INVALID_MODEL);
    uno_destroy_model(model);
    uno_destroy_solver(solver);
@@ -614,7 +627,7 @@ TEST(CAPIOptimize, AutoPresetWithoutSubproblemSolverIsRejected) {
    if (available_preset() != nullptr) {
       GTEST_SKIP() << "a subproblem solver is available";
    }
-   uno_solver* solver = uno_create_solver();
+   uno_solver* solver = new_solver();
    uno_model* model = create_hs015_model();
    ASSERT_EQ(uno_set_solver_string_option(solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);
    EXPECT_EQ(uno_optimize(solver, model), UNO_OPTIMIZE_INVALID_OPTIONS);
@@ -640,7 +653,7 @@ TEST(CAPIOptimize, UnavailableLinearSolverIsReportedByTheOptimizationStatus) {
    if (unavailable_solver == nullptr) {
       GTEST_SKIP() << "all the linear solvers are available";
    }
-   uno_solver* solver = uno_create_solver();
+   uno_solver* solver = new_solver();
    uno_model* model = create_hs015_model();
    ASSERT_EQ(uno_set_solver_string_option(solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);
    ASSERT_EQ(uno_set_solver_preset(solver, "ipopt"), UNO_OPTIONS_SUCCESS);
@@ -658,7 +671,7 @@ TEST(CAPIOptimize, SolveAfterRejectedOption) {
    if (available_preset() == nullptr) {
       GTEST_SKIP() << "no subproblem solver available";
    }
-   uno_solver* solver = uno_create_solver();
+   uno_solver* solver = new_solver();
    uno_model* model = create_hs015_model();
    ASSERT_EQ(uno_set_solver_preset(solver, available_preset()), UNO_OPTIONS_SUCCESS);
    ASSERT_EQ(uno_set_solver_string_option(solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);

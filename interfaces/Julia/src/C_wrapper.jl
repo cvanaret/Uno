@@ -270,8 +270,10 @@ function uno_model(
   optimization_sense = minimize ? UNO_MINIMIZE : UNO_MAXIMIZE
 
   base_indexing = UNO_ONE_BASED_INDEXING  # Fortran-style indexing
-  c_model = uno_create_model(c_problem_type, Cint(nvar), lvar, uvar, base_indexing)
-  (c_model == C_NULL) && error("Failed to construct Uno model for some unknown reason.")
+  c_model_ref = Ref{Ptr{Cvoid}}(C_NULL)
+  status = uno_create_model(c_problem_type, Cint(nvar), lvar, uvar, base_indexing, c_model_ref)
+  status == UNO_MODEL_SUCCESS || error("Failed to construct the Uno model (status $status).")
+  c_model = c_model_ref[]
   isempty(name) || uno_set_model_name(c_model, name)
   model = Model(c_model, nvar, ncon, eval_objective, eval_constraints, eval_gradient,
                 eval_jacobian, eval_hessian, eval_Jv, eval_Jtv, eval_Hv, user_model)
@@ -462,7 +464,11 @@ Return the value of an option of any type, or `nothing` if the option has no val
 if the option does not exist.
 """
 function uno_get_solver_option(solver::Solver, option_name::String)
-  type = GC.@preserve solver uno_get_solver_option_type(solver.c_solver, option_name)
+  type_ref = Ref{Cint}(UNO_OPTION_TYPE_NOT_FOUND)
+  status = uno_get_option_type(option_name, type_ref)
+  status == UNO_OPTIONS_SUCCESS ||
+    error("Unable to get the option `\"$option_name\"`: $(uno_options_status_message(status)).")
+  type = type_ref[]
   type == UNO_OPTION_TYPE_INTEGER && return uno_get_solver_integer_option(solver, option_name)
   type == UNO_OPTION_TYPE_DOUBLE && return uno_get_solver_double_option(solver, option_name)
   type == UNO_OPTION_TYPE_BOOL && return uno_get_solver_bool_option(solver, option_name)
@@ -652,8 +658,10 @@ end
 _uno_abbreviate(s::AbstractString) = ncodeunits(s) <= 64 ? s : string(first(s, 64), "... (", ncodeunits(s), " bytes)")
 
 function uno_solver(; kwargs...)
-  c_solver = uno_create_solver()
-  (c_solver == C_NULL) && error("Failed to construct Uno solver for some unknown reason.")
+  c_solver_ref = Ref{Ptr{Cvoid}}(C_NULL)
+  status = uno_create_solver(c_solver_ref)
+  status == UNO_SOLVER_SUCCESS || error("Failed to construct the Uno solver (status $status).")
+  c_solver = c_solver_ref[]
   solver = Solver(c_solver)
   # register the finalizer first: the solver is destroyed even if an option is rejected
   finalizer(uno_destroy_solver, solver)

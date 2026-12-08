@@ -209,7 +209,8 @@
 
 !  model creation
 
-    model = uno_create_model( problem_type, n_c, X_l, X_u, base_indexing )
+    uno_status                                                                 &
+      = uno_create_model( problem_type, n_c, X_l, X_u, base_indexing, model )
 
     uno_status = uno_set_objective(model, optimization_sense, objective, gradient)
     uno_status                                                                 &
@@ -224,7 +225,7 @@
 
 !  solver creation
 
-    solver = uno_create_solver( )
+    uno_status = uno_create_solver( solver )
 
 !  load option file
 

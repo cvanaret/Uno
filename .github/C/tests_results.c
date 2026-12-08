@@ -68,11 +68,16 @@ static void check_not_available(const uno_solver* solver) {
 
 int main(void) {
    // invalid models
-   CHECK(uno_create_unconstrained_model(-1, 2, UNO_ZERO_BASED_INDEXING) == NULL);
-   CHECK(uno_create_model(UNO_PROBLEM_NONLINEAR, 0, NULL, NULL, UNO_ZERO_BASED_INDEXING) == NULL);
+   uno_model* model = NULL;
+   CHECK(uno_create_unconstrained_model(-1, 2, UNO_ZERO_BASED_INDEXING, &model) == UNO_MODEL_INVALID_VALUE);
+   CHECK(model == NULL);
+   CHECK(uno_create_model(UNO_PROBLEM_NONLINEAR, 0, NULL, NULL, UNO_ZERO_BASED_INDEXING, &model) ==
+      UNO_MODEL_INVALID_ARGUMENT);
+   CHECK(model == NULL);
 
-   uno_model* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING);
-   uno_solver* solver = uno_create_solver();
+   uno_solver* solver = NULL;
+   CHECK(uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING, &model) == UNO_MODEL_SUCCESS);
+   CHECK(uno_create_solver(&solver) == UNO_SOLVER_SUCCESS);
    CHECK(model != NULL && solver != NULL);
    const uno_int hessian_row_indices[] = {0, 1};
    const uno_int hessian_column_indices[] = {0, 1};

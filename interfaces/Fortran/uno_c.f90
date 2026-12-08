@@ -354,8 +354,8 @@ end interface
 !---------------------------------------------
 interface
    function uno_create_model(problem_type, number_variables, variables_lower_bounds, &
-                             variables_upper_bounds, base_indexing) &
-      result(model) &
+                             variables_upper_bounds, base_indexing, model) &
+      result(status) &
       bind(C, name="uno_create_model")
       import :: uno_int, c_double, c_ptr
       integer(uno_int), value :: problem_type
@@ -364,6 +364,7 @@ interface
       real(c_double) :: variables_upper_bounds(*)
       integer(uno_int), value :: base_indexing
       type(c_ptr) :: model
+      integer(uno_int) :: status
    end function uno_create_model
 end interface
 
@@ -372,14 +373,15 @@ end interface
 !---------------------------------------------
 interface
    function uno_create_unconstrained_model(problem_type, number_variables, &
-                                           base_indexing) &
-      result(model) &
+                                           base_indexing, model) &
+      result(status) &
       bind(C, name="uno_create_unconstrained_model")
       import :: uno_int, c_ptr
       integer(uno_int), value :: problem_type
       integer(uno_int), value :: number_variables
       integer(uno_int), value :: base_indexing
       type(c_ptr) :: model
+      integer(uno_int) :: status
    end function uno_create_unconstrained_model
 end interface
 
@@ -693,11 +695,12 @@ end interface
 ! uno_create_solver
 !---------------------------------------------
 interface
-   function uno_create_solver() &
-      result(solver) &
+   function uno_create_solver(solver) &
+      result(status) &
       bind(C, name="uno_create_solver")
-      import :: c_ptr
+      import :: c_ptr, uno_int
       type(c_ptr) :: solver
+      integer(uno_int) :: status
    end function uno_create_solver
 end interface
 

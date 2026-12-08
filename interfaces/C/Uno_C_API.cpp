@@ -644,37 +644,41 @@ void uno_get_version(uno_int* major, uno_int* minor, uno_int* patch) UNO_NOEXCEP
    }
 }
 
-uno_model* uno_create_model(uno_int problem_type, uno_int number_variables, const double* variables_lower_bounds,
-      const double* variables_upper_bounds, uno_int base_indexing) UNO_NOEXCEPT {
-   return guard(static_cast<uno_model*>(nullptr), [&]() -> uno_model* {
-      uno_model* model = uno_create_unconstrained_model(problem_type, number_variables, base_indexing);
-      if (model == nullptr) {
-         return nullptr;
-      }
-      // NULL bounds are infinite
-      if (variables_lower_bounds != nullptr) {
-         uno_set_variables_lower_bounds(model, variables_lower_bounds);
-      }
-      if (variables_upper_bounds != nullptr) {
-         uno_set_variables_upper_bounds(model, variables_upper_bounds);
-      }
-      return model;
-   });
+uno_int uno_create_model(uno_int problem_type, uno_int number_variables, const double* variables_lower_bounds,
+      const double* variables_upper_bounds, uno_int base_indexing, uno_model** model) UNO_NOEXCEPT {
+   const uno_int status = uno_create_unconstrained_model(problem_type, number_variables, base_indexing, model);
+   if (status != UNO_MODEL_SUCCESS) {
+      return status;
+   }
+   // NULL bounds are infinite. Setting the bounds of a valid model cannot fail
+   if (variables_lower_bounds != nullptr) {
+      uno_set_variables_lower_bounds(*model, variables_lower_bounds);
+   }
+   if (variables_upper_bounds != nullptr) {
+      uno_set_variables_upper_bounds(*model, variables_upper_bounds);
+   }
+   return UNO_MODEL_SUCCESS;
 }
 
-uno_model* uno_create_unconstrained_model(uno_int problem_type, uno_int number_variables, uno_int base_indexing) UNO_NOEXCEPT {
-   return guard(static_cast<uno_model*>(nullptr), [&]() -> uno_model* {
+uno_int uno_create_unconstrained_model(uno_int problem_type, uno_int number_variables, uno_int base_indexing,
+      uno_model** model) UNO_NOEXCEPT {
+   if (model == nullptr) {
+      report_error("Please specify a valid pointer to the model.");
+      return UNO_MODEL_INVALID_ARGUMENT;
+   }
+   *model = nullptr;
+   return guard(UNO_MODEL_ERROR, [&]() -> uno_int {
       if (number_variables <= 0) {
          WARNING << "Please specify a positive number of variables."  << std::endl;
-         return nullptr;
+         return UNO_MODEL_INVALID_ARGUMENT;
       }
       if (problem_type != UNO_PROBLEM_LINEAR && problem_type != UNO_PROBLEM_QUADRATIC && problem_type != UNO_PROBLEM_NONLINEAR) {
          WARNING << "Please specify a valid problem type."  << std::endl;
-         return nullptr;
+         return UNO_MODEL_INVALID_VALUE;
       }
       if (base_indexing != UNO_ZERO_BASED_INDEXING && base_indexing != UNO_ONE_BASED_INDEXING) {
          WARNING << "Please specify a valid base indexing." << std::endl;
-         return nullptr;
+         return UNO_MODEL_INVALID_VALUE;
       }
       // owned by a unique_ptr until the model is complete
       auto user_model = std::make_unique<uno_model>(static_cast<ProblemType>(problem_type), number_variables, base_indexing);
@@ -683,11 +687,9 @@ uno_model* uno_create_unconstrained_model(uno_int problem_type, uno_int number_v
       user_model->variables_lower_bounds.resize(unsigned_number_variables, -Inf);
       user_model->variables_upper_bounds.resize(unsigned_number_variables, Inf);
       // create the initial primal point
-      user_model->initial_primal_iterate.resize(unsigned_number_variables);
-      for (size_t variable_index: Range(unsigned_number_variables)) {
-         user_model->initial_primal_iterate[variable_index] = 0.;
-      }
-      return user_model.release();
+      user_model->initial_primal_iterate.resize(unsigned_number_variables, 0.);
+      *model = user_model.release();
+      return UNO_MODEL_SUCCESS;
    });
 }
 
@@ -1126,11 +1128,17 @@ uno_int uno_set_initial_dual_iterate(uno_model* model, const double* initial_dua
    });
 }
 
-uno_solver* uno_create_solver() UNO_NOEXCEPT {
-   return guard(static_cast<uno_solver*>(nullptr), [&]() -> uno_solver* {
-      auto solver = std::make_unique<uno_solver>();
-      DefaultOptions::load(solver->default_options);
-      return solver.release();
+uno_int uno_create_solver(uno_solver** solver) UNO_NOEXCEPT {
+   if (solver == nullptr) {
+      report_error("Please specify a valid pointer to the solver.");
+      return UNO_SOLVER_INVALID_ARGUMENT;
+   }
+   *solver = nullptr;
+   return guard(UNO_SOLVER_ERROR, [&]() -> uno_int {
+      auto new_solver = std::make_unique<uno_solver>();
+      DefaultOptions::load(new_solver->default_options);
+      *solver = new_solver.release();
+      return UNO_SOLVER_SUCCESS;
    });
 }
 
@@ -1239,23 +1247,24 @@ uno_int uno_set_solver_string_option(uno_solver* solver, const char* option_name
    });
 }
 
-uno_int uno_get_solver_option_type(const uno_solver* solver, const char* option_name) UNO_NOEXCEPT {
-   if (solver == nullptr || option_name == nullptr) {
-      return UNO_OPTION_TYPE_NOT_FOUND;
+uno_int uno_get_option_type(const char* option_name, uno_int* option_type) UNO_NOEXCEPT {
+   if (option_name == nullptr || option_type == nullptr) {
+      return UNO_OPTIONS_INVALID_ARGUMENT;
    }
    try {
       const std::optional<std::string> name = read_c_string(option_name);
       if (!name.has_value()) {
-         return UNO_OPTION_TYPE_NOT_FOUND;
+         return UNO_OPTIONS_NOT_FOUND;
       }
       const auto type = Options::option_types.find(*name);
       if (type == Options::option_types.end()) {
-         return UNO_OPTION_TYPE_NOT_FOUND;
+         return UNO_OPTIONS_NOT_FOUND;
       }
-      return static_cast<uno_int>(type->second);
+      *option_type = static_cast<uno_int>(type->second);
+      return UNO_OPTIONS_SUCCESS;
    }
    catch (...) {
-      return UNO_OPTION_TYPE_NOT_FOUND;
+      return UNO_OPTIONS_ERROR;
    }
 }
 

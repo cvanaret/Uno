@@ -637,7 +637,15 @@ end
   @test uno_set_solver_preset(solver, "snopt") == UnoSolver.UNO_OPTIONS_INVALID_VALUE
   @test UnoSolver.uno_load_solver_option_file(solver, "this_option_file_does_not_exist.opt") == UnoSolver.UNO_OPTIONS_INVALID_FILE
   @test uno_set_solver_integer_option(C_NULL, "max_iterations", Cint(50)) == UnoSolver.UNO_OPTIONS_INVALID_ARGUMENT
-  @test UnoSolver.uno_get_solver_option_type(C_NULL, "logger") == UnoSolver.UNO_OPTION_TYPE_NOT_FOUND
+  option_type = Ref{Cint}(-2)
+  @test UnoSolver.uno_get_option_type("logger", option_type) == UnoSolver.UNO_OPTIONS_SUCCESS
+  @test option_type[] == UnoSolver.UNO_OPTION_TYPE_STRING
+  @test UnoSolver.uno_get_option_type("loger", option_type) == UnoSolver.UNO_OPTIONS_NOT_FOUND
+  # the creation functions return a status code and write the handle
+  c_model = Ref{Ptr{Cvoid}}(C_NULL)
+  @test UnoSolver.uno_create_unconstrained_model(Cint(-1), Cint(1), UnoSolver.UNO_ONE_BASED_INDEXING, c_model) ==
+    UnoSolver.UNO_MODEL_INVALID_VALUE
+  @test c_model[] == C_NULL
 end
 
 # https://github.com/cvanaret/Uno/issues/1070: a typo in an option value used to abort the Julia process
@@ -712,7 +720,9 @@ end
   for index in 0:number_options-1
     @test UnoSolver.uno_get_option(Cint(index), option_name, option_type) == UnoSolver.UNO_OPTIONS_SUCCESS
     name = unsafe_string(option_name[])
-    @test option_type[] == UnoSolver.uno_get_solver_option_type(solver.c_solver, name)
+    type = Ref{Cint}(UnoSolver.UNO_OPTION_TYPE_NOT_FOUND)
+    @test UnoSolver.uno_get_option_type(name, type) == UnoSolver.UNO_OPTIONS_SUCCESS
+    @test option_type[] == type[]
     UnoSolver.uno_get_solver_option(solver, name)
   end
   @test UnoSolver.uno_get_option(Cint(number_options), option_name, option_type) == UnoSolver.UNO_OPTIONS_INVALID_INDEX

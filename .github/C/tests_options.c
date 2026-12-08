@@ -19,8 +19,15 @@ static int number_failures = 0;
       } \
    } while (0)
 
+// creates a solver (NULL upon failure)
+static uno_solver* new_solver(void) {
+   uno_solver* solver = NULL;
+   CHECK(uno_create_solver(&solver) == UNO_SOLVER_SUCCESS);
+   return solver;
+}
+
 static void test_setters(void) {
-   uno_solver* solver = uno_create_solver();
+   uno_solver* solver = new_solver();
    CHECK(uno_set_solver_integer_option(solver, "max_iterations", 50) == UNO_OPTIONS_SUCCESS);
    CHECK(uno_set_solver_double_option(solver, "primal_tolerance", 1e-6) == UNO_OPTIONS_SUCCESS);
    CHECK(uno_set_solver_bool_option(solver, "print_solution", true) == UNO_OPTIONS_SUCCESS);
@@ -45,14 +52,15 @@ static void test_setters(void) {
    CHECK(uno_load_solver_option_file(solver, "this_option_file_does_not_exist.opt") == UNO_OPTIONS_INVALID_FILE);
    CHECK(uno_load_solver_option_file(solver, NULL) == UNO_OPTIONS_INVALID_ARGUMENT);
    // option type
-   CHECK(uno_get_solver_option_type(solver, "logger") == UNO_OPTION_TYPE_STRING);
-   CHECK(uno_get_solver_option_type(solver, "loger") == UNO_OPTION_TYPE_NOT_FOUND);
-   CHECK(uno_get_solver_option_type(NULL, "logger") == UNO_OPTION_TYPE_NOT_FOUND);
+   uno_int type = -2;
+   CHECK(uno_get_option_type("logger", &type) == UNO_OPTIONS_SUCCESS && type == UNO_OPTION_TYPE_STRING);
+   CHECK(uno_get_option_type("loger", &type) == UNO_OPTIONS_NOT_FOUND);
+   CHECK(uno_get_option_type(NULL, &type) == UNO_OPTIONS_INVALID_ARGUMENT);
    uno_destroy_solver(solver);
 }
 
 static void test_getters(void) {
-   uno_solver* solver = uno_create_solver();
+   uno_solver* solver = new_solver();
    uno_int integer_value = -1;
    double double_value = -1.;
    bool bool_value = false;
@@ -89,7 +97,7 @@ static void test_getters(void) {
 
 // #925: getting the value of every option never fails, before and after setting a preset
 static void test_list_options(const char* preset) {
-   uno_solver* solver = uno_create_solver();
+   uno_solver* solver = new_solver();
    if (preset != NULL) {
       CHECK(uno_set_solver_preset(solver, preset) == UNO_OPTIONS_SUCCESS);
    }
@@ -131,8 +139,9 @@ static void test_list_options(const char* preset) {
 }
 
 static void test_optimize_with_invalid_arguments(void) {
-   uno_solver* solver = uno_create_solver();
-   uno_model* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING);
+   uno_solver* solver = new_solver();
+   uno_model* model = NULL;
+   CHECK(uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING, &model) == UNO_MODEL_SUCCESS);
    CHECK(uno_optimize(NULL, model) == UNO_OPTIMIZE_INVALID_ARGUMENT);
    CHECK(uno_optimize(solver, NULL) == UNO_OPTIMIZE_INVALID_ARGUMENT);
    // neither objective nor constraints

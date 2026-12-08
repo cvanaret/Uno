@@ -83,17 +83,19 @@ function uno_get_version(major, minor, patch)
 end
 
 function uno_create_model(problem_type, number_variables, variables_lower_bounds,
-                          variables_upper_bounds, base_indexing)
+                          variables_upper_bounds, base_indexing, model)
     @ccall libuno.uno_create_model(problem_type::Int32, number_variables::Int32,
                                    variables_lower_bounds::Ptr{Cdouble},
                                    variables_upper_bounds::Ptr{Cdouble},
-                                   base_indexing::Int32)::Ptr{Cvoid}
+                                   base_indexing::Int32, model::Ptr{Ptr{Cvoid}})::Int32
 end
 
-function uno_create_unconstrained_model(problem_type, number_variables, base_indexing)
+function uno_create_unconstrained_model(problem_type, number_variables, base_indexing,
+                                        model)
     @ccall libuno.uno_create_unconstrained_model(problem_type::Int32,
                                                  number_variables::Int32,
-                                                 base_indexing::Int32)::Ptr{Cvoid}
+                                                 base_indexing::Int32,
+                                                 model::Ptr{Ptr{Cvoid}})::Int32
 end
 
 function uno_set_model_name(model, name)
@@ -216,8 +218,8 @@ function uno_set_initial_dual_iterate(model, initial_dual_iterate)
                                                initial_dual_iterate::Ptr{Cdouble})::Int32
 end
 
-function uno_create_solver()
-    @ccall libuno.uno_create_solver()::Ptr{Cvoid}
+function uno_create_solver(solver)
+    @ccall libuno.uno_create_solver(solver::Ptr{Ptr{Cvoid}})::Int32
 end
 
 function uno_set_solver_integer_option(solver, option_name, option_value)
@@ -240,9 +242,8 @@ function uno_set_solver_string_option(solver, option_name, option_value)
                                                option_value::Cstring)::Int32
 end
 
-function uno_get_solver_option_type(solver, option_name)
-    @ccall libuno.uno_get_solver_option_type(solver::Ptr{Cvoid},
-                                             option_name::Cstring)::Int32
+function uno_get_option_type(option_name, option_type)
+    @ccall libuno.uno_get_option_type(option_name::Cstring, option_type::Ptr{Int32})::Int32
 end
 
 function uno_get_number_options()

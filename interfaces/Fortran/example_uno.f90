@@ -95,7 +95,9 @@ program example_uno
     !---------------------------------------------------
     ! Model creation
     !---------------------------------------------------
-    model = uno_create_model(problem_type, number_variables, variables_lower_bounds, variables_upper_bounds, base_indexing)
+    status = uno_create_model(problem_type, number_variables, variables_lower_bounds, variables_upper_bounds, base_indexing, &
+                              model)
+    call check_status(status, UNO_MODEL_SUCCESS, "uno_create_model")
 
     status = uno_set_model_name(model, "hs015")
     call check_status(status, UNO_MODEL_SUCCESS, "uno_set_model_name")
@@ -118,7 +120,8 @@ program example_uno
     !---------------------------------------------------
     ! Solver creation
     !---------------------------------------------------
-    solver = uno_create_solver()
+    status = uno_create_solver(solver)
+    call check_status(status, UNO_SOLVER_SUCCESS, "uno_create_solver")
     status = uno_set_solver_integer_option(solver, "max_iterations", max_iterations)
     call check_status(status, UNO_OPTIONS_SUCCESS, "uno_set_solver_integer_option")
     status = uno_set_solver_double_option(solver, "primal_tolerance", primal_tolerance)
@@ -220,7 +223,8 @@ program example_uno
     call check_status(status, UNO_OPTIONS_NOT_SET, "uno_get_solver_string_option (option without value)")
     if (allocated(option_file)) error stop 'option_file was written although it has no value'
 
-    option_type = uno_get_solver_option_type(solver, "linear_solver")
+    status = uno_get_option_type("linear_solver", option_type)
+    call check_status(status, UNO_OPTIONS_SUCCESS, "uno_get_option_type")
     print *, 'option_type for the option linear_solver = ', option_type
 
     !---------------------------------------------------
