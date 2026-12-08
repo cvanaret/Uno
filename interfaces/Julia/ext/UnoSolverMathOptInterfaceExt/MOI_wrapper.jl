@@ -873,14 +873,14 @@ function MOI.get(
 end
 
 _reduced_cost_to_dual(::Type{S}, rc) where {S} = rc
-_reduced_cost_to_dual(::Type{<:MOI.GreaterThan}, rc) = max(0.0, rc)
-_reduced_cost_to_dual(::Type{<:MOI.LessThan}, rc) = min(0.0, rc)
+_reduced_cost_to_dual(::Type{MOI.GreaterThan{Float64}}, rc) = max(0.0, rc)
+_reduced_cost_to_dual(::Type{MOI.LessThan{Float64}}, rc) = min(0.0, rc)
 
 function MOI.get(
     model::Optimizer,
     attr::MOI.ConstraintDual,
     ci::MOI.ConstraintIndex{MOI.VariableIndex,S},
-) where {S<:Union{MOI.Utilities.ScalarLinearSet,MOI.Interval}}
+) where {S<:Union{MOI.Utilities.ScalarLinearSet{Float64},MOI.Interval{Float64}}}
     MOI.check_result_index_bounds(model, attr)
     MOI.throw_if_not_valid(model, ci)
     xL_i = UnoSolver.uno_get_lower_bound_dual_solution_component(model.solver, ci.value)
