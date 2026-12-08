@@ -13,7 +13,10 @@ In preparation for an Uno release, use the following checklist. These steps can 
 
 - [ ] Change the version number in `CITATION.cff`
 - [ ] Change the version number in `CMakeLists.txt`
-- [ ] Change the version number in `interfaces/C/Uno_C_API.h`
+- [ ] Change the version number in `interfaces/C/Uno_C_API.h` (CMake checks that it matches `CMakeLists.txt`)
+- [ ] If the C API or its ABI changed incompatibly (removed or renamed function or constant, changed signature,
+      changed value of a constant), bump the major version: the soname of the shared library (`libuno.so.<major>`) is
+      the major version, so that programs compiled against the previous major version refuse to load the new library
 - [ ] Change the version number in `interfaces/Fortran/uno_c.f90`
 - [ ] Making a release of `unopy`
   - [ ] Change the version number in `pyproject.toml`
