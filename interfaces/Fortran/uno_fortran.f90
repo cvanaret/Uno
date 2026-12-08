@@ -364,7 +364,7 @@ function uno_get_option(index, option_name, option_type) result(status)
       function uno_get_option_c(index, option_name, option_type) &
          result(status) &
          bind(C, name="uno_get_option")
-         import :: c_ptr, uno_int
+         import :: uno_int, c_ptr
          integer(uno_int), value :: index
          type(c_ptr) :: option_name
          integer(uno_int) :: option_type
