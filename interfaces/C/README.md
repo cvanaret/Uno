@@ -198,23 +198,23 @@ Getting the type of an option from the Uno solver:
 uno_int uno_get_solver_option_type(solver, "max_iterations");
 ```
 
-Iterating over the Uno options:
+Listing the Uno options:
 ```c
-uno_options_iterator uno_options_begin_iterator();
-uno_options_iterator uno_options_end_iterator();
-void uno_options_next_iterator(&options_iterator);
-const char* uno_options_iterator_name(options_iterator);
-uno_int uno_options_iterator_type(options_iterator);
-void uno_options_destroy_iterator(&options_iterator);
+uno_int uno_get_number_options();
+uno_int uno_get_option(index, &option_name, &option_type);
 ```
 
-The iterator is automatically destroyed when the end is reached in `uno_options_next_iterator` (no call to `uno_options_destroy_iterator` is required). After destruction, the iterator is set to null.
+The options are accessed by index, between 0 and `uno_get_number_options() - 1` (0-based, whatever the base indexing of the models), and are sorted by name. `uno_get_option` writes the name (owned by Uno, valid until the end of the program) and the type of the option, and returns `UNO_OPTIONS_SUCCESS`, otherwise `UNO_OPTIONS_INVALID_ARGUMENT` (null output), `UNO_OPTIONS_INVALID_INDEX` or `UNO_OPTIONS_ERROR`. No memory has to be released.
 
-Example of iterating over Uno options:
+Example of listing the Uno options:
 ```c
-for (uno_options_iterator it = uno_options_begin_iterator(); it != uno_options_end_iterator(); uno_options_next_iterator(&it)) {
-   const char* name = uno_options_iterator_name(it);
-   uno_int type = uno_options_iterator_type(it);
+const uno_int number_options = uno_get_number_options();
+for (uno_int index = 0; index < number_options; ++index) {
+   const char* name;
+   uno_int type;
+   if (uno_get_option(index, &name, &type) != UNO_OPTIONS_SUCCESS) {
+      continue;
+   }
    if (type == UNO_OPTION_TYPE_DOUBLE) {
       double value;
       if (uno_get_solver_double_option(solver, name, &value) == UNO_OPTIONS_SUCCESS) {

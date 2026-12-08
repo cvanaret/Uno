@@ -97,8 +97,15 @@ namespace uno {
          size_t offset);
       static void load_option_file(Options& options, const std::string& file_name);
 
-      // print the default options
+      // all the options with their types, sorted by name (the order of uno_get_option in the C API). Built at the
+      // first call (thread-safe initialization), then never modified: the strings remain valid
+      [[nodiscard]] static const std::vector<std::pair<std::string, OptionType>>& sorted_option_types();
+      [[nodiscard]] static std::string to_string(OptionType type);
+
+      // print the default options, in the format of an option file
       static void dump_default_options();
+      // print all the options (including those without default value) with their types
+      static void list_options();
 
       void print(const std::string& header) const;
 

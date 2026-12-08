@@ -33,6 +33,7 @@ const UNO_OPTIONS_INVALID_VALUE = Cint(4)
 const UNO_OPTIONS_INVALID_FILE = Cint(5)
 const UNO_OPTIONS_ERROR = Cint(6)
 const UNO_OPTIONS_NOT_SET = Cint(7)
+const UNO_OPTIONS_INVALID_INDEX = Cint(8)
 
 const UNO_MODEL_SUCCESS = Cint(0)
 const UNO_MODEL_INVALID_ARGUMENT = Cint(1)
@@ -73,8 +74,6 @@ const UNO_FEASIBLE_SMALL_STEP = Cint(4)
 const UNO_INFEASIBLE_SMALL_STEP = Cint(5)
 const UNO_DIVERGING_ITERATE = Cint(6)
 const UNO_UNBOUNDED_OBJECTIVE = Cint(7)
-
-const uno_options_iterator = Ptr{Cvoid}
 
 function uno_get_version(major, minor, patch)
     @ccall libuno.uno_get_version(major::Ptr{Int32}, minor::Ptr{Int32},
@@ -244,28 +243,13 @@ function uno_get_solver_option_type(solver, option_name)
                                              option_name::Cstring)::Int32
 end
 
-function uno_options_begin_iterator()
-    @ccall libuno.uno_options_begin_iterator()::uno_options_iterator
+function uno_get_number_options()
+    @ccall libuno.uno_get_number_options()::Int32
 end
 
-function uno_options_end_iterator()
-    @ccall libuno.uno_options_end_iterator()::uno_options_iterator
-end
-
-function uno_options_next_iterator(iterator)
-    @ccall libuno.uno_options_next_iterator(iterator::Ptr{uno_options_iterator})::Cvoid
-end
-
-function uno_options_iterator_name(iterator)
-    @ccall libuno.uno_options_iterator_name(iterator::uno_options_iterator)::Cstring
-end
-
-function uno_options_iterator_type(iterator)
-    @ccall libuno.uno_options_iterator_type(iterator::uno_options_iterator)::Int32
-end
-
-function uno_options_destroy_iterator(iterator)
-    @ccall libuno.uno_options_destroy_iterator(iterator::Ptr{uno_options_iterator})::Cvoid
+function uno_get_option(index, option_name, option_type)
+    @ccall libuno.uno_get_option(index::Int32, option_name::Ptr{Cstring},
+                                 option_type::Ptr{Int32})::Int32
 end
 
 function uno_load_solver_option_file(solver, file_name)

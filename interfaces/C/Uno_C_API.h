@@ -81,6 +81,7 @@ extern "C" {
       UNO_OPTIONS_NOT_SET = 7, // the option has no value: no default value, and set neither by the
       // user nor by the preset. With the "auto" preset, the options set by the preset (e.g. globalization_mechanism) have
       // no value until the solve: uno_optimize picks them depending on the model
+      UNO_OPTIONS_INVALID_INDEX = 8, // the index of the option is not valid (uno_get_option)
    };
 
    // Status codes returned by the functions that build a model (uno_set_*(uno_model* model, ...))
@@ -154,9 +155,6 @@ extern "C" {
 #define UNO_VERSION_MAJOR 2
 #define UNO_VERSION_MINOR 9
 #define UNO_VERSION_PATCH 3
-
-   // options iterator
-   typedef void* uno_options_iterator;
 
    // opaque handles of an optimization model and of a Uno solver
    typedef struct uno_model uno_model;
@@ -445,13 +443,17 @@ extern "C" {
    // UNO_OPTION_TYPE_NOT_FOUND if the option does not exist (or the solver or the option name is null).
    uno_int uno_get_solver_option_type(const uno_solver* solver, const char* option_name) UNO_NOEXCEPT;
 
-   // iterate over the Uno option types and names. An option name has at most UNO_MAX_STRING_LENGTH characters
-   uno_options_iterator uno_options_begin_iterator(void) UNO_NOEXCEPT;
-   uno_options_iterator uno_options_end_iterator(void) UNO_NOEXCEPT;
-   void uno_options_next_iterator(uno_options_iterator* iterator) UNO_NOEXCEPT;
-   const char* uno_options_iterator_name(uno_options_iterator iterator) UNO_NOEXCEPT;
-   uno_int uno_options_iterator_type(uno_options_iterator iterator) UNO_NOEXCEPT;
-   void uno_options_destroy_iterator(uno_options_iterator* iterator) UNO_NOEXCEPT;
+   // gets the number of Uno options.
+   uno_int uno_get_number_options(void) UNO_NOEXCEPT;
+
+   // gets the name and the type of the option with a given index, between 0 and uno_get_number_options() - 1 (0-based,
+   // whatever the base indexing of the models). The options are sorted by name. The name (at most
+   // UNO_MAX_STRING_LENGTH characters) is owned by Uno and remains valid until the end of the program.
+   // takes as outputs a pointer to the name and a pointer to the type (UNO_OPTION_TYPE_INTEGER, UNO_OPTION_TYPE_DOUBLE,
+   // UNO_OPTION_TYPE_BOOL or UNO_OPTION_TYPE_STRING).
+   // returns UNO_OPTIONS_SUCCESS if it succeeded, otherwise UNO_OPTIONS_INVALID_ARGUMENT (null output),
+   // UNO_OPTIONS_INVALID_INDEX or UNO_OPTIONS_ERROR. The outputs are written only if it succeeded.
+   uno_int uno_get_option(uno_int index, const char** option_name, uno_int* option_type) UNO_NOEXCEPT;
 
    // [optional] loads the options from a given option file.
    // takes as input the name of the option file. A name longer than UNO_MAX_STRING_LENGTH is invalid
@@ -528,7 +530,9 @@ extern "C" {
    // the possible types are integer, double, bool and string.
    // the value is the one set by the user, otherwise by the preset, otherwise the default value. After a successful
    // uno_optimize, and until the options are modified, the value is the one used by the solve: this includes the values
-   // picked by the "auto" preset and, for a string option, the value overridden by the solver (e.g. hessian_model).
+   // picked by the "auto" preset and, for a string option, the value overridden by the solver (e.g. hessian_model). If
+   // the options are modified during uno_optimize (e.g. from a callback), the value is the one set by the user,
+   // otherwise by the preset, otherwise the default value.
    // returns UNO_OPTIONS_SUCCESS if it succeeded, UNO_OPTIONS_NOT_SET if the option has no value, otherwise
    // UNO_OPTIONS_INVALID_ARGUMENT, UNO_OPTIONS_NOT_FOUND, UNO_OPTIONS_WRONG_TYPE or UNO_OPTIONS_ERROR. The value is
    // written only if the status is UNO_OPTIONS_SUCCESS.

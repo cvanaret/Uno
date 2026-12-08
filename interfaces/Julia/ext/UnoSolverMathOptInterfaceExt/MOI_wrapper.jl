@@ -57,6 +57,9 @@ mutable struct Optimizer <: MOI.AbstractOptimizer
     jtprod_available::Bool
     hprod_available::Bool
     problem_type::String
+    # true only after MOI.optimize!, false whenever an option is set: MOI.get(model, MOI.RawOptimizerAttribute(name))
+    # then returns the values used by the optimization (stored in model.solver)
+    options_consistent_with_solve::Bool
 
     function Optimizer(; kwargs...)
         option_dict = Dict{String,Any}()
@@ -92,6 +95,7 @@ mutable struct Optimizer <: MOI.AbstractOptimizer
             false,
             false,
             "",
+            false,
         )
     end
 end
@@ -329,6 +333,8 @@ MOI.supports(::Optimizer, ::MOI.Silent) = true
 
 function MOI.set(model::Optimizer, ::MOI.Silent, value)
     model.silent = value
+    # the logger option of model.solver no longer corresponds to the model
+    model.options_consistent_with_solve = false
     return
 end
 
@@ -345,6 +351,7 @@ end
 
 function MOI.set(model::Optimizer, ::MOI.TimeLimitSec, ::Nothing)
     delete!(model.options, "time_limit")
+    model.options_consistent_with_solve = false
     return
 end
 
@@ -358,16 +365,58 @@ MOI.supports(::Optimizer, ::MOI.RawOptimizerAttribute) = true
 
 function MOI.set(model::Optimizer, p::MOI.RawOptimizerAttribute, value)
     model.options[p.name] = value
+    # the options of model.solver no longer correspond to the options of the model
+    model.options_consistent_with_solve = false
     # No need to reset model.inner and model.solver, because this gets handled in optimize!.
     return
 end
 
+"""
+    MOI.get(model::Optimizer, p::MOI.RawOptimizerAttribute)
+
+Return the value of the Uno option `p.name`, or `nothing` if the option has no value (e.g. an option set by the `auto`
+preset before the optimization). After `MOI.optimize!`, and until an option is set, this is the value used by the
+optimization: this includes the values picked by the `auto` preset for the model and the options overridden by the
+solver. Otherwise, this is the value set by the user, then the value that `MOI.optimize!` would use (the logger given
+by `MOI.Silent`, the value of the preset, then the default value).
+Throw `MOI.GetAttributeNotAllowed` if `p.name` is neither an option of Uno nor set by the user, and an `ErrorException`
+if the preset of the model is not valid.
+"""
 function MOI.get(model::Optimizer, p::MOI.RawOptimizerAttribute)
-    if !haskey(model.options, p.name)
-        msg = "RawOptimizerAttribute with name $(p.name) is not already set."
+    # after MOI.optimize!, and until an option is set: the values used by the optimization
+    if model.solver !== nothing && model.options_consistent_with_solve
+        return _get_uno_option(model.solver, p)
+    end
+    # the value set by the user (checked by MOI.optimize!)
+    if haskey(model.options, p.name)
+        return model.options[p.name]
+    end
+    # the value that MOI.optimize! would use: the logger given by MOI.Silent, the value of the preset, then the default
+    # value
+    solver = UnoSolver.uno_solver()
+    _check_uno_option(solver, p)
+    logger = model.silent ? "SILENT" : "INFO"
+    UnoSolver.uno_check_option_status(UnoSolver.uno_set_solver_string_option(solver, "logger", logger), "logger", logger)
+    if haskey(model.options, "preset")
+        preset = model.options["preset"]
+        UnoSolver.uno_check_option_status(UnoSolver.uno_set_solver_preset(solver, preset), "preset", preset)
+    end
+    return UnoSolver.uno_get_solver_option(solver, p.name)
+end
+
+# throws MOI.GetAttributeNotAllowed if p.name is not an option of Uno
+function _check_uno_option(solver::UnoSolver.Solver, p::MOI.RawOptimizerAttribute)
+    type = GC.@preserve solver UnoSolver.uno_get_solver_option_type(solver.c_solver, p.name)
+    if type == UnoSolver.UNO_OPTION_TYPE_NOT_FOUND
+        msg = "RawOptimizerAttribute with name $(p.name) is not an option of Uno."
         throw(MOI.GetAttributeNotAllowed(p, msg))
     end
-    return model.options[p.name]
+    return
+end
+
+function _get_uno_option(solver::UnoSolver.Solver, p::MOI.RawOptimizerAttribute)
+    _check_uno_option(solver, p)
+    return UnoSolver.uno_get_solver_option(solver, p.name)
 end
 
 ### Variables
@@ -1599,6 +1648,7 @@ function MOI.optimize!(model::Optimizer)
     end
     UnoSolver._uno_check_optimize_status(UnoSolver.uno_optimize(solver, inner))
     model.solver = solver
+    model.options_consistent_with_solve = true
     return
 end
 

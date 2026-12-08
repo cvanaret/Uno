@@ -91,6 +91,31 @@ solver = uno_solver()
 stats = uno_statistics(solver, model)
 ```
 
+## Listing the options
+
+`uno_options()` returns the Uno options as a vector of `option_name => option_type` pairs, sorted by name. The type is the Julia type of the values of the option (`Cint`, `Cdouble`, `Bool` or `String`):
+
+```julia
+using UnoSolver
+
+for (option_name, option_type) in uno_options()
+  println(option_name, ": ", option_type)
+end
+
+option_types = Dict(uno_options())  # option name => type
+option_types["max_iterations"]      # Int32
+```
+
+`uno_get_solver_option(solver, option_name)` returns the value of an option, or `nothing` if the option has no value (the typed getters `uno_get_solver_integer_option`, `uno_get_solver_double_option`, `uno_get_solver_bool_option` and `uno_get_solver_string_option` are also available). Before an optimization, it is the value set by the user, then the value of the preset, then the default value. After an optimization, and until an option is set, it is the value used by the optimization: this includes the values picked by the `auto` preset for the model and the options overridden by the solver (e.g. `constraint_relaxation_strategy` for an unconstrained model):
+
+```julia
+for (option_name, _) in uno_options()
+  println(option_name, ": ", uno_get_solver_option(solver, option_name))
+end
+```
+
+With JuMP, `get_attribute(jump_model, "max_iterations")` (or `MOI.get(model, MOI.RawOptimizerAttribute("max_iterations"))`) returns the value of an option: after `optimize!`, and until an option is set (including with `set_silent`/`unset_silent` or `set_time_limit_sec`) or the model is modified, the value used by the optimization. Otherwise, the value set with `set_attribute`, as given, then the value that `optimize!` would use (the logger given by `set_silent`, the value of the preset, then the default value). After `optimize!`, the values have the types listed by `uno_options()` (e.g. `Int32` for `max_iterations`).
+
 ## Linear solvers
 
 `UnoSolver.jl` supports a number of linear solvers. If not specified by the user, the default linear solver is picked in this order (if available): MA57, MA27, MA86, MUMPS, SSIDS.

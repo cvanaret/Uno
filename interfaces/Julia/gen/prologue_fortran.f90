@@ -60,6 +60,7 @@ integer(uno_int), parameter :: UNO_OPTIONS_INVALID_VALUE    = 4
 integer(uno_int), parameter :: UNO_OPTIONS_INVALID_FILE     = 5
 integer(uno_int), parameter :: UNO_OPTIONS_ERROR            = 6
 integer(uno_int), parameter :: UNO_OPTIONS_NOT_SET          = 7
+integer(uno_int), parameter :: UNO_OPTIONS_INVALID_INDEX    = 8
 
 !---------------------------------------------
 ! Status codes returned by the functions that build a model

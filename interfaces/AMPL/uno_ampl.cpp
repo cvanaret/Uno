@@ -45,6 +45,10 @@ int main(int argc, char* argv[]) {
       // Print all available options (type + default value) for automated tools
       Options::dump_default_options();
    }
+   else if (argc == 2 && std::string(argv[1]) == "--list-options") {
+      // print all the options (name and type), sorted by name, including those without default value
+      Options::list_options();
+   }
    else if (argc == 2 && std::string(argv[1]) == "--strategies") {
       Uno::print_available_strategies();
    }

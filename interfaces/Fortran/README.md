@@ -277,6 +277,23 @@ status = uno_get_solver_string_option(solver, "hessian_model", hessian_model)
 
 The getters return `UNO_OPTIONS_SUCCESS` and write the value if the option has a value, and `UNO_OPTIONS_NOT_SET` if the option exists but has no value, e.g. an option set by the `auto` preset before the solve. After a successful solve, and until the options are modified, the getters return the values used by the solve, including the values picked by the `auto` preset and the options overridden by the solver. Otherwise, they return `UNO_OPTIONS_INVALID_ARGUMENT`, `UNO_OPTIONS_NOT_FOUND`, `UNO_OPTIONS_WRONG_TYPE` or `UNO_OPTIONS_ERROR`. The value is written only if the status is `UNO_OPTIONS_SUCCESS`.
 
+Listing the options (the index is 0-based, and the options are sorted by name):
+
+```fortran
+integer(uno_int) :: status, number_options, index, option_type
+character(:), allocatable :: option_name
+
+number_options = uno_get_number_options()
+do index = 0, number_options - 1
+    status = uno_get_option(index, option_name, option_type)
+    if (status == UNO_OPTIONS_SUCCESS .and. option_type == UNO_OPTION_TYPE_DOUBLE) then
+        ! user's code ...
+    end if
+end do
+```
+
+`uno_get_option` returns `UNO_OPTIONS_SUCCESS`, otherwise `UNO_OPTIONS_INVALID_INDEX` or `UNO_OPTIONS_ERROR`. The name and the type are written only if the status is `UNO_OPTIONS_SUCCESS`.
+
 Setting a preset:
 
 ```fortran

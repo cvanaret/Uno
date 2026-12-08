@@ -4,6 +4,7 @@
 #ifndef UNO_UNOSOLVERWRAPPER_H
 #define UNO_UNOSOLVERWRAPPER_H
 
+#include <cstdint>
 #include <optional>
 #include "Uno.hpp"
 #include "options/Options.hpp"
@@ -45,6 +46,11 @@ namespace uno {
       void set_preset(std::string preset);
       void validate_preset(const std::string& preset);
       void refresh_preset_options();
+      // the options used by the last optimization no longer correspond to the options of the solver
+      void invalidate_solve_options();
+      // after an optimization (and until the options are modified), the value used by the optimization. Otherwise, the
+      // user value, then the preset value, then the default value. Throws OptionNotFound if the option does not exist
+      [[nodiscard]] py::object get_option(const std::string& option_name) const;
 
       void set_logger_stream(py::object py_stream);
       void set_notify_acceptable_iterate_callback(NotifyAcceptableIterateCallback notify_acceptable_iterate_callback);
@@ -60,6 +66,15 @@ namespace uno {
       std::optional<TerminationCallback> termination_callback{};
       // an optimization is in progress: its logger stream and callbacks are in use
       bool optimizing{false};
+      // the options used by the last optimization (including the values picked by the "auto" preset) and the options
+      // overridden by the solver. Valid only if options_consistent_with_solve
+      Options solve_options{};
+      std::vector<OptionOverride> option_overrides{};
+      // true only after an optimization, false whenever new options are set
+      bool options_consistent_with_solve{false};
+      // incremented whenever the options are modified: options modified during an optimization (e.g. from a callback)
+      // do not correspond to the optimization
+      std::uint64_t options_version{0};
 
       // throws if an optimization is in progress (e.g. if called from a callback)
       void check_not_optimizing(const char* action) const;

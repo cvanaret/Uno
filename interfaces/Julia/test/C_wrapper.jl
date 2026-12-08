@@ -248,6 +248,12 @@ end
     @test UnoSolver.uno_get_solver_string_option(solver_auto, "hessian_model") == "exact"
     @test uno_set_solver_integer_option(solver_auto, "max_iterations", 100) == UnoSolver.UNO_OPTIONS_SUCCESS
     @test UnoSolver.uno_get_solver_string_option(solver_auto, "globalization_mechanism") === nothing
+    # the getters are exported. uno_get_solver_option returns the value of an option of any type
+    @test uno_get_solver_option(solver_auto, "max_iterations") == 100
+    @test uno_get_solver_integer_option(solver_auto, "max_iterations") == 100
+    @test uno_get_solver_option(solver_auto, "globalization_mechanism") === nothing
+    @test uno_get_solver_option(solver_auto, "preset") == "auto"
+    @test_throws ErrorException uno_get_solver_option(solver_auto, "max_iteration")
 
     optimization_status = UnoSolver.uno_get_optimization_status(solver)
     solution_status = UnoSolver.uno_get_solution_status(solver)
@@ -699,15 +705,31 @@ end
   @test_throws ErrorException UnoSolver.uno_get_solver_option(solver, "max_iteration")
 
   # every option can be queried
-  iterator = Ref(UnoSolver.uno_options_begin_iterator())
-  number_options = 0
-  while iterator[] != UnoSolver.uno_options_end_iterator()
-    name = unsafe_string(UnoSolver.uno_options_iterator_name(iterator[]))
-    UnoSolver.uno_get_solver_option(solver, name)
-    number_options += 1
-    UnoSolver.uno_options_next_iterator(iterator)
-  end
+  number_options = UnoSolver.uno_get_number_options()
   @test number_options > 0
+  option_name = Ref{Cstring}(C_NULL)
+  option_type = Ref{Cint}(UnoSolver.UNO_OPTION_TYPE_NOT_FOUND)
+  for index in 0:number_options-1
+    @test UnoSolver.uno_get_option(Cint(index), option_name, option_type) == UnoSolver.UNO_OPTIONS_SUCCESS
+    name = unsafe_string(option_name[])
+    @test option_type[] == UnoSolver.uno_get_solver_option_type(solver.c_solver, name)
+    UnoSolver.uno_get_solver_option(solver, name)
+  end
+  @test UnoSolver.uno_get_option(Cint(number_options), option_name, option_type) == UnoSolver.UNO_OPTIONS_INVALID_INDEX
+  # high-level listing: name => Julia type, sorted by name
+  options = uno_options()
+  @test length(options) == number_options
+  @test issorted(first.(options))
+  @test allunique(first.(options))
+  option_types = Dict(options)
+  @test option_types["max_iterations"] == Cint
+  @test option_types["primal_tolerance"] == Cdouble
+  @test option_types["print_solution"] == Bool
+  @test option_types["preset"] == String
+  for (name, type) in options
+    value = UnoSolver.uno_get_solver_option(solver, name)
+    @test value === nothing || value isa type
+  end
 
   # low-level status codes: the value is untouched if the getter fails
   value = Ref{Cint}(-1)
