@@ -244,25 +244,17 @@ function MOI.is_valid(model::Optimizer, index::Union{MOI.VariableIndex,MOI.Const
     return MOI.is_valid(model.model, index)
 end
 
-function MOI.get(
-    model::Optimizer,
-    attr::Union{
-        MOI.ListOfConstraintIndices,
-        MOI.ListOfConstraintTypesPresent,
-        MOI.ListOfSupportedNonlinearOperators,
-        MOI.ListOfVariableIndices,
-        MOI.NumberOfConstraints,
-        MOI.NumberOfVariables,
-        MOI.ObjectiveFunction,
-        MOI.ObjectiveSense,
-    },
-)
+function MOI.get(model::Optimizer, attr::MOI.AbstractModelAttribute)
+    return MOI.get(model.model, attr)
+end
+
+function MOI.get(model::Optimizer, attr::MOI.ListOfSupportedNonlinearOperators)
     return MOI.get(model.model, attr)
 end
 
 function MOI.get(
     model::Optimizer,
-    attr::Union{MOI.ConstraintFunction,MOI.ConstraintSet},
+    attr::MOI.AbstractConstraintAttribute,
     ci::MOI.ConstraintIndex,
 )
     return MOI.get(model.model, attr, ci)

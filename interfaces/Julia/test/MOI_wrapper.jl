@@ -220,6 +220,26 @@ function test_parameter_number_of_variables(; preset="filtersqp")
     return
 end
 
+struct _ModelTag <: MOI.AbstractModelAttribute end
+struct _ConstraintTag <: MOI.AbstractConstraintAttribute end
+
+MOI.get(::MOI.Nonlinear.Model, ::_ModelTag) = :backend
+
+function MOI.get(model::MOI.Nonlinear.Model, ::_ConstraintTag, ci::MOI.ConstraintIndex)
+    return MOI.get(model, MOI.ConstraintSet(), ci)
+end
+
+function test_attribute_forwarding(; preset = "filtersqp")
+    model = UnoSolver.Optimizer(preset = preset)
+    x = MOI.add_variable(model)
+    f = MOI.ScalarNonlinearFunction(:sin, Any[x])
+    set = MOI.GreaterThan(1.0)
+    c = MOI.add_constraint(model, f, set)
+    @test MOI.get(model, _ModelTag()) == :backend
+    @test MOI.get(model, _ConstraintTag(), c) == set
+    return
+end
+
 function test_parameter_is_valid(; preset="filtersqp")
     model = UnoSolver.Optimizer(preset=preset)
     p, ci = MOI.add_constrained_variable(model, MOI.Parameter(2.0))
