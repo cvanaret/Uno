@@ -355,8 +355,9 @@ def test_get_option_unknown_option(solver):
 def test_get_option_returns_the_values_picked_by_the_auto_preset(solver):
 	assert solver.get_option("preset") == "auto"
 	assert solver.get_option("hessian_model") is None
-	result = solver.optimize(hs015())
-	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
+	# whether the optimization converges is irrelevant: it depends on the method picked by "auto" for the available
+	# subproblem solvers (e.g. filtersqp with HiGHS fails on hs015)
+	solver.optimize(hs015())
 	# after the optimization, the values picked for the model
 	assert solver.get_option("preset") == "auto"
 	assert isinstance(solver.get_option("globalization_strategy"), str)

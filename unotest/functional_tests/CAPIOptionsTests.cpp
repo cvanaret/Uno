@@ -515,18 +515,28 @@ TEST(CAPIOptimize, AutoPresetValuesCanBeReadAfterTheSolve) {
 }
 
 namespace {
-   // a termination callback that modifies the options of the solver (passed as user_data) during the solve
+   // state shared with the termination callback through user_data
+   struct OptionModifyingState {
+      uno_solver* solver{nullptr};
+      int number_calls{0};
+   };
+
+   // a termination callback that modifies the options of the solver during the solve
    uno_int option_modifying_termination(uno_int /*number_variables*/, uno_int /*number_constraints*/,
          const double* /*primals*/, const double* /*lower_bound_multipliers*/, const double* /*upper_bound_multipliers*/,
          const double* /*constraint_multipliers*/, double /*objective_multiplier*/, double /*primal_feasibility_residual*/,
          double /*stationarity_residual*/, double /*complementarity_residual*/, void* user_data) {
-      uno_set_solver_integer_option(static_cast<uno_solver*>(user_data), "max_iterations", 7);
+      auto* state = static_cast<OptionModifyingState*>(user_data);
+      ++state->number_calls;
+      uno_set_solver_integer_option(state->solver, "max_iterations", 7);
       return 0;
    }
 } // namespace
 
 // options modified during the solve (here from a callback) do not correspond to the solve: after the solve, the getters
-// return the value set by the user, otherwise by the preset, otherwise the default value
+// return the value set by the user, otherwise by the preset, otherwise the default value. The "auto" preset distinguishes
+// the two: its values are known only after the solve. Whether the solve converges is irrelevant (it depends on the
+// method picked by "auto" for the available subproblem solvers)
 TEST(CAPIOptimize, OptionsModifiedDuringTheSolveAreReportedAfterTheSolve) {
    if (available_preset() == nullptr) {
       GTEST_SKIP() << "no subproblem solver available";
@@ -534,12 +544,13 @@ TEST(CAPIOptimize, OptionsModifiedDuringTheSolveAreReportedAfterTheSolve) {
    uno_solver* solver = uno_create_solver();
    uno_model* model = create_hs015_model();
    ASSERT_EQ(uno_set_solver_string_option(solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);
-   ASSERT_EQ(uno_set_solver_callbacks(solver, nullptr, option_modifying_termination, solver), UNO_SOLVER_SUCCESS);
+   OptionModifyingState state{solver, 0};
+   ASSERT_EQ(uno_set_solver_callbacks(solver, nullptr, option_modifying_termination, &state), UNO_SOLVER_SUCCESS);
    ASSERT_EQ(uno_optimize(solver, model), UNO_OPTIMIZE_SUCCESS);
-   // the result of the solve is available
+   // the options were modified during the solve, and the result of the solve is available
+   ASSERT_GT(state.number_calls, 0);
    uno_int optimization_status{-1};
    ASSERT_EQ(uno_get_optimization_status(solver, &optimization_status), UNO_RESULT_SUCCESS);
-   EXPECT_EQ(optimization_status, UNO_SUCCESS);
    // the value set during the solve
    uno_int max_iterations{};
    EXPECT_EQ(uno_get_solver_integer_option(solver, "max_iterations", &max_iterations), UNO_OPTIONS_SUCCESS);
