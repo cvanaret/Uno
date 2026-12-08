@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <cstring>
 #include <iostream>
 #include <memory>
@@ -536,6 +537,9 @@ struct uno_solver {
    std::unique_ptr<COStream> logger_stream{};
    std::unique_ptr<Result> result{}; // the result of the last optimization, if it succeeded
    bool options_consistent_with_solve{false}; // is true only after the solve, false whenever new options are set
+   // incremented whenever the options are modified: options modified during the solve (e.g. from a callback) do not
+   // correspond to the solve
+   std::uint64_t options_version{0};
    // an optimization with this solver is in progress (its callbacks and logger stream are in use)
    bool optimizing{false};
    // the options used by the last solve (defaults -> preset, including the values picked by the "auto" preset -> user).
@@ -1173,6 +1177,7 @@ namespace {
          solver.preset_options = std::move(preset_options);
          solver.options_consistent_with_solve = false;
          solver.solve_options = Options{};
+         ++solver.options_version;
       });
    }
 
@@ -1401,6 +1406,7 @@ uno_int uno_optimize(uno_solver* solver, uno_model* model) UNO_NOEXCEPT {
    solver->result.reset();
    solver->options_consistent_with_solve = false;
    solver->solve_options = Options{};
+   const std::uint64_t options_version = solver->options_version;
 
    if (model == nullptr) {
       report_error("Please specify a valid model.");
@@ -1441,9 +1447,11 @@ uno_int uno_optimize(uno_solver* solver, uno_model* model) UNO_NOEXCEPT {
       // move the new result into uno_solver
       solver->result = std::make_unique<Result>(std::move(result));
       // keep the options used by the solve, so that the getters can return them (including the values picked by the
-      // "auto" preset)
-      solver->solve_options = std::move(full_options);
-      solver->options_consistent_with_solve = true;
+      // "auto" preset), unless the options were modified during the solve (e.g. from a callback)
+      if (solver->options_version == options_version) {
+         solver->solve_options = std::move(full_options);
+         solver->options_consistent_with_solve = true;
+      }
       // flush the logger
       Logger::flush();
       return UNO_OPTIMIZE_SUCCESS;

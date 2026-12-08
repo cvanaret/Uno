@@ -401,3 +401,22 @@ def test_get_option_during_the_optimization(ipopt):
 	ipopt.optimize(hs001())
 	assert values and all(value == "feasibility_restoration" for value in values)
 	assert ipopt.get_option("constraint_relaxation_strategy") == "no_relaxation"
+
+
+def test_get_option_after_options_set_during_the_optimization(ipopt):
+	# options set during the optimization (here from a callback) do not correspond to the optimization: after the
+	# optimization, the value set by the user, then the value of the preset, then the default value
+	def termination(*arguments):
+		ipopt.set_option("max_iterations", 7)
+		return False
+
+	ipopt.set_termination_callback(termination)
+	result = ipopt.optimize(hs001())
+	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
+	assert ipopt.get_option("max_iterations") == 7
+	# not the option overridden by the solver
+	assert ipopt.get_option("constraint_relaxation_strategy") == "feasibility_restoration"
+	# the next optimization without option modification: its options are reported
+	ipopt.set_termination_callback(lambda *arguments: False)
+	ipopt.optimize(hs001())
+	assert ipopt.get_option("constraint_relaxation_strategy") == "no_relaxation"

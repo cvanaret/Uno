@@ -4,6 +4,7 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -97,6 +98,7 @@ namespace uno {
       this->options_consistent_with_solve = false;
       this->solve_options = Options{};
       this->option_overrides.clear();
+      ++this->options_version;
    }
 
    py::object UnoSolverWrapper::get_option(const std::string& option_name) const {
@@ -163,6 +165,7 @@ namespace uno {
       this->check_not_optimizing("optimize");
       // the options of a previous optimization do not correspond to this optimization (even if it fails)
       this->invalidate_solve_options();
+      const std::uint64_t options_version = this->options_version;
       // the logger stream and the callbacks cannot be replaced until the end of the optimization
       struct OptimizingFlag {
          bool& optimizing;
@@ -199,10 +202,13 @@ namespace uno {
       Result result = this->uno_solver.solve(model, full_options, callbacks);
       Logger::flush(); // push a partial line (if any) to the Python stream
       // keep the options used by the optimization, so that get_option can return them (including the values picked by
-      // the "auto" preset and the options overridden by the solver)
-      this->solve_options = std::move(full_options);
-      this->option_overrides = result.option_overrides;
-      this->options_consistent_with_solve = true;
+      // the "auto" preset and the options overridden by the solver), unless the options were modified during the
+      // optimization (e.g. from a callback)
+      if (this->options_version == options_version) {
+         this->solve_options = std::move(full_options);
+         this->option_overrides = result.option_overrides;
+         this->options_consistent_with_solve = true;
+      }
       // an exception raised by a solver callback is raised by optimize
       if (callback_error.has_value()) {
          throw *callback_error;

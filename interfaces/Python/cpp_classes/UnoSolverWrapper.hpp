@@ -4,6 +4,7 @@
 #ifndef UNO_UNOSOLVERWRAPPER_H
 #define UNO_UNOSOLVERWRAPPER_H
 
+#include <cstdint>
 #include <optional>
 #include "Uno.hpp"
 #include "options/Options.hpp"
@@ -71,6 +72,9 @@ namespace uno {
       std::vector<OptionOverride> option_overrides{};
       // true only after an optimization, false whenever new options are set
       bool options_consistent_with_solve{false};
+      // incremented whenever the options are modified: options modified during an optimization (e.g. from a callback)
+      // do not correspond to the optimization
+      std::uint64_t options_version{0};
 
       // throws if an optimization is in progress (e.g. if called from a callback)
       void check_not_optimizing(const char* action) const;

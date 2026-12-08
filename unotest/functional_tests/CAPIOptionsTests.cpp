@@ -514,6 +514,47 @@ TEST(CAPIOptimize, AutoPresetValuesCanBeReadAfterTheSolve) {
    uno_destroy_solver(solver);
 }
 
+namespace {
+   // a termination callback that modifies the options of the solver (passed as user_data) during the solve
+   uno_int option_modifying_termination(uno_int /*number_variables*/, uno_int /*number_constraints*/,
+         const double* /*primals*/, const double* /*lower_bound_multipliers*/, const double* /*upper_bound_multipliers*/,
+         const double* /*constraint_multipliers*/, double /*objective_multiplier*/, double /*primal_feasibility_residual*/,
+         double /*stationarity_residual*/, double /*complementarity_residual*/, void* user_data) {
+      uno_set_solver_integer_option(static_cast<uno_solver*>(user_data), "max_iterations", 7);
+      return 0;
+   }
+} // namespace
+
+// options modified during the solve (here from a callback) do not correspond to the solve: after the solve, the getters
+// return the value set by the user, otherwise by the preset, otherwise the default value
+TEST(CAPIOptimize, OptionsModifiedDuringTheSolveAreReportedAfterTheSolve) {
+   if (available_preset() == nullptr) {
+      GTEST_SKIP() << "no subproblem solver available";
+   }
+   uno_solver* solver = uno_create_solver();
+   uno_model* model = create_hs015_model();
+   ASSERT_EQ(uno_set_solver_string_option(solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_callbacks(solver, nullptr, option_modifying_termination, solver), UNO_SOLVER_SUCCESS);
+   ASSERT_EQ(uno_optimize(solver, model), UNO_OPTIMIZE_SUCCESS);
+   // the result of the solve is available
+   uno_int optimization_status{-1};
+   ASSERT_EQ(uno_get_optimization_status(solver, &optimization_status), UNO_RESULT_SUCCESS);
+   EXPECT_EQ(optimization_status, UNO_SUCCESS);
+   // the value set during the solve
+   uno_int max_iterations{};
+   EXPECT_EQ(uno_get_solver_integer_option(solver, "max_iterations", &max_iterations), UNO_OPTIONS_SUCCESS);
+   EXPECT_EQ(max_iterations, 7);
+   // not the values picked by the "auto" preset for the solve
+   const char* value{nullptr};
+   EXPECT_EQ(uno_get_solver_string_option(solver, "globalization_mechanism", &value), UNO_OPTIONS_NOT_SET);
+   // the next solve without option modification: its options are reported
+   ASSERT_EQ(uno_set_solver_callbacks(solver, nullptr, nullptr, nullptr), UNO_SOLVER_SUCCESS);
+   ASSERT_EQ(uno_optimize(solver, model), UNO_OPTIMIZE_SUCCESS);
+   EXPECT_EQ(uno_get_solver_string_option(solver, "globalization_mechanism", &value), UNO_OPTIONS_SUCCESS);
+   uno_destroy_model(model);
+   uno_destroy_solver(solver);
+}
+
 // an option overridden by the solver is reported after the solve, even if it had no value (here with the "auto" preset)
 TEST(CAPIOptimize, OverrideOfAnOptionWithoutValueIsReportedAfterTheSolve) {
    if (available_preset() == nullptr) {

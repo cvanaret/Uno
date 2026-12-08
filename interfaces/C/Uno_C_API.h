@@ -530,7 +530,9 @@ extern "C" {
    // the possible types are integer, double, bool and string.
    // the value is the one set by the user, otherwise by the preset, otherwise the default value. After a successful
    // uno_optimize, and until the options are modified, the value is the one used by the solve: this includes the values
-   // picked by the "auto" preset and, for a string option, the value overridden by the solver (e.g. hessian_model).
+   // picked by the "auto" preset and, for a string option, the value overridden by the solver (e.g. hessian_model). If
+   // the options are modified during uno_optimize (e.g. from a callback), the value is the one set by the user,
+   // otherwise by the preset, otherwise the default value.
    // returns UNO_OPTIONS_SUCCESS if it succeeded, UNO_OPTIONS_NOT_SET if the option has no value, otherwise
    // UNO_OPTIONS_INVALID_ARGUMENT, UNO_OPTIONS_NOT_FOUND, UNO_OPTIONS_WRONG_TYPE or UNO_OPTIONS_ERROR. The value is
    // written only if the status is UNO_OPTIONS_SUCCESS.

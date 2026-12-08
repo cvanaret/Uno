@@ -99,7 +99,8 @@ namespace uno {
       }, py::arg("option_name"), R"doc(Return the value of an option, of the type listed by unopy.options(): int, float, bool
 or str (None for an option without a value).
 
-After an optimization, and until an option is set, the value used by the optimization: this includes the values picked
+After an optimization, and until an option is set, the value used by the optimization (unless an option was set
+during the optimization, e.g. from a callback): this includes the values picked
 by the "auto" preset for the model and the options overridden by the solver (e.g. the Hessian model of an LP).
 Otherwise (including during an optimization, e.g. in a callback), the value set by the user, then the value of the
 preset, then the default value.
