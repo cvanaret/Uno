@@ -64,7 +64,7 @@ const C_TO_FORTRAN_KIND = Dict(
 function extract_uno_version(include_dir)
   header = read(joinpath(include_dir, "Uno_C_API.h"), String)
   function extract(name)
-    m = match(Regex("const\\s+uno_int\\s+$name\\s*=\\s*(\\d+)\\s*;"), header)
+    m = match(Regex("#define\\s+$name\\s+(\\d+)"), header)
     m === nothing && error("Cannot find '$name' in Uno_C_API.h")
     return parse(Int, m[1])
   end
@@ -169,8 +169,8 @@ function name_to_result(fname, ret_ftype="")
   r2 = replace(r, r"^get_" => "")
   r2 != r && return r2
   ret_ftype == "logical(c_bool)" && return "success"
-  # functions that set options return a status code
-  ret_ftype == "integer(uno_int)" && (startswith(r, "set_solver_") || startswith(r, "load_solver_")) && return "status"
+  # functions that set options or build a model return a status code
+  ret_ftype == "integer(uno_int)" && (startswith(r, "set_") || startswith(r, "reset_") || startswith(r, "load_solver_")) && return "status"
   # functions returning a handle: keep only the noun
   if ret_ftype == "type(c_ptr)"
     for noun in ("solver", "model")
@@ -498,7 +498,7 @@ end
 const NULL_CHARACTER_FAILURE = Dict(
   ("uno_create_model", "problem_type")               => "c_null_ptr",
   ("uno_create_unconstrained_model", "problem_type") => "c_null_ptr",
-  ("uno_set_model_name", "name")                     => ".false.",
+  ("uno_set_model_name", "name")                     => "UNO_MODEL_INVALID_VALUE",
   ("uno_set_solver_integer_option", "option_name")   => "UNO_OPTIONS_NOT_FOUND",
   ("uno_set_solver_double_option", "option_name")    => "UNO_OPTIONS_NOT_FOUND",
   ("uno_set_solver_bool_option", "option_name")      => "UNO_OPTIONS_NOT_FOUND",

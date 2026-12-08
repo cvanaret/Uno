@@ -41,7 +41,7 @@ def hs015_positive_convention(hessian, fail_at=None):
 		record_call(x, multipliers)
 		hessian_values[:] = hessian_entries(x, objective_multiplier, multipliers)
 
-	def lagrangian_hessian_operator(x, evaluate_at_x, objective_multiplier, multipliers, vector, result):
+	def lagrangian_hessian_operator(x, new_x, objective_multiplier, multipliers, vector, result):
 		record_call(x, multipliers)
 		h00, h10, h11 = hessian_entries(x, objective_multiplier, multipliers)
 		result[:] = [h00*vector[0] + h10*vector[1], h10*vector[0] + h11*vector[1]]

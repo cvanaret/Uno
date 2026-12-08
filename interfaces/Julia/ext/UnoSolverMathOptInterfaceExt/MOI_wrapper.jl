@@ -1456,9 +1456,9 @@ function _setup_inner(model::Optimizer)::UnoSolver.Model
     moi_constraints(model, c, x) = MOI.eval_constraint(model, c, x)
     moi_jacobian(model, jvals, x) = MOI.eval_constraint_jacobian(model, jvals, x)
     moi_lagrangian_hessian(model, hvals, x, multipliers, objective_multiplier) = MOI.eval_hessian_lagrangian(model, hvals, x, objective_multiplier, multipliers)
-    moi_jacobian_operator(model, Jv, x, v, evaluate_at_x) = MOI.eval_constraint_jacobian_product(model, Jv, x, v)
-    moi_jacobian_transposed_operator(model, Jtv, x, v, evaluate_at_x) = MOI.eval_constraint_jacobian_transpose_product(model, Jtv, x, v)
-    moi_lagrangian_hessian_operator(model, Hv, x, objective_multiplier, multipliers, v, evaluate_at_x) = MOI.eval_hessian_lagrangian_product(model, Hv, x, v, objective_multiplier, multipliers)
+    moi_jacobian_operator(model, Jv, x, v, new_x) = MOI.eval_constraint_jacobian_product(model, Jv, x, v)
+    moi_jacobian_transposed_operator(model, Jtv, x, v, new_x) = MOI.eval_constraint_jacobian_transpose_product(model, Jtv, x, v)
+    moi_lagrangian_hessian_operator(model, Hv, x, objective_multiplier, multipliers, v, new_x) = MOI.eval_hessian_lagrangian_product(model, Hv, x, v, objective_multiplier, multipliers)
 
     model.inner = UnoSolver.uno_model(
         model.problem_type,

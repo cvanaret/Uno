@@ -35,20 +35,20 @@ function nlpmodels_lagrangian_hessian(nlp::AbstractNLPModel{Float64, Vector{Floa
 end
 
 function nlpmodels_jacobian_operator(nlp::AbstractNLPModel{Float64, Vector{Float64}}, Jv::Vector{Float64}, x::Vector{Float64},
-                                     v::Vector{Float64}, evaluate_at_x::Bool)
+                                     v::Vector{Float64}, new_x::Bool)
   NLPModels.jprod!(nlp, x, v, Jv)
   return Jv
 end
 
 function nlpmodels_jacobian_transposed_operator(nlp::AbstractNLPModel{Float64, Vector{Float64}}, Jtv::Vector{Float64},
-                                                x::Vector{Float64}, v::Vector{Float64}, evaluate_at_x::Bool)
+                                                x::Vector{Float64}, v::Vector{Float64}, new_x::Bool)
   NLPModels.jtprod!(nlp, x, v, Jtv)
   return Jtv
 end
 
 function nlpmodels_lagrangian_hessian_operator(nlp::AbstractNLPModel{Float64, Vector{Float64}}, Hv::Vector{Float64},
                                                x::Vector{Float64}, objective_multiplier::Float64, multipliers::Vector{Float64},
-                                               v::Vector{Float64}, evaluate_at_x::Bool)
+                                               v::Vector{Float64}, new_x::Bool)
   if nlp.meta.ncon == 0
     NLPModels.hprod!(nlp, x, v, Hv; obj_weight=objective_multiplier)
   else

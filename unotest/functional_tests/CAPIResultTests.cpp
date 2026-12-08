@@ -99,8 +99,8 @@ namespace {
          }
       }
 
-      void* model{nullptr};
-      void* solver{nullptr};
+      uno_model* model{nullptr};
+      uno_solver* solver{nullptr};
    };
 } // namespace
 
@@ -239,14 +239,14 @@ TEST_F(CAPIResultTests, NotAvailableResultPrintsNothing) {
    const Level level = Logger::level();
    Logger::set_logger("WARNING");
    std::string messages{};
-   ASSERT_TRUE(uno_set_logger_stream_callback(append_to_string, &messages));
+   ASSERT_EQ(uno_set_logger_stream_callback(append_to_string, &messages), UNO_SOLVER_SUCCESS);
    double value{-1.};
    EXPECT_EQ(uno_get_solution_objective(this->solver, &value), UNO_RESULT_NOT_AVAILABLE);
    const std::string messages_not_available = messages;
    // an invalid argument is reported
    EXPECT_EQ(uno_get_solution_objective(nullptr, &value), UNO_RESULT_INVALID_ARGUMENT);
    const std::string messages_invalid_argument = messages;
-   EXPECT_TRUE(uno_reset_logger_stream());
+   EXPECT_EQ(uno_reset_logger_stream(), UNO_SOLVER_SUCCESS);
    Logger::set_level(level);
    EXPECT_EQ(messages_not_available, "");
    EXPECT_NE(messages_invalid_argument, "");
@@ -262,24 +262,29 @@ TEST(CAPIModel, InvalidArgumentsAreRejected) {
    EXPECT_EQ(uno_create_model(nullptr, 2, nullptr, nullptr, UNO_ZERO_BASED_INDEXING), nullptr);
    EXPECT_EQ(uno_create_model(UNO_PROBLEM_NONLINEAR, 2, nullptr, nullptr, 2), nullptr);
 
-   void* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING);
+   uno_model* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING);
    ASSERT_NE(model, nullptr);
    // null sparsity patterns
-   EXPECT_FALSE(uno_set_constraints(model, 2, constraint_functions, nullptr, nullptr, 4, nullptr, nullptr, jacobian));
-   EXPECT_FALSE(uno_set_constraints(model, 2, constraint_functions, nullptr, nullptr, -1, nullptr, nullptr, jacobian));
-   EXPECT_FALSE(uno_set_lagrangian_hessian(model, 3, UNO_LOWER_TRIANGLE, nullptr, nullptr, lagrangian_hessian));
-   EXPECT_FALSE(uno_set_variable_lower_bound(model, 2, 0.));
-   EXPECT_FALSE(uno_set_objective(nullptr, UNO_MINIMIZE, objective_function, objective_gradient));
-   EXPECT_TRUE(uno_set_objective(model, UNO_MINIMIZE, objective_function, objective_gradient));
+   EXPECT_NE(uno_set_constraints(model, 2, constraint_functions, nullptr, nullptr, 4, nullptr, nullptr, jacobian), UNO_MODEL_SUCCESS);
+   EXPECT_NE(uno_set_constraints(model, 2, constraint_functions, nullptr, nullptr, -1, nullptr, nullptr, jacobian), UNO_MODEL_SUCCESS);
+   EXPECT_NE(uno_set_lagrangian_hessian(model, 3, UNO_LOWER_TRIANGLE, nullptr, nullptr, lagrangian_hessian), UNO_MODEL_SUCCESS);
+   EXPECT_NE(uno_set_variable_lower_bound(model, 2, 0.), UNO_MODEL_SUCCESS);
+   EXPECT_NE(uno_set_objective(nullptr, UNO_MINIMIZE, objective_function, objective_gradient), UNO_MODEL_SUCCESS);
+   EXPECT_EQ(uno_set_objective(model, UNO_MINIMIZE, objective_function, objective_gradient), UNO_MODEL_SUCCESS);
    uno_destroy_model(model);
 }
 
 TEST(CAPISolver, CallbacksAndLoggerStream) {
-   void* solver = uno_create_solver();
+   uno_solver* solver = uno_create_solver();
    ASSERT_NE(solver, nullptr);
-   EXPECT_FALSE(uno_set_solver_callbacks(nullptr, nullptr, nullptr, nullptr));
-   EXPECT_TRUE(uno_set_solver_callbacks(solver, nullptr, nullptr, nullptr));
-   EXPECT_TRUE(uno_set_logger_stream_callback(nullptr, nullptr));
-   EXPECT_TRUE(uno_reset_logger_stream());
+   EXPECT_NE(uno_set_solver_callbacks(nullptr, nullptr, nullptr, nullptr), UNO_SOLVER_SUCCESS);
+   EXPECT_EQ(uno_set_solver_callbacks(solver, nullptr, nullptr, nullptr), UNO_SOLVER_SUCCESS);
+   std::string messages{};
+   EXPECT_EQ(uno_set_logger_stream_callback(nullptr, nullptr), UNO_SOLVER_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_logger_stream_callback(append_to_string, &messages), UNO_SOLVER_SUCCESS);
+   EXPECT_EQ(uno_reset_logger_stream(), UNO_SOLVER_SUCCESS);
+   EXPECT_EQ(uno_set_solver_logger_stream_callback(nullptr, append_to_string, &messages), UNO_SOLVER_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_solver_logger_stream_callback(solver, append_to_string, &messages), UNO_SOLVER_SUCCESS);
+   EXPECT_EQ(uno_reset_solver_logger_stream(solver), UNO_SOLVER_SUCCESS);
    uno_destroy_solver(solver);
 }
