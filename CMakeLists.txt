@@ -618,6 +618,16 @@ if(ENABLE_TESTS)
    include(GoogleTest)
    gtest_discover_tests(run_unotest DISCOVERY_MODE PRE_TEST)
 
+   # end-to-end tests of the AMPL interface (uno_ampl)
+   if(AMPLSOLVER)
+      add_dependencies(run_unotest uno_ampl)
+      # a feasibility problem (no objective) is valid AMPL
+      add_test(NAME AMPL_feasibility_problem_without_objective
+         COMMAND $<TARGET_FILE:uno_ampl> ${CMAKE_CURRENT_SOURCE_DIR}/unotest/data/feasibility_no_objective.nl logger=DISCRETE)
+      set_tests_properties(AMPL_feasibility_problem_without_objective PROPERTIES
+         PASS_REGULAR_EXPRESSION "Optimization status:[ \t]+Success")
+   endif()
+
    # end-to-end check of iterative refinement (pivoting tolerance increased, or scaling switched on, at the first
    # iteration) on Mittelmann's NARX_CFy instance. Requires the AMPL interface and the path to NARX_CFy.nl
    set(UNO_NARX_CFY_NL "" CACHE FILEPATH "Path to Mittelmann's NARX_CFy.nl instance (optional end-to-end test)")

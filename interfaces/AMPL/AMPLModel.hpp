@@ -4,6 +4,7 @@
 #ifndef UNO_AMPLMODEL_H
 #define UNO_AMPLMODEL_H
 
+#include <memory>
 #include <vector>
 #include "model/Model.hpp"
 #include "linear_algebra/Vector.hpp"
@@ -20,6 +21,14 @@ extern "C" {
 namespace uno {
    // forward declaration
    class Result;
+
+   // frees an ASL instance
+   struct ASLDeleter {
+      void operator()(ASL* asl) const {
+         ASL_free(&asl);
+      }
+   };
+   using ASLPointer = std::unique_ptr<ASL, ASLDeleter>;
 
    class AMPLModel: public Model {
    public:
@@ -86,11 +95,15 @@ namespace uno {
       void reset_number_evaluations() const override;
 
    private:
-      // private constructor to pass the dimensions to the Model base constructor
-      AMPLModel(const std::string& file_name, ASL* asl);
+      // private constructor to pass the dimensions to the Model base constructor. It owns the ASL (freed if the
+      // construction fails)
+      AMPLModel(const std::string& file_name, ASLPointer asl);
 
-      // mutable: can be modified by const methods (internal state not seen by user)
-      mutable ASL* asl; /*!< Instance of the AMPL Solver Library class */
+      // the ASL functions take a non-const ASL (internal state not seen by the user)
+      const ASLPointer asl; /*!< Instance of the AMPL Solver Library class */
+      // weights of the objectives in the Lagrangian Hessian (the first objective is minimized, the others are ignored).
+      // Empty for a feasibility problem (no objective)
+      mutable std::vector<double> objective_weights;
       const size_t number_asl_hessian_nonzeros; /*!< Number of nonzero elements in the Hessian */
 
       // bounds
@@ -116,6 +129,7 @@ namespace uno {
       void compute_jacobian_sparsity();
       [[nodiscard]] size_t compute_lagrangian_hessian_sparsity() const;
       [[nodiscard]] ProblemType determine_problem_type() const;
+      [[nodiscard]] double* weighted_objectives(double objective_multiplier) const;
    };
 } // namespace
 
