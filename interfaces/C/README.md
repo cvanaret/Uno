@@ -19,7 +19,7 @@ otherwise a positive code of the single enumeration `uno_status`, whatever the f
 |------|---------|
 | `UNO_STATUS_SUCCESS` | success |
 | `UNO_STATUS_INVALID_ARGUMENT` | null handle, null pointer or invalid number of elements |
-| `UNO_STATUS_INVALID_INDEX` | the index of a variable, a constraint, an option or a component of the result is not valid |
+| `UNO_STATUS_INVALID_INDEX` | the index of a variable, a constraint, an option or a component of the result is not valid, or an entry of the Jacobian or Hessian sparsity pattern lies outside the matrix |
 | `UNO_STATUS_INVALID_VALUE` | the value is not valid (optimization sense, sign convention, option value, preset, ...) |
 | `UNO_STATUS_NOT_FOUND` | no option has this name |
 | `UNO_STATUS_WRONG_TYPE` | the option exists, but has a different type |
@@ -347,7 +347,10 @@ Different solvers may optimize different models concurrently on different thread
 The BQPD runs of concurrent optimizations are serialized (BQPD keeps its state in global Fortran common blocks), and
 BQPD cannot be used by an optimization started from a callback of BQPD (e.g. a Hessian callback). Check the thread
 safety of the other third-party solvers (e.g. MUMPS, built with its sequential MPI stub) before using them
-concurrently. A Ctrl+C interrupts all the optimizations in progress.
+concurrently. A Ctrl+C interrupts all the optimizations in progress, except those with the option
+`handle_interrupts` set to `false`. The SIGINT handler is process-wide: while an optimization with
+`handle_interrupts = true` is in progress, Uno's handler is installed, also for the concurrent optimizations with
+`handle_interrupts = false`.
 
 ### Solving the model
 

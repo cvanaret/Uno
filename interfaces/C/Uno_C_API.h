@@ -356,8 +356,10 @@ extern "C" {
    // takes as inputs the number of nonzero elements of the Lagrangian Hessian, UNO_LOWER_TRIANGLE ('L') or
    // UNO_UPPER_TRIANGLE ('U') depending on which triangular part is provided, two arrays of row and column indices for
    // the Hessian in COOrdinate format, and a function pointer of the Hessian.
-   // An entry given in the other triangular part is mirrored (the matrix is symmetric). Each call replaces the whole
-   // Hessian; a Hessian without nonzeros is the zero matrix and does not change the problem type of the model.
+   // An entry given in the other triangular part is mirrored (the matrix is symmetric): do not pass both triangles, the
+   // duplicate entries would be summed. Each call replaces the whole Hessian and does not change the problem type of the
+   // model. A Hessian without nonzeros is the zero matrix if a callback is given; with a NULL callback, the model has no
+   // Hessian (Uno then picks a quasi-Newton approximation).
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT,
    // UNO_STATUS_INVALID_INDEX (an entry outside the matrix), UNO_STATUS_INVALID_VALUE or UNO_STATUS_ERROR.
    uno_int uno_set_lagrangian_hessian(uno_model* model, uno_int number_hessian_nonzeros, uno_int hessian_triangular_part,

@@ -151,7 +151,6 @@ namespace uno {
       return *this->quadratic_program;
    }
 
-
    void BQPDSolver::solve(Statistics& /*statistics*/, const Vector<double>& initial_point, Direction& direction,
          const WarmstartInformation& warmstart_information) {
       if (bqpd_running) {

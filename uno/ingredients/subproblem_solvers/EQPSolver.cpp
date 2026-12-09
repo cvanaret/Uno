@@ -235,8 +235,9 @@ namespace uno {
          this->solve_with_iterative_refinement(statistics, subproblem, /* allow_refactorization = */ true);
       }
       // a matrix that remains singular after the inertia correction is a failure of the linear algebra, not a certificate
-      // of infeasibility of the subproblem (the globalization mechanism handles both by switching to the feasibility
-      // problem, but reports them differently)
+      // of infeasibility of the subproblem. The globalization mechanisms handle a solver error differently: the line
+      // search switches to the feasibility problem (as for an infeasible subproblem), the trust-region method decreases
+      // the radius (and switches to the feasibility problem after repeated errors at an infeasible iterate)
       if (this->linear_solver->matrix_is_singular()) {
          DEBUG << "The augmented matrix is singular\n";
          this->direction.status = SubproblemStatus::ERROR;

@@ -157,7 +157,6 @@ class BaseUnoSettings(BaseOptimizerSettings, BaseGradientBasedAlgorithmSettings)
     BQPD_kmax_heuristic: str | None = None
     HiGHS_feasibility_tolerance: float | None = None
     HiGHS_warm_start: bool | None = None
-    HiGHS_warm_start: bool | None = None
     QP_solver: str | None = None
     LP_solver: str | None = None
     linear_solver: str | None = None
