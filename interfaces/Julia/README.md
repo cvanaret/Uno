@@ -91,6 +91,14 @@ solver = uno_solver()
 stats = uno_statistics(solver, model)
 ```
 
+## Exceptions thrown by the callbacks
+
+An exception thrown by an evaluation callback (objective, constraints, derivatives) never unwinds through Uno:
+- a `DomainError` (e.g. `log(-1.0)`), an `OverflowError`, a `DivideError` or a `UnoSolver.EvaluationError` is an
+  evaluation error: Uno recovers, for example by backtracking to a closer point;
+- any other exception (e.g. an `InterruptException`) stops the optimization (optimization status
+  `UNO_OPTIMIZATION_USER_TERMINATION`), and is rethrown by `uno_optimize`.
+
 ## Listing the options
 
 `uno_options()` returns the Uno options as a vector of `option_name => option_type` pairs, sorted by name. The type is the Julia type of the values of the option (`Cint`, `Cdouble`, `Bool` or `String`):

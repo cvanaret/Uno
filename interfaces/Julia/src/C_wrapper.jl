@@ -11,63 +11,96 @@ function uno_version()
     return VersionNumber(major[], minor[], patch[])
 end
 
+"""
+    UnoSolver.EvaluationError(message)
+
+Exception thrown by an evaluation callback (objective, constraints, derivatives) to signal that the function cannot be
+evaluated at the given point: Uno handles it as an evaluation error (e.g. it backtracks to a closer point). The same
+holds for a `DomainError` (e.g. `log(-1.0)`), an `OverflowError` or a `DivideError`. Any other exception stops the
+optimization and is rethrown by [`uno_optimize`](@ref).
+"""
+struct EvaluationError <: Exception
+  message::String
+end
+
+# exceptions handled by Uno as evaluation errors
+_uno_is_evaluation_error(exception) = exception isa Union{EvaluationError, DomainError, OverflowError, DivideError}
+
+# Runs the body of an evaluation callback called by Uno. No Julia exception may cross the C code of Uno (an exception
+# would unwind through C++ frames: undefined behavior that leaves the solver in use and the logger of the thread
+# dangling). An evaluation error returns 1 (Uno recovers, e.g. by backtracking); any other exception is kept in the
+# model, returns -1 (Uno stops: UNO_OPTIMIZATION_USER_TERMINATION) and is rethrown by uno_optimize
+function _uno_callback(evaluate::F, user_data::Ptr{Cvoid}) where {F}
+  model = unsafe_pointer_to_objref(user_data)::Model
+  try
+    evaluate(model)
+    return Cint(0)
+  catch exception
+    _uno_is_evaluation_error(exception) && return Cint(1)
+    if isnothing(model.callback_error)
+      model.callback_error = exception
+    end
+    return Cint(-1)
+  end
+end
+
 function uno_objective(number_variables::Cint, x::Ptr{Float64}, new_x::Bool, objective_value::Ptr{Float64}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
-  _user_data = unsafe_pointer_to_objref(user_data)::Model
-  _f = _user_data.eval_objective(_user_data.user_model, _x)::Float64
-  unsafe_store!(objective_value, _f)
-  return Cint(0)
+  return _uno_callback(user_data) do model
+    _f = model.eval_objective(model.user_model, _x)::Float64
+    unsafe_store!(objective_value, _f)
+  end
 end
 
 function uno_constraints(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, new_x::Bool, constraint_values::Ptr{Float64}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _c = unsafe_wrap(Array, constraint_values, number_constraints)
-  _user_data = unsafe_pointer_to_objref(user_data)::Model
-  _user_data.eval_constraints(_user_data.user_model, _c, _x)
-  return Cint(0)
+  return _uno_callback(user_data) do model
+    model.eval_constraints(model.user_model, _c, _x)
+  end
 end
 
 function uno_objective_gradient(number_variables::Cint, x::Ptr{Float64}, new_x::Bool, gradient::Ptr{Float64}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _g = unsafe_wrap(Array, gradient, number_variables)
-  _user_data = unsafe_pointer_to_objref(user_data)::Model
-  _user_data.eval_gradient(_user_data.user_model, _g, _x)
-  return Cint(0)
+  return _uno_callback(user_data) do model
+    model.eval_gradient(model.user_model, _g, _x)
+  end
 end
 
 function uno_jacobian(number_variables::Cint, number_constraints::Cint, number_jacobian_nonzeros::Cint, x::Ptr{Float64}, new_x::Bool, jacobian_nonzeros::Ptr{Float64}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _jvals = unsafe_wrap(Array, jacobian_nonzeros, number_jacobian_nonzeros)
-  _user_data = unsafe_pointer_to_objref(user_data)::Model
-  _user_data.eval_jacobian(_user_data.user_model, _jvals, _x)
-  return Cint(0)
+  return _uno_callback(user_data) do model
+    model.eval_jacobian(model.user_model, _jvals, _x)
+  end
 end
 
 function uno_lagrangian_hessian(number_variables::Cint, number_constraints::Cint, number_hessian_nonzeros::Cint, x::Ptr{Float64}, new_x::Bool, objective_multiplier::Float64, multipliers::Ptr{Float64}, hessian_nonzeros::Ptr{Float64}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _multipliers = unsafe_wrap(Array, multipliers, number_constraints)
   _hvals = unsafe_wrap(Array, hessian_nonzeros, number_hessian_nonzeros)
-  _user_data = unsafe_pointer_to_objref(user_data)::Model
-  _user_data.eval_hessian(_user_data.user_model, _hvals, _x, _multipliers, objective_multiplier)
-  return Cint(0)
+  return _uno_callback(user_data) do model
+    model.eval_hessian(model.user_model, _hvals, _x, _multipliers, objective_multiplier)
+  end
 end
 
 function uno_jacobian_operator(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, new_x::Bool, vector::Ptr{Float64}, result::Ptr{Float64}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _v = unsafe_wrap(Array, vector, number_variables)
   _Jv = unsafe_wrap(Array, result, number_constraints)
-  _user_data = unsafe_pointer_to_objref(user_data)::Model
-  _user_data.eval_Jv(_user_data.user_model, _Jv, _x, _v, true)
-  return Cint(0)
+  return _uno_callback(user_data) do model
+    model.eval_Jv(model.user_model, _Jv, _x, _v, true)
+  end
 end
 
 function uno_jacobian_transposed_operator(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, new_x::Bool, vector::Ptr{Float64}, result::Ptr{Float64}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _v = unsafe_wrap(Array, vector, number_constraints)
   _Jtv = unsafe_wrap(Array, result, number_variables)
-  _user_data = unsafe_pointer_to_objref(user_data)::Model
-  _user_data.eval_Jtv(_user_data.user_model, _Jtv, _x, _v, true)
-  return Cint(0)
+  return _uno_callback(user_data) do model
+    model.eval_Jtv(model.user_model, _Jtv, _x, _v, true)
+  end
 end
 
 function uno_lagrangian_hessian_operator(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, new_x::Bool, objective_multiplier::Float64, multipliers::Ptr{Float64}, vector::Ptr{Float64}, result::Ptr{Float64}, user_data::Ptr{Cvoid})
@@ -75,9 +108,9 @@ function uno_lagrangian_hessian_operator(number_variables::Cint, number_constrai
   _multipliers = unsafe_wrap(Array, multipliers, number_constraints)
   _v = unsafe_wrap(Array, vector, number_variables)
   _Hv = unsafe_wrap(Array, result, number_variables)
-  _user_data = unsafe_pointer_to_objref(user_data)::Model
-  _user_data.eval_Hv(_user_data.user_model, _Hv, _x, objective_multiplier, _multipliers, _v, true)
-  return Cint(0)
+  return _uno_callback(user_data) do model
+    model.eval_Hv(model.user_model, _Hv, _x, objective_multiplier, _multipliers, _v, true)
+  end
 end
 
 mutable struct Model{M}
@@ -98,6 +131,9 @@ mutable struct Model{M}
   eval_Hv::Union{Function,Nothing}
   # User data
   user_model::M
+  # The first exception (other than an evaluation error) thrown by a callback during the optimization, rethrown by
+  # uno_optimize
+  callback_error::Any
 end
 
 Base.unsafe_convert(::Type{Ptr{Cvoid}}, model::Model) = model.c_model
@@ -276,7 +312,7 @@ function uno_model(
   c_model = c_model_ref[]
   isempty(name) || uno_set_model_name(c_model, name)
   model = Model(c_model, nvar, ncon, eval_objective, eval_constraints, eval_gradient,
-                eval_jacobian, eval_hessian, eval_Jv, eval_Jtv, eval_Hv, user_model)
+                eval_jacobian, eval_hessian, eval_Jv, eval_Jtv, eval_Hv, user_model, nothing)
 
   user_data = pointer_from_objref(model)::Ptr{Cvoid}
   flag = uno_set_user_data(c_model, user_data)
@@ -522,19 +558,31 @@ end
 
 Solve the model with the solver, and return a status code (`UNO_STATUS_SUCCESS` if the optimization was carried
 out; see [`uno_status_string`](@ref)).
+
+An exception thrown by an evaluation callback is an evaluation error (Uno recovers, e.g. by backtracking) if it is a
+[`UnoSolver.EvaluationError`](@ref), a `DomainError`, an `OverflowError` or a `DivideError`. Any other exception (e.g.
+an `InterruptException`) stops the optimization, and is rethrown by `uno_optimize` once Uno has returned.
 """
 function uno_optimize(solver, model)
+  model isa Model && (model.callback_error = nothing)
   # the logger of Uno (its level and its stream) is set per OS thread for the duration of the optimization: the task must
   # not migrate to another thread meanwhile (e.g. when a callback yields), otherwise the rest of the optimization would
   # use the logger of the other thread, and the original thread would keep the stream of the solver
   task = current_task()
   sticky = task.sticky
   task.sticky = true
-  try
-    return _uno_optimize(solver, model)
+  status = try
+    _uno_optimize(solver, model)
   finally
     task.sticky = sticky
   end
+  # an exception thrown by a callback, which stopped the optimization
+  if model isa Model && !isnothing(model.callback_error)
+    exception = model.callback_error
+    model.callback_error = nothing
+    throw(exception)
+  end
+  return status
 end
 
 # throws an error if uno_optimize could not carry out the optimization
