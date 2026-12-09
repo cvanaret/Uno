@@ -12,6 +12,20 @@
 #include "optimization/ProblemType.hpp"
 
 namespace uno {
+   // returns the position of the first entry of a sparsity pattern (indices in base_indexing) that lies outside
+   // [0, number_rows) x [0, number_columns) once shifted to 0-based indexing, or nullopt if all entries are in range
+   inline std::optional<size_t> find_out_of_range_entry(const uno_int* row_indices, const uno_int* column_indices,
+         size_t number_nonzeros, uno_int number_rows, uno_int number_columns, uno_int base_indexing) {
+      for (size_t nonzero_index = 0; nonzero_index < number_nonzeros; ++nonzero_index) {
+         const uno_int row = row_indices[nonzero_index] - base_indexing;
+         const uno_int column = column_indices[nonzero_index] - base_indexing;
+         if (row < 0 || number_rows <= row || column < 0 || number_columns <= column) {
+            return nonzero_index;
+         }
+      }
+      return std::nullopt;
+   }
+
    // UserModel contains the description of the model provided by the user
    template <typename Objective, typename ObjectiveGradient, typename Constraints, typename Jacobian,
       typename JacobianOperator, typename JacobianTransposedOperator, typename Hessian, typename HessianOperator,

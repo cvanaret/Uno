@@ -310,7 +310,8 @@ extern "C" {
    // upper bounds of size "number_constraints" (NULL means -inf for the lower bounds, +inf for the upper bounds), the
    // number of nonzero elements of the Jacobian, two arrays of row and column indices for the constraint Jacobian in
    // COOrdinate format, and a function pointer of the constraint Jacobian.
-   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT,
+   // UNO_STATUS_INVALID_INDEX (a Jacobian entry outside the matrix) or UNO_STATUS_ERROR.
    uno_int uno_set_constraints(uno_model* model, uno_int number_constraints, uno_constraints_callback constraint_functions,
       const double* constraints_lower_bounds, const double* constraints_upper_bounds, uno_int number_jacobian_nonzeros,
       const uno_int* jacobian_row_indices, const uno_int* jacobian_column_indices, uno_constraints_jacobian_callback jacobian) UNO_NOEXCEPT;

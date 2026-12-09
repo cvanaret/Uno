@@ -850,6 +850,13 @@ uno_int uno_set_constraints(uno_model* model, uno_int number_constraints, uno_co
       // build the new data first: if an allocation fails, the model is left untouched
       const size_t unsigned_number_constraints = static_cast<size_t>(number_constraints);
       const size_t unsigned_number_jacobian_nonzeros = static_cast<size_t>(number_jacobian_nonzeros);
+      // the Jacobian entries must lie within the (m x n) matrix: Uno indexes its arrays with them
+      if (const std::optional<size_t> entry = find_out_of_range_entry(jacobian_row_indices, jacobian_column_indices,
+            unsigned_number_jacobian_nonzeros, number_constraints, user_model->number_variables, user_model->base_indexing)) {
+         WARNING << "The Jacobian entry " << *entry << " (" << jacobian_row_indices[*entry] << ", " <<
+            jacobian_column_indices[*entry] << ") is out of range." << std::endl;
+         return UNO_STATUS_INVALID_INDEX;
+      }
       // copy the bounds internally. NULL bounds are infinite (as for the variables)
       std::vector<double> lower_bounds(unsigned_number_constraints, -Inf);
       std::vector<double> upper_bounds(unsigned_number_constraints, Inf);
@@ -1004,6 +1011,14 @@ uno_int uno_set_lagrangian_hessian(uno_model* model, uno_int number_hessian_nonz
          return UNO_STATUS_INVALID_ARGUMENT;
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
+      // the Hessian entries must lie within the (n x n) matrix: Uno indexes its arrays with them
+      if (const std::optional<size_t> entry = find_out_of_range_entry(hessian_row_indices, hessian_column_indices,
+            static_cast<size_t>(number_hessian_nonzeros), user_model->number_variables, user_model->number_variables,
+            user_model->base_indexing)) {
+         WARNING << "The Lagrangian Hessian entry " << *entry << " (" << hessian_row_indices[*entry] << ", " <<
+            hessian_column_indices[*entry] << ") is out of range." << std::endl;
+         return UNO_STATUS_INVALID_INDEX;
+      }
       // if the Hessian is empty, the problem is an LP
       if (number_hessian_nonzeros == 0) {
          user_model->problem_type = ProblemType::LINEAR;
@@ -1011,14 +1026,14 @@ uno_int uno_set_lagrangian_hessian(uno_model* model, uno_int number_hessian_nonz
       else {
          // copy the Hessian sparsity to allow the calling code to dispose of its vectors. They are built first: if an
          // allocation fails, the model is left untouched
-         // from now on, we only maintain the lower triangle
+         // from now on, we only maintain the lower triangle. The Hessian is symmetric: an entry given in the other
+         // triangle than the declared one is the same matrix entry, and is mirrored into the lower triangle
          const size_t unsigned_number_hessian_nonzeros = static_cast<size_t>(number_hessian_nonzeros);
          std::vector<uno_int> row_indices(unsigned_number_hessian_nonzeros);
          std::vector<uno_int> column_indices(unsigned_number_hessian_nonzeros);
-         const bool lower_triangle = (hessian_triangular_part == UNO_LOWER_TRIANGLE);
          for (size_t index: Range(unsigned_number_hessian_nonzeros)) {
-            row_indices[index] = lower_triangle ? hessian_row_indices[index] : hessian_column_indices[index];
-            column_indices[index] = lower_triangle ? hessian_column_indices[index] : hessian_row_indices[index];
+            row_indices[index] = std::max(hessian_row_indices[index], hessian_column_indices[index]);
+            column_indices[index] = std::min(hessian_row_indices[index], hessian_column_indices[index]);
          }
          // commit the new data (cannot throw)
          user_model->hessian_row_indices = std::move(row_indices);
