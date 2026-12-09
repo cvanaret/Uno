@@ -20,7 +20,7 @@ namespace uno {
          ConstraintRelaxationStrategy(options),
          original_problem(model, options.get_double("residual_scaling_threshold")),
          globalization_strategy(options),
-         least_square_multiplier_max_norm(options.get_double("least_square_multiplier_max_norm")) {
+         least_squares_multipliers_max_norm(options.get_double("least_squares_multipliers_max_norm")) {
    }
 
    NoRelaxation::~NoRelaxation() = default;
@@ -38,7 +38,7 @@ namespace uno {
 
       // initial iterate
       this->inequality_handling_method->create_initial_iterate(initial_iterate, evaluation_cache.current_evaluations,
-         this->least_square_multiplier_max_norm);
+         this->least_squares_multipliers_max_norm);
       const auto& reformulated_problem = this->inequality_handling_method->reformulated_problem();
       reformulated_problem.evaluate_progress_measures(initial_iterate, evaluation_cache.current_evaluations, this->progress_norm);
       compute_residuals(reformulated_problem, initial_iterate, evaluation_cache.current_evaluations);

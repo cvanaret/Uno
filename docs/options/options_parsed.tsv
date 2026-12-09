@@ -57,7 +57,7 @@ iterative_refinement_pivoting_tolerance_decrease_after	INTEGER	5
 iterative_refinement_residual_ratio_max	DOUBLE	1e-10
 iterative_refinement_residual_ratio_singular	DOUBLE	1e-5
 l1_constraint_violation_coefficient	DOUBLE	1
-least_square_multiplier_max_norm	DOUBLE	1e3
+least_squares_multipliers_max_norm	DOUBLE	1e3
 linear_solver	STRING	linear_solvers[0], true
 logger	STRING	"INFO"
 loose_dual_tolerance	DOUBLE	1e-6
@@ -68,7 +68,7 @@ preset	STRING	<unset>
 primal_regularization_decrease_factor	DOUBLE	3.
 primal_regularization_fast_increase_factor	DOUBLE	100.
 primal_regularization_initial_factor	DOUBLE	1e-4
-primal_regularization_lb	DOUBLE	1e-20
+primal_regularization_lower_bound	DOUBLE	1e-20
 primal_regularization_slow_increase_factor	DOUBLE	8.
 primal_tolerance	DOUBLE	1e-8
 print_solution	BOOL	false
@@ -99,6 +99,6 @@ statistics_step_norm_column_order	INTEGER	31
 switch_to_optimality_requires_linearized_feasibility	BOOL	true
 switching_delta	DOUBLE	0.999
 switching_infeasibility_exponent	DOUBLE	2
-threshold_unsuccessful_attempts	INTEGER	8
+primal_regularization_fast_increase_trigger	INTEGER	8
 time_limit	DOUBLE	inf
 unbounded_objective_threshold	DOUBLE	-1e20

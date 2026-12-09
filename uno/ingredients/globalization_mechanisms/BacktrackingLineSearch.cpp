@@ -30,7 +30,7 @@ namespace uno {
          backtracking_ratio(options.get_double("LS_backtracking_ratio")),
          scale_duals_with_step_length(options.get_bool("LS_scale_duals_with_step_length")),
          delta(options.get_double("switching_delta")),
-         gamma_alpha(options.get_double("gamma_alpha")),
+         min_step_length_safety_factor(options.get_double("LS_min_step_length_safety_factor")),
          gamma_theta(1. - options.get_double("filter_beta")),
          gamma_phi(options.get_double("filter_gamma")),
          s_theta(options.get_double("switching_infeasibility_exponent")),
@@ -295,7 +295,7 @@ namespace uno {
                std::pow(predicted_optimality_reduction, this->s_phi));
          }
       }
-      return this->gamma_alpha * alpha_min;
+      return this->min_step_length_safety_factor * alpha_min;
    }
 
    // go a fraction along the direction by finding an acceptable step length

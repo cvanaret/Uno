@@ -365,3 +365,35 @@ TEST(Options, DefaultAndPresetNumericalValuesAreValid) {
       EXPECT_NO_THROW(Presets::set(preset_options, preset)) << preset;
    }
 }
+
+// options renamed in Uno 3.0: the new names exist (with the default values of the old names), and the old names are
+// rejected with a message that gives the new name
+TEST(Options, RenamedOptions) {
+   const std::vector<std::pair<std::string, std::string>> renamed_options{
+      {"gamma_alpha", "LS_min_step_length_safety_factor"},
+      {"least_square_multiplier_max_norm", "least_squares_multipliers_max_norm"},
+      {"primal_regularization_lb", "primal_regularization_lower_bound"},
+      {"threshold_unsuccessful_attempts", "primal_regularization_fast_increase_trigger"},
+   };
+   Options default_options;
+   DefaultOptions::load(default_options);
+   EXPECT_DOUBLE_EQ(default_options.get_double("LS_min_step_length_safety_factor"), 0.05);
+   EXPECT_DOUBLE_EQ(default_options.get_double("least_squares_multipliers_max_norm"), 1e3);
+   EXPECT_DOUBLE_EQ(default_options.get_double("primal_regularization_lower_bound"), 1e-20);
+   EXPECT_EQ(default_options.get_unsigned_int("primal_regularization_fast_increase_trigger"), 8u);
+
+   for (const auto& [old_name, new_name]: renamed_options) {
+      EXPECT_EQ(Options::option_types.count(old_name), 0u) << old_name;
+      EXPECT_EQ(Options::option_types.count(new_name), 1u) << new_name;
+      Options options;
+      try {
+         options.set(old_name, "1");
+         ADD_FAILURE() << old_name << " was accepted";
+      }
+      catch (const OptionNotFound& exception) {
+         EXPECT_NE(std::string(exception.what()).find("renamed to " + new_name), std::string::npos) << exception.what();
+      }
+      EXPECT_THROW(Options::get_option_type(old_name), OptionNotFound);
+      EXPECT_EQ(Options::renamed_option_hint(new_name), "");
+   }
+}

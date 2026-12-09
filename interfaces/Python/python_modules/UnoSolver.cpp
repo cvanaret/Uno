@@ -41,7 +41,7 @@ namespace uno {
       .def("set_option", [](UnoSolverWrapper& solver, const std::string& option_name, const py::object& option_value) {
          const auto type = Options::option_types.find(option_name);
          if (type == Options::option_types.end()) {
-            throw py::key_error(abbreviate(option_name) + " does not exist");
+            throw py::key_error(abbreviate(option_name) + " does not exist" + Options::renamed_option_hint(option_name));
          }
          const char kind = numpy_kind(option_value);
          const bool is_bool = py::isinstance<py::bool_>(option_value) || kind == 'b';
@@ -92,7 +92,7 @@ namespace uno {
 
       .def("get_option", [](const UnoSolverWrapper& solver, const std::string& option_name) {
          if (Options::option_types.find(option_name) == Options::option_types.end()) { // key not found
-            throw py::key_error(abbreviate(option_name) + " does not exist");
+            throw py::key_error(abbreviate(option_name) + " does not exist" + Options::renamed_option_hint(option_name));
          }
          return solver.get_option(option_name);
       }, py::arg("option_name"), R"doc(Return the value of an option, of the type listed by unopy.options(): int, float, bool

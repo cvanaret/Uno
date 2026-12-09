@@ -35,7 +35,7 @@ namespace uno {
       const bool scale_duals_with_step_length;
       // minimum step length (Eq. 23 in IPOPT paper)
       const double delta;
-      const double gamma_alpha;
+      const double min_step_length_safety_factor;
       const double gamma_theta;
       const double gamma_phi;
       const double s_theta;

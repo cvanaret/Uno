@@ -131,7 +131,7 @@ namespace uno {
       // use the primal-dual and dual step lengths to scale the dual directions when assembling the trial iterate
       options.set_bool("LS_scale_duals_with_step_length", true);
       // safety factor for the minimum step length
-      options.set_double("gamma_alpha", 0.05);
+      options.set_double("LS_min_step_length_safety_factor", 0.05);
       // watchdog: number of consecutive shortened steps that triggers the watchdog (0 disables it)
       options.set_integer("LS_watchdog_shortened_iterations_trigger", 10);
       // watchdog: maximum number of iterations in which the full step is accepted without globalization test
@@ -167,11 +167,11 @@ namespace uno {
       options.set_double("regularization_increase_factor", 2);
       // regularization of augmented system
       options.set_double("dual_regularization_fraction", 1e-8);
-      options.set_double("primal_regularization_lb", 1e-20);
+      options.set_double("primal_regularization_lower_bound", 1e-20);
       options.set_double("primal_regularization_decrease_factor", 3.);
       options.set_double("primal_regularization_fast_increase_factor", 100.);
       options.set_double("primal_regularization_slow_increase_factor", 8.);
-      options.set_integer("threshold_unsuccessful_attempts", 8);
+      options.set_integer("primal_regularization_fast_increase_trigger", 8);
       options.set_bool("regularize_all_variables", true);
 
       /** iterative refinement options (on the uncondensed Newton system) **/
@@ -229,7 +229,7 @@ namespace uno {
       options.set_double("barrier_push_variable_to_interior_k2", 1e-2);
       options.set_double("barrier_damping_factor", 1e-5);
       options.set_double("barrier_small_infeasibility_factor", 1e-4);
-      options.set_double("least_square_multiplier_max_norm", 1e3);
+      options.set_double("least_squares_multipliers_max_norm", 1e3);
       options.set_double("bound_multiplier_max_norm", 1e3);
       options.set_double("constraint_violation_tolerance", 1e-4);
       options.set_double("bound_relaxation_factor", 1e-8);

@@ -96,7 +96,7 @@ class BaseUnoSettings(BaseOptimizerSettings, BaseGradientBasedAlgorithmSettings)
     funnel_require_acceptance_wrt_current_iterate: bool | None = None
     LS_backtracking_ratio: float | None = None
     LS_scale_duals_with_step_length: bool | None = None
-    gamma_alpha: float | None = None
+    LS_min_step_length_safety_factor: float | None = None
     LS_watchdog_shortened_iterations_trigger: int | None = None
     LS_watchdog_max_trial_iterations: int | None = None
     LS_soft_restoration: bool | None = None
@@ -112,11 +112,11 @@ class BaseUnoSettings(BaseOptimizerSettings, BaseGradientBasedAlgorithmSettings)
     regularization_increase_factor: float | None = None
     primal_regularization_initial_factor: float | None = None
     dual_regularization_fraction: float | None = None
-    primal_regularization_lb: float | None = None
+    primal_regularization_lower_bound: float | None = None
     primal_regularization_decrease_factor: float | None = None
     primal_regularization_fast_increase_factor: float | None = None
     primal_regularization_slow_increase_factor: float | None = None
-    threshold_unsuccessful_attempts: int | None = None
+    primal_regularization_fast_increase_trigger: int | None = None
     regularize_all_variables: bool | None = None
     iterative_refinement_min_steps: int | None = None
     iterative_refinement_max_steps: int | None = None
@@ -150,7 +150,7 @@ class BaseUnoSettings(BaseOptimizerSettings, BaseGradientBasedAlgorithmSettings)
     barrier_push_variable_to_interior_k2: float | None = None
     barrier_damping_factor: float | None = None
     barrier_small_infeasibility_factor: float | None = None
-    least_square_multiplier_max_norm: float | None = None
+    least_squares_multipliers_max_norm: float | None = None
     bound_multiplier_max_norm: float | None = None
     constraint_violation_tolerance: float | None = None
     bound_relaxation_factor: float | None = None

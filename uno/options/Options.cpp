@@ -88,7 +88,7 @@ namespace uno {
       {"funnel_require_acceptance_wrt_current_iterate", OptionType::BOOL},
       {"LS_backtracking_ratio", OptionType::DOUBLE},
       {"LS_scale_duals_with_step_length", OptionType::BOOL},
-      {"gamma_alpha", OptionType::DOUBLE},
+      {"LS_min_step_length_safety_factor", OptionType::DOUBLE},
       {"LS_watchdog_shortened_iterations_trigger", OptionType::INTEGER},
       {"LS_watchdog_max_trial_iterations", OptionType::INTEGER},
       {"LS_soft_restoration", OptionType::BOOL},
@@ -104,11 +104,11 @@ namespace uno {
       {"regularization_increase_factor", OptionType::DOUBLE},
       {"primal_regularization_initial_factor", OptionType::DOUBLE},
       {"dual_regularization_fraction", OptionType::DOUBLE},
-      {"primal_regularization_lb", OptionType::DOUBLE},
+      {"primal_regularization_lower_bound", OptionType::DOUBLE},
       {"primal_regularization_decrease_factor", OptionType::DOUBLE},
       {"primal_regularization_fast_increase_factor", OptionType::DOUBLE},
       {"primal_regularization_slow_increase_factor", OptionType::DOUBLE},
-      {"threshold_unsuccessful_attempts", OptionType::INTEGER},
+      {"primal_regularization_fast_increase_trigger", OptionType::INTEGER},
       {"regularize_all_variables", OptionType::BOOL},
       {"iterative_refinement_min_steps", OptionType::INTEGER},
       {"iterative_refinement_max_steps", OptionType::INTEGER},
@@ -142,7 +142,7 @@ namespace uno {
       {"barrier_push_variable_to_interior_k2", OptionType::DOUBLE},
       {"barrier_damping_factor", OptionType::DOUBLE},
       {"barrier_small_infeasibility_factor", OptionType::DOUBLE},
-      {"least_square_multiplier_max_norm", OptionType::DOUBLE},
+      {"least_squares_multipliers_max_norm", OptionType::DOUBLE},
       {"bound_multiplier_max_norm", OptionType::DOUBLE},
       {"constraint_violation_tolerance", OptionType::DOUBLE},
       {"bound_relaxation_factor", OptionType::DOUBLE},
@@ -372,11 +372,27 @@ namespace uno {
       }
    }
 
+   std::string Options::renamed_option_hint(const std::string& option_name) {
+      // old name -> new name
+      static const std::unordered_map<std::string, std::string> renamed_options{
+         {"gamma_alpha", "LS_min_step_length_safety_factor"},
+         {"least_square_multiplier_max_norm", "least_squares_multipliers_max_norm"},
+         {"primal_regularization_lb", "primal_regularization_lower_bound"},
+         {"threshold_unsuccessful_attempts", "primal_regularization_fast_increase_trigger"},
+      };
+      const auto renamed_option = renamed_options.find(option_name);
+      if (renamed_option == renamed_options.end()) {
+         return "";
+      }
+      return " (renamed to " + renamed_option->second + " in Uno 3.0)";
+   }
+
    // setter for option with unknown type
    void Options::set(const std::string& option_name, std::string option_value) {
       const auto type = option_types.find(option_name);
       if (type == option_types.end()) {
-         throw OptionNotFound("The option with name " + abbreviate(option_name) + " does not exist");
+         throw OptionNotFound("The option with name " + abbreviate(option_name) + " does not exist" +
+            renamed_option_hint(option_name));
       }
       // before parsing, so that the error messages of the parsers echo a value of bounded length
       check_string_value(option_name, option_value);
@@ -465,7 +481,7 @@ namespace uno {
       }
       catch (const std::out_of_range&) {
          throw OptionNotFound("The type of the option with name " + abbreviate(option_name) +
-            " could not be found");
+            " could not be found" + renamed_option_hint(option_name));
       }
    }
 
@@ -576,7 +592,8 @@ namespace uno {
    void Options::check_option_type(const std::string& option_name, OptionType expected_type) {
       const auto type = option_types.find(option_name);
       if (type == option_types.end()) {
-         throw OptionNotFound("The option with name " + abbreviate(option_name) + " does not exist");
+         throw OptionNotFound("The option with name " + abbreviate(option_name) + " does not exist" +
+            renamed_option_hint(option_name));
       }
       if (type->second != expected_type) {
          throw OptionWrongType("The option with name " + abbreviate(option_name) + " has a different type");
