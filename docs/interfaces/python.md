@@ -193,6 +193,11 @@ The model can then be solved by Uno:
 ```python
 result = uno_solver.optimize(model)
 ```
+`optimize` raises a `ValueError` if the model is incomplete (neither an objective nor constraints, or a missing
+callback) or invalid (a NaN bound, a lower bound greater than the upper bound, a lower bound of +inf, an upper bound of
+-inf, or a component of the initial primal or dual point that is not finite). The optimization works on a copy of the
+model taken when it starts: the model may be modified during the optimization (e.g. from a callback), which only affects
+the next optimizations.
 
 ## Inspecting the result
 

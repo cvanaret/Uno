@@ -4,6 +4,7 @@
 #ifndef UNO_USERMODEL_H
 #define UNO_USERMODEL_H
 
+#include <cmath>
 #include <optional>
 #include <string>
 #include <type_traits>
@@ -113,7 +114,62 @@ namespace uno {
          return std::nullopt;
       }
 
+      // returns a description of the first invalid element of the model, if any: a NaN bound, a lower bound greater than
+      // the upper bound, a lower bound of +inf or an upper bound of -inf (a bound whose magnitude is at least
+      // UNO_INFINITY is infinite), or a component of the initial point (primal or dual) that is not finite. Indices
+      // follow the base indexing of the model
+      [[nodiscard]] std::optional<std::string> find_invalid_element() const {
+         if (std::optional<std::string> invalid_bounds = this->find_invalid_bounds(this->variables_lower_bounds,
+               this->variables_upper_bounds, this->number_variables, "variable")) {
+            return invalid_bounds;
+         }
+         if (std::optional<std::string> invalid_bounds = this->find_invalid_bounds(this->constraints_lower_bounds,
+               this->constraints_upper_bounds, this->number_constraints, "constraint")) {
+            return invalid_bounds;
+         }
+         if (std::optional<std::string> invalid_component = this->find_non_finite_component(this->initial_primal_iterate,
+               this->number_variables, "initial primal point")) {
+            return invalid_component;
+         }
+         return this->find_non_finite_component(this->initial_dual_iterate, this->number_constraints, "initial dual point");
+      }
+
    private:
+      [[nodiscard]] std::optional<std::string> find_invalid_bounds(const DoubleVector& lower_bounds,
+            const DoubleVector& upper_bounds, uno_int number_elements, const char* element) const {
+         for (uno_int index = 0; index < number_elements; ++index) {
+            const double lower_bound = lower_bounds[static_cast<size_t>(index)];
+            const double upper_bound = upper_bounds[static_cast<size_t>(index)];
+            if (std::isnan(lower_bound) || std::isnan(upper_bound) || UNO_INFINITY <= lower_bound ||
+                  upper_bound <= -UNO_INFINITY || upper_bound < lower_bound) {
+               std::string description = std::string("The ") + element + " " + std::to_string(index + this->base_indexing);
+               if (std::isnan(lower_bound) || std::isnan(upper_bound)) {
+                  return description + " has a NaN bound.";
+               }
+               if (UNO_INFINITY <= lower_bound) {
+                  return description + " has a lower bound of +inf.";
+               }
+               if (upper_bound <= -UNO_INFINITY) {
+                  return description + " has an upper bound of -inf.";
+               }
+               return description + " has a lower bound (" + std::to_string(lower_bound) +
+                  ") greater than its upper bound (" + std::to_string(upper_bound) + ").";
+            }
+         }
+         return std::nullopt;
+      }
+
+      [[nodiscard]] std::optional<std::string> find_non_finite_component(const DoubleVector& point, uno_int dimension,
+            const char* point_name) const {
+         for (uno_int index = 0; index < dimension && static_cast<size_t>(index) < point.size(); ++index) {
+            if (!std::isfinite(point[static_cast<size_t>(index)])) {
+               return std::string("The component ") + std::to_string(index + this->base_indexing) + " of the " +
+                  point_name + " is not finite.";
+            }
+         }
+         return std::nullopt;
+      }
+
       // a callback is a function pointer (C) or an optional function (Python)
       template <typename Callback>
       static bool is_set(const Callback& callback) {

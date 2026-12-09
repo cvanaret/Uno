@@ -208,3 +208,64 @@ TEST(CAPIIncompleteModelTests, HessianOperatorCompletesTheModel) {
    uno_destroy_solver(solver);
    uno_destroy_model(model);
 }
+
+namespace {
+   // optimizes hs015 whose model was modified by "modify"; returns the status of uno_optimize
+   template <typename Modifier>
+   uno_int optimize_modified_hs015(Modifier&& modify) {
+      uno_model* model = create_hs015_model();
+      modify(model);
+      uno_solver* solver = new_solver();
+      uno_set_solver_string_option(solver, "logger", "SILENT");
+      uno_set_solver_preset(solver, available_preset());
+      const uno_int status = uno_optimize(solver, model);
+      // no result
+      uno_int optimization_status{-1};
+      if (status != UNO_STATUS_SUCCESS) {
+         EXPECT_EQ(uno_get_optimization_status(solver, &optimization_status), UNO_STATUS_NOT_AVAILABLE);
+      }
+      uno_destroy_solver(solver);
+      uno_destroy_model(model);
+      return status;
+   }
+} // namespace
+
+// invalid bounds and initial points are rejected: a model with a variable lower bound greater than its upper bound
+// was "solved" successfully, at a point that violates the bound
+TEST(CAPIInvalidModelTests, InvalidBoundsAreInvalidModels) {
+   if (available_preset() == nullptr) {
+      GTEST_SKIP() << "no subproblem solver available";
+   }
+   const double nan = std::nan("");
+   // variable bounds (x0 <= 0.5 in hs015)
+   EXPECT_EQ(optimize_modified_hs015([](uno_model* model) { uno_set_variable_lower_bound(model, 0, 2.); }), UNO_STATUS_INVALID_MODEL);
+   EXPECT_EQ(optimize_modified_hs015([&](uno_model* model) { uno_set_variable_lower_bound(model, 1, nan); }), UNO_STATUS_INVALID_MODEL);
+   EXPECT_EQ(optimize_modified_hs015([&](uno_model* model) { uno_set_variable_upper_bound(model, 1, nan); }), UNO_STATUS_INVALID_MODEL);
+   EXPECT_EQ(optimize_modified_hs015([](uno_model* model) { uno_set_variable_lower_bound(model, 1, Inf); }), UNO_STATUS_INVALID_MODEL);
+   EXPECT_EQ(optimize_modified_hs015([](uno_model* model) { uno_set_variable_lower_bound(model, 1, UNO_INFINITY); }), UNO_STATUS_INVALID_MODEL);
+   EXPECT_EQ(optimize_modified_hs015([](uno_model* model) { uno_set_variable_upper_bound(model, 1, -Inf); }), UNO_STATUS_INVALID_MODEL);
+   EXPECT_EQ(optimize_modified_hs015([](uno_model* model) { uno_set_variable_upper_bound(model, 1, -UNO_INFINITY); }), UNO_STATUS_INVALID_MODEL);
+   // constraint bounds (1 <= c0(x) in hs015)
+   EXPECT_EQ(optimize_modified_hs015([](uno_model* model) { uno_set_constraint_upper_bound(model, 0, 0.); }), UNO_STATUS_INVALID_MODEL);
+   EXPECT_EQ(optimize_modified_hs015([&](uno_model* model) { uno_set_constraint_lower_bound(model, 1, nan); }), UNO_STATUS_INVALID_MODEL);
+   EXPECT_EQ(optimize_modified_hs015([](uno_model* model) { uno_set_constraint_lower_bound(model, 1, Inf); }), UNO_STATUS_INVALID_MODEL);
+   EXPECT_EQ(optimize_modified_hs015([](uno_model* model) { uno_set_constraint_upper_bound(model, 1, -Inf); }), UNO_STATUS_INVALID_MODEL);
+   // initial points
+   EXPECT_EQ(optimize_modified_hs015([&](uno_model* model) { uno_set_initial_primal_iterate_component(model, 0, nan); }), UNO_STATUS_INVALID_MODEL);
+   EXPECT_EQ(optimize_modified_hs015([](uno_model* model) { uno_set_initial_primal_iterate_component(model, 1, Inf); }), UNO_STATUS_INVALID_MODEL);
+   EXPECT_EQ(optimize_modified_hs015([&](uno_model* model) { uno_set_initial_dual_iterate_component(model, 1, nan); }), UNO_STATUS_INVALID_MODEL);
+}
+
+// valid bounds: equal (fixed variable, equality constraint) and infinite bounds
+TEST(CAPIInvalidModelTests, EqualAndInfiniteBoundsAreValid) {
+   if (available_preset() == nullptr) {
+      GTEST_SKIP() << "no subproblem solver available";
+   }
+   EXPECT_EQ(optimize_modified_hs015([](uno_model* model) {
+      uno_set_variable_lower_bound(model, 0, 0.5);
+      uno_set_constraint_upper_bound(model, 1, 10.);
+      uno_set_constraint_lower_bound(model, 1, 10.);
+      uno_set_variable_lower_bound(model, 1, -UNO_INFINITY);
+      uno_set_variable_upper_bound(model, 1, UNO_INFINITY);
+   }), UNO_STATUS_SUCCESS);
+}

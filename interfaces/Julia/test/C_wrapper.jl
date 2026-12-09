@@ -785,7 +785,7 @@ end
   @test uno_optimize(solver, C_NULL) == UnoSolver.UNO_STATUS_INVALID_ARGUMENT
   @test !UnoSolver.uno_has_result(solver)
   @test UnoSolver.uno_status_string(UnoSolver.UNO_STATUS_INVALID_MODEL) ==
-    "the model is incomplete"
+    "the model is incomplete or invalid"
   @test_throws ErrorException("Uno could not optimize the model: invalid argument.") UnoSolver._uno_check_optimize_status(
     UnoSolver.UNO_STATUS_INVALID_ARGUMENT)
   @test UnoSolver._uno_check_optimize_status(UnoSolver.UNO_STATUS_SUCCESS) === nothing

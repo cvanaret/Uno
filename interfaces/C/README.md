@@ -26,7 +26,7 @@ otherwise a positive code of the single enumeration `uno_status`, whatever the f
 | `UNO_STATUS_INVALID_FILE` | the option file cannot be opened or is malformed |
 | `UNO_STATUS_NOT_SET` | the option has no value |
 | `UNO_STATUS_NOT_AVAILABLE` | there is no result (no optimization yet, or `uno_optimize` failed) |
-| `UNO_STATUS_INVALID_MODEL` | the model is incomplete: neither an objective nor constraints, or a missing callback (objective gradient, constraint functions, Jacobian or Hessian) |
+| `UNO_STATUS_INVALID_MODEL` | the model is incomplete: neither an objective nor constraints, or a missing callback (objective gradient, constraint functions, Jacobian or Hessian); or invalid: a NaN bound, a lower bound greater than the upper bound, a lower bound of +inf, an upper bound of -inf, or a component of the initial primal or dual point that is not finite |
 | `UNO_STATUS_INVALID_OPTIONS` | the options cannot be resolved |
 | `UNO_STATUS_BUSY` | the solver is in use by an optimization in progress (e.g. called from one of its callbacks) |
 | `UNO_STATUS_ERROR` | any other error (e.g. out of memory) |
@@ -364,7 +364,7 @@ uno_int status = uno_optimize(solver, model);
 `uno_optimize` returns a status code:
 - `UNO_STATUS_SUCCESS`: the optimization was carried out and a result is available. Its outcome (success, iteration limit, evaluation error...) is described by the optimization status below;
 - `UNO_STATUS_INVALID_ARGUMENT`: the solver or the model is null;
-- `UNO_STATUS_INVALID_MODEL`: the model is incomplete (neither an objective nor constraints, or a missing callback);
+- `UNO_STATUS_INVALID_MODEL`: the model is incomplete (neither an objective nor constraints, or a missing callback) or invalid (a NaN bound, a lower bound greater than the upper bound, a lower bound of +inf, an upper bound of -inf, or a component of the initial point that is not finite);
 - `UNO_STATUS_INVALID_OPTIONS`: the options cannot be resolved (e.g. the `auto` preset without any subproblem solver available);
 - `UNO_STATUS_BUSY`: the solver is already optimizing (e.g. `uno_optimize` called from one of its callbacks);
 - `UNO_STATUS_ERROR`: any other error (e.g. out of memory).

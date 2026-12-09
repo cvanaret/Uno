@@ -662,7 +662,7 @@ const char* uno_status_message(uno_int status) UNO_NOEXCEPT {
       case UNO_STATUS_INVALID_FILE: return "the option file cannot be opened or is malformed";
       case UNO_STATUS_NOT_SET: return "the option has no value";
       case UNO_STATUS_NOT_AVAILABLE: return "the result is not available";
-      case UNO_STATUS_INVALID_MODEL: return "the model is incomplete";
+      case UNO_STATUS_INVALID_MODEL: return "the model is incomplete or invalid";
       case UNO_STATUS_INVALID_OPTIONS: return "the options cannot be resolved";
       case UNO_STATUS_BUSY: return "the solver is in use by an optimization in progress";
       case UNO_STATUS_ERROR: return "an error occurred";
@@ -1569,6 +1569,17 @@ uno_int optimize(uno_solver* solver, uno_model* model) noexcept {
    if (const std::optional<std::string> missing_element = user_model->find_missing_element()) {
       report_error(missing_element->c_str());
       return UNO_STATUS_INVALID_MODEL;
+   }
+   // invalid data (e.g. crossed bounds) would make Uno return a wrong result
+   try {
+      if (const std::optional<std::string> invalid_element = user_model->find_invalid_element()) {
+         report_error(invalid_element->c_str());
+         return UNO_STATUS_INVALID_MODEL;
+      }
+   }
+   catch (...) {
+      report_error("An error occurred while checking the model");
+      return UNO_STATUS_ERROR;
    }
 
    // the status returned if an exception is raised: it depends on the current stage
