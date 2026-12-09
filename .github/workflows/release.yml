@@ -215,9 +215,17 @@ jobs:
         shell: pwsh
         run: .\example_hs015.exe
 
+  # the libhsl placeholder of the Linux binaries can be hot-swapped with the official libHSL (self-hosted runner)
+  test-hsl-hotswap:
+    name: Uno -- Linux (x86_64) -- HSL hot swap ${{ github.ref_name }}
+    needs: build-artifacts
+    uses: ./.github/workflows/release-hsl-hotswap.yml
+    with:
+      artifact: Uno_binaries.${{ github.ref_name }}.x86_64-linux-gnu-cxx11.tar.gz
+
   release:
     name: Create Release and Upload Binaries
-    needs: test-artifacts
+    needs: [test-artifacts, test-hsl-hotswap]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Uno
