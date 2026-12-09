@@ -631,7 +631,7 @@ def minimize(
 
     # Step 5: Build unopy.Model
     model = unopy.Model(
-        unopy.PROBLEM_NONLINEAR, n, var_lb, var_ub, unopy.ZERO_BASED_INDEXING
+        unopy.PROBLEM_NONLINEAR, n, var_lb, var_ub
     )
     guard = _EvaluationErrorGuard()
     model.set_objective(

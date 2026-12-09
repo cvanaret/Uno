@@ -4,12 +4,14 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/functional.h>
 #include <pybind11/stl.h>
+#include <optional>
 #include <utility>
 #include <stdexcept>
 #include <string>
 #include "../unopy.hpp"
 #include "optimization/ProblemType.hpp"
 #include "options/Options.hpp"
+#include "symbolic/Range.hpp"
 #include "tools/Infinity.hpp"
 
 namespace py = pybind11;
@@ -29,15 +31,34 @@ namespace uno {
          }
          throw std::invalid_argument("Please specify a valid problem type: \"LP\", \"QP\" or \"NLP\".");
       }
+
+      // the number of variables cannot be negative (it is converted to an unsigned size)
+      uno_int checked_number_variables(uno_int number_variables) {
+         if (number_variables < 0) {
+            throw std::invalid_argument("The number of variables cannot be negative.");
+         }
+         return number_variables;
+      }
+
+      // the entries of a sparsity pattern (0-based) must lie within the (number_rows x number_columns) matrix
+      void check_sparsity(const std::vector<uno_int>& row_indices, const std::vector<uno_int>& column_indices,
+            uno_int number_rows, uno_int number_columns, const char* matrix_name) {
+         if (const std::optional<size_t> entry = find_out_of_range_entry(row_indices.data(), column_indices.data(),
+               row_indices.size(), number_rows, number_columns, 0)) {
+            throw py::index_error(std::string("The ") + matrix_name + " entry " + std::to_string(*entry) + " (" +
+               std::to_string(row_indices[*entry]) + ", " + std::to_string(column_indices[*entry]) + ") is out of range.");
+         }
+      }
    } // namespace
 
    void define_Model(py::module& module) {
       py::class_<PythonUserModel>(module, "Model")
       // constructor with bounds
       // https://stackoverflow.com/a/62310838/16037994
+      // Python models use 0-based indexing
       .def(py::init<>([](const std::string& problem_type, uno_int number_variables, ArrayLike<double> variables_lower_bounds,
-            ArrayLike<double> variables_upper_bounds, uno_int base_indexing) {
-         PythonUserModel model(problem_type_from_string(problem_type), number_variables, base_indexing);
+            ArrayLike<double> variables_upper_bounds) {
+         PythonUserModel model(problem_type_from_string(problem_type), checked_number_variables(number_variables), 0);
          const size_t unsigned_number_variables = static_cast<size_t>(number_variables);
          model.variables_lower_bounds = to_vector(variables_lower_bounds, unsigned_number_variables, "variables_lower_bounds");
          model.variables_upper_bounds = to_vector(variables_upper_bounds, unsigned_number_variables, "variables_upper_bounds");
@@ -46,8 +67,8 @@ namespace uno {
       }), "Constructor")
 
       // constructor without bounds
-      .def(py::init<>([](const std::string& problem_type, uno_int number_variables, uno_int base_indexing) {
-         PythonUserModel model(problem_type_from_string(problem_type), number_variables, base_indexing);
+      .def(py::init<>([](const std::string& problem_type, uno_int number_variables) {
+         PythonUserModel model(problem_type_from_string(problem_type), checked_number_variables(number_variables), 0);
          const size_t unsigned_number_variables = static_cast<size_t>(number_variables);
          model.variables_lower_bounds.resize(unsigned_number_variables, -Inf);
          model.variables_upper_bounds.resize(unsigned_number_variables, Inf);
@@ -115,6 +136,7 @@ namespace uno {
          auto upper_bounds = to_vector(constraints_upper_bounds, m, "constraints_upper_bounds");
          auto row_indices = to_vector(jacobian_row_indices, nnz, "jacobian_row_indices");
          auto column_indices = to_vector(jacobian_column_indices, nnz, "jacobian_column_indices");
+         check_sparsity(row_indices, column_indices, number_constraints, user_model.number_variables, "Jacobian");
          user_model.number_constraints = number_constraints;
          user_model.constraint_functions = forward_user_termination(std::move(constraint_functions));
          user_model.constraints_lower_bounds = std::move(lower_bounds);
@@ -157,19 +179,26 @@ namespace uno {
             throw std::invalid_argument("Please specify a correct Hessian triangle.");
          }
 
-         user_model.number_hessian_nonzeros = number_hessian_nonzeros;
          // if the Hessian is empty, the problem is an LP
          if (number_hessian_nonzeros == 0) {
+            user_model.number_hessian_nonzeros = number_hessian_nonzeros;
             user_model.problem_type = ProblemType::LINEAR;
          }
          else {
             const size_t nnz = static_cast<size_t>(number_hessian_nonzeros);
             auto row_indices = to_vector(hessian_row_indices, nnz, "hessian_row_indices");
             auto column_indices = to_vector(hessian_column_indices, nnz, "hessian_column_indices");
-            // we only maintain the lower triangle
-            if (hessian_triangular_part == UNO_UPPER_TRIANGLE) {
-               std::swap(row_indices, column_indices);
+            check_sparsity(row_indices, column_indices, user_model.number_variables, user_model.number_variables,
+               "Lagrangian Hessian");
+            // we only maintain the lower triangle. The Hessian is symmetric: an entry given in the other triangle than
+            // the declared one is the same matrix entry, and is mirrored into the lower triangle
+            for (size_t index: Range(nnz)) {
+               if (row_indices[index] < column_indices[index]) {
+                  std::swap(row_indices[index], column_indices[index]);
+               }
             }
+            // the model is modified only once the arguments are valid
+            user_model.number_hessian_nonzeros = number_hessian_nonzeros;
             user_model.hessian_row_indices = std::move(row_indices);
             user_model.hessian_column_indices = std::move(column_indices);
             user_model.hessian_triangular_part = UNO_LOWER_TRIANGLE;

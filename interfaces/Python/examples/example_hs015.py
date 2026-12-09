@@ -43,7 +43,6 @@ def termination_callback(primals, lower_bound_multipliers, upper_bound_multiplie
 if __name__ == '__main__':
 	# model creation
 	problem_type = unopy.PROBLEM_NONLINEAR
-	base_indexing = unopy.ZERO_BASED_INDEXING
 	# variables
 	number_variables = 2
 	variables_lower_bounds = [-Inf, -Inf]
@@ -66,7 +65,7 @@ if __name__ == '__main__':
 	# initial point
 	x0 = [-2., 1.]
 
-	model = unopy.Model(problem_type, number_variables, base_indexing)
+	model = unopy.Model(problem_type, number_variables)
 	model.set_name("hs015")
 	model.set_variables_lower_bounds(variables_lower_bounds)
 	model.set_variables_upper_bounds(variables_upper_bounds)

@@ -8,7 +8,7 @@ import io
 import numpy as np
 import pytest
 import unopy
-from problems import Inf, hs001, hs015
+from problems import Inf, hs001, hs015, hs015_hessian
 
 
 @pytest.fixture
@@ -56,7 +56,7 @@ def test_callback_arrays(ipopt, number_constraints):
 	def notify(primals, lower_bound_multipliers, upper_bound_multipliers, constraint_multipliers, *residuals):
 		record("notify", primals, lower_bound_multipliers, upper_bound_multipliers, constraint_multipliers)
 
-	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2, unopy.ZERO_BASED_INDEXING)
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
 	model.set_objective(unopy.MINIMIZE, objective, objective_gradient)
 	if number_constraints == 1:
 		model.set_constraints(1, constraints, [1.], [Inf], 2, [0, 0], [0, 1], jacobian)
@@ -115,7 +115,7 @@ def test_upper_triangle_hessian(ipopt):
 	lambda model: model.set_lagrangian_hessian(2, unopy.LOWER_TRIANGLE, [0, 1], np.array([0]), lambda *a: None),
 ], ids=["lower bounds", "upper bounds", "initial point", "constraint bounds", "Jacobian indices", "Hessian indices"])
 def test_setters_reject_wrong_sizes(setter):
-	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2, unopy.ZERO_BASED_INDEXING)
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
 	with pytest.raises(ValueError, match="Dimension mismatch"):
 		setter(model)
 
@@ -123,17 +123,61 @@ def test_setters_reject_wrong_sizes(setter):
 @pytest.mark.parametrize("indices", [np.array([0., 1.]), [0., 1.], [0.5, 1.]], ids=["numpy float64", "floats", "fractions"])
 def test_indices_reject_floats(indices):
 	"""Indices are never silently truncated"""
-	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2, unopy.ZERO_BASED_INDEXING)
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
 	with pytest.raises(TypeError):
 		model.set_constraints(1, lambda x, c: None, [0.], [1.], 2, [0, 0], indices, lambda x, j: None)
 	with pytest.raises(TypeError):
 		model.set_lagrangian_hessian(2, unopy.LOWER_TRIANGLE, indices, [0, 1], lambda *a: None)
 
 
+@pytest.mark.parametrize("setter", [
+	lambda model: model.set_constraints(1, lambda x, c: None, [0.], [1.], 2, [0, 1], [0, 1], lambda x, j: None),
+	lambda model: model.set_constraints(1, lambda x, c: None, [0.], [1.], 2, [0, 0], [0, 2], lambda x, j: None),
+	lambda model: model.set_constraints(1, lambda x, c: None, [0.], [1.], 2, [0, -1], [0, 1], lambda x, j: None),
+	lambda model: model.set_lagrangian_hessian(2, unopy.LOWER_TRIANGLE, [0, 2], [0, 0], lambda *a: None),
+	lambda model: model.set_lagrangian_hessian(2, unopy.LOWER_TRIANGLE, [0, 1], [0, -1], lambda *a: None),
+], ids=["Jacobian row", "Jacobian column", "negative Jacobian row", "Hessian row", "negative Hessian column"])
+def test_setters_reject_out_of_range_indices(setter):
+	"""The sparsity patterns (0-based) must lie within the matrices; the model is left untouched"""
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
+	with pytest.raises(IndexError, match="out of range"):
+		setter(model)
+
+
+def test_hessian_entry_outside_the_declared_triangle_is_mirrored(ipopt):
+	"""The Hessian is symmetric: an entry in the other triangle is the same matrix entry"""
+	reference = ipopt.optimize(hs015())
+	model = hs015()
+	# (0, 1) instead of (1, 0), declared as lower triangle
+	model.set_lagrangian_hessian(3, unopy.LOWER_TRIANGLE, [0, 0, 1], [0, 1, 1], hs015_hessian)
+	result = ipopt.optimize(model)
+	assert result.number_iterations == reference.number_iterations
+	assert np.array_equal(result.primal_solution, reference.primal_solution)
+
+
+def test_models_are_zero_based():
+	"""Python models are 0-based: there is no base indexing argument"""
+	assert not hasattr(unopy, "ONE_BASED_INDEXING")
+	assert not hasattr(unopy, "ZERO_BASED_INDEXING")
+	with pytest.raises(TypeError):
+		unopy.Model(unopy.PROBLEM_NONLINEAR, 2, 1)
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
+	model.set_variable_lower_bound(1, 0.)
+	with pytest.raises(ValueError):
+		model.set_variable_lower_bound(2, 0.)
+
+
+def test_negative_number_of_variables_is_rejected():
+	with pytest.raises(ValueError, match="number of variables"):
+		unopy.Model(unopy.PROBLEM_NONLINEAR, -1)
+	with pytest.raises(ValueError, match="number of variables"):
+		unopy.Model(unopy.PROBLEM_NONLINEAR, -1, [], [])
+
+
 @pytest.mark.parametrize("value", [np.zeros((1, 2)), [[0., 0.]], "ab", [0., None]],
 	ids=["2D array", "nested list", "string", "None entry"])
 def test_setters_reject_non_vectors(value):
-	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2, unopy.ZERO_BASED_INDEXING)
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
 	with pytest.raises(TypeError):
 		model.set_variables_lower_bounds(value)
 
@@ -271,7 +315,7 @@ def test_error_messages_do_not_echo_long_strings():
 
 
 def test_model_name_has_a_bounded_length():
-	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 1, [-1.], [1.], unopy.ZERO_BASED_INDEXING)
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 1, [-1.], [1.])
 	model.set_name("a" * unopy.MAX_STRING_LENGTH)
 	with pytest.raises(ValueError, match="more than 4095"):
 		model.set_name("a" * (unopy.MAX_STRING_LENGTH + 1))

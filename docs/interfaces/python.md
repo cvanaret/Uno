@@ -28,11 +28,11 @@ Building an optimization model is incremental and starts with the information ab
 
 ```python
 model = unopy.Model(problem_type, number_variables,
-   variables_lower_bounds, variables_upper_bounds, base_indexing)
+   variables_lower_bounds, variables_upper_bounds)
 ```
 or (for an unconstrained model):
 ```python
-model = unopy.Model(problem_type, number_variables, base_indexing)
+model = unopy.Model(problem_type, number_variables)
 ```
 
 The following optional elements can be added or set to the model separately:

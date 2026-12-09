@@ -54,7 +54,7 @@ def hs015(hessian="matrix", log=None, triangle=unopy.LOWER_TRIANGLE, convert=lis
 		h00, h10, h11 = hessian_entries(x, objective_multiplier, multipliers)
 		result[:] = [h00*vector[0] + h10*vector[1], h10*vector[0] + h11*vector[1]]
 
-	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2, unopy.ZERO_BASED_INDEXING)
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
 	model.set_name("hs015")
 	model.set_variables_lower_bounds(convert([-Inf, -Inf]))
 	model.set_variables_upper_bounds(convert([0.5, Inf]))
@@ -73,6 +73,12 @@ def hs015(hessian="matrix", log=None, triangle=unopy.LOWER_TRIANGLE, convert=lis
 	return model
 
 
+def hs015_hessian(x, objective_multiplier, multipliers, hessian_values):
+	"""Lagrangian Hessian of hs015, entries (0, 0), (1, 0), (1, 1)"""
+	hessian_values[:] = [objective_multiplier*(1200.*x[0]**2 - 400.*x[1] + 2.), -400.*objective_multiplier*x[0] - multipliers[0],
+		200.*objective_multiplier - 2.*multipliers[1]]
+
+
 def hs001(log=None):
 	"""hs001: 2 variables, bound constraint x[1] >= -1.5, no general constraints. Solution: x* = (1, 1), f(x*) = 0"""
 	log = log if log is not None else CallLog()
@@ -88,7 +94,7 @@ def hs001(log=None):
 		hessian_values[:] = [objective_multiplier*(1200.*x[0]**2 - 400.*x[1] + 2.), -400.*objective_multiplier*x[0],
 							 200.*objective_multiplier]
 
-	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2, unopy.ZERO_BASED_INDEXING)
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
 	model.set_name("hs001")
 	model.set_variables_lower_bounds([-Inf, -1.5])
 	model.set_variables_upper_bounds([Inf, Inf])
