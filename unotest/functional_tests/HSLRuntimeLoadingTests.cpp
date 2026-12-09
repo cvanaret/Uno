@@ -315,9 +315,13 @@ TEST_F(HSLRuntimeLoading, BareNameIsNotLoadedFromTheCurrentDirectory) {
    std::filesystem::copy_file(stub_path, directory / bare_name, std::filesystem::copy_options::overwrite_existing);
    const std::filesystem::path previous_directory = std::filesystem::current_path();
    std::filesystem::current_path(directory);
-   EXPECT_FALSE(load_hsl_library());
    {
       const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", bare_name);
+      EXPECT_FALSE(load_hsl_library());
+      // a drive-relative entry of PATH ("C:") is not the current directory of the drive either
+      const std::string drive_relative = directory.root_name().string();
+      const char* path = std::getenv("PATH");
+      const ScopedEnvironmentVariable path_variable("PATH", drive_relative + ";" + (path != nullptr ? path : ""));
       EXPECT_FALSE(load_hsl_library());
    }
    std::filesystem::current_path(previous_directory);

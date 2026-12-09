@@ -13,6 +13,17 @@
 namespace uno {
 #ifdef _WIN32
    namespace {
+      // an absolute directory: drive and root ("C:\dir", "C:/dir") or UNC path ("\\server\share"). A drive-relative
+      // ("C:dir", "C:") or relative entry (e.g. ".") would be resolved against a current directory
+      bool is_absolute_directory(const std::string& directory) {
+         const auto is_separator = [](char character) { return character == '\\' || character == '/'; };
+         if (3 <= directory.size() && std::isalpha(static_cast<unsigned char>(directory[0])) && directory[1] == ':' &&
+               is_separator(directory[2])) {
+            return true;
+         }
+         return 2 <= directory.size() && is_separator(directory[0]) && is_separator(directory[1]);
+      }
+
       bool is_file(const std::string& path) {
          const DWORD attributes = GetFileAttributesA(path.c_str());
          return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
@@ -41,9 +52,9 @@ namespace uno {
             while (start <= remaining_path.size()) {
                const size_t end = remaining_path.find(';', start);
                std::string directory = remaining_path.substr(start, (end == std::string::npos) ? std::string::npos : end - start);
-               // an empty or relative entry (e.g. ".") would be the current directory
-               if (!directory.empty() && (directory.size() >= 2 && (directory[1] == ':' || (directory[0] == '\\' &&
-                     directory[1] == '\\')))) {
+               // an empty, relative (e.g. ".") or drive-relative (e.g. "C:") entry would be resolved against a current
+               // directory
+               if (is_absolute_directory(directory)) {
                   directories.push_back(std::move(directory));
                }
                if (end == std::string::npos) {
