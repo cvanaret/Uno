@@ -264,6 +264,25 @@ TEST_F(HSLRuntimeLoading, ExplicitLibraryReplacesAProbedLibrary) {
    EXPECT_THROW((void) load_hsl_library(stub_library), std::invalid_argument);
 }
 
+// a library loaded without libhsl_path is not replaced while an HSL solver is using it: the solver keeps calling its
+// function pointers (which, on Windows, would point into an unloaded library)
+TEST_F(HSLRuntimeLoading, LibraryInUseIsNotReplaced) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", stub_library);
+   const std::string requested_library = alias_of(stub_library);
+   {
+      const auto solver = SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27"));
+      ASSERT_NE(solver, nullptr);
+      EXPECT_THROW((void) load_hsl_library(requested_library), std::invalid_argument);
+      EXPECT_THROW(SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27", requested_library)),
+         std::invalid_argument);
+      // the library in use is unchanged
+      EXPECT_TRUE(ma27_symbols_available());
+      EXPECT_NE(SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27")), nullptr);
+   }
+   // no solver is alive anymore: the library can be replaced
+   EXPECT_NE(SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27", requested_library)), nullptr);
+}
+
 TEST_F(HSLRuntimeLoading, SecondExplicitLibraryIsAnError) {
    const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
    ASSERT_TRUE(load_hsl_library(stub_library));

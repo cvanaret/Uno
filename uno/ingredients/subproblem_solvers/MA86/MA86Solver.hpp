@@ -106,6 +106,11 @@ namespace uno {
       void factorize(bool is_matrix_positive_definite) override;
       void solve(const double* rhs, double* solution, size_t number_of_rhs) override;
 
+#ifdef HSL_RUNTIME_LOADING
+      // the HSL library is not replaced while this solver is alive (constructed before the symbols are checked, destroyed
+      // after MA86_finalise in the destructor)
+      HSLLibraryUse hsl_library_use{};
+#endif
       // MA86 control/info and the opaque factor handle
       ma86_control control{};
       ma86_info info{};

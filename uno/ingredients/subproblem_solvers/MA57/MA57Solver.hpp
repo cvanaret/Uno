@@ -10,6 +10,9 @@
 #include "../COOLinearSystem.hpp"
 #include "../PivotingToleranceSchedule.hpp"
 #include "linear_algebra/Indexing.hpp"
+#ifdef HSL_RUNTIME_LOADING
+#include "ingredients/subproblem_solvers/HSL/HSLLoader.hpp"
+#endif
 
 namespace uno {
    // settings taken from IPOPT
@@ -78,6 +81,10 @@ namespace uno {
       [[nodiscard]] bool uses_internal_scaling() const { return this->workspace.icntl[14] != 0; }
 
    private:
+#ifdef HSL_RUNTIME_LOADING
+      // the HSL library is not replaced while this solver is alive (constructed before the symbols are checked)
+      HSLLibraryUse hsl_library_use{};
+#endif
       void factorize(bool is_matrix_positive_definite) override;
       void solve(const double* rhs, double* solution, size_t number_of_rhs) override;
       void solve_with_lower_factor(double* rhs, size_t number_of_rhs) override;
