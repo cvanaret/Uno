@@ -3,6 +3,9 @@
 
 #include <algorithm>
 #include <cassert>
+#include <mutex>
+#include <stdexcept>
+#include <thread>
 #include "BQPDSolver.hpp"
 #include "BQPDQuadraticProgram.hpp"
 #include "ingredients/subproblem/Subproblem.hpp"
@@ -76,6 +79,20 @@ namespace uno {
       this->quadratic_program = std::make_unique<BQPDQuadraticProgram>();
    }
 
+   namespace {
+      // BQPD keeps its state in Fortran common blocks (e.g. wsc_, whose workspace sizes BQPD trusts): the BQPD runs of
+      // all the solvers of the process are serialized
+      std::mutex bqpd_mutex;
+      // BQPD is not reentrant: a BQPD run cannot be started from a callback of a BQPD run on the same thread (e.g. a
+      // nested solve in a Hessian callback)
+      thread_local bool bqpd_running{false};
+      // the thread of the last BQPD run (protected by bqpd_mutex). The warm starts of BQPD also rely on its common blocks
+      // (e.g. the sparse factors of sparseL.f): when another thread ran BQPD in between, BQPD cold-starts. (Within a
+      // solve, the BQPD solvers of the optimality and feasibility phases alternate on the same thread: as before, their
+      // warm starts are kept)
+      std::thread::id last_bqpd_thread{};
+   } // namespace
+
    BQPDSolver::~BQPDSolver() = default;
 
    bool BQPDSolver::requires_hessian_matrix(const Subproblem& subproblem) const {
@@ -134,8 +151,21 @@ namespace uno {
       return *this->quadratic_program;
    }
 
+
    void BQPDSolver::solve(Statistics& /*statistics*/, const Vector<double>& initial_point, Direction& direction,
          const WarmstartInformation& warmstart_information) {
+      if (bqpd_running) {
+         throw std::runtime_error("BQPD is not reentrant: it cannot be used by a solve started from a callback of BQPD");
+      }
+      const std::lock_guard<std::mutex> lock(bqpd_mutex);
+      struct RunningFlag {
+         RunningFlag() { bqpd_running = true; }
+         ~RunningFlag() { bqpd_running = false; }
+         RunningFlag(const RunningFlag&) = delete;
+         RunningFlag& operator=(const RunningFlag&) = delete;
+      };
+      const RunningFlag running_flag{};
+
       // lazily allocate the BQPD scratch if the quadratic program was built directly from data (i.e.
       // initialize_memory(subproblem) was not called). The full solver path allocates it up front, so this
       // check is a no-op there.
@@ -232,6 +262,11 @@ namespace uno {
       const int m = static_cast<int>(quadratic_program.number_constraints);
 
       BQPDMode mode = determine_mode(warmstart_information);
+      // another thread ran BQPD in between: the common blocks do not correspond to this solver
+      if (last_bqpd_thread != std::thread::id{} && last_bqpd_thread != std::this_thread::get_id()) {
+         mode = BQPDMode::COLD_START;
+      }
+      last_bqpd_thread = std::this_thread::get_id();
       // the previous run was aborted by a Hessian failure: its active set was computed with zero Hessian products
       if (this->previous_run_aborted) {
          mode = BQPDMode::COLD_START;

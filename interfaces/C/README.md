@@ -335,6 +335,20 @@ and reset the default logger stream to the standard output:
 uno_reset_logger_stream();
 ```
 
+### Thread safety
+
+Different solvers may optimize different models concurrently on different threads, provided that:
+- each solver has its own logger stream (the default logger stream is shared and not synchronized), and the callbacks
+  of the models and solvers are thread-safe;
+- a solver and a model are used by one optimization at a time;
+- the default logger stream (`uno_set_logger_stream_callback`, `uno_reset_logger_stream`) is not modified during the
+  optimizations.
+
+The BQPD runs of concurrent optimizations are serialized (BQPD keeps its state in global Fortran common blocks), and
+BQPD cannot be used by an optimization started from a callback of BQPD (e.g. a Hessian callback). Check the thread
+safety of the other third-party solvers (e.g. MUMPS, built with its sequential MPI stub) before using them
+concurrently. A Ctrl+C interrupts all the optimizations in progress.
+
 ### Solving the model
 
 The model can then be solved by Uno:
