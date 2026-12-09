@@ -83,6 +83,7 @@ namespace uno {
       const Model& model;
       Scaling scaling;
       mutable Vector<double> scaled_multipliers{};
+      mutable Vector<double> scaled_vector{};
       std::vector<double> constraints_lower_bounds{};
       std::vector<double> constraints_upper_bounds{};
    };

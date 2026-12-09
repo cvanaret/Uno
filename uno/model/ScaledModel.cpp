@@ -47,8 +47,9 @@ namespace uno {
             this->constraints_upper_bounds[constraint_index] *= constraints_scaling[constraint_index];
          }
 
-         // preallocate the temporary multipliers
+         // preallocate the temporary multipliers and constraint vector
          this->scaled_multipliers.resize(this->number_constraints);
+         this->scaled_vector.resize(this->number_constraints);
       }
    }
 
@@ -57,11 +58,11 @@ namespace uno {
    }
 
    bool ScaledModel::has_jacobian_operator() const {
-      return false; // this->model.has_jacobian_operator();
+      return this->model.has_jacobian_operator();
    }
 
    bool ScaledModel::has_jacobian_transposed_operator() const {
-      return false; // this->model.has_jacobian_transposed_operator();
+      return this->model.has_jacobian_transposed_operator();
    }
 
    bool ScaledModel::has_hessian_operator() const {
@@ -135,12 +136,29 @@ namespace uno {
       }
    }
 
-   void ScaledModel::compute_jacobian_vector_product(const double* /*x*/, const double* /*vector*/, double* /*result*/) const {
-      throw std::runtime_error("ScaledModel::compute_jacobian_vector_product not implemented yet");
+   // (D J) v = D (J v), with D the constraint scaling
+   void ScaledModel::compute_jacobian_vector_product(const double* x, const double* vector, double* result) const {
+      this->model.compute_jacobian_vector_product(x, vector, result);
+      if (this->scaling.are_constraints_scaled()) {
+         const auto& constraints_scaling = this->scaling.get_constraint_scaling();
+         for (size_t constraint_index: Range(this->number_constraints)) {
+            result[constraint_index] *= constraints_scaling[constraint_index];
+         }
+      }
    }
 
-   void ScaledModel::compute_jacobian_transposed_vector_product(const double* /*x*/, const double* /*vector*/, double* /*result*/) const {
-      throw std::runtime_error("ScaledModel::compute_jacobian_transposed_vector_product not implemented yet");
+   // (D J)^T v = J^T (D v), with D the constraint scaling
+   void ScaledModel::compute_jacobian_transposed_vector_product(const double* x, const double* vector, double* result) const {
+      if (this->scaling.are_constraints_scaled()) {
+         const auto& constraints_scaling = this->scaling.get_constraint_scaling();
+         for (size_t constraint_index: Range(this->number_constraints)) {
+            this->scaled_vector[constraint_index] = constraints_scaling[constraint_index] * vector[constraint_index];
+         }
+         this->model.compute_jacobian_transposed_vector_product(x, this->scaled_vector.data(), result);
+      }
+      else {
+         this->model.compute_jacobian_transposed_vector_product(x, vector, result);
+      }
    }
 
    void ScaledModel::compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
