@@ -471,19 +471,21 @@ public:
    CStreamBuffer& operator=(const CStreamBuffer&) = delete;
 
 protected:
-   // called on buffer overflow
+   // called on buffer overflow. The output that the callback did not write (short count) is dropped, but the stream
+   // stays usable: a failure would set the badbit of the stream, and silence all the subsequent output
    int overflow(int character) override {
       if (character != EOF) {
             // insert the character into the buffer
             *this->pptr() = traits_type::to_char_type(character);
             this->pbump(1);
       }
-      // return EOF for error
-      return (this->flush_buffer() == 0) ? character : EOF;
+      this->flush_buffer();
+      return traits_type::not_eof(character);
    }
 
    int sync() override {
-      return this->flush_buffer();
+      this->flush_buffer();
+      return 0;
    }
 
 private:
