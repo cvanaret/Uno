@@ -30,6 +30,7 @@
 #include "optimization/WarmstartInformation.hpp"
 #include "tools/InterruptHandler.hpp"
 #include "tools/Logger.hpp"
+#include "tools/SolveIdentifier.hpp"
 #include "tools/Statistics.hpp"
 #include "tools/Timer.hpp"
 #include "tools/UserCallbacks.hpp"
@@ -114,6 +115,9 @@ namespace uno {
 
    // solve with user callbacks
    Result Uno::solve(const Model& model, const Options& options, UserCallbacks& user_callbacks) {
+      // identifies this solve on the current thread (e.g. for the warm starts of BQPD), also when it is nested in a
+      // callback of another solve
+      const SolveIdentifier solve_identifier{};
       DISCRETE << "Model " << model.name << " has " << model.number_variables <<
          " variables, " << model.number_constraints << " constraints (" << model.get_equality_constraints().size() <<
          " equality, " << model.get_inequality_constraints().size() << " inequality)\n";

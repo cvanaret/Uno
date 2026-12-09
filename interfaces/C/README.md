@@ -345,7 +345,9 @@ Different solvers may optimize different models concurrently on different thread
   optimizations.
 
 The BQPD runs of concurrent optimizations are serialized (BQPD keeps its state in global Fortran common blocks), and
-BQPD cannot be used by an optimization started from a callback of BQPD (e.g. a Hessian callback). Check the thread
+BQPD cannot be used by an optimization started from a callback of BQPD (e.g. a Hessian callback). An optimization
+started from another callback (e.g. an objective callback) may use BQPD: the next BQPD run of the outer optimization
+does not reuse the state of BQPD. Check the thread
 safety of the other third-party solvers (e.g. MUMPS, built with its sequential MPI stub) before using them
 concurrently. A Ctrl+C interrupts all the optimizations in progress, except those with the option
 `handle_interrupts` set to `false`. The SIGINT handler is process-wide: while an optimization with

@@ -17,6 +17,7 @@
 #include "options/Options.hpp"
 #include "symbolic/Range.hpp"
 #include "tools/Logger.hpp"
+#include "tools/SolveIdentifier.hpp"
 #include "fortran_interface.h"
 
 #define WSC FC_GLOBAL(wsc, WSC)
@@ -86,11 +87,13 @@ namespace uno {
       // BQPD is not reentrant: a BQPD run cannot be started from a callback of a BQPD run on the same thread (e.g. a
       // nested solve in a Hessian callback)
       thread_local bool bqpd_running{false};
-      // the thread of the last BQPD run (protected by bqpd_mutex). The warm starts of BQPD also rely on its common blocks
-      // (e.g. the sparse factors of sparseL.f): when another thread ran BQPD in between, BQPD cold-starts. (Within a
-      // solve, the BQPD solvers of the optimality and feasibility phases alternate on the same thread: as before, their
-      // warm starts are kept)
+      // the thread and the solve of the last BQPD run (protected by bqpd_mutex). The warm starts of BQPD also rely on its
+      // common blocks (e.g. the sparse factors of sparseL.f): when another thread or another solve (e.g. a solve nested in
+      // an objective callback, on the same thread) ran BQPD in between, BQPD cold-starts. (Within a solve, the BQPD
+      // solvers of the optimality and feasibility phases alternate: as before, their warm starts are kept)
+      bool bqpd_has_run{false};
       std::thread::id last_bqpd_thread{};
+      size_t last_bqpd_solve{0};
    } // namespace
 
    BQPDSolver::~BQPDSolver() = default;
@@ -261,11 +264,17 @@ namespace uno {
       const int m = static_cast<int>(quadratic_program.number_constraints);
 
       BQPDMode mode = determine_mode(warmstart_information);
-      // another thread ran BQPD in between: the common blocks do not correspond to this solver
-      if (last_bqpd_thread != std::thread::id{} && last_bqpd_thread != std::this_thread::get_id()) {
+      // another thread or another solve ran BQPD in between: the common blocks do not correspond to this solver. Only the
+      // modes that reuse the previous state of BQPD are downgraded: the first run of a solve (ACTIVE_SET_EQUALITIES) does
+      // not depend on whether BQPD ran before in the process
+      const bool another_run_in_between = bqpd_has_run &&
+         (last_bqpd_thread != std::this_thread::get_id() || last_bqpd_solve != SolveIdentifier::current());
+      if (another_run_in_between && BQPDMode::ACTIVE_SET_EQUALITIES < mode) {
          mode = BQPDMode::COLD_START;
       }
+      bqpd_has_run = true;
       last_bqpd_thread = std::this_thread::get_id();
+      last_bqpd_solve = SolveIdentifier::current();
       // the previous run was aborted by a Hessian failure: its active set was computed with zero Hessian products
       if (this->previous_run_aborted) {
          mode = BQPDMode::COLD_START;
