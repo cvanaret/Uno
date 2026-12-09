@@ -5,6 +5,9 @@
 # logging
 
 import io
+import os
+import subprocess
+import sys
 import numpy as np
 import pytest
 import unopy
@@ -258,6 +261,34 @@ def test_logger_stream(ipopt):
 	ipopt.set_option("logger", "SILENT")
 	ipopt.optimize(hs015())
 	assert stream.getvalue() == ""
+
+
+def test_solver_with_pending_log_output_is_destroyed_at_exit(tmp_path):
+	"""A solver destroyed during the finalization of the interpreter, with log output that could not be written, does not
+	write it (the GIL cannot be acquired anymore)"""
+	script = tmp_path / "script.py"
+	script.write_text("""
+import sys
+import unopy
+from problems import hs015
+
+class FailingStream:
+	def write(self, text):
+		raise OSError("closed")
+	def flush(self):
+		pass
+
+solver = unopy.UnoSolver()
+solver.set_option("logger", "INFO")
+solver.set_logger_stream(FailingStream())
+solver.set_preset("ipopt")
+solver.set_option("linear_solver", "MUMPS")
+solver.optimize(hs015())
+""")
+	tests_directory = os.path.dirname(os.path.abspath(__file__))
+	environment = dict(os.environ, PYTHONPATH=os.pathsep.join([tests_directory] + sys.path))
+	completed = subprocess.run([sys.executable, str(script)], env=environment, capture_output=True, timeout=60)
+	assert completed.returncode == 0, completed.stderr
 
 
 # each solver has its own logger stream: destroying a solver used to reset the (global) stream of the others
