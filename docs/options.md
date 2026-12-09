@@ -13,7 +13,7 @@ tolerances and `time_limit`).
 
 | Option        | Type   | Default | Description                                                                                                       |
 |:--------------|:-------|:--------|:----------------------------------------------------------------------------------------------------------------|
-| `option_file` | string | `""`    | Path to an option file whose entries override the defaults. Applies only when passed on the command line, e.g. `uno_ampl model.nl -option_file uno.opt`; it is not itself a solver option and cannot be set from within an option file. |
+| `option_file` | string | `""`    | Path to an option file whose entries override the defaults. Applies only when passed on the command line, e.g. `uno_ampl model.nl -option_file uno.opt`; it is not itself a solver option and cannot be set from within an option file. Each line contains an option name and a value separated by whitespace; a `#` at the start of a token starts a comment (a `#` inside a value, e.g. a path, does not). A value that contains whitespace or starts with `#` is double-quoted (`dump_kkt_path "/home/my user/kkt"`), with `\"` for a quote and `\\` for a backslash. |
 
 ## Ingredients
 

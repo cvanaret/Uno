@@ -96,6 +96,7 @@ namespace uno {
       [[nodiscard]] static std::vector<std::pair<std::string, std::string>> get_command_line_options(int argc, char* argv[],
          size_t offset);
       static void load_option_file(Options& options, const std::string& file_name);
+      [[nodiscard]] static std::optional<std::vector<std::string>> tokenize_option_line(const std::string& line);
 
       // all the options with their types, sorted by name (the order of uno_get_option in the C API). Built at the
       // first call (thread-safe initialization), then never modified: the strings remain valid

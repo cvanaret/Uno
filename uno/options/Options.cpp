@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
@@ -486,12 +487,50 @@ namespace uno {
       return command_line_options;
    }
 
-	namespace {
-		void trim(std::string& string) {
-			string.erase(0, string.find_first_not_of(" \n\r\t"));
-			string.erase(string.find_last_not_of(" \n\r\t")+1);
-		}
-	}
+   // splits a line of an option file into tokens separated by whitespace. A token that starts with # starts a comment (a
+   // # inside a token, e.g. in a path, does not). A token may be double-quoted to contain whitespace or start with #; in
+   // a quoted token, \" is a quote and \\ a backslash. Returns nullopt for an unterminated quoted token
+   std::optional<std::vector<std::string>> Options::tokenize_option_line(const std::string& line) {
+      std::vector<std::string> tokens;
+      size_t position = 0;
+      const auto is_space = [](char character) { return std::isspace(static_cast<unsigned char>(character)) != 0; };
+      while (true) {
+         while (position < line.size() && is_space(line[position])) {
+            ++position;
+         }
+         if (position == line.size() || line[position] == '#') {
+            return tokens;
+         }
+         std::string token;
+         if (line[position] == '"') {
+            ++position;
+            bool terminated = false;
+            while (position < line.size()) {
+               const char character = line[position++];
+               if (character == '"') {
+                  terminated = true;
+                  break;
+               }
+               if (character == '\\' && position < line.size() && (line[position] == '"' || line[position] == '\\')) {
+                  token.push_back(line[position++]);
+               }
+               else {
+                  token.push_back(character);
+               }
+            }
+            // the closing quote must end the token
+            if (!terminated || (position < line.size() && !is_space(line[position]))) {
+               return std::nullopt;
+            }
+         }
+         else {
+            while (position < line.size() && !is_space(line[position])) {
+               token.push_back(line[position++]);
+            }
+         }
+         tokens.push_back(std::move(token));
+      }
+   }
 
    void Options::load_option_file(Options& options, const std::string& file_name) {
       std::ifstream file(file_name);
@@ -502,22 +541,15 @@ namespace uno {
       size_t line_number = 0;
       while (std::getline(file, line)) {
          ++line_number;
-         // Remove comments
-         const size_t comment_position = line.find('#');
-         if (comment_position != std::string::npos) {
-            line.erase(comment_position);
-         }
-         trim(line);
-         if (line.empty()) {
-            continue;
-         }
-         std::istringstream stream(line);
-         std::string option_name, option_value, extra_token;
-         if (!(stream >> option_name >> option_value) || (stream >> extra_token)) {
+         const std::optional<std::vector<std::string>> tokens = tokenize_option_line(line);
+         if (!tokens.has_value() || (!tokens->empty() && tokens->size() != 2)) {
             throw InvalidOptionFile("Malformed line " + std::to_string(line_number) + " in option file " + file_name + ": " +
                abbreviate(line));
          }
-         options.set(option_name, std::move(option_value));
+         if (tokens->empty()) {
+            continue;
+         }
+         options.set((*tokens)[0], (*tokens)[1]);
       }
       file.close();
    }

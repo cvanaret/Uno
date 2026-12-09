@@ -201,6 +201,42 @@ TEST(Options, MalformedOptionFileIsInvalid) {
    EXPECT_THROW(Options::load_option_file(options, file.name), InvalidOptionFile);
 }
 
+// a # starts a comment only at the start of a token, and a value can be quoted to contain spaces (e.g. paths)
+TEST(Options, OptionFileValuesCanContainSpacesAndHashes) {
+   const TemporaryFile file("unotest_quoted_options.opt",
+      "# comment\n"
+      "max_iterations 10 # trailing comment\n"
+      "libhsl_path /opt/hsl#2/libhsl.so\n"
+      "dump_kkt_path \"/home/my user/kkt dumps\"   #comment\n"
+      "   \n"
+      "logger \"DEBUG\"\n");
+   Options options;
+   Options::load_option_file(options, file.name);
+   EXPECT_EQ(options.get_int("max_iterations"), 10);
+   EXPECT_EQ(options.get_string("libhsl_path"), "/opt/hsl#2/libhsl.so");
+   EXPECT_EQ(options.get_string("dump_kkt_path"), "/home/my user/kkt dumps");
+   EXPECT_EQ(options.get_string("logger"), "DEBUG");
+}
+
+TEST(Options, OptionLineTokenization) {
+   using Tokens = std::optional<std::vector<std::string>>;
+   EXPECT_EQ(Options::tokenize_option_line(""), Tokens(std::vector<std::string>{}));
+   EXPECT_EQ(Options::tokenize_option_line("  # only a comment"), Tokens(std::vector<std::string>{}));
+   EXPECT_EQ(Options::tokenize_option_line("a b#c #d"), Tokens(std::vector<std::string>({"a", "b#c"})));
+   EXPECT_EQ(Options::tokenize_option_line("a \"#b c\""), Tokens(std::vector<std::string>({"a", "#b c"})));
+   EXPECT_EQ(Options::tokenize_option_line(R"(a "x\"y\\z")"), Tokens(std::vector<std::string>({"a", R"(x"y\z)"})));
+   EXPECT_EQ(Options::tokenize_option_line("a \"\""), Tokens(std::vector<std::string>({"a", ""})));
+   // unterminated quote, or text glued to the closing quote
+   EXPECT_EQ(Options::tokenize_option_line("a \"b"), std::nullopt);
+   EXPECT_EQ(Options::tokenize_option_line("a \"b\"c"), std::nullopt);
+}
+
+TEST(Options, OptionFileWithUnterminatedQuoteIsMalformed) {
+   const TemporaryFile file("unotest_unterminated_quote.opt", "dump_kkt_path \"/home/kkt\n");
+   Options options;
+   EXPECT_THROW(Options::load_option_file(options, file.name), InvalidOptionFile);
+}
+
 TEST(Options, OptionFileWithInvalidValueIsRejected) {
    const TemporaryFile file("unotest_invalid_value_options.opt", "max_iterations 10\nlogger SOLENT\n");
    Options options;
