@@ -76,3 +76,23 @@ jobs:
 
       - name: Archive artifact
         run: julia --color=yes .github/julia/generate_binaries.jl
+
+      # the Linux x86_64 binaries are checked by the hot swap of libhsl (job hsl-hotswap)
+      - name: Upload the Linux x86_64 binaries
+        if: matrix.platform == 'x86_64-linux-gnu-libgfortran5-cxx11'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Uno_binaries.x86_64-linux-gnu-cxx11.tar.gz
+          path: ./Uno_binaries.*.x86_64-linux-gnu-cxx11.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  # the libhsl placeholder of the Linux binaries can be hot-swapped with the official libHSL. Runs on the self-hosted
+  # runner (which has the official libhsl): never for pull requests from forks, whose code must not run there
+  hsl-hotswap:
+    name: HSL hot swap (Linux x86_64)
+    needs: build
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/release-hsl-hotswap.yml
+    with:
+      artifact: Uno_binaries.x86_64-linux-gnu-cxx11.tar.gz

@@ -4,6 +4,7 @@ name: Release HSL hot swap
 # official libHSL, as documented in the installation guide: replaced under the same name in the same directory, without
 # recompiling. Runs on the self-hosted runner, which has the official libhsl.
 # - called by the Release workflow, on the binaries it built (before they are published);
+# - called by the BinaryBuilder.jl workflow (build-cross-compiler.yml), on the binaries of each push and pull request;
 # - on demand, on the binaries of a published release.
 
 on:
@@ -46,7 +47,8 @@ jobs:
           name: ${{ inputs.artifact }}
           path: ${{ env.DOWNLOAD_DIR }}
 
-      # binaries of a published release (asset name set by the Release workflow)
+      # binaries of a published release. The pattern matches the asset name (the file name uploaded by the Release
+      # workflow), not its display label (Uno.<tag>.linux.x86_64.tar.gz)
       - name: Download the release asset
         if: inputs.tag != ''
         env:
@@ -54,7 +56,7 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           gh release download "${TAG}" --repo "${{ github.repository }}" \
-            --pattern "Uno.${TAG}.linux.x86_64.tar.gz" --dir "${DOWNLOAD_DIR}"
+            --pattern "Uno_binaries.${TAG}.x86_64-linux-gnu-cxx11.tar.gz" --dir "${DOWNLOAD_DIR}"
 
       - name: Extract the binaries
         run: |

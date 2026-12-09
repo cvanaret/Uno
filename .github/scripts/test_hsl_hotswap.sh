@@ -9,12 +9,11 @@ set -euo pipefail
 uno_directory=$(realpath "$1")
 official_libhsl=$(realpath "$2")
 model=$(realpath "$3")
-library_directory="${uno_directory}/lib"
 uno_ampl="${uno_directory}/bin/uno_ampl"
-shipped_libhsl="${library_directory}/libhsl.so"
 
-# as documented: the library directories on LD_LIBRARY_PATH
-export LD_LIBRARY_PATH="${library_directory}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+# as documented: the library directories on LD_LIBRARY_PATH. The archive ships libuno in lib/ and the libraries of the
+# dependencies (including the libhsl placeholder) in deps/
+export LD_LIBRARY_PATH="${uno_directory}/lib:${uno_directory}/deps${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 
 fail() {
    echo "::error::$1"
@@ -38,14 +37,18 @@ succeeded() {
 
 echo "== Uno archive: ${uno_directory}"
 test -x "${uno_ampl}" || fail "uno_ampl not found in ${uno_directory}/bin"
-test -f "${shipped_libhsl}" || fail "the placeholder libhsl.so is not shipped in ${library_directory}"
 test -f "${official_libhsl}" || fail "the official libhsl ${official_libhsl} does not exist"
 ldd "${uno_ampl}"
 if ldd "${uno_ampl}" | grep -q "not found"; then
    fail "uno_ampl has unresolved dependencies"
 fi
-[[ "$(realpath "$(resolved_libhsl)")" == "$(realpath "${shipped_libhsl}")" ]] ||
-   fail "uno_ampl resolves libhsl to $(resolved_libhsl), not to the shipped ${shipped_libhsl}"
+# the libhsl placeholder that the dynamic linker resolves (under its soname, e.g. libhsl.so) must be shipped in the
+# archive: this is the file that the user replaces
+shipped_libhsl=$(resolved_libhsl)
+[[ -n "${shipped_libhsl}" ]] || fail "uno_ampl does not depend on libhsl"
+[[ "$(realpath "${shipped_libhsl}")" == "${uno_directory}/"* ]] ||
+   fail "uno_ampl resolves libhsl to ${shipped_libhsl}, which is not shipped in ${uno_directory}"
+echo "the placeholder libhsl is ${shipped_libhsl}"
 
 echo "== 1. with the placeholder libhsl, the binaries work without the HSL solvers"
 solve preset=ipopt linear_solver=MUMPS
