@@ -183,7 +183,8 @@ namespace {
    }
 }
 
-// a Hessian provided as an operator only (matrix-free) completes the model
+// a Hessian provided as an operator only (matrix-free) completes the model. The solve itself requires a subproblem
+// solver that uses the operator (BQPD): HiGHS needs an explicit Hessian matrix
 TEST(CAPIIncompleteModelTests, HessianOperatorCompletesTheModel) {
    uno_int hessian_rows[] = {0, 1, 1};
    uno_int hessian_columns[] = {0, 0, 1};
@@ -194,10 +195,16 @@ TEST(CAPIIncompleteModelTests, HessianOperatorCompletesTheModel) {
    uno_solver* solver = new_solver();
    uno_set_solver_string_option(solver, "logger", "SILENT");
    uno_set_solver_preset(solver, "filtersqp");
+#ifdef HAS_BQPD
+   uno_set_solver_string_option(solver, "QP_solver", "BQPD");
+#endif
+   // the model is accepted (not UNO_STATUS_INVALID_MODEL)
    EXPECT_EQ(uno_optimize(solver, model), UNO_STATUS_SUCCESS);
+#ifdef HAS_BQPD
    uno_int status{};
    ASSERT_EQ(uno_get_optimization_status(solver, &status), UNO_STATUS_SUCCESS);
    EXPECT_EQ(status, UNO_OPTIMIZATION_SUCCESS);
+#endif
    uno_destroy_solver(solver);
    uno_destroy_model(model);
 }
