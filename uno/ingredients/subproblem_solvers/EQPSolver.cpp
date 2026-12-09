@@ -234,8 +234,12 @@ namespace uno {
       else {
          this->solve_with_iterative_refinement(statistics, subproblem, /* allow_refactorization = */ true);
       }
+      // a matrix that remains singular after the inertia correction is a failure of the linear algebra, not a certificate
+      // of infeasibility of the subproblem (the globalization mechanism handles both by switching to the feasibility
+      // problem, but reports them differently)
       if (this->linear_solver->matrix_is_singular()) {
-         this->direction.status = SubproblemStatus::INFEASIBLE;
+         DEBUG << "The augmented matrix is singular\n";
+         this->direction.status = SubproblemStatus::ERROR;
       }
       // a non-finite solution (e.g. after an overflow or a failed solve) cannot be used
       else if (!is_finite_vector(linear_system.solution)) {
