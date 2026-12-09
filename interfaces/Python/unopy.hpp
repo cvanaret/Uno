@@ -137,6 +137,24 @@ namespace uno {
       return type;
    }
 
+   // Python type of the exception unopy.EvaluationError (set when the module is imported)
+   inline py::handle& evaluation_error_type() {
+      static py::handle type{};
+      return type;
+   }
+
+   // tag type of the exception unopy.EvaluationError
+   struct PythonEvaluationError {};
+
+   // a Python exception raised by a model callback is an evaluation error (Uno recovers, e.g. by backtracking) if it is
+   // an ArithmeticError (ZeroDivisionError, OverflowError, ...), a ValueError (e.g. a math domain error) or a
+   // unopy.EvaluationError. Any other exception (TypeError, KeyboardInterrupt, ...) is a bug of the callback or a
+   // request to stop: it stops Uno and is raised by optimize
+   inline bool is_evaluation_error(const py::error_already_set& error) {
+      return error.matches(PyExc_ArithmeticError) || error.matches(PyExc_ValueError) ||
+         (evaluation_error_type() && error.matches(evaluation_error_type()));
+   }
+
    // wraps a Python callback: a unopy.UserTermination (or a subclass) raised by the callback becomes a
    // uno::UserTermination, which stops Uno immediately. Any other Python exception is left as is
    template <typename Result, typename... Arguments>

@@ -12,7 +12,7 @@
 #include "tools/Infinity.hpp"
 
 namespace uno {
-   PythonModel::PythonModel(const PythonUserModel& user_model):
+   PythonModel::PythonModel(const PythonUserModel& user_model, std::exception_ptr& callback_error):
       Model(user_model.name.empty() ? "Python model" : user_model.name,
          static_cast<size_t>(user_model.number_variables), static_cast<size_t>(user_model.number_constraints),
          static_cast<double>(user_model.optimization_sense), static_cast<double>(user_model.lagrangian_sign_convention), 0),
@@ -22,7 +22,8 @@ namespace uno {
          variables_upper_bounds(normalize_infinite_bounds(user_model.variables_upper_bounds)),
          constraints_lower_bounds(normalize_infinite_bounds(user_model.constraints_lower_bounds)),
          constraints_upper_bounds(normalize_infinite_bounds(user_model.constraints_upper_bounds)),
-         user_multipliers(user_model.lagrangian_sign_convention == UNO_MULTIPLIER_POSITIVE ? this->number_constraints : 0) {
+         user_multipliers(user_model.lagrangian_sign_convention == UNO_MULTIPLIER_POSITIVE ? this->number_constraints : 0),
+         callback_error(callback_error) {
       // partition equality/inequality constraints
       this->partition_constraints(this->equality_constraints, this->inequality_constraints);
    }
@@ -58,8 +59,8 @@ namespace uno {
             objective_value *= this->optimization_sense;
             ++this->number_model_evaluations.objective;
          }
-         catch (const std::exception&) {
-            throw FunctionEvaluationError();
+         catch (...) {
+            this->handle_callback_exception<FunctionEvaluationError>();
          }
       }
       return objective_value;
@@ -75,8 +76,8 @@ namespace uno {
             (*this->user_model.constraint_functions)(x_py, constraints_py);
             ++this->number_model_evaluations.constraints;
          }
-         catch (const std::exception&) {
-            throw FunctionEvaluationError();
+         catch (...) {
+            this->handle_callback_exception<FunctionEvaluationError>();
          }
       }
    }
@@ -92,8 +93,8 @@ namespace uno {
             view(gradient, 0, this->number_variables).scale(this->optimization_sense);
             ++this->number_model_evaluations.objective_gradient;
          }
-         catch (const std::exception&) {
-            throw GradientEvaluationError();
+         catch (...) {
+            this->handle_callback_exception<GradientEvaluationError>();
          }
       }
    }
@@ -132,8 +133,8 @@ namespace uno {
             (*this->user_model.jacobian)(x_py, jacobian_py);
             ++this->number_model_evaluations.jacobian;
          }
-         catch (const std::exception&) {
-            throw JacobianEvaluationError();
+         catch (...) {
+            this->handle_callback_exception<JacobianEvaluationError>();
          }
       }
    }
@@ -151,8 +152,8 @@ namespace uno {
             (*this->user_model.lagrangian_hessian)(x_py, objective_multiplier, multipliers_py, hessian_py);
             ++this->number_model_evaluations.hessian;
          }
-         catch (const std::exception&) {
-            throw HessianEvaluationError();
+         catch (...) {
+            this->handle_callback_exception<HessianEvaluationError>();
          }
       }
       else {
@@ -170,8 +171,8 @@ namespace uno {
          try {
             (*this->user_model.jacobian_operator)(x_py, true, vector_py, result_py);
          }
-         catch (const std::exception&) {
-            throw JacobianEvaluationError();
+         catch (...) {
+            this->handle_callback_exception<JacobianEvaluationError>();
          }
       }
       else {
@@ -189,8 +190,8 @@ namespace uno {
          try {
             (*this->user_model.jacobian_transposed_operator)(x_py, true, vector_py, result_py);
          }
-         catch (const std::exception&) {
-            throw JacobianEvaluationError();
+         catch (...) {
+            this->handle_callback_exception<JacobianEvaluationError>();
          }
       }
       else {
@@ -211,12 +212,43 @@ namespace uno {
          try {
             (*this->user_model.lagrangian_hessian_operator)(x_py, true, objective_multiplier, multipliers_py, vector_py, result_py);
          }
-         catch (const std::exception&) {
-            throw HessianEvaluationError();
+         catch (...) {
+            this->handle_callback_exception<HessianEvaluationError>();
          }
       }
       else {
          throw std::runtime_error("compute_hessian_vector_product not implemented");
+      }
+   }
+
+   // an exception raised by a callback is an evaluation error (Uno recovers) or stops the optimization: in the latter case,
+   // it is kept to be raised by optimize
+   template <typename Error>
+   void PythonModel::handle_callback_exception() const {
+      try {
+         throw;
+      }
+      catch (const py::error_already_set& error) {
+         if (is_evaluation_error(error)) {
+            throw Error();
+         }
+         this->keep_callback_error();
+         throw UserTermination();
+      }
+      catch (const UserTermination&) {
+         throw;
+      }
+      // e.g. a conversion error of the value returned by the callback
+      catch (...) {
+         this->keep_callback_error();
+         throw UserTermination();
+      }
+   }
+
+   // keeps the first exception that stops the optimization
+   void PythonModel::keep_callback_error() const {
+      if (!this->callback_error) {
+         this->callback_error = std::current_exception();
       }
    }
 

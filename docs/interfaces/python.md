@@ -167,9 +167,13 @@ def objective(x):
     return ...
 ```
 `optimize` then returns the last accepted iterate with the status `OptimizationStatus.USER_TERMINATION`, and the
-callbacks are not called again. Any other exception raised in a model function is an evaluation error: Uno backtracks
-(line search) or reduces the trust-region radius, and evaluates the functions at another point. Any other exception
-raised in a solver callback (notify or termination) stops the optimization, and is raised by `optimize`.
+callbacks are not called again.
+
+A model function that cannot be evaluated at a given point should raise `unopy.EvaluationError`; `ArithmeticError`
+(e.g. `ZeroDivisionError`, `OverflowError`) and `ValueError` (e.g. a math domain error) are treated alike. Uno then
+backtracks (line search) or reduces the trust-region radius, and evaluates the functions at another point. Any other
+exception raised in a model function (e.g. a `TypeError` caused by a bug, or a `KeyboardInterrupt`) or in a solver
+callback (notify or termination) stops the optimization, and is raised by `optimize`.
 
 Uno mimics the state-of-the-art solvers filterSQP and IPOPT via presets:
 ```python
