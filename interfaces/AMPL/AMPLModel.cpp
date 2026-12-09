@@ -281,25 +281,46 @@ namespace uno {
       // do nothing
    }
 
+   // AMPL solve result codes (solve_result_num): 0-99 solved, 100-199 solved?, 200-299 infeasible, 300-399 unbounded,
+   // 400-499 limit, 500-599 failure
+   int AMPLModel::ampl_solve_code(OptimizationStatus optimization_status, SolutionStatus solution_status) {
+      switch (optimization_status) {
+         case OptimizationStatus::ITERATION_LIMIT:
+            return 400;
+         case OptimizationStatus::TIME_LIMIT:
+            return 401;
+         case OptimizationStatus::USER_TERMINATION:
+         case OptimizationStatus::USER_INTERRUPTION:
+            return 402;
+         case OptimizationStatus::EVALUATION_ERROR:
+            return 500;
+         case OptimizationStatus::ALGORITHMIC_ERROR:
+            return 501;
+         case OptimizationStatus::SUCCESS:
+         case OptimizationStatus::STAGNATION:
+            break;
+      }
+      switch (solution_status) {
+         case SolutionStatus::FEASIBLE_KKT_POINT:
+            return 0;
+         case SolutionStatus::FEASIBLE_FJ_POINT: // stationary, without constraint qualification
+         case SolutionStatus::FEASIBLE_SMALL_STEP:
+            return 100;
+         case SolutionStatus::INFEASIBLE_STATIONARY_POINT:
+            return 200;
+         case SolutionStatus::DIVERGING_ITERATE:
+         case SolutionStatus::UNBOUNDED_OBJECTIVE:
+            return 300;
+         case SolutionStatus::INFEASIBLE_SMALL_STEP:
+         case SolutionStatus::NOT_OPTIMAL:
+            break;
+      }
+      return 502;
+   }
+
    void AMPLModel::write_solution_to_file(Result& result) const {
       // write the primal-dual solution and status into a *.sol file
-      this->asl->p.solve_code_ = 400; // limit
-      if (result.solution_status == SolutionStatus::FEASIBLE_KKT_POINT) {
-         this->asl->p.solve_code_ = 0;
-      }
-      else if (result.solution_status == SolutionStatus::FEASIBLE_SMALL_STEP) {
-         this->asl->p.solve_code_ = 100;
-      }
-      else if (result.solution_status == SolutionStatus::INFEASIBLE_STATIONARY_POINT) {
-         this->asl->p.solve_code_ = 200;
-      }
-      else if (result.solution_status == SolutionStatus::DIVERGING_ITERATE ||
-            result.solution_status == SolutionStatus::UNBOUNDED_OBJECTIVE) {
-         this->asl->p.solve_code_ = 300;
-      }
-      else if (result.solution_status == SolutionStatus::INFEASIBLE_SMALL_STEP) {
-         this->asl->p.solve_code_ = 500;
-      }
+      this->asl->p.solve_code_ = AMPLModel::ampl_solve_code(result.optimization_status, result.solution_status);
 
       // include the bound duals in the .sol file, using suffixes
       SufDecl lower_bound_suffix{const_cast<char*>("lower_bound_duals"), nullptr, ASL_Sufkind_var | ASL_Sufkind_real, 0};
@@ -322,6 +343,17 @@ namespace uno {
       // flip the signs of the constraint multipliers (different Lagrangian convention between ASL and Uno)
       Vector<double> ampl_dual_solution = -result.constraint_dual_solution;
       write_sol_ASL(this->asl.get(), message.data(), result.primal_solution.data(), ampl_dual_solution.data(), &option_info);
+   }
+
+   // writes a *.sol file without solution when the solve failed before Uno could return a result (e.g. an invalid option):
+   // AMPL expects a *.sol file
+   void AMPLModel::write_failure_to_file(const std::string& message) const {
+      this->asl->p.solve_code_ = 503;
+      Option_Info option_info{};
+      option_info.wantsol = 9; // write the solution without printing the message to stdout
+      std::string full_message = "Uno ";
+      full_message.append(Uno::current_version()).append(": ").append(message);
+      write_sol_ASL(this->asl.get(), full_message.data(), nullptr, nullptr, &option_info);
    }
 
    size_t AMPLModel::number_jacobian_nonzeros() const {

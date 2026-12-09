@@ -8,7 +8,9 @@
 #include <vector>
 #include "model/Model.hpp"
 #include "linear_algebra/Vector.hpp"
+#include "optimization/OptimizationStatus.hpp"
 #include "optimization/ProblemType.hpp"
+#include "optimization/SolutionStatus.hpp"
 #include "symbolic/CollectionAdapter.hpp"
 #include "symbolic/IntegerRange.hpp"
 #include "tools/NumberModelEvaluations.hpp"
@@ -83,6 +85,8 @@ namespace uno {
       void postprocess_solution(Iterate& iterate, Evaluations& evaluations) const override;
 
       void write_solution_to_file(Result& result) const;
+      void write_failure_to_file(const std::string& message) const;
+      [[nodiscard]] static int ampl_solve_code(OptimizationStatus optimization_status, SolutionStatus solution_status);
 
       [[nodiscard]] size_t number_jacobian_nonzeros() const override;
       [[nodiscard]] size_t number_hessian_nonzeros() const override;
