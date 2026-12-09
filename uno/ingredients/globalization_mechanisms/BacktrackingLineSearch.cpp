@@ -702,7 +702,9 @@ namespace uno {
          }
       }
       catch (const EvaluationError&) {
-         // terminate the SOCs and keep backtracking
+         // the try block wraps the whole SOC loop: an evaluation error terminates the SOCs (the last trial iterate is
+         // rejected, since is_acceptable was not set), and the backtracking resumes
+         DEBUG << "Evaluation error in the SOCs, resume backtracking\n";
       }
       return is_acceptable;
    }

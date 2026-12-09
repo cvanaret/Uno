@@ -368,6 +368,9 @@ extern "C" {
    // [optional]
    // sets the Lagrangian Hessian operator (computes Hessian-vector products) of a given model.
    // takes as inputs a function pointer of the Hessian operator.
+   // The operator may be given without a Hessian callback (matrix-free): the model is then complete even if a positive
+   // number of Hessian nonzeros was declared with a NULL callback. The Jacobian has no such alternative: its operators
+   // complement the Jacobian callback, they do not replace it.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
    uno_int uno_set_lagrangian_hessian_operator(uno_model* model, uno_lagrangian_hessian_operator_callback lagrangian_hessian_operator) UNO_NOEXCEPT;
 

@@ -780,12 +780,12 @@ uno_int uno_set_variable_lower_bound(uno_model* model, uno_int variable_index, d
          return UNO_STATUS_INVALID_ARGUMENT;
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
-      // shift the index with the base indexing
-      variable_index -= user_model->base_indexing;
-      if (variable_index < 0 || variable_index >= user_model->number_variables) {
+      if (!is_valid_index(variable_index, user_model->base_indexing, user_model->number_variables)) {
          WARNING << "Please specify a valid index."  << std::endl;
          return UNO_STATUS_INVALID_INDEX;
       }
+      // shift the index with the base indexing
+      variable_index -= user_model->base_indexing;
       user_model->variables_lower_bounds[static_cast<size_t>(variable_index)] = lower_bound;
       return UNO_STATUS_SUCCESS;
    });
@@ -798,12 +798,12 @@ uno_int uno_set_variable_upper_bound(uno_model* model, uno_int variable_index, d
          return UNO_STATUS_INVALID_ARGUMENT;
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
-      // shift the index with the base indexing
-      variable_index -= user_model->base_indexing;
-      if (variable_index < 0 || variable_index >= user_model->number_variables) {
+      if (!is_valid_index(variable_index, user_model->base_indexing, user_model->number_variables)) {
          WARNING << "Please specify a valid index."  << std::endl;
          return UNO_STATUS_INVALID_INDEX;
       }
+      // shift the index with the base indexing
+      variable_index -= user_model->base_indexing;
       user_model->variables_upper_bounds[static_cast<size_t>(variable_index)] = upper_bound;
       return UNO_STATUS_SUCCESS;
    });
@@ -939,12 +939,12 @@ uno_int uno_set_constraint_lower_bound(uno_model* model, uno_int constraint_inde
          return UNO_STATUS_INVALID_ARGUMENT;
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
-      // shift the index with the base indexing
-      constraint_index -= user_model->base_indexing;
-      if (constraint_index < 0 || constraint_index >= user_model->number_constraints) {
+      if (!is_valid_index(constraint_index, user_model->base_indexing, user_model->number_constraints)) {
          WARNING << "Please specify a valid index."  << std::endl;
          return UNO_STATUS_INVALID_INDEX;
       }
+      // shift the index with the base indexing
+      constraint_index -= user_model->base_indexing;
       user_model->constraints_lower_bounds[static_cast<size_t>(constraint_index)] = lower_bound;
       return UNO_STATUS_SUCCESS;
    });
@@ -957,12 +957,12 @@ uno_int uno_set_constraint_upper_bound(uno_model* model, uno_int constraint_inde
          return UNO_STATUS_INVALID_ARGUMENT;
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
-      // shift the index with the base indexing
-      constraint_index -= user_model->base_indexing;
-      if (constraint_index < 0 || constraint_index >= user_model->number_constraints) {
+      if (!is_valid_index(constraint_index, user_model->base_indexing, user_model->number_constraints)) {
          WARNING << "Please specify a valid index."  << std::endl;
          return UNO_STATUS_INVALID_INDEX;
       }
+      // shift the index with the base indexing
+      constraint_index -= user_model->base_indexing;
       user_model->constraints_upper_bounds[static_cast<size_t>(constraint_index)] = upper_bound;
       return UNO_STATUS_SUCCESS;
    });
@@ -1092,9 +1092,9 @@ uno_int uno_set_initial_primal_iterate_component(uno_model* model, uno_int index
          return UNO_STATUS_INVALID_ARGUMENT;
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
-      // shift the index with the base indexing
-      index -= user_model->base_indexing;
-      if (0 <= index && index < user_model->number_variables) {
+      if (is_valid_index(index, user_model->base_indexing, user_model->number_variables)) {
+         // shift the index with the base indexing
+         index -= user_model->base_indexing;
          user_model->initial_primal_iterate[static_cast<size_t>(index)] = initial_primal_component;
          return UNO_STATUS_SUCCESS;
       }
@@ -1110,9 +1110,9 @@ uno_int uno_set_initial_dual_iterate_component(uno_model* model, uno_int index, 
          return UNO_STATUS_INVALID_ARGUMENT;
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
-      // shift the index with the base indexing
-      index -= user_model->base_indexing;
-      if (0 <= index && index < user_model->number_constraints) {
+      if (is_valid_index(index, user_model->base_indexing, user_model->number_constraints)) {
+         // shift the index with the base indexing
+         index -= user_model->base_indexing;
          user_model->initial_dual_iterate[static_cast<size_t>(index)] = initial_dual_component;
          return UNO_STATUS_SUCCESS;
       }
@@ -1729,13 +1729,12 @@ namespace {
          if (status != UNO_STATUS_SUCCESS) {
             return status;
          }
-         // shift the index with the base indexing
-         const uno_int shifted_index = index - result->base_indexing;
-         if (shifted_index < 0 || result->*size <= static_cast<size_t>(shifted_index)) {
+         // shift the index with the base indexing (after the comparison, to avoid an overflow)
+         if (index < result->base_indexing || result->*size <= static_cast<size_t>(index - result->base_indexing)) {
             report_error("The index is not valid.");
             return UNO_STATUS_INVALID_INDEX;
          }
-         *value = (result->*vector)[static_cast<size_t>(shifted_index)];
+         *value = (result->*vector)[static_cast<size_t>(index - result->base_indexing)];
          return UNO_STATUS_SUCCESS;
       });
    }

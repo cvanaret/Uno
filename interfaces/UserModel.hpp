@@ -15,12 +15,17 @@
 namespace uno {
    // returns the position of the first entry of a sparsity pattern (indices in base_indexing) that lies outside
    // [0, number_rows) x [0, number_columns) once shifted to 0-based indexing, or nullopt if all entries are in range
+   // checks that index - base_indexing lies in [0, dimension). The comparison with base_indexing comes before the shift,
+   // which would overflow for indices close to INT32_MIN
+   inline bool is_valid_index(uno_int index, uno_int base_indexing, uno_int dimension) {
+      return base_indexing <= index && index - base_indexing < dimension;
+   }
+
    inline std::optional<size_t> find_out_of_range_entry(const uno_int* row_indices, const uno_int* column_indices,
          size_t number_nonzeros, uno_int number_rows, uno_int number_columns, uno_int base_indexing) {
       for (size_t nonzero_index = 0; nonzero_index < number_nonzeros; ++nonzero_index) {
-         const uno_int row = row_indices[nonzero_index] - base_indexing;
-         const uno_int column = column_indices[nonzero_index] - base_indexing;
-         if (row < 0 || number_rows <= row || column < 0 || number_columns <= column) {
+         if (!is_valid_index(row_indices[nonzero_index], base_indexing, number_rows) ||
+               !is_valid_index(column_indices[nonzero_index], base_indexing, number_columns)) {
             return nonzero_index;
          }
       }
@@ -99,7 +104,10 @@ namespace uno {
          if (0 < this->number_constraints && 0 < this->number_jacobian_nonzeros && !is_set(this->jacobian)) {
             return "The constraint Jacobian is missing.";
          }
-         if (0 < this->number_hessian_nonzeros.value_or(0) && !is_set(this->lagrangian_hessian)) {
+         // the Hessian may be provided as an operator only (matrix-free). The Jacobian is always required as a matrix:
+         // the Jacobian operators are not a substitute, since all the ingredients of Uno use the Jacobian matrix
+         if (0 < this->number_hessian_nonzeros.value_or(0) && !is_set(this->lagrangian_hessian) &&
+               !is_set(this->lagrangian_hessian_operator)) {
             return "The Lagrangian Hessian is missing.";
          }
          return std::nullopt;

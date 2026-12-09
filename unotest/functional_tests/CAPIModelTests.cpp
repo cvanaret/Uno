@@ -168,3 +168,36 @@ TEST(CAPIIncompleteModelTests, MissingCallbacksAreInvalidModels) {
       UNO_STATUS_SUCCESS);
    expect_invalid_model(model);
 }
+
+namespace {
+   // Hessian-vector product of hs015 (see lagrangian_hessian)
+   uno_int hs015_hessian_operator(uno_int /*number_variables*/, uno_int /*number_constraints*/, const double* x,
+         bool /*new_x*/, double objective_multiplier, const double* multipliers, const double* vector, double* result,
+         void* /*user_data*/) {
+      const double h00 = objective_multiplier*(1200.*x[0]*x[0] - 400.*x[1] + 2.);
+      const double h10 = -400.*objective_multiplier*x[0] - multipliers[0];
+      const double h11 = 200.*objective_multiplier - 2.*multipliers[1];
+      result[0] = h00*vector[0] + h10*vector[1];
+      result[1] = h10*vector[0] + h11*vector[1];
+      return 0;
+   }
+}
+
+// a Hessian provided as an operator only (matrix-free) completes the model
+TEST(CAPIIncompleteModelTests, HessianOperatorCompletesTheModel) {
+   uno_int hessian_rows[] = {0, 1, 1};
+   uno_int hessian_columns[] = {0, 0, 1};
+   uno_model* model = create_hs015_model();
+   ASSERT_EQ(uno_set_lagrangian_hessian(model, 3, UNO_LOWER_TRIANGLE, hessian_rows, hessian_columns, nullptr),
+      UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_set_lagrangian_hessian_operator(model, hs015_hessian_operator), UNO_STATUS_SUCCESS);
+   uno_solver* solver = new_solver();
+   uno_set_solver_string_option(solver, "logger", "SILENT");
+   uno_set_solver_preset(solver, "filtersqp");
+   EXPECT_EQ(uno_optimize(solver, model), UNO_STATUS_SUCCESS);
+   uno_int status{};
+   ASSERT_EQ(uno_get_optimization_status(solver, &status), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(status, UNO_OPTIMIZATION_SUCCESS);
+   uno_destroy_solver(solver);
+   uno_destroy_model(model);
+}

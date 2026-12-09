@@ -5,6 +5,7 @@
 // optimize functions
 
 #include <gtest/gtest.h>
+#include <limits>
 #include <set>
 #include <string>
 #include <type_traits>
@@ -127,6 +128,25 @@ TEST(CAPISparsityTests, OneBasedSparsityIsShiftedBeforeTheRangeCheck) {
    uno_int hessian_columns_too_large[] = {1, 1, 3};
    EXPECT_EQ(uno_set_lagrangian_hessian(model, 3, UNO_LOWER_TRIANGLE, hessian_rows, hessian_columns_too_large,
       lagrangian_hessian), UNO_STATUS_INVALID_INDEX);
+   uno_destroy_model(model);
+}
+
+// with 1-based indexing, the smallest index is rejected without overflowing when shifted by the base indexing
+TEST(CAPISparsityTests, SmallestIndexIsInvalidWithOneBasedIndexing) {
+   constexpr uno_int smallest_index = std::numeric_limits<uno_int>::min();
+   uno_model* model = new_model(UNO_PROBLEM_NONLINEAR, 2, nullptr, nullptr, UNO_ONE_BASED_INDEXING);
+   ASSERT_NE(model, nullptr);
+   uno_int rows[] = {1, 2, 1, smallest_index};
+   uno_int columns[] = {1, 1, 2, 2};
+   EXPECT_EQ(uno_set_constraints(model, 2, constraint_functions, nullptr, nullptr, 4, rows, columns, jacobian),
+      UNO_STATUS_INVALID_INDEX);
+   uno_int hessian_rows[] = {1, 2, 2};
+   uno_int hessian_columns[] = {1, smallest_index, 2};
+   EXPECT_EQ(uno_set_lagrangian_hessian(model, 3, UNO_LOWER_TRIANGLE, hessian_rows, hessian_columns, lagrangian_hessian),
+      UNO_STATUS_INVALID_INDEX);
+   EXPECT_EQ(uno_set_variable_lower_bound(model, smallest_index, 0.), UNO_STATUS_INVALID_INDEX);
+   EXPECT_EQ(uno_set_variable_upper_bound(model, smallest_index, 0.), UNO_STATUS_INVALID_INDEX);
+   EXPECT_EQ(uno_set_initial_primal_iterate_component(model, smallest_index, 0.), UNO_STATUS_INVALID_INDEX);
    uno_destroy_model(model);
 }
 
