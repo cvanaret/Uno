@@ -175,6 +175,11 @@ backtracks (line search) or reduces the trust-region radius, and evaluates the f
 exception raised in a model function (e.g. a `TypeError` caused by a bug, or a `KeyboardInterrupt`) or in a solver
 callback (notify or termination) stops the optimization, and is raised by `optimize`.
 
+By default, a Ctrl+C interrupts the optimization, which returns the current iterate with the status
+`OptimizationStatus.USER_INTERRUPTION`; Python's SIGINT handler is restored afterwards. With
+`uno_solver.set_option("handle_interrupts", False)`, Uno leaves Python's handler in place: a Ctrl+C then raises
+`KeyboardInterrupt` in the next Python callback, which stops the optimization and is raised by `optimize`.
+
 Uno mimics the state-of-the-art solvers filterSQP and IPOPT via presets:
 ```python
 uno_solver.set_preset("filtersqp")

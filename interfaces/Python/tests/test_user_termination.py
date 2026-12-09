@@ -3,6 +3,9 @@
 
 # a callback raises unopy.UserTermination to stop Uno immediately
 
+import os
+import signal
+import sys
 import numpy as np
 import pytest
 import unopy
@@ -148,6 +151,29 @@ def test_invalid_return_value_is_raised_by_optimize(solver):
 	model.set_objective(unopy.MINIMIZE, lambda x: "not a number", lambda x, g: None)
 	with pytest.raises(Exception):
 		solver.optimize(model)
+
+
+@pytest.mark.skipif(not hasattr(signal, "SIGINT") or sys.platform == "win32", reason="POSIX signals")
+def test_ctrl_c_handled_by_python(solver):
+	"""With handle_interrupts = False, Python's SIGINT handler stays in place: a Ctrl+C raises KeyboardInterrupt in the
+	callback, which stops the optimization and is raised by optimize"""
+	calls = []
+
+	def objective(x):
+		calls.append(1)
+		if len(calls) == 3:
+			os.kill(os.getpid(), signal.SIGINT)
+		return 100.*(x[1] - x[0]**2)**2 + (1. - x[0])**2
+
+	model, _ = interruptible_hs015(None, None)
+	model.set_objective(unopy.MINIMIZE, objective,
+		lambda x, g: g.__setitem__(slice(None), [400.*x[0]**3 - 400.*x[0]*x[1] + 2.*x[0] - 2., 200.*(x[1] - x[0]**2)]))
+	solver.set_option("handle_interrupts", False)
+	handler = signal.getsignal(signal.SIGINT)
+	with pytest.raises(KeyboardInterrupt):
+		solver.optimize(model)
+	assert len(calls) == 3
+	assert signal.getsignal(signal.SIGINT) is handler
 
 
 def test_evaluation_error_is_an_exception():

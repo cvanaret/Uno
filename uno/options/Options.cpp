@@ -33,6 +33,7 @@ namespace uno {
       {"max_iterations", OptionType::INTEGER},
       {"time_limit", OptionType::DOUBLE},
       {"print_solution", OptionType::BOOL},
+      {"handle_interrupts", OptionType::BOOL},
       {"diverging_iterate_threshold", OptionType::DOUBLE},
       {"unbounded_objective_threshold", OptionType::DOUBLE},
       {"unbounded_objective_relative_decrease", OptionType::DOUBLE},

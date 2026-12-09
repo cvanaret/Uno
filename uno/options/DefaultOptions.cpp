@@ -46,6 +46,9 @@ namespace uno {
       options.set_double("time_limit", Inf);
       // print optimal solution (true|false)
       options.set_bool("print_solution", false);
+      // a Ctrl+C (SIGINT) interrupts the solve (USER_INTERRUPTION). Set to false when the host (e.g. an interpreter)
+      // handles SIGINT itself: Uno then leaves the SIGINT handler unchanged
+      options.set_bool("handle_interrupts", true);
       // threshold on norm of primal variables to declare diverging iterate
       options.set_double("diverging_iterate_threshold", 1e20);
       // threshold on objective to declare unbounded NLP

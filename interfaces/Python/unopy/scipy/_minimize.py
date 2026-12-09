@@ -368,6 +368,7 @@ def minimize(
         "max_iterations" (or its aliases "maxiter" and "max_iter") : int
         "time_limit" : float
         "print_solution" : bool
+        "handle_interrupts" : bool
         "diverging_iterate_threshold" : float
         "unbounded_objective_threshold" : float
         "unbounded_objective_relative_decrease" : float

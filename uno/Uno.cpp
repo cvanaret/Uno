@@ -222,7 +222,12 @@ namespace uno {
    // user_model is the original model provided by the user, model is the possibly reformulated model (function scaling,
    // relaxed bounds)
    Result Uno::uno_solve(const Model& user_model, const Model& model, const Options& options, UserCallbacks& callbacks) {
-      InterruptGuard interrupt_guard;
+      // a Ctrl+C interrupts the solve, unless the host handles SIGINT itself (handle_interrupts = false)
+      const bool handle_interrupts = options.get_bool("handle_interrupts");
+      std::optional<InterruptGuard> interrupt_guard{};
+      if (handle_interrupts) {
+         interrupt_guard.emplace();
+      }
       // the user callbacks receive the iterates in the space of the user model
       UserSpaceCallbacks user_callbacks(callbacks, user_model, model, this->globalization_mechanism);
       // drop the ingredients of a previous solve: they must not postprocess the iterate of this solve
@@ -280,7 +285,7 @@ namespace uno {
             this->globalization_mechanism->detect_stagnation(model, current_iterate, trial_iterate,
                evaluation_cache.trial_evaluations);
             termination = check_termination(trial_iterate, major_iterations, max_iterations,
-               statistics.timers.solve.get_elapsed_time(), time_limit, InterruptGuard::interrupt_requested(),
+               statistics.timers.solve.get_elapsed_time(), time_limit, handle_interrupts && InterruptGuard::interrupt_requested(),
                optimization_status, user_callbacks);
 
             // the trial iterate becomes the current iterate for the next iteration
