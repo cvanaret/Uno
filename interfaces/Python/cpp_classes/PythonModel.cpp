@@ -51,7 +51,7 @@ namespace uno {
    double PythonModel::evaluate_objective(const Vector<double>& x) const {
       double objective_value = 0.;
       if (this->user_model.objective_function.has_value()) {
-         const auto x_py = input_view(x.data(), this->number_variables);
+         const auto x_py = input_array(x.data(), this->number_variables);
 
          // evaluate objective
          try {
@@ -68,12 +68,13 @@ namespace uno {
 
    void PythonModel::evaluate_constraints(const Vector<double>& x, Vector<double>& constraints) const {
       if (this->user_model.constraint_functions.has_value()) {
-         const auto x_py = input_view(x.data(), this->number_variables);
-         auto constraints_py = output_view(constraints.data(), this->number_constraints);
+         const auto x_py = input_array(x.data(), this->number_variables);
+         auto constraints_py = output_array(constraints.data(), this->number_constraints);
 
          // evaluate constraints
          try {
             (*this->user_model.constraint_functions)(x_py, constraints_py);
+            copy_output(constraints_py, constraints.data());
             ++this->number_model_evaluations.constraints;
          }
          catch (...) {
@@ -84,12 +85,13 @@ namespace uno {
 
    void PythonModel::evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient) const {
       if (this->user_model.objective_gradient.has_value()) {
-         const auto x_py = input_view(x.data(), this->number_variables);
-         auto gradient_py = output_view(gradient.data(), this->number_variables);
+         const auto x_py = input_array(x.data(), this->number_variables);
+         auto gradient_py = output_array(gradient.data(), this->number_variables);
 
          // evaluate objective gradient
          try {
             (*this->user_model.objective_gradient)(x_py, gradient_py);
+            copy_output(gradient_py, gradient.data());
             view(gradient, 0, this->number_variables).scale(this->optimization_sense);
             ++this->number_model_evaluations.objective_gradient;
          }
@@ -125,12 +127,13 @@ namespace uno {
 
    void PythonModel::evaluate_jacobian(const Vector<double>& x, double* jacobian_values) const {
       if (this->user_model.jacobian.has_value()) {
-         const auto x_py = input_view(x.data(), this->number_variables);
-         auto jacobian_py = output_view(jacobian_values, this->number_jacobian_nonzeros());
+         const auto x_py = input_array(x.data(), this->number_variables);
+         auto jacobian_py = output_array(jacobian_values, this->number_jacobian_nonzeros());
 
          // evaluate Jacobian
          try {
             (*this->user_model.jacobian)(x_py, jacobian_py);
+            copy_output(jacobian_py, jacobian_values);
             ++this->number_model_evaluations.jacobian;
          }
          catch (...) {
@@ -143,13 +146,14 @@ namespace uno {
          View<double> hessian_values) const {
       if (this->user_model.lagrangian_hessian.has_value()) {
          objective_multiplier *= this->optimization_sense;
-         const auto x_py = input_view(x.data(), this->number_variables);
-         const auto multipliers_py = input_view(this->to_user_sign_convention(multipliers), this->number_constraints);
-         auto hessian_py = output_view(hessian_values.data(), this->number_hessian_nonzeros());
+         const auto x_py = input_array(x.data(), this->number_variables);
+         const auto multipliers_py = input_array(this->to_user_sign_convention(multipliers), this->number_constraints);
+         auto hessian_py = output_array(hessian_values.data(), this->number_hessian_nonzeros());
 
          // evaluate Lagrangian Hessian
          try {
             (*this->user_model.lagrangian_hessian)(x_py, objective_multiplier, multipliers_py, hessian_py);
+            copy_output(hessian_py, hessian_values.data());
             ++this->number_model_evaluations.hessian;
          }
          catch (...) {
@@ -163,13 +167,14 @@ namespace uno {
 
    void PythonModel::compute_jacobian_vector_product(const double* x, const double* vector, double* result) const {
       if (this->user_model.jacobian_operator.has_value()) {
-         const auto x_py = input_view(x, this->number_variables);
-         const auto vector_py = input_view(vector, this->number_variables);
-         auto result_py = output_view(result, this->number_constraints);
+         const auto x_py = input_array(x, this->number_variables);
+         const auto vector_py = input_array(vector, this->number_variables);
+         auto result_py = output_array(result, this->number_constraints);
 
          // evaluate Jacobian-vector product
          try {
             (*this->user_model.jacobian_operator)(x_py, true, vector_py, result_py);
+            copy_output(result_py, result);
          }
          catch (...) {
             this->handle_callback_exception<JacobianEvaluationError>();
@@ -182,13 +187,14 @@ namespace uno {
 
    void PythonModel::compute_jacobian_transposed_vector_product(const double* x, const double* vector, double* result) const {
       if (this->user_model.jacobian_transposed_operator.has_value()) {
-         const auto x_py = input_view(x, this->number_variables);
-         const auto vector_py = input_view(vector, this->number_constraints);
-         auto result_py = output_view(result, this->number_variables);
+         const auto x_py = input_array(x, this->number_variables);
+         const auto vector_py = input_array(vector, this->number_constraints);
+         auto result_py = output_array(result, this->number_variables);
 
          // evaluate Jacobian^T-vector product
          try {
             (*this->user_model.jacobian_transposed_operator)(x_py, true, vector_py, result_py);
+            copy_output(result_py, result);
          }
          catch (...) {
             this->handle_callback_exception<JacobianEvaluationError>();
@@ -203,14 +209,15 @@ namespace uno {
          const Vector<double>& multipliers, View<double> result) const {
       if (this->user_model.lagrangian_hessian_operator.has_value()) {
          objective_multiplier *= this->optimization_sense;
-         const auto x_py = input_view(x.data(), this->number_variables);
-         const auto multipliers_py = input_view(this->to_user_sign_convention(multipliers), this->number_constraints);
-         const auto vector_py = input_view(vector.data(), this->number_variables);
-         auto result_py = output_view(result.data(), this->number_variables);
+         const auto x_py = input_array(x.data(), this->number_variables);
+         const auto multipliers_py = input_array(this->to_user_sign_convention(multipliers), this->number_constraints);
+         const auto vector_py = input_array(vector.data(), this->number_variables);
+         auto result_py = output_array(result.data(), this->number_variables);
 
          // evaluate Hessian-vector product
          try {
             (*this->user_model.lagrangian_hessian_operator)(x_py, true, objective_multiplier, multipliers_py, vector_py, result_py);
+            copy_output(result_py, result.data());
          }
          catch (...) {
             this->handle_callback_exception<HessianEvaluationError>();

@@ -24,7 +24,7 @@ def describe(array):
 
 @pytest.mark.parametrize("number_constraints", [0, 1])
 def test_callback_arrays(ipopt, number_constraints):
-	"""Inputs are read-only float64 1D arrays (including empty ones), outputs are writeable"""
+	"""Inputs are read-only float64 1D arrays (including empty ones), outputs are writeable. All are copies"""
 	seen = {}
 
 	def record(name, *arrays):
@@ -80,6 +80,39 @@ def test_callback_arrays(ipopt, number_constraints):
 	if number_constraints == 1:
 		assert seen["constraints"] == writeable + (1,)
 		assert seen["jacobian"] == writeable + (2,)
+
+
+def test_input_arrays_can_be_kept(ipopt):
+	"""The input arrays are copies: a callback may keep them (e.g. to record the history of the iterates)"""
+	history = []
+	model = hs015()
+	model.set_objective(unopy.MINIMIZE, lambda x: history.append(x) or 100.*(x[1] - x[0]**2)**2 + (1. - x[0])**2,
+		lambda x, g: g.__setitem__(slice(None), [400.*x[0]**3 - 400.*x[0]*x[1] + 2.*x[0] - 2., 200.*(x[1] - x[0]**2)]))
+	result = ipopt.optimize(model)
+	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
+	# the first evaluation is at the initial point, the last ones near the solution
+	assert np.array_equal(history[0], [-2., 1.])
+	assert np.allclose(history[-1], result.primal_solution, atol=1e-6)
+	assert len({x.tobytes() for x in history}) > 1
+
+
+def test_output_arrays_can_be_kept(ipopt):
+	"""The output arrays are copies, copied back once the callback has returned: keeping one is harmless"""
+	kept = []
+
+	def constraints(x, values):
+		values[:] = [x[0]*x[1], x[0] + x[1]**2]
+		kept.append(values)
+
+	model = hs015()
+	model.set_constraints(2, constraints, [1., 0.], [Inf, Inf], 4, [0, 1, 0, 1], [0, 0, 1, 1],
+		lambda x, j: j.__setitem__(slice(None), [x[1], 1., x[0], 2.*x[1]]))
+	result = ipopt.optimize(model)
+	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
+	assert np.array_equal(kept[0], [-2., -1.])  # constraints at the initial point
+	for values in kept:
+		values[:] = np.nan  # written after the callbacks returned: Uno's memory is not modified
+	assert np.all(np.isfinite(result.solution_constraints))
 
 
 ARRAY_LIKES = [

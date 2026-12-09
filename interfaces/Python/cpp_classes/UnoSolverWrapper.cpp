@@ -25,10 +25,10 @@ namespace uno {
    void UnopyUserCallbacks::notify_acceptable_iterate(const Vector<double>& primals, const Multipliers& multipliers,
          double objective_multiplier, double primal_feasibility_residual, double stationarity_residual, double complementarity_residual) {
       if (this->notify_acceptable_iterate_callback.has_value()) {
-         const auto primals_py = input_view(primals.data(), primals.size());
-         const auto lower_bound_multipliers_py = input_view(multipliers.lower_bounds.data(), multipliers.lower_bounds.size());
-         const auto upper_bound_multipliers_py = input_view(multipliers.upper_bounds.data(), multipliers.upper_bounds.size());
-         const auto constraint_multipliers_py = input_view(multipliers.constraints.data(), multipliers.constraints.size());
+         const auto primals_py = input_array(primals.data(), primals.size());
+         const auto lower_bound_multipliers_py = input_array(multipliers.lower_bounds.data(), multipliers.lower_bounds.size());
+         const auto upper_bound_multipliers_py = input_array(multipliers.upper_bounds.data(), multipliers.upper_bounds.size());
+         const auto constraint_multipliers_py = input_array(multipliers.constraints.data(), multipliers.constraints.size());
          try {
             (*this->notify_acceptable_iterate_callback)(primals_py, lower_bound_multipliers_py, upper_bound_multipliers_py,
                constraint_multipliers_py, objective_multiplier, primal_feasibility_residual, stationarity_residual,
@@ -48,10 +48,10 @@ namespace uno {
          double objective_multiplier, double primal_feasibility_residual, double stationarity_residual,
          double complementarity_residual) {
       if (this->termination_callback.has_value()) {
-         const auto primals_py = input_view(primals.data(), primals.size());
-         const auto lower_bound_multipliers_py = input_view(multipliers.lower_bounds.data(), multipliers.lower_bounds.size());
-         const auto upper_bound_multipliers_py = input_view(multipliers.upper_bounds.data(), multipliers.upper_bounds.size());
-         const auto constraint_multipliers_py = input_view(multipliers.constraints.data(), multipliers.constraints.size());
+         const auto primals_py = input_array(primals.data(), primals.size());
+         const auto lower_bound_multipliers_py = input_array(multipliers.lower_bounds.data(), multipliers.lower_bounds.size());
+         const auto upper_bound_multipliers_py = input_array(multipliers.upper_bounds.data(), multipliers.upper_bounds.size());
+         const auto constraint_multipliers_py = input_array(multipliers.constraints.data(), multipliers.constraints.size());
          try {
             return (*this->termination_callback)(primals_py, lower_bound_multipliers_py, upper_bound_multipliers_py,
                constraint_multipliers_py, objective_multiplier, primal_feasibility_residual, stationarity_residual,

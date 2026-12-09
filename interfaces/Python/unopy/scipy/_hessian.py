@@ -175,7 +175,7 @@ class _LagrangianHessianOperator:
             the weight of a constraint term is 1
             since the constraint Hessian is already weighted by its multipliers.
         """
-        # Uno passes views on its own buffers: copy them to build the cache keys.
+        # copy the arrays to build the cache keys (they must not alias arrays modified by the caller).
         x = np.array(x, dtype=float)
         multipliers = np.array(multipliers, dtype=float)
         obj_mult = float(obj_mult)

@@ -41,6 +41,6 @@ class _LastPointValue:
             x: The point.
             value: The value of the function at ``x``.
         """
-        # Uno passes a view on its own buffer: copy it.
+        # copy the point (it must not alias an array modified by the caller).
         self._x = np.array(x, dtype=float)
         self._value = value
