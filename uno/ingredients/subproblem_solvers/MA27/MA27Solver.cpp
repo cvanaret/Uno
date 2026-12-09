@@ -178,7 +178,8 @@ namespace uno {
       // the solution of an incomplete factorization is therefore NaN rather than an exception
       if (MA27_INFO(1) < 0) {
          DEBUG << "MA27: the factorization failed (IFLAG = " << MA27_INFO(1) << "), the solution is not computed\n";
-         std::fill_n(solution, static_cast<size_t>(this->workspace.n), std::numeric_limits<double>::quiet_NaN());
+         // all the right-hand sides (column-major, leading dimension n)
+         std::fill_n(solution, number_of_rhs * static_cast<size_t>(this->workspace.n), std::numeric_limits<double>::quiet_NaN());
          return;
       }
 
