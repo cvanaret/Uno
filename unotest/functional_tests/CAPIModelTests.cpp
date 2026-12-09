@@ -103,3 +103,33 @@ TEST_F(CAPIModelTests, FiniteConstraintBoundsAreEnforced) {
    ASSERT_TRUE(x.has_value());
    EXPECT_NEAR(*x, 2., 1e-6);
 }
+
+// the Lagrangian Hessian setter replaces the whole Hessian and never changes the problem type declared by the user: a
+// nonlinear model with an empty (zero) Hessian is not turned into an LP (whose Hessian model would be overridden by the
+// zero Hessian)
+TEST_F(CAPIModelTests, EmptyHessianDoesNotChangeTheProblemType) {
+   uno_model* model = create_hs015_model();
+   ASSERT_NE(model, nullptr);
+   ASSERT_EQ(uno_set_lagrangian_hessian(model, 0, UNO_LOWER_TRIANGLE, nullptr, nullptr, nullptr), UNO_STATUS_SUCCESS);
+   uno_solver* solver = new_solver();
+   uno_set_solver_string_option(solver, "logger", "SILENT");
+   uno_set_solver_preset(solver, available_preset());
+   ASSERT_EQ(uno_optimize(solver, model), UNO_STATUS_SUCCESS);
+   const char* hessian_model{nullptr};
+   ASSERT_EQ(uno_get_solver_string_option(solver, "hessian_model", &hessian_model), UNO_STATUS_SUCCESS);
+   // no Hessian available: L-BFGS, not the zero Hessian of an LP
+   EXPECT_STREQ(hessian_model, "LBFGS");
+   uno_int status{-1};
+   ASSERT_EQ(uno_get_optimization_status(solver, &status), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(status, UNO_OPTIMIZATION_SUCCESS);
+
+   // setting a Hessian again restores the exact Hessian
+   uno_int rows[] = {0, 1, 1};
+   uno_int columns[] = {0, 0, 1};
+   ASSERT_EQ(uno_set_lagrangian_hessian(model, 3, UNO_LOWER_TRIANGLE, rows, columns, lagrangian_hessian), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_optimize(solver, model), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_get_solver_string_option(solver, "hessian_model", &hessian_model), UNO_STATUS_SUCCESS);
+   EXPECT_STREQ(hessian_model, "exact");
+   uno_destroy_solver(solver);
+   uno_destroy_model(model);
+}

@@ -179,31 +179,26 @@ namespace uno {
             throw std::invalid_argument("Please specify a correct Hessian triangle.");
          }
 
-         // if the Hessian is empty, the problem is an LP
-         if (number_hessian_nonzeros == 0) {
-            user_model.number_hessian_nonzeros = number_hessian_nonzeros;
-            user_model.problem_type = ProblemType::LINEAR;
-         }
-         else {
-            const size_t nnz = static_cast<size_t>(number_hessian_nonzeros);
-            auto row_indices = to_vector(hessian_row_indices, nnz, "hessian_row_indices");
-            auto column_indices = to_vector(hessian_column_indices, nnz, "hessian_column_indices");
-            check_sparsity(row_indices, column_indices, user_model.number_variables, user_model.number_variables,
-               "Lagrangian Hessian");
-            // we only maintain the lower triangle. The Hessian is symmetric: an entry given in the other triangle than
-            // the declared one is the same matrix entry, and is mirrored into the lower triangle
-            for (size_t index: Range(nnz)) {
-               if (row_indices[index] < column_indices[index]) {
-                  std::swap(row_indices[index], column_indices[index]);
-               }
+         // the whole Hessian is replaced: an empty Hessian (no nonzeros) is an explicit zero matrix, and does not change
+         // the problem type declared by the user
+         const size_t nnz = static_cast<size_t>(number_hessian_nonzeros);
+         auto row_indices = to_vector(hessian_row_indices, nnz, "hessian_row_indices");
+         auto column_indices = to_vector(hessian_column_indices, nnz, "hessian_column_indices");
+         check_sparsity(row_indices, column_indices, user_model.number_variables, user_model.number_variables,
+            "Lagrangian Hessian");
+         // we only maintain the lower triangle. The Hessian is symmetric: an entry given in the other triangle than
+         // the declared one is the same matrix entry, and is mirrored into the lower triangle
+         for (size_t index: Range(nnz)) {
+            if (row_indices[index] < column_indices[index]) {
+               std::swap(row_indices[index], column_indices[index]);
             }
-            // the model is modified only once the arguments are valid
-            user_model.number_hessian_nonzeros = number_hessian_nonzeros;
-            user_model.hessian_row_indices = std::move(row_indices);
-            user_model.hessian_column_indices = std::move(column_indices);
-            user_model.hessian_triangular_part = UNO_LOWER_TRIANGLE;
-            user_model.lagrangian_hessian = forward_user_termination(std::move(lagrangian_hessian));
          }
+         // the model is modified only once the arguments are valid
+         user_model.number_hessian_nonzeros = number_hessian_nonzeros;
+         user_model.hessian_row_indices = std::move(row_indices);
+         user_model.hessian_column_indices = std::move(column_indices);
+         user_model.hessian_triangular_part = UNO_LOWER_TRIANGLE;
+         user_model.lagrangian_hessian = forward_user_termination(std::move(lagrangian_hessian));
       })
 
       .def("set_jacobian_operator", [](PythonUserModel& user_model, JacobianOperator jacobian_operator) {

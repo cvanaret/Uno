@@ -1019,28 +1019,23 @@ uno_int uno_set_lagrangian_hessian(uno_model* model, uno_int number_hessian_nonz
             hessian_column_indices[*entry] << ") is out of range." << std::endl;
          return UNO_STATUS_INVALID_INDEX;
       }
-      // if the Hessian is empty, the problem is an LP
-      if (number_hessian_nonzeros == 0) {
-         user_model->problem_type = ProblemType::LINEAR;
+      // copy the Hessian sparsity to allow the calling code to dispose of its vectors. They are built first: if an
+      // allocation fails, the model is left untouched. The whole Hessian is replaced: an empty Hessian (no nonzeros) is
+      // an explicit zero matrix if a callback is given, and does not change the problem type declared by the user.
+      // From now on, we only maintain the lower triangle. The Hessian is symmetric: an entry given in the other
+      // triangle than the declared one is the same matrix entry, and is mirrored into the lower triangle
+      const size_t unsigned_number_hessian_nonzeros = static_cast<size_t>(number_hessian_nonzeros);
+      std::vector<uno_int> row_indices(unsigned_number_hessian_nonzeros);
+      std::vector<uno_int> column_indices(unsigned_number_hessian_nonzeros);
+      for (size_t index: Range(unsigned_number_hessian_nonzeros)) {
+         row_indices[index] = std::max(hessian_row_indices[index], hessian_column_indices[index]);
+         column_indices[index] = std::min(hessian_row_indices[index], hessian_column_indices[index]);
       }
-      else {
-         // copy the Hessian sparsity to allow the calling code to dispose of its vectors. They are built first: if an
-         // allocation fails, the model is left untouched
-         // from now on, we only maintain the lower triangle. The Hessian is symmetric: an entry given in the other
-         // triangle than the declared one is the same matrix entry, and is mirrored into the lower triangle
-         const size_t unsigned_number_hessian_nonzeros = static_cast<size_t>(number_hessian_nonzeros);
-         std::vector<uno_int> row_indices(unsigned_number_hessian_nonzeros);
-         std::vector<uno_int> column_indices(unsigned_number_hessian_nonzeros);
-         for (size_t index: Range(unsigned_number_hessian_nonzeros)) {
-            row_indices[index] = std::max(hessian_row_indices[index], hessian_column_indices[index]);
-            column_indices[index] = std::min(hessian_row_indices[index], hessian_column_indices[index]);
-         }
-         // commit the new data (cannot throw)
-         user_model->hessian_row_indices = std::move(row_indices);
-         user_model->hessian_column_indices = std::move(column_indices);
-         user_model->hessian_triangular_part = UNO_LOWER_TRIANGLE;
-         user_model->lagrangian_hessian = lagrangian_hessian;
-      }
+      // commit the new data (cannot throw)
+      user_model->hessian_row_indices = std::move(row_indices);
+      user_model->hessian_column_indices = std::move(column_indices);
+      user_model->hessian_triangular_part = UNO_LOWER_TRIANGLE;
+      user_model->lagrangian_hessian = lagrangian_hessian;
       // the count is set last
       user_model->number_hessian_nonzeros = number_hessian_nonzeros;
       return UNO_STATUS_SUCCESS;

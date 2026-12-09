@@ -155,6 +155,15 @@ def test_hessian_entry_outside_the_declared_triangle_is_mirrored(ipopt):
 	assert np.array_equal(result.primal_solution, reference.primal_solution)
 
 
+def test_empty_hessian_does_not_change_the_problem_type(ipopt):
+	"""An empty Hessian is the zero matrix of the declared (nonlinear) problem, not an LP with a zero Hessian model"""
+	model = hs015()
+	model.set_lagrangian_hessian(0, unopy.LOWER_TRIANGLE, [], [], lambda *arguments: None)
+	ipopt.set_option("max_iterations", 1)
+	ipopt.optimize(model)
+	assert ipopt.get_option("hessian_model") == "exact"
+
+
 def test_models_are_zero_based():
 	"""Python models are 0-based: there is no base indexing argument"""
 	assert not hasattr(unopy, "ONE_BASED_INDEXING")
