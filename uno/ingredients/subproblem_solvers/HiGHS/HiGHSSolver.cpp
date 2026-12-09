@@ -126,9 +126,11 @@ namespace uno {
          }
       }
 
-      // if HiGHS could not optimize (e.g. because of indefinite Hessian), return an error
+      // if HiGHS could not optimize (e.g. because of an indefinite Hessian, which it cannot handle), report its model status
       if (return_status == HighsStatus::kError) {
-         throw std::runtime_error("HiGHS encountered negative curvature, which it cannot handle. Terminating.");
+         throw std::runtime_error("HiGHS failed to solve the subproblem (model status: " +
+            this->highs_solver.modelStatusToString(this->highs_solver.getModelStatus()) +
+            "). Note that HiGHS cannot handle indefinite Hessians");
       }
       HighsModelStatus model_status = highs_solver.getModelStatus();
       DEBUG << "HiGHS model status: " << static_cast<int>(model_status) << '\n';

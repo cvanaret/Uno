@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <thread>
 #include <gtest/gtest.h>
+#include <string>
 #if !defined(_WIN32)
 #include <csignal>
 #include <sys/wait.h>
@@ -285,5 +286,33 @@ TEST(HiGHSSolver, UpperTriangularHessianIsMirrored) {
    ASSERT_EQ(upper_direction.status, SubproblemStatus::OPTIMAL);
    for (size_t index: Range(2)) {
       EXPECT_NEAR(lower_direction.primals[index], upper_direction.primals[index], 1e-8);
+   }
+}
+
+// HiGHS cannot solve a QP with an indefinite Hessian: the error reports the model status of HiGHS
+TEST(HiGHSSolver, IndefiniteHessianErrorReportsTheModelStatus) {
+   Options options;
+   options.set_bool("print_subproblem", false);
+   options.set_double("HiGHS_feasibility_tolerance", 1e-9);
+   HiGHSSolver solver(options);
+   // min -x_0^2 + x_1^2 s.t. -1 <= x <= 1 (no constraint)
+   const Vector<double> linear_objective{0., 0.};
+   const Vector<uno_int> no_indices{};
+   const Vector<double> no_values{};
+   const Vector<uno_int> hessian_row_indices{0, 1};
+   const Vector<uno_int> hessian_column_indices{0, 1};
+   const Vector<double> hessian_values{-2., 2.};
+   QuadraticProgram& quadratic_program = solver.get_quadratic_program();
+   quadratic_program.fill(linear_objective, no_indices, no_indices, no_values, hessian_row_indices, hessian_column_indices,
+      hessian_values, {-1., -1.}, {1., 1.}, {}, {});
+   Direction direction(2, 0);
+   const Vector<double> initial_point{0.5, 0.5};
+   Statistics statistics;
+   try {
+      solver.solve(statistics, initial_point, direction, WarmstartInformation{});
+      ADD_FAILURE() << "HiGHS did not fail on an indefinite Hessian (subproblem status " << static_cast<int>(direction.status) << ")";
+   }
+   catch (const std::runtime_error& error) {
+      EXPECT_NE(std::string(error.what()).find("model status"), std::string::npos) << error.what();
    }
 }
