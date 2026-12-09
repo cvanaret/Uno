@@ -164,6 +164,20 @@ def test_empty_hessian_does_not_change_the_problem_type(ipopt):
 	assert ipopt.get_option("hessian_model") == "exact"
 
 
+@pytest.mark.parametrize("complete", [
+	lambda model: model.set_objective(unopy.MINIMIZE, lambda x: 0., None),
+	lambda model: model.set_constraints(2, None, [1., 0.], [Inf, Inf], 4, [0, 1, 0, 1], [0, 0, 1, 1], lambda x, j: None),
+	lambda model: model.set_constraints(2, lambda x, c: None, [1., 0.], [Inf, Inf], 4, [0, 1, 0, 1], [0, 0, 1, 1], None),
+	lambda model: model.set_lagrangian_hessian(3, unopy.LOWER_TRIANGLE, [0, 1, 1], [0, 0, 1], None),
+], ids=["objective gradient", "constraint functions", "Jacobian", "Hessian"])
+def test_incomplete_models_are_rejected(ipopt, complete):
+	"""A missing callback would silently be evaluated as zero functions or derivatives"""
+	model = hs015()
+	complete(model)
+	with pytest.raises(ValueError, match="missing"):
+		ipopt.optimize(model)
+
+
 def test_models_are_zero_based():
 	"""Python models are 0-based: there is no base indexing argument"""
 	assert not hasattr(unopy, "ONE_BASED_INDEXING")

@@ -6,6 +6,7 @@
 
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <vector>
 #include "C/Uno_C_API.h"
 #include "linear_algebra/Vector.hpp"
@@ -82,6 +83,39 @@ namespace uno {
       // initial iterate
       DoubleVector initial_primal_iterate{};
       DoubleVector initial_dual_iterate{};
+
+      // returns a description of the first missing element of the model (nullopt if the model is complete): an
+      // incomplete model would silently be evaluated as zero functions or derivatives
+      [[nodiscard]] std::optional<std::string> find_missing_element() const {
+         if (!is_set(this->objective_function) && !is_set(this->constraint_functions)) {
+            return "Please specify at least an objective or constraints.";
+         }
+         if (is_set(this->objective_function) && !is_set(this->objective_gradient)) {
+            return "The objective gradient is missing.";
+         }
+         if (0 < this->number_constraints && !is_set(this->constraint_functions)) {
+            return "The constraint functions are missing.";
+         }
+         if (0 < this->number_constraints && 0 < this->number_jacobian_nonzeros && !is_set(this->jacobian)) {
+            return "The constraint Jacobian is missing.";
+         }
+         if (0 < this->number_hessian_nonzeros.value_or(0) && !is_set(this->lagrangian_hessian)) {
+            return "The Lagrangian Hessian is missing.";
+         }
+         return std::nullopt;
+      }
+
+   private:
+      // a callback is a function pointer (C) or an optional function (Python)
+      template <typename Callback>
+      static bool is_set(const Callback& callback) {
+         if constexpr (std::is_pointer_v<Callback>) {
+            return callback != nullptr;
+         }
+         else {
+            return callback.has_value();
+         }
+      }
    };
 } // namespace
 

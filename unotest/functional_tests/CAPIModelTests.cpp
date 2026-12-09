@@ -133,3 +133,38 @@ TEST_F(CAPIModelTests, EmptyHessianDoesNotChangeTheProblemType) {
    uno_destroy_solver(solver);
    uno_destroy_model(model);
 }
+
+// an incomplete model (a missing callback for a declared element) is rejected: it would silently be evaluated as zero
+// functions or derivatives
+TEST(CAPIIncompleteModelTests, MissingCallbacksAreInvalidModels) {
+   uno_int jacobian_rows[] = {0, 1, 0, 1};
+   uno_int jacobian_columns[] = {0, 0, 1, 1};
+   uno_int hessian_rows[] = {0, 1, 1};
+   uno_int hessian_columns[] = {0, 0, 1};
+   const auto expect_invalid_model = [](uno_model* model) {
+      uno_solver* solver = new_solver();
+      uno_set_solver_string_option(solver, "logger", "SILENT");
+      EXPECT_EQ(uno_optimize(solver, model), UNO_STATUS_INVALID_MODEL);
+      uno_destroy_solver(solver);
+      uno_destroy_model(model);
+   };
+   // objective without gradient
+   uno_model* model = create_hs015_model();
+   ASSERT_EQ(uno_set_objective(model, UNO_MINIMIZE, objective_function, nullptr), UNO_STATUS_SUCCESS);
+   expect_invalid_model(model);
+   // constraints without constraint functions
+   model = create_hs015_model();
+   ASSERT_EQ(uno_set_constraints(model, 2, nullptr, nullptr, nullptr, 4, jacobian_rows, jacobian_columns, jacobian),
+      UNO_STATUS_SUCCESS);
+   expect_invalid_model(model);
+   // Jacobian nonzeros without Jacobian
+   model = create_hs015_model();
+   ASSERT_EQ(uno_set_constraints(model, 2, constraint_functions, nullptr, nullptr, 4, jacobian_rows, jacobian_columns,
+      nullptr), UNO_STATUS_SUCCESS);
+   expect_invalid_model(model);
+   // Hessian nonzeros without Hessian
+   model = create_hs015_model();
+   ASSERT_EQ(uno_set_lagrangian_hessian(model, 3, UNO_LOWER_TRIANGLE, hessian_rows, hessian_columns, nullptr),
+      UNO_STATUS_SUCCESS);
+   expect_invalid_model(model);
+}

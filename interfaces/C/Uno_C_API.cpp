@@ -655,7 +655,7 @@ const char* uno_status_message(uno_int status) UNO_NOEXCEPT {
       case UNO_STATUS_INVALID_FILE: return "the option file cannot be opened or is malformed";
       case UNO_STATUS_NOT_SET: return "the option has no value";
       case UNO_STATUS_NOT_AVAILABLE: return "the result is not available";
-      case UNO_STATUS_INVALID_MODEL: return "the model has neither an objective nor constraints";
+      case UNO_STATUS_INVALID_MODEL: return "the model is incomplete";
       case UNO_STATUS_INVALID_OPTIONS: return "the options cannot be resolved";
       case UNO_STATUS_BUSY: return "the solver is in use by an optimization in progress";
       case UNO_STATUS_ERROR: return "an error occurred";
@@ -1544,8 +1544,8 @@ uno_int uno_optimize(uno_solver* solver, uno_model* model) UNO_NOEXCEPT {
       return UNO_STATUS_INVALID_ARGUMENT;
    }
    CUserModel* user_model = static_cast<CUserModel*>(model);
-   if (!user_model->objective_function && !user_model->constraint_functions) {
-      report_error("Please specify at least an objective or constraints.");
+   if (const std::optional<std::string> missing_element = user_model->find_missing_element()) {
+      report_error(missing_element->c_str());
       return UNO_STATUS_INVALID_MODEL;
    }
 

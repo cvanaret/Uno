@@ -154,6 +154,14 @@ namespace uno {
       };
    }
 
+   // a model callback: None (an empty function) is no callback
+   template <typename Result, typename... Arguments>
+   std::optional<std::function<Result(Arguments...)>> optional_callback(std::function<Result(Arguments...)> callback) {
+      if (!callback) {
+         return std::nullopt;
+      }
+      return forward_user_termination(std::move(callback));
+   }
 } // namespace
 
 #endif // UNO_UNOPY_H

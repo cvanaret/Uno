@@ -175,6 +175,10 @@ namespace uno {
          OptimizingFlag& operator=(const OptimizingFlag&) = delete;
       };
       const OptimizingFlag optimizing_flag{this->optimizing};
+      // an incomplete model would silently be evaluated as zero functions or derivatives
+      if (const std::optional<std::string> missing_element = user_model.find_missing_element()) {
+         throw std::invalid_argument(*missing_element);
+      }
       // create an instance of PythonModel, a subclass of Model
       const PythonModel model{user_model};
 
