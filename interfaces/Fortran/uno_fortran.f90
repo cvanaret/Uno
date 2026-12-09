@@ -219,24 +219,24 @@ function uno_set_solver_string_option(solver, option_name, option_value) result(
 end function uno_set_solver_string_option
 
 !---------------------------------------------
-! uno_get_solver_option_type
+! uno_get_option_type
 !---------------------------------------------
-function uno_get_solver_option_type(solver, option_name) result(solver_option_type)
-   type(c_ptr), value :: solver
+function uno_get_option_type(option_name, option_type) result(status)
    character(len=*) :: option_name
-   integer(uno_int) :: solver_option_type
+   integer(uno_int) :: option_type
+   integer(uno_int) :: status
    character(c_char), allocatable :: option_name_c(:)
    integer :: i, n
 
    interface
-      function uno_get_solver_option_type_c(solver, option_name) &
-         result(solver_option_type) &
-         bind(C, name="uno_get_solver_option_type")
-         import :: c_ptr, c_char, uno_int
-         type(c_ptr), value :: solver
+      function uno_get_option_type_c(option_name, option_type) &
+         result(status) &
+         bind(C, name="uno_get_option_type")
+         import :: c_char, uno_int
          character(c_char) :: option_name(*)
-         integer(uno_int) :: solver_option_type
-      end function uno_get_solver_option_type_c
+         integer(uno_int) :: option_type
+         integer(uno_int) :: status
+      end function uno_get_option_type_c
    end interface
 
    n = len_trim(option_name)
@@ -244,7 +244,7 @@ function uno_get_solver_option_type(solver, option_name) result(solver_option_ty
       if (option_name(n:n) == c_null_char) n = n - 1
    end if
    if (index(option_name(1:n), c_null_char) > 0) then
-      solver_option_type = UNO_OPTION_TYPE_NOT_FOUND
+      status = UNO_OPTIONS_NOT_FOUND
       return
    end if
    allocate(option_name_c(n+1))
@@ -252,9 +252,9 @@ function uno_get_solver_option_type(solver, option_name) result(solver_option_ty
       option_name_c(i) = option_name(i:i)
    end do
    option_name_c(n+1) = c_null_char
-   solver_option_type = uno_get_solver_option_type_c(solver, option_name_c)
+   status = uno_get_option_type_c(option_name_c, option_type)
    deallocate(option_name_c)
-end function uno_get_solver_option_type
+end function uno_get_option_type
 
 !---------------------------------------------
 ! uno_get_option

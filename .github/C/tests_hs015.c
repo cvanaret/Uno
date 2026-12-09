@@ -119,8 +119,10 @@ void solve_instance(uno_int optimization_sense, uno_int lagrangian_sign_conventi
 	// initial point
 	double x0[] = {-2., 1.};
 
-	uno_model* model = uno_create_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
-      variables_upper_bounds, base_indexing);
+	uno_model* model = NULL;
+	const uno_int model_status = uno_create_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
+      variables_upper_bounds, base_indexing, &model);
+	assert(model_status == UNO_MODEL_SUCCESS);
 	if (optimization_sense == UNO_MINIMIZE) {
 		uno_set_objective(model, optimization_sense, objective_function, objective_gradient);
 	}
@@ -153,7 +155,9 @@ void solve_instance(uno_int optimization_sense, uno_int lagrangian_sign_conventi
 	uno_set_initial_primal_iterate(model, x0);
 
 	// solver creation
-	uno_solver* solver = uno_create_solver();
+	uno_solver* solver = NULL;
+	const uno_int solver_status = uno_create_solver(&solver);
+	assert(solver_status == UNO_SOLVER_SUCCESS);
 	const uno_int preset_status = uno_set_solver_preset(solver, "filtersqp");
 	assert(preset_status == UNO_OPTIONS_SUCCESS);
 	const uno_int logger_status = uno_set_solver_string_option(solver, "logger", "INFO");

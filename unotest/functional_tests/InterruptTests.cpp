@@ -9,9 +9,12 @@
 #include <csignal>
 #include <vector>
 #include "../../interfaces/C/Uno_C_API.h"
+#include "CAPIHandles.hpp"
 #include "tools/Infinity.hpp"
 
 using namespace uno;
+using uno::capi_test::new_model;
+using uno::capi_test::new_solver;
 
 namespace {
    struct InterruptData {
@@ -93,7 +96,7 @@ namespace {
          uno_int hessian_column_indices[] = {0, 0, 1};
          double x0[] = {-2., 1.};
 
-         this->model = uno_create_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
+         this->model = new_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
             variables_upper_bounds, UNO_ZERO_BASED_INDEXING);
          uno_set_objective(this->model, UNO_MINIMIZE, objective_function, objective_gradient);
          uno_set_constraints(this->model, number_constraints, constraint_functions, constraints_lower_bounds,
@@ -104,7 +107,7 @@ namespace {
          uno_set_initial_primal_iterate(this->model, x0);
          uno_set_user_data(this->model, &data);
 
-         this->solver = uno_create_solver();
+         this->solver = new_solver();
          uno_set_solver_preset(this->solver, available_preset());
          uno_set_solver_string_option(this->solver, "logger", "SILENT");
       }

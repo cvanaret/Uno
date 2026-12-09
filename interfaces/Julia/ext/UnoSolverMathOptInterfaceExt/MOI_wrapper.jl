@@ -197,8 +197,8 @@ end
 
 # throws MOI.GetAttributeNotAllowed if p.name is not an option of Uno
 function _check_uno_option(solver::UnoSolver.Solver, p::MOI.RawOptimizerAttribute)
-    type = GC.@preserve solver UnoSolver.uno_get_solver_option_type(solver.c_solver, p.name)
-    if type == UnoSolver.UNO_OPTION_TYPE_NOT_FOUND
+    type = Ref{Cint}(UnoSolver.UNO_OPTION_TYPE_NOT_FOUND)
+    if UnoSolver.uno_get_option_type(p.name, type) != UnoSolver.UNO_OPTIONS_SUCCESS
         msg = "RawOptimizerAttribute with name $(p.name) is not an option of Uno."
         throw(MOI.GetAttributeNotAllowed(p, msg))
     end

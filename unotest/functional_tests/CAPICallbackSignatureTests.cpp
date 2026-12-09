@@ -93,7 +93,7 @@ namespace {
       uno_int hessian_row_indices[] = {0, 1, 1};
       uno_int hessian_column_indices[] = {0, 0, 1};
       double x0[] = {-2., 1.};
-      uno_model* model = uno_create_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
+      uno_model* model = new_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
          variables_upper_bounds, UNO_ZERO_BASED_INDEXING);
       uno_set_objective(model, UNO_MINIMIZE, logged_objective, logged_gradient);
       uno_set_constraints(model, number_constraints, logged_constraints, constraints_lower_bounds,
@@ -126,7 +126,7 @@ namespace {
          if (available_preset() == nullptr) {
             GTEST_SKIP() << "no subproblem solver available";
          }
-         this->solver = uno_create_solver();
+         this->solver = new_solver();
          ASSERT_NE(this->solver, nullptr);
          ASSERT_EQ(uno_set_solver_string_option(this->solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);
          ASSERT_EQ(uno_set_solver_preset(this->solver, available_preset()), UNO_OPTIONS_SUCCESS);

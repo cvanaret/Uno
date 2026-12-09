@@ -88,7 +88,10 @@ void print_vector(const double* vector, uno_int size) {
 
 void print_uno_options() {
    // temporary solver for default options
-   uno_solver* solver = uno_create_solver();
+   uno_solver* solver = NULL;
+   if (uno_create_solver(&solver) != UNO_SOLVER_SUCCESS) {
+      return;
+   }
    printf("Uno options:\n");
    const uno_int number_options = uno_get_number_options();
    for (uno_int index = 0; index < number_options; ++index) {
@@ -167,8 +170,13 @@ int main() {
    // initial point
    double x0[] = {-2., 1.};
 
-   uno_model* model = uno_create_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
-      variables_upper_bounds, base_indexing);
+   uno_model* model = NULL;
+   const uno_int model_status = uno_create_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
+      variables_upper_bounds, base_indexing, &model);
+   if (model_status != UNO_MODEL_SUCCESS) {
+      printf("The model could not be created (status %d)\n", (int)model_status);
+      return 1;
+   }
    uno_set_model_name(model, "hs015");
    uno_set_objective(model, optimization_sense, objective_function, objective_gradient);
    uno_set_constraints(model, number_constraints, constraint_functions,
@@ -182,7 +190,9 @@ int main() {
    uno_set_initial_primal_iterate(model, x0);
 
    // solver creation
-   uno_solver* solver = uno_create_solver();
+   uno_solver* solver = NULL;
+   const uno_int solver_status = uno_create_solver(&solver);
+   assert(solver_status == UNO_SOLVER_SUCCESS);
    uno_int option_status = uno_set_solver_preset(solver, "filtersqp");
    assert(option_status == UNO_OPTIONS_SUCCESS);
    option_status = uno_set_solver_bool_option(solver, "print_solution", true);

@@ -18,15 +18,19 @@ from and to `void*`). The getters take a `const uno_solver*`.
 Building an optimization model is incremental and starts with the information about the variables:
 
 ```c
-uno_model* model = uno_create_model(problem_type, number_variables,
-   variables_lower_bounds, variables_upper_bounds, base_indexing);
+uno_model* model = NULL;
+uno_int status = uno_create_model(problem_type, number_variables,
+   variables_lower_bounds, variables_upper_bounds, base_indexing, &model);
 ```
 or (for an unconstrained model):
 ```c
-uno_model* model = uno_create_unconstrained_model(problem_type, number_variables, base_indexing);
+uno_int status = uno_create_unconstrained_model(problem_type, number_variables, base_indexing, &model);
 ```
 where `problem_type` is `UNO_PROBLEM_LINEAR`, `UNO_PROBLEM_QUADRATIC` or `UNO_PROBLEM_NONLINEAR`, and `base_indexing` is
-`UNO_ZERO_BASED_INDEXING` or `UNO_ONE_BASED_INDEXING`.
+`UNO_ZERO_BASED_INDEXING` or `UNO_ONE_BASED_INDEXING`. The creation functions return `UNO_MODEL_SUCCESS`, otherwise
+`UNO_MODEL_INVALID_ARGUMENT` (null pointer to the model, non-positive number of variables), `UNO_MODEL_INVALID_VALUE`
+(problem type or base indexing) or `UNO_MODEL_ERROR`. The model is written into the last argument, which is set to
+`NULL` upon failure.
 Bounds (of the variables and of the constraints) whose magnitude is at least `UNO_INFINITY` (1e20) are infinite; a
 `NULL` array of bounds means infinite bounds.
 
@@ -133,9 +137,11 @@ uno_destroy_model(model);
 
 ### Creating an instance of the Uno solver
 
-Create an instance of the Uno solver with a simple function call.
+Create an instance of the Uno solver with a simple function call (it returns `UNO_SOLVER_SUCCESS`, or `UNO_SOLVER_ERROR`
+if the solver could not be allocated):
 ```c
-uno_solver* solver = uno_create_solver();
+uno_solver* solver = NULL;
+uno_int status = uno_create_solver(&solver);
 ```
 
 The memory for the solver is allocated by the C interface and must be freed by a call to the function:
@@ -198,9 +204,12 @@ Setting a preset has Uno mimic an existing solver:
 uno_set_solver_preset(solver, "filtersqp");
 ```
 
-Getting the type of an option from the Uno solver:
+Getting the type of an option (the types do not depend on the solver). The function returns `UNO_OPTIONS_SUCCESS` and
+writes the type (`UNO_OPTION_TYPE_INTEGER`, `UNO_OPTION_TYPE_DOUBLE`, `UNO_OPTION_TYPE_BOOL` or `UNO_OPTION_TYPE_STRING`),
+or `UNO_OPTIONS_NOT_FOUND` if no option has this name:
 ```c
-uno_int uno_get_solver_option_type(solver, "max_iterations");
+uno_int option_type;
+uno_int status = uno_get_option_type("max_iterations", &option_type);
 ```
 
 Listing the Uno options:

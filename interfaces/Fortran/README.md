@@ -69,16 +69,18 @@ Building an optimization model is incremental and starts with the variables:
 
 ```fortran
 type(c_ptr) :: model
-model = uno_create_model(problem_type, number_variables, &
-                         variables_lower_bounds, variables_upper_bounds, &
-                         base_indexing)
+integer(uno_int) :: status
+status = uno_create_model(problem_type, number_variables, &
+                          variables_lower_bounds, variables_upper_bounds, &
+                          base_indexing, model)
 ```
 or (for an unconstrained model):
 ```fortran
-model = uno_create_unconstrained_model(problem_type, number_variables, &
-                                       base_indexing)
+status = uno_create_unconstrained_model(problem_type, number_variables, &
+                                        base_indexing, model)
 ```
 where `problem_type` is the integer constant `UNO_PROBLEM_LINEAR`, `UNO_PROBLEM_QUADRATIC` or `UNO_PROBLEM_NONLINEAR`.
+The functions return `UNO_MODEL_SUCCESS` and write the model into their last argument (`c_null_ptr` upon failure).
 Bounds whose magnitude is at least `UNO_INFINITY` (1e20) are infinite.
 
 The following optional elements can be added or set to the model separately:
@@ -226,7 +228,8 @@ Create a solver instance with:
 
 ```fortran
 type(c_ptr) :: solver
-solver = uno_create_solver()
+integer(uno_int) :: status
+status = uno_create_solver(solver)
 ```
 
 The memory for the solver is allocated by Uno must be freed with:

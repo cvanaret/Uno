@@ -24,8 +24,9 @@ program test_strings
     !---------------------------------------------------
     ! Models
     !---------------------------------------------------
-    model = uno_create_model(UNO_PROBLEM_NONLINEAR, 1, lower_bounds, upper_bounds, UNO_ONE_BASED_INDEXING)
-    call check(c_associated(model), "uno_create_model")
+    call check_status(uno_create_model(UNO_PROBLEM_NONLINEAR, 1, lower_bounds, upper_bounds, UNO_ONE_BASED_INDEXING, model), &
+        UNO_MODEL_SUCCESS, "uno_create_model")
+    call check(c_associated(model), "uno_create_model writes the model")
     if (c_associated(model)) then
         call check(uno_set_model_name(model, "hs015"//c_null_char) == UNO_MODEL_SUCCESS, &
             "uno_set_model_name accepts a trailing c_null_char")
@@ -39,17 +40,20 @@ program test_strings
     end if
 
     ! the problem type is an integer constant (no string conversion)
-    model = uno_create_unconstrained_model(UNO_PROBLEM_LINEAR, 1, UNO_ONE_BASED_INDEXING)
-    call check(c_associated(model), "uno_create_unconstrained_model")
+    call check_status(uno_create_unconstrained_model(UNO_PROBLEM_LINEAR, 1, UNO_ONE_BASED_INDEXING, model), &
+        UNO_MODEL_SUCCESS, "uno_create_unconstrained_model")
+    call check(c_associated(model), "uno_create_unconstrained_model writes the model")
     if (c_associated(model)) call uno_destroy_model(model)
-    model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR + 1_uno_int, 1, UNO_ONE_BASED_INDEXING)
-    call check(.not. c_associated(model), "uno_create_unconstrained_model rejects an invalid problem type")
+    ! the model is set to c_null_ptr upon failure (model still holds the destroyed model here)
+    call check_status(uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR + 1_uno_int, 1, UNO_ONE_BASED_INDEXING, model), &
+        UNO_MODEL_INVALID_VALUE, "uno_create_unconstrained_model rejects an invalid problem type")
+    call check(.not. c_associated(model), "the model is c_null_ptr upon failure")
     if (c_associated(model)) call uno_destroy_model(model)
 
     !---------------------------------------------------
     ! Options: a single trailing c_null_char is accepted
     !---------------------------------------------------
-    solver = uno_create_solver()
+    call check_status(uno_create_solver(solver), UNO_SOLVER_SUCCESS, "uno_create_solver")
     call check_status(uno_set_solver_preset(solver, "ipopt"//c_null_char), UNO_OPTIONS_SUCCESS, &
         "uno_set_solver_preset with a trailing c_null_char")
 
@@ -80,8 +84,9 @@ program test_strings
         "uno_get_solver_string_option with a trailing c_null_char")
     call check_string(string_value, "DEBUG", "logger was set to DEBUG")
 
-    call check_status(uno_get_solver_option_type(solver, "max_iterations"//c_null_char), UNO_OPTION_TYPE_INTEGER, &
-        "uno_get_solver_option_type with a trailing c_null_char")
+    call check_status(uno_get_option_type("max_iterations"//c_null_char, integer_value), UNO_OPTIONS_SUCCESS, &
+        "uno_get_option_type with a trailing c_null_char")
+    call check_status(integer_value, UNO_OPTION_TYPE_INTEGER, "uno_get_option_type writes the type")
 
     ! a fixed-length variable: the trailing c_null_char is followed by blanks
     padded = "logger"//c_null_char
@@ -132,8 +137,8 @@ program test_strings
     padded = "logger"//c_null_char//"x"
     call check_status(uno_set_solver_string_option(solver, padded, "INFO"), &
         UNO_OPTIONS_NOT_FOUND, "uno_set_solver_string_option rejects a padded name with a c_null_char in the middle")
-    call check_status(uno_get_solver_option_type(solver, "max_iterations"//c_null_char//"x"), UNO_OPTION_TYPE_NOT_FOUND, &
-        "uno_get_solver_option_type rejects a c_null_char in the middle")
+    call check_status(uno_get_option_type("max_iterations"//c_null_char//"x", integer_value), UNO_OPTIONS_NOT_FOUND, &
+        "uno_get_option_type rejects a c_null_char in the middle")
 
     ! the getters reject the name and leave the value unchanged
     integer_value = -1
@@ -176,8 +181,9 @@ program test_strings
         call check_status(uno_get_option(option_index, string_value, option_type), UNO_OPTIONS_SUCCESS, &
             "uno_get_option")
         if (index(string_value, c_null_char) > 0) call check(.false., "uno_get_option returns a name without c_null_char")
-        call check(option_type == uno_get_solver_option_type(solver, string_value), &
-            "uno_get_option returns the type of the option " // string_value)
+        call check_status(uno_get_option_type(string_value, integer_value), UNO_OPTIONS_SUCCESS, &
+            "uno_get_option_type of the option " // string_value)
+        call check(option_type == integer_value, "uno_get_option returns the type of the option " // string_value)
     end do
     ! an invalid index leaves the outputs unchanged
     string_value = "unchanged"

@@ -102,7 +102,7 @@ TEST_F(CAPIStatusCodeTests, InvalidValueIsInvalidValue) {
 
 TEST(CAPISolverStatusCodes, SolverCallbacks) {
    EXPECT_EQ(UNO_SOLVER_SUCCESS, 0);
-   uno_solver* solver = uno_create_solver();
+   uno_solver* solver = new_solver();
    ASSERT_NE(solver, nullptr);
    EXPECT_EQ(uno_set_solver_callbacks(nullptr, nullptr, nullptr, nullptr), UNO_SOLVER_INVALID_ARGUMENT);
    EXPECT_EQ(uno_set_solver_callbacks(solver, nullptr, nullptr, nullptr), UNO_SOLVER_SUCCESS);

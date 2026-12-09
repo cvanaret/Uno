@@ -31,7 +31,7 @@ namespace {
             GTEST_SKIP() << "no subproblem solver available";
          }
          this->model = create_hs015_model();
-         this->solver = uno_create_solver();
+         this->solver = new_solver();
          ASSERT_NE(this->model, nullptr);
          ASSERT_NE(this->solver, nullptr);
          ASSERT_EQ(uno_set_solver_string_option(this->solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);
@@ -175,7 +175,7 @@ namespace {
       uno_int hessian_row_indices[] = {0, 1, 1};
       uno_int hessian_column_indices[] = {0, 0, 1};
       double x0[] = {-2., 1.};
-      uno_model* model = uno_create_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
+      uno_model* model = new_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
          variables_upper_bounds, UNO_ZERO_BASED_INDEXING);
       uno_set_objective(model, UNO_MINIMIZE, failing_objective, failing_gradient);
       uno_set_constraints(model, number_constraints, failing_constraints, constraints_lower_bounds,
@@ -193,7 +193,7 @@ namespace {
          if (available_preset() == nullptr) {
             GTEST_SKIP() << "no subproblem solver available";
          }
-         this->solver = uno_create_solver();
+         this->solver = new_solver();
          ASSERT_NE(this->solver, nullptr);
          ASSERT_EQ(uno_set_solver_string_option(this->solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);
          ASSERT_EQ(uno_set_solver_preset(this->solver, available_preset()), UNO_OPTIONS_SUCCESS);
@@ -328,7 +328,7 @@ namespace {
       uno_int jacobian_column_indices[] = {0, 1};
       uno_int hessian_indices[] = {0, 1};
       double x0[] = {1., 2.};
-      uno_model* model = uno_create_model(UNO_PROBLEM_NONLINEAR, 2, variables_lower_bounds, variables_upper_bounds,
+      uno_model* model = new_model(UNO_PROBLEM_NONLINEAR, 2, variables_lower_bounds, variables_upper_bounds,
          UNO_ZERO_BASED_INDEXING);
       uno_set_objective(model, UNO_MINIMIZE, infeasible_objective, infeasible_gradient);
       uno_set_constraints(model, 1, infeasible_constraints, constraints_lower_bounds, constraints_upper_bounds, 2,
@@ -352,7 +352,7 @@ namespace {
          if (available_preset() == nullptr) {
             GTEST_SKIP() << "no subproblem solver available";
          }
-         this->solver = uno_create_solver();
+         this->solver = new_solver();
          ASSERT_NE(this->solver, nullptr);
          ASSERT_EQ(uno_set_solver_string_option(this->solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);
          ASSERT_EQ(uno_set_solver_preset(this->solver, available_preset()), UNO_OPTIONS_SUCCESS);

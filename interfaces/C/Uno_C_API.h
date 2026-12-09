@@ -275,14 +275,20 @@ extern "C" {
    // number of variables, two arrays of lower and upper bounds of size "number_variables" (NULL means -inf for the lower
    // bounds, +inf for the upper bounds), and the vector indexing (0 for C-style indexing, 1 for Fortran-style indexing).
    // bounds (of variables and constraints) whose magnitude is at least UNO_INFINITY (1e20) are infinite.
-   uno_model* uno_create_model(uno_int problem_type, uno_int number_variables, const double* variables_lower_bounds,
-      const double* variables_upper_bounds, uno_int base_indexing) UNO_NOEXCEPT;
+   // the new model is written into "model", and must be destroyed with uno_destroy_model.
+   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT (null "model", or a
+   // non-positive number of variables), UNO_MODEL_INVALID_VALUE (problem type or base indexing) or UNO_MODEL_ERROR.
+   // If it failed, *model is set to NULL (if "model" is not null).
+   uno_int uno_create_model(uno_int problem_type, uno_int number_variables, const double* variables_lower_bounds,
+      const double* variables_upper_bounds, uno_int base_indexing, uno_model** model) UNO_NOEXCEPT;
 
    // creates an unconstrained optimization model that can be solved by Uno.
    // initially, the model contains "number_variables" variables, no bounds, no objective function, and no constraints.
    // takes as inputs the type of problem (UNO_PROBLEM_LINEAR, UNO_PROBLEM_QUADRATIC, or UNO_PROBLEM_NONLINEAR), the
    // number of variables, and the vector indexing (0 for C-style indexing, 1 for Fortran-style indexing).
-   uno_model* uno_create_unconstrained_model(uno_int problem_type, uno_int number_variables, uno_int base_indexing) UNO_NOEXCEPT;
+   // the new model is written into "model", and the status codes are those of uno_create_model.
+   uno_int uno_create_unconstrained_model(uno_int problem_type, uno_int number_variables, uno_int base_indexing,
+      uno_model** model) UNO_NOEXCEPT;
 
    // [optional]
    // sets the name of a given model (used e.g. in logs and KKT system dumps).
@@ -423,7 +429,10 @@ extern "C" {
    uno_int uno_set_initial_dual_iterate(uno_model* model, const double* initial_dual_iterate) UNO_NOEXCEPT;
 
    // creates the Uno solver.
-   uno_solver* uno_create_solver(void) UNO_NOEXCEPT;
+   // the new solver is written into "solver", and must be destroyed with uno_destroy_solver.
+   // returns UNO_SOLVER_SUCCESS (0) if it succeeded, otherwise UNO_SOLVER_INVALID_ARGUMENT (null "solver") or
+   // UNO_SOLVER_ERROR (e.g. out of memory). If it failed, *solver is set to NULL (if "solver" is not null).
+   uno_int uno_create_solver(uno_solver** solver) UNO_NOEXCEPT;
 
    // sets a particular option in the Uno solver.
    // takes as inputs the name of the option and the value to which it should be set.
@@ -437,11 +446,14 @@ extern "C" {
    uno_int uno_set_solver_bool_option(uno_solver* solver, const char* option_name, bool option_value) UNO_NOEXCEPT;
    uno_int uno_set_solver_string_option(uno_solver* solver, const char* option_name, const char* option_value) UNO_NOEXCEPT;
 
-   // gets the type of a particular option in the Uno solver.
-   // takes as input the name of the option.
-   // returns UNO_OPTION_TYPE_INTEGER, UNO_OPTION_TYPE_DOUBLE, UNO_OPTION_TYPE_BOOL or UNO_OPTION_TYPE_STRING, or
-   // UNO_OPTION_TYPE_NOT_FOUND if the option does not exist (or the solver or the option name is null).
-   uno_int uno_get_solver_option_type(const uno_solver* solver, const char* option_name) UNO_NOEXCEPT;
+   // gets the type of an option (the option types do not depend on the solver).
+   // takes as inputs the name of the option and a pointer to the type, into which UNO_OPTION_TYPE_INTEGER,
+   // UNO_OPTION_TYPE_DOUBLE, UNO_OPTION_TYPE_BOOL or UNO_OPTION_TYPE_STRING is written.
+   // returns UNO_OPTIONS_SUCCESS if it succeeded, otherwise UNO_OPTIONS_INVALID_ARGUMENT (null option name or pointer),
+   // UNO_OPTIONS_NOT_FOUND (no option has this name, e.g. a name longer than UNO_MAX_STRING_LENGTH) or
+   // UNO_OPTIONS_ERROR. The type is written only if it succeeded. No message is printed: this function can be used to
+   // check whether an option exists.
+   uno_int uno_get_option_type(const char* option_name, uno_int* option_type) UNO_NOEXCEPT;
 
    // gets the number of Uno options.
    uno_int uno_get_number_options(void) UNO_NOEXCEPT;

@@ -354,6 +354,9 @@ function make_arg_info(arg_cursor, arg_type)
     elseif pk == Clang.CXType_Pointer && Clang.kind(Clang.getPointeeType(pt)) in (Clang.CXType_Char_S, Clang.CXType_Char_U)
       # const char** output argument: pointer to the string, passed by reference
       return ArgInfo(aname, "type(c_ptr)", "(scalar)", false, false, true)
+    elseif pk == Clang.CXType_Pointer
+      # uno_model** or uno_solver** output argument (creation functions): the handle, passed by reference
+      return ArgInfo(aname, "type(c_ptr)", "(scalar)", false, true, false)
     elseif is_typedef_kind(pk)
       ptspell = Clang.spelling(pt)
       if ptspell in CALLBACKS
@@ -503,7 +506,7 @@ const NULL_CHARACTER_FAILURE = Dict(
   ("uno_set_solver_bool_option", "option_name")      => "UNO_OPTIONS_NOT_FOUND",
   ("uno_set_solver_string_option", "option_name")    => "UNO_OPTIONS_NOT_FOUND",
   ("uno_set_solver_string_option", "option_value")   => "UNO_OPTIONS_INVALID_VALUE",
-  ("uno_get_solver_option_type", "option_name")      => "UNO_OPTION_TYPE_NOT_FOUND",
+  ("uno_get_option_type", "option_name")             => "UNO_OPTIONS_NOT_FOUND",
   ("uno_load_solver_option_file", "file_name")       => "UNO_OPTIONS_INVALID_FILE",
   ("uno_set_solver_preset", "preset_name")           => "UNO_OPTIONS_INVALID_VALUE",
   ("uno_get_solver_integer_option", "option_name")   => "UNO_OPTIONS_NOT_FOUND",

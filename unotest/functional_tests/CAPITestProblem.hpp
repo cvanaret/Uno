@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include "../../interfaces/C/Uno_C_API.h"
+#include "CAPIHandles.hpp"
 #include "tools/Infinity.hpp"
 
 namespace uno::capi_test {
@@ -74,7 +75,7 @@ namespace uno::capi_test {
       uno_int hessian_column_indices[] = {0, 0, 1};
       double x0[] = {-2., 1.};
 
-      uno_model* model = uno_create_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
+      uno_model* model = new_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
          variables_upper_bounds, UNO_ZERO_BASED_INDEXING);
       uno_set_objective(model, UNO_MINIMIZE, objective_function, objective_gradient);
       uno_set_constraints(model, number_constraints, constraint_functions, constraints_lower_bounds,

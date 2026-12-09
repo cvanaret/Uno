@@ -17,11 +17,11 @@ using namespace uno::capi_test;
 
 // the declarations are noexcept for C++ callers
 static_assert(noexcept(uno_get_version(nullptr, nullptr, nullptr)));
-static_assert(noexcept(uno_create_model(0, 0, nullptr, nullptr, 0)));
-static_assert(noexcept(uno_create_unconstrained_model(0, 0, 0)));
+static_assert(noexcept(uno_create_model(0, 0, nullptr, nullptr, 0, nullptr)));
+static_assert(noexcept(uno_create_unconstrained_model(0, 0, 0, nullptr)));
 static_assert(noexcept(uno_set_constraints(nullptr, 0, nullptr, nullptr, nullptr, 0, nullptr, nullptr, nullptr)));
 static_assert(noexcept(uno_set_lagrangian_hessian(nullptr, 0, 'L', nullptr, nullptr, nullptr)));
-static_assert(noexcept(uno_create_solver()));
+static_assert(noexcept(uno_create_solver(nullptr)));
 static_assert(noexcept(uno_set_solver_callbacks(nullptr, nullptr, nullptr, nullptr)));
 static_assert(noexcept(uno_iterate_get_primals(nullptr, nullptr)));
 static_assert(noexcept(uno_set_logger_stream_callback(nullptr, nullptr)));
@@ -44,7 +44,7 @@ namespace {
             GTEST_SKIP() << "no subproblem solver available";
          }
          this->model = create_hs015_model();
-         this->solver = uno_create_solver();
+         this->solver = new_solver();
          ASSERT_NE(this->model, nullptr);
          ASSERT_NE(this->solver, nullptr);
          ASSERT_EQ(uno_set_solver_string_option(this->solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);
@@ -255,12 +255,12 @@ TEST_F(CAPIResultTests, NotAvailableResultPrintsNothing) {
 
 TEST(CAPIModel, ProblemTypesAreEnumerators) {
    for (uno_int problem_type: {UNO_PROBLEM_LINEAR, UNO_PROBLEM_QUADRATIC, UNO_PROBLEM_NONLINEAR}) {
-      uno_model* model = uno_create_unconstrained_model(problem_type, 2, UNO_ZERO_BASED_INDEXING);
+      uno_model* model = new_unconstrained_model(problem_type, 2, UNO_ZERO_BASED_INDEXING);
       EXPECT_NE(model, nullptr) << problem_type;
       uno_destroy_model(model);
    }
    // the Hessian triangle is a uno_int (the character codes 'L' and 'U')
-   uno_model* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING);
+   uno_model* model = new_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING);
    ASSERT_NE(model, nullptr);
    uno_int indices[] = {0};
    const uno_int upper_triangle = UNO_UPPER_TRIANGLE;
@@ -270,17 +270,46 @@ TEST(CAPIModel, ProblemTypesAreEnumerators) {
    uno_destroy_model(model);
 }
 
+// the creation functions return a status code that says why they failed, and set the handle to null in that case
+TEST(CAPIModel, CreationFunctionsReturnAStatus) {
+   uno_model* model = reinterpret_cast<uno_model*>(0x1);
+   EXPECT_EQ(uno_create_unconstrained_model(-1, 2, UNO_ZERO_BASED_INDEXING, &model), UNO_MODEL_INVALID_VALUE);
+   EXPECT_EQ(model, nullptr);
+   model = reinterpret_cast<uno_model*>(0x1);
+   EXPECT_EQ(uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 0, UNO_ZERO_BASED_INDEXING, &model),
+      UNO_MODEL_INVALID_ARGUMENT);
+   EXPECT_EQ(model, nullptr);
+   EXPECT_EQ(uno_create_model(UNO_PROBLEM_NONLINEAR, 2, nullptr, nullptr, 2, &model), UNO_MODEL_INVALID_VALUE);
+   EXPECT_EQ(model, nullptr);
+   EXPECT_EQ(uno_create_model(UNO_PROBLEM_NONLINEAR, 2, nullptr, nullptr, UNO_ZERO_BASED_INDEXING, nullptr),
+      UNO_MODEL_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING, nullptr),
+      UNO_MODEL_INVALID_ARGUMENT);
+
+   const double lower_bounds[] = {-1., -2.};
+   EXPECT_EQ(uno_create_model(UNO_PROBLEM_NONLINEAR, 2, lower_bounds, nullptr, UNO_ZERO_BASED_INDEXING, &model),
+      UNO_MODEL_SUCCESS);
+   EXPECT_NE(model, nullptr);
+   uno_destroy_model(model);
+
+   uno_solver* solver = reinterpret_cast<uno_solver*>(0x1);
+   EXPECT_EQ(uno_create_solver(&solver), UNO_SOLVER_SUCCESS);
+   EXPECT_NE(solver, nullptr);
+   uno_destroy_solver(solver);
+   EXPECT_EQ(uno_create_solver(nullptr), UNO_SOLVER_INVALID_ARGUMENT);
+}
+
 TEST(CAPIModel, InvalidArgumentsAreRejected) {
    uno_int major{-1};
    uno_get_version(&major, nullptr, nullptr);
    EXPECT_EQ(major, UNO_VERSION_MAJOR);
-   EXPECT_EQ(uno_create_unconstrained_model(-1, 2, UNO_ZERO_BASED_INDEXING), nullptr);
-   EXPECT_EQ(uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR + 1, 2, UNO_ZERO_BASED_INDEXING), nullptr);
-   EXPECT_EQ(uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 0, UNO_ZERO_BASED_INDEXING), nullptr);
-   EXPECT_EQ(uno_create_model(-1, 2, nullptr, nullptr, UNO_ZERO_BASED_INDEXING), nullptr);
-   EXPECT_EQ(uno_create_model(UNO_PROBLEM_NONLINEAR, 2, nullptr, nullptr, 2), nullptr);
+   EXPECT_EQ(new_unconstrained_model(-1, 2, UNO_ZERO_BASED_INDEXING), nullptr);
+   EXPECT_EQ(new_unconstrained_model(UNO_PROBLEM_NONLINEAR + 1, 2, UNO_ZERO_BASED_INDEXING), nullptr);
+   EXPECT_EQ(new_unconstrained_model(UNO_PROBLEM_NONLINEAR, 0, UNO_ZERO_BASED_INDEXING), nullptr);
+   EXPECT_EQ(new_model(-1, 2, nullptr, nullptr, UNO_ZERO_BASED_INDEXING), nullptr);
+   EXPECT_EQ(new_model(UNO_PROBLEM_NONLINEAR, 2, nullptr, nullptr, 2), nullptr);
 
-   uno_model* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING);
+   uno_model* model = new_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING);
    ASSERT_NE(model, nullptr);
    // null sparsity patterns
    EXPECT_NE(uno_set_constraints(model, 2, constraint_functions, nullptr, nullptr, 4, nullptr, nullptr, jacobian), UNO_MODEL_SUCCESS);
@@ -293,7 +322,7 @@ TEST(CAPIModel, InvalidArgumentsAreRejected) {
 }
 
 TEST(CAPISolver, CallbacksAndLoggerStream) {
-   uno_solver* solver = uno_create_solver();
+   uno_solver* solver = new_solver();
    ASSERT_NE(solver, nullptr);
    EXPECT_NE(uno_set_solver_callbacks(nullptr, nullptr, nullptr, nullptr), UNO_SOLVER_SUCCESS);
    EXPECT_EQ(uno_set_solver_callbacks(solver, nullptr, nullptr, nullptr), UNO_SOLVER_SUCCESS);

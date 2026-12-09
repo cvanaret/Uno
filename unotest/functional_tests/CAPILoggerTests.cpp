@@ -55,7 +55,7 @@ namespace {
    // a solver with the INFO logger level, and an hs015 model
    class LoggedSolve {
    public:
-      explicit LoggedSolve(const char* preset = available_preset()): model(create_hs015_model()), solver(uno_create_solver()) {
+      explicit LoggedSolve(const char* preset = available_preset()): model(create_hs015_model()), solver(new_solver()) {
          EXPECT_NE(this->model, nullptr);
          EXPECT_NE(this->solver, nullptr);
          EXPECT_EQ(uno_set_solver_preset(this->solver, preset), UNO_OPTIONS_SUCCESS);
@@ -113,7 +113,7 @@ TEST_F(CAPILogger, InvalidArgumentsAreRejected) {
    std::string output{};
    EXPECT_EQ(uno_set_solver_logger_stream_callback(nullptr, append_to_string, &output), UNO_SOLVER_INVALID_ARGUMENT);
    EXPECT_EQ(uno_reset_solver_logger_stream(nullptr), UNO_SOLVER_INVALID_ARGUMENT);
-   uno_solver* solver = uno_create_solver();
+   uno_solver* solver = new_solver();
    ASSERT_NE(solver, nullptr);
    EXPECT_EQ(uno_set_solver_logger_stream_callback(solver, nullptr, nullptr), UNO_SOLVER_INVALID_ARGUMENT);
    EXPECT_EQ(uno_reset_solver_logger_stream(solver), UNO_SOLVER_SUCCESS);
@@ -179,7 +179,7 @@ TEST_F(CAPILogger, SolverWithoutStreamUsesTheDefaultStream) {
 TEST_F(CAPILogger, DestroyedSolverLeavesNoDanglingStream) {
    const std::ostream* const previous_stream = &Logger::stream();
    std::string output{};
-   uno_solver* solver = uno_create_solver();
+   uno_solver* solver = new_solver();
    ASSERT_NE(solver, nullptr);
    ASSERT_EQ(uno_set_solver_logger_stream_callback(solver, append_to_string, &output), UNO_SOLVER_SUCCESS);
    uno_destroy_solver(solver);
@@ -294,7 +294,7 @@ namespace {
       auto* logger = static_cast<NestedSolverLogger*>(user_data);
       logger->output.append(buffer, static_cast<size_t>(length));
       if (logger->calls++ == 0) {
-         uno_solver* other_solver = uno_create_solver();
+         uno_solver* other_solver = new_solver();
          uno_set_solver_integer_option(other_solver, "option_of_the_other_solver", 1);
          uno_destroy_solver(other_solver);
          uno_set_objective(nullptr, UNO_MINIMIZE, nullptr, nullptr); // "Please specify a valid model."
