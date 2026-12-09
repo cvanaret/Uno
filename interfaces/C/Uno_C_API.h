@@ -536,6 +536,8 @@ extern "C" {
    // UNO_STATUS_ERROR. An error raised during the optimization itself (including the
    // construction of the subproblem solvers, e.g. an unavailable linear solver) is reported by the optimization status
    // UNO_OPTIMIZATION_ALGORITHMIC_ERROR. The result of a previous optimization is discarded in all cases.
+   // The optimization works on a copy of the model taken when it starts: the model may be modified or destroyed during
+   // the optimization (e.g. from a callback), which affects only the next optimizations.
    uno_int uno_optimize(uno_solver* solver, uno_model* model) UNO_NOEXCEPT;
 
    // gets the description of the optimization method used by Uno to solve the model
@@ -639,10 +641,13 @@ extern "C" {
    // gets the number of subproblems solved by the solver
    uno_int uno_get_number_subproblems_solved(const uno_solver* solver, uno_int* number_subproblems) UNO_NOEXCEPT;
 
-   // destroys a given Uno model. Once destroyed, the model cannot be used anymore.
+   // destroys a given Uno model (nothing if "model" is NULL). Once destroyed, the model cannot be used anymore. A model
+   // may be destroyed during its optimization (e.g. from a callback): the optimization works on a copy of the model.
    void uno_destroy_model(uno_model* model) UNO_NOEXCEPT;
 
-   // destroy an Uno solver. Once destroyed, the solver cannot be used anymore.
+   // destroys a given Uno solver (nothing if "solver" is NULL). Once destroyed, the solver cannot be used anymore. If it
+   // is destroyed during its optimization (e.g. from a callback), the optimization carries on, and the solver is
+   // destroyed when uno_optimize returns (its result is then lost).
    void uno_destroy_solver(uno_solver* solver) UNO_NOEXCEPT;
 
 #ifdef __cplusplus

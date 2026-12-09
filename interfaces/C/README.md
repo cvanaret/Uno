@@ -340,7 +340,8 @@ uno_reset_logger_stream();
 Different solvers may optimize different models concurrently on different threads, provided that:
 - each solver has its own logger stream (the default logger stream is shared and not synchronized), and the callbacks
   of the models and solvers are thread-safe;
-- a solver and a model are used by one optimization at a time;
+- a solver is used by one optimization at a time, and a model is not modified while another thread starts an
+  optimization with it (`uno_optimize` copies the model when the optimization starts);
 - the default logger stream (`uno_set_logger_stream_callback`, `uno_reset_logger_stream`) is not modified during the
   optimizations.
 
@@ -368,7 +369,7 @@ uno_int status = uno_optimize(solver, model);
 - `UNO_STATUS_BUSY`: the solver is already optimizing (e.g. `uno_optimize` called from one of its callbacks);
 - `UNO_STATUS_ERROR`: any other error (e.g. out of memory).
 
-In all cases, the result of a previous optimization is discarded. An error raised during the optimization itself, including the construction of the subproblem solvers (e.g. a linear solver that is not available in your build), is reported by the optimization status `UNO_OPTIMIZATION_ALGORITHMIC_ERROR`.
+In all cases, the result of a previous optimization is discarded. The optimization works on a copy of the model taken when it starts: the model may be modified or destroyed during the optimization (e.g. from a callback), which only affects the next optimizations. A solver destroyed during its own optimization (e.g. `uno_destroy_solver` called from a callback) is destroyed when `uno_optimize` returns. An error raised during the optimization itself, including the construction of the subproblem solvers (e.g. a linear solver that is not available in your build), is reported by the optimization status `UNO_OPTIMIZATION_ALGORITHMIC_ERROR`.
 
 ### Inspecting the result
 

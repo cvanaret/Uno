@@ -76,7 +76,9 @@ namespace uno {
       void reset_number_evaluations() const override;
 
    protected:
-      const PythonUserModel& user_model;
+      // a copy of the user model, taken when the optimization starts: the user model may be modified during the
+      // optimization (e.g. from a callback) without affecting it
+      const PythonUserModel user_model;
       mutable NumberModelEvaluations number_model_evaluations{};
       const IntegerRange linear_constraints{0};
       const IntegerRange nonlinear_constraints;
