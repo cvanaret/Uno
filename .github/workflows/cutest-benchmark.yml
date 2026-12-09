@@ -329,7 +329,7 @@ jobs:
           if grep -q 'uno_set_solver_string_option.*"hessian_model"' "$DRIVER"; then
             #    uno_status =                                                               &
             #      uno_set_solver_string_option( solver, "hessian_model", hessian_model )
-            #    CALL CHECK_UNO_STATUS( uno_status, UNO_OPTIONS_SUCCESS,                    &
+            #    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS,                    &
             #                           'uno_set_solver_string_option' )
             perl -0pi -e 's/^[ \t]*uno_status[ \t]*=[ \t]*&[ \t]*\n[ \t]*uno_set_solver_string_option\([^\n]*"hessian_model"[^\n]*\n[ \t]*CALL[ \t]+CHECK_UNO_STATUS\([^\n]*&[ \t]*\n[^\n]*\n//m' "$DRIVER"
             if grep -q '"hessian_model"' "$DRIVER"; then

@@ -5,6 +5,8 @@
 // optimize functions
 
 #include <gtest/gtest.h>
+#include <set>
+#include <string>
 #include <type_traits>
 #include "CAPITestProblem.hpp"
 
@@ -52,59 +54,84 @@ namespace {
 } // namespace
 
 TEST_F(CAPIStatusCodeTests, SuccessIsZero) {
-   EXPECT_EQ(UNO_MODEL_SUCCESS, 0);
+   EXPECT_EQ(UNO_STATUS_SUCCESS, 0);
    const double bounds[] = {-1., -1.};
    const double x0[] = {0., 0.};
-   EXPECT_EQ(uno_set_model_name(this->model, "hs015"), UNO_MODEL_SUCCESS);
-   EXPECT_EQ(uno_set_variables_lower_bounds(this->model, bounds), UNO_MODEL_SUCCESS);
-   EXPECT_EQ(uno_set_variable_upper_bound(this->model, 0, 0.5), UNO_MODEL_SUCCESS);
-   EXPECT_EQ(uno_set_objective(this->model, UNO_MINIMIZE, objective_function, objective_gradient), UNO_MODEL_SUCCESS);
-   EXPECT_EQ(uno_set_constraint_lower_bound(this->model, 1, 0.), UNO_MODEL_SUCCESS);
-   EXPECT_EQ(uno_set_lagrangian_sign_convention(this->model, UNO_MULTIPLIER_POSITIVE), UNO_MODEL_SUCCESS);
-   EXPECT_EQ(uno_set_user_data(this->model, nullptr), UNO_MODEL_SUCCESS);
-   EXPECT_EQ(uno_set_initial_primal_iterate(this->model, x0), UNO_MODEL_SUCCESS);
-   EXPECT_EQ(uno_set_initial_dual_iterate_component(this->model, 1, 0.), UNO_MODEL_SUCCESS);
+   EXPECT_EQ(uno_set_model_name(this->model, "hs015"), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_set_variables_lower_bounds(this->model, bounds), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_set_variable_upper_bound(this->model, 0, 0.5), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_set_objective(this->model, UNO_MINIMIZE, objective_function, objective_gradient), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_set_constraint_lower_bound(this->model, 1, 0.), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_set_lagrangian_sign_convention(this->model, UNO_MULTIPLIER_POSITIVE), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_set_user_data(this->model, nullptr), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_set_initial_primal_iterate(this->model, x0), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_set_initial_dual_iterate_component(this->model, 1, 0.), UNO_STATUS_SUCCESS);
 }
 
 TEST_F(CAPIStatusCodeTests, NullModelIsInvalidArgument) {
-   EXPECT_EQ(uno_set_model_name(nullptr, "hs015"), UNO_MODEL_INVALID_ARGUMENT);
-   EXPECT_EQ(uno_set_objective(nullptr, UNO_MINIMIZE, objective_function, objective_gradient), UNO_MODEL_INVALID_ARGUMENT);
-   EXPECT_EQ(uno_set_variable_lower_bound(nullptr, 0, 0.), UNO_MODEL_INVALID_ARGUMENT);
-   EXPECT_EQ(uno_set_user_data(nullptr, nullptr), UNO_MODEL_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_model_name(nullptr, "hs015"), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_objective(nullptr, UNO_MINIMIZE, objective_function, objective_gradient), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_variable_lower_bound(nullptr, 0, 0.), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_user_data(nullptr, nullptr), UNO_STATUS_INVALID_ARGUMENT);
 }
 
 TEST_F(CAPIStatusCodeTests, NullArrayIsInvalidArgument) {
-   EXPECT_EQ(uno_set_initial_primal_iterate(this->model, nullptr), UNO_MODEL_INVALID_ARGUMENT);
-   EXPECT_EQ(uno_set_initial_dual_iterate(this->model, nullptr), UNO_MODEL_INVALID_ARGUMENT);
-   EXPECT_EQ(uno_set_variables_lower_bounds(this->model, nullptr), UNO_MODEL_INVALID_ARGUMENT);
-   EXPECT_EQ(uno_set_constraints_upper_bounds(this->model, nullptr), UNO_MODEL_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_initial_primal_iterate(this->model, nullptr), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_initial_dual_iterate(this->model, nullptr), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_variables_lower_bounds(this->model, nullptr), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_constraints_upper_bounds(this->model, nullptr), UNO_STATUS_INVALID_ARGUMENT);
    // a positive number of Jacobian nonzeros requires the sparsity pattern
    EXPECT_EQ(uno_set_constraints(this->model, 2, constraint_functions, nullptr, nullptr, 4, nullptr, nullptr, jacobian),
-      UNO_MODEL_INVALID_ARGUMENT);
+      UNO_STATUS_INVALID_ARGUMENT);
    EXPECT_EQ(uno_set_constraints(this->model, 0, constraint_functions, nullptr, nullptr, 0, nullptr, nullptr, jacobian),
-      UNO_MODEL_INVALID_ARGUMENT);
+      UNO_STATUS_INVALID_ARGUMENT);
 }
 
 TEST_F(CAPIStatusCodeTests, OutOfRangeIndexIsInvalidIndex) {
-   EXPECT_EQ(uno_set_variable_lower_bound(this->model, 2, 0.), UNO_MODEL_INVALID_INDEX);
-   EXPECT_EQ(uno_set_variable_upper_bound(this->model, -1, 0.), UNO_MODEL_INVALID_INDEX);
-   EXPECT_EQ(uno_set_constraint_lower_bound(this->model, 2, 0.), UNO_MODEL_INVALID_INDEX);
-   EXPECT_EQ(uno_set_initial_primal_iterate_component(this->model, 2, 0.), UNO_MODEL_INVALID_INDEX);
-   EXPECT_EQ(uno_set_initial_dual_iterate_component(this->model, 2, 0.), UNO_MODEL_INVALID_INDEX);
+   EXPECT_EQ(uno_set_variable_lower_bound(this->model, 2, 0.), UNO_STATUS_INVALID_INDEX);
+   EXPECT_EQ(uno_set_variable_upper_bound(this->model, -1, 0.), UNO_STATUS_INVALID_INDEX);
+   EXPECT_EQ(uno_set_constraint_lower_bound(this->model, 2, 0.), UNO_STATUS_INVALID_INDEX);
+   EXPECT_EQ(uno_set_initial_primal_iterate_component(this->model, 2, 0.), UNO_STATUS_INVALID_INDEX);
+   EXPECT_EQ(uno_set_initial_dual_iterate_component(this->model, 2, 0.), UNO_STATUS_INVALID_INDEX);
 }
 
 TEST_F(CAPIStatusCodeTests, InvalidValueIsInvalidValue) {
-   EXPECT_EQ(uno_set_objective(this->model, 2, objective_function, objective_gradient), UNO_MODEL_INVALID_VALUE);
-   EXPECT_EQ(uno_set_lagrangian_sign_convention(this->model, 0), UNO_MODEL_INVALID_VALUE);
+   EXPECT_EQ(uno_set_objective(this->model, 2, objective_function, objective_gradient), UNO_STATUS_INVALID_VALUE);
+   EXPECT_EQ(uno_set_lagrangian_sign_convention(this->model, 0), UNO_STATUS_INVALID_VALUE);
    uno_int indices[] = {0};
-   EXPECT_EQ(uno_set_lagrangian_hessian(this->model, 1, 'X', indices, indices, lagrangian_hessian), UNO_MODEL_INVALID_VALUE);
+   EXPECT_EQ(uno_set_lagrangian_hessian(this->model, 1, 'X', indices, indices, lagrangian_hessian), UNO_STATUS_INVALID_VALUE);
 }
 
 TEST(CAPISolverStatusCodes, SolverCallbacks) {
-   EXPECT_EQ(UNO_SOLVER_SUCCESS, 0);
+   EXPECT_EQ(UNO_STATUS_SUCCESS, 0);
    uno_solver* solver = new_solver();
    ASSERT_NE(solver, nullptr);
-   EXPECT_EQ(uno_set_solver_callbacks(nullptr, nullptr, nullptr, nullptr), UNO_SOLVER_INVALID_ARGUMENT);
-   EXPECT_EQ(uno_set_solver_callbacks(solver, nullptr, nullptr, nullptr), UNO_SOLVER_SUCCESS);
+   EXPECT_EQ(uno_set_solver_callbacks(nullptr, nullptr, nullptr, nullptr), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_solver_callbacks(solver, nullptr, nullptr, nullptr), UNO_STATUS_SUCCESS);
    uno_destroy_solver(solver);
+}
+
+TEST(CAPIStatusCodes, OneStatusEnumerationWithDistinctCodes) {
+   const uno_int statuses[] = {UNO_STATUS_SUCCESS, UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_INDEX,
+      UNO_STATUS_INVALID_VALUE, UNO_STATUS_NOT_FOUND, UNO_STATUS_WRONG_TYPE, UNO_STATUS_INVALID_FILE, UNO_STATUS_NOT_SET,
+      UNO_STATUS_NOT_AVAILABLE, UNO_STATUS_INVALID_MODEL, UNO_STATUS_INVALID_OPTIONS, UNO_STATUS_BUSY, UNO_STATUS_ERROR};
+   EXPECT_EQ(UNO_STATUS_SUCCESS, 0);
+   std::set<uno_int> codes;
+   std::set<std::string> messages;
+   for (uno_int status: statuses) {
+      codes.insert(status);
+      const char* message = uno_status_message(status);
+      ASSERT_NE(message, nullptr);
+      EXPECT_STRNE(message, "unknown status");
+      messages.insert(message);
+   }
+   const size_t number_statuses = sizeof(statuses) / sizeof(statuses[0]);
+   EXPECT_EQ(codes.size(), number_statuses);
+   EXPECT_EQ(messages.size(), number_statuses);
+}
+
+TEST(CAPIStatusCodes, MessageOfUnknownStatus) {
+   EXPECT_STREQ(uno_status_message(-1), "unknown status");
+   EXPECT_STREQ(uno_status_message(UNO_STATUS_ERROR + 1), "unknown status");
+   EXPECT_STREQ(uno_status_message(UNO_STATUS_NOT_FOUND), "the option does not exist");
 }

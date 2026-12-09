@@ -128,8 +128,8 @@ namespace {
          }
          this->solver = new_solver();
          ASSERT_NE(this->solver, nullptr);
-         ASSERT_EQ(uno_set_solver_string_option(this->solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);
-         ASSERT_EQ(uno_set_solver_preset(this->solver, available_preset()), UNO_OPTIONS_SUCCESS);
+         ASSERT_EQ(uno_set_solver_string_option(this->solver, "logger", "SILENT"), UNO_STATUS_SUCCESS);
+         ASSERT_EQ(uno_set_solver_preset(this->solver, available_preset()), UNO_STATUS_SUCCESS);
       }
 
       void TearDown() override {
@@ -143,7 +143,7 @@ namespace {
 TEST_F(CAPINewXTests, NewXFlagsThePointChanges) {
    EvaluationLog log;
    uno_model* model = create_logged_hs015_model(log);
-   ASSERT_EQ(uno_optimize(this->solver, model), UNO_OPTIMIZE_SUCCESS);
+   ASSERT_EQ(uno_optimize(this->solver, model), UNO_STATUS_SUCCESS);
    uno_destroy_model(model);
    expect_consistent_flags(log.evaluations);
 }
@@ -152,9 +152,9 @@ TEST_F(CAPINewXTests, NewXFlagsThePointChanges) {
 TEST_F(CAPINewXTests, NewXIsTrueAtTheFirstEvaluationOfEachSolve) {
    EvaluationLog log;
    uno_model* model = create_logged_hs015_model(log);
-   ASSERT_EQ(uno_optimize(this->solver, model), UNO_OPTIMIZE_SUCCESS);
+   ASSERT_EQ(uno_optimize(this->solver, model), UNO_STATUS_SUCCESS);
    const size_t number_evaluations_first_solve = log.evaluations.size();
-   ASSERT_EQ(uno_optimize(this->solver, model), UNO_OPTIMIZE_SUCCESS);
+   ASSERT_EQ(uno_optimize(this->solver, model), UNO_STATUS_SUCCESS);
    uno_destroy_model(model);
    ASSERT_GT(log.evaluations.size(), number_evaluations_first_solve);
    EXPECT_TRUE(log.evaluations[number_evaluations_first_solve].new_x);

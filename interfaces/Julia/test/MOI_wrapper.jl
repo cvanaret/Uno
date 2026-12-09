@@ -854,7 +854,7 @@ function test_invalid_option_value(; preset="filtersqp")
     MOI.set(model, MOI.RawOptimizerAttribute("logger"), "SOLENT")
     @test_throws(
         ErrorException(
-            "Unable to set the option `\"logger\"` to `\"SOLENT\"`: the value is not valid for this option.",
+            "Unable to set the option `\"logger\"` to `\"SOLENT\"`: the value is not valid.",
         ),
         MOI.optimize!(model),
     )

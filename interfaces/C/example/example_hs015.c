@@ -67,7 +67,7 @@ uno_int lagrangian_hessian_operator(uno_int number_variables, uno_int number_con
 
 // stops if the result of the optimization could not be retrieved
 void check_result(uno_int status, const char* function_name) {
-   if (status != UNO_RESULT_SUCCESS) {
+   if (status != UNO_STATUS_SUCCESS) {
       fprintf(stderr, "%s failed with status %d\n", function_name, (int)status);
       exit(EXIT_FAILURE);
    }
@@ -89,7 +89,7 @@ void print_vector(const double* vector, uno_int size) {
 void print_uno_options() {
    // temporary solver for default options
    uno_solver* solver = NULL;
-   if (uno_create_solver(&solver) != UNO_SOLVER_SUCCESS) {
+   if (uno_create_solver(&solver) != UNO_STATUS_SUCCESS) {
       return;
    }
    printf("Uno options:\n");
@@ -97,43 +97,43 @@ void print_uno_options() {
    for (uno_int index = 0; index < number_options; ++index) {
       const char* name;
       uno_int type;
-      if (uno_get_option(index, &name, &type) != UNO_OPTIONS_SUCCESS) {
+      if (uno_get_option(index, &name, &type) != UNO_STATUS_SUCCESS) {
          continue;
       }
-      uno_int status = UNO_OPTIONS_ERROR;
+      uno_int status = UNO_STATUS_ERROR;
       if (type == UNO_OPTION_TYPE_DOUBLE) {
          double value;
          status = uno_get_solver_double_option(solver, name, &value);
-         if (status == UNO_OPTIONS_SUCCESS) {
+         if (status == UNO_STATUS_SUCCESS) {
             printf("\t%s: %g\n", name, value);
          }
       }
       else if (type == UNO_OPTION_TYPE_INTEGER) {
          uno_int value;
          status = uno_get_solver_integer_option(solver, name, &value);
-         if (status == UNO_OPTIONS_SUCCESS) {
+         if (status == UNO_STATUS_SUCCESS) {
             printf("\t%s: %d\n", name, value);
          }
       }
       else if (type == UNO_OPTION_TYPE_STRING) {
          const char* value;
          status = uno_get_solver_string_option(solver, name, &value);
-         if (status == UNO_OPTIONS_SUCCESS) {
+         if (status == UNO_STATUS_SUCCESS) {
             printf("\t%s: %s\n", name, value);
          }
       }
       else if (type == UNO_OPTION_TYPE_BOOL) {
          bool value;
          status = uno_get_solver_bool_option(solver, name, &value);
-         if (status == UNO_OPTIONS_SUCCESS) {
+         if (status == UNO_STATUS_SUCCESS) {
             printf("\t%s: %s\n", name, value ? "true" : "false");
          }
       }
       // some options have no value before the solve (e.g. the options set by the "auto" preset)
-      if (status == UNO_OPTIONS_NOT_SET) {
+      if (status == UNO_STATUS_NOT_SET) {
          printf("\t%s: (not set)\n", name);
       }
-      assert(status == UNO_OPTIONS_SUCCESS || status == UNO_OPTIONS_NOT_SET);
+      assert(status == UNO_STATUS_SUCCESS || status == UNO_STATUS_NOT_SET);
    }
    uno_destroy_solver(solver);
 }
@@ -173,8 +173,8 @@ int main() {
    uno_model* model = NULL;
    const uno_int model_status = uno_create_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
       variables_upper_bounds, base_indexing, &model);
-   if (model_status != UNO_MODEL_SUCCESS) {
-      printf("The model could not be created (status %d)\n", (int)model_status);
+   if (model_status != UNO_STATUS_SUCCESS) {
+      printf("The model could not be created: %s\n", uno_status_message(model_status));
       return 1;
    }
    uno_set_model_name(model, "hs015");
@@ -192,15 +192,15 @@ int main() {
    // solver creation
    uno_solver* solver = NULL;
    const uno_int solver_status = uno_create_solver(&solver);
-   assert(solver_status == UNO_SOLVER_SUCCESS);
+   assert(solver_status == UNO_STATUS_SUCCESS);
    uno_int option_status = uno_set_solver_preset(solver, "filtersqp");
-   assert(option_status == UNO_OPTIONS_SUCCESS);
+   assert(option_status == UNO_STATUS_SUCCESS);
    option_status = uno_set_solver_bool_option(solver, "print_solution", true);
-   assert(option_status == UNO_OPTIONS_SUCCESS);
+   assert(option_status == UNO_STATUS_SUCCESS);
 
    // run 1: solve with no Hessian. Uno defaults to L-BFGS Hessian for NLPs
    uno_int optimize_status = uno_optimize(solver, model);
-   assert(optimize_status == UNO_OPTIMIZE_SUCCESS);
+   assert(optimize_status == UNO_STATUS_SUCCESS);
    printf("Method used: %s\n", method_description(solver));
    // get the solution
    uno_int optimization_status;
@@ -214,7 +214,7 @@ int main() {
    printf("Solution objective = %g\n", solution_objective);
    const char* hessian_model = NULL;
    option_status = uno_get_solver_string_option(solver, "hessian_model", &hessian_model);
-   assert(option_status == UNO_OPTIONS_SUCCESS);
+   assert(option_status == UNO_STATUS_SUCCESS);
    if (hessian_model != NULL) {
       printf("Hessian model picked by Uno = %s\n", hessian_model);
       assert(strcmp(hessian_model, "LBFGS") == 0);
@@ -226,7 +226,7 @@ int main() {
       hessian_column_indices, lagrangian_hessian);
    uno_set_lagrangian_sign_convention(model, lagrangian_sign_convention);
    optimize_status = uno_optimize(solver, model);
-   assert(optimize_status == UNO_OPTIMIZE_SUCCESS);
+   assert(optimize_status == UNO_STATUS_SUCCESS);
    
    printf("Method used: %s\n", method_description(solver));
    // get the solution
@@ -266,11 +266,11 @@ int main() {
    // run 3: solve with the filterslp preset and HiGHS as LP solver
    printf("\n");
    option_status = uno_set_solver_preset(solver, "filterslp");
-   assert(option_status == UNO_OPTIONS_SUCCESS);
+   assert(option_status == UNO_STATUS_SUCCESS);
    option_status = uno_set_solver_string_option(solver, "LP_solver", "HIGHS");
-   assert(option_status == UNO_OPTIONS_SUCCESS);
+   assert(option_status == UNO_STATUS_SUCCESS);
    optimize_status = uno_optimize(solver, model);
-   assert(optimize_status == UNO_OPTIMIZE_SUCCESS);
+   assert(optimize_status == UNO_STATUS_SUCCESS);
    printf("Method used: %s\n", method_description(solver));
    check_result(uno_get_optimization_status(solver, &optimization_status), "uno_get_optimization_status");
    assert(optimization_status == UNO_OPTIMIZATION_SUCCESS);

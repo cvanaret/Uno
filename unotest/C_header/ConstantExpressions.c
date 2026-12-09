@@ -43,14 +43,19 @@ const char* uno_header_solution_status_name(uno_int status) {
 
 int uno_header_is_success(uno_int status) {
    switch (status) {
-      case UNO_OPTIONS_SUCCESS: return 1; // all the success codes are 0
-      case UNO_OPTIONS_INVALID_ARGUMENT:
-      case UNO_OPTIONS_NOT_FOUND:
-      case UNO_OPTIONS_WRONG_TYPE:
-      case UNO_OPTIONS_INVALID_VALUE:
-      case UNO_OPTIONS_INVALID_FILE:
-      case UNO_OPTIONS_ERROR:
-      case UNO_OPTIONS_NOT_SET:
+      case UNO_STATUS_SUCCESS: return 1;
+      case UNO_STATUS_INVALID_ARGUMENT:
+      case UNO_STATUS_INVALID_INDEX:
+      case UNO_STATUS_INVALID_VALUE:
+      case UNO_STATUS_NOT_FOUND:
+      case UNO_STATUS_WRONG_TYPE:
+      case UNO_STATUS_INVALID_FILE:
+      case UNO_STATUS_NOT_SET:
+      case UNO_STATUS_NOT_AVAILABLE:
+      case UNO_STATUS_INVALID_MODEL:
+      case UNO_STATUS_INVALID_OPTIONS:
+      case UNO_STATUS_BUSY:
+      case UNO_STATUS_ERROR:
          return 0;
       default: return -1;
    }
@@ -71,25 +76,6 @@ int uno_header_other_constants(uno_int value, char triangle) {
    switch (value) {
       case UNO_OPTION_TYPE_INTEGER: case UNO_OPTION_TYPE_DOUBLE: case UNO_OPTION_TYPE_BOOL: case UNO_OPTION_TYPE_STRING:
       case UNO_OPTION_TYPE_NOT_FOUND: sum += 16; break;
-      default: break;
-   }
-   switch (value) {
-      case UNO_RESULT_SUCCESS: case UNO_RESULT_INVALID_ARGUMENT: case UNO_RESULT_NOT_AVAILABLE:
-      case UNO_RESULT_INVALID_INDEX: case UNO_RESULT_ERROR: sum += 32; break;
-      default: break;
-   }
-   switch (value) {
-      case UNO_OPTIMIZE_SUCCESS: case UNO_OPTIMIZE_INVALID_ARGUMENT: case UNO_OPTIMIZE_INVALID_MODEL:
-      case UNO_OPTIMIZE_INVALID_OPTIONS: case UNO_OPTIMIZE_ERROR: sum += 64; break;
-      default: break;
-   }
-   switch (value) {
-      case UNO_MODEL_SUCCESS: case UNO_MODEL_INVALID_ARGUMENT: case UNO_MODEL_INVALID_INDEX:
-      case UNO_MODEL_INVALID_VALUE: case UNO_MODEL_ERROR: sum += 128; break;
-      default: break;
-   }
-   switch (value) {
-      case UNO_SOLVER_SUCCESS: case UNO_SOLVER_INVALID_ARGUMENT: case UNO_SOLVER_ERROR: sum += 256; break;
       default: break;
    }
    switch (value) {

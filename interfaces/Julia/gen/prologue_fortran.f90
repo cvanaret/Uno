@@ -55,51 +55,21 @@ integer(uno_int), parameter :: UNO_OPTION_TYPE_STRING    =  3
 integer(uno_int), parameter :: UNO_OPTION_TYPE_NOT_FOUND = -1
 
 !---------------------------------------------
-! Status codes returned by the functions that deal with options
+! Status codes returned by the functions of the C API
 !---------------------------------------------
-integer(uno_int), parameter :: UNO_OPTIONS_SUCCESS          = 0
-integer(uno_int), parameter :: UNO_OPTIONS_INVALID_ARGUMENT = 1
-integer(uno_int), parameter :: UNO_OPTIONS_NOT_FOUND        = 2
-integer(uno_int), parameter :: UNO_OPTIONS_WRONG_TYPE       = 3
-integer(uno_int), parameter :: UNO_OPTIONS_INVALID_VALUE    = 4
-integer(uno_int), parameter :: UNO_OPTIONS_INVALID_FILE     = 5
-integer(uno_int), parameter :: UNO_OPTIONS_ERROR            = 6
-integer(uno_int), parameter :: UNO_OPTIONS_NOT_SET          = 7
-integer(uno_int), parameter :: UNO_OPTIONS_INVALID_INDEX    = 8
-
-!---------------------------------------------
-! Status codes returned by the functions that build a model
-!---------------------------------------------
-integer(uno_int), parameter :: UNO_MODEL_SUCCESS          = 0
-integer(uno_int), parameter :: UNO_MODEL_INVALID_ARGUMENT = 1
-integer(uno_int), parameter :: UNO_MODEL_INVALID_INDEX    = 2
-integer(uno_int), parameter :: UNO_MODEL_INVALID_VALUE    = 3
-integer(uno_int), parameter :: UNO_MODEL_ERROR            = 4
-
-!---------------------------------------------
-! Status codes returned by the functions that configure a solver (other than the options)
-!---------------------------------------------
-integer(uno_int), parameter :: UNO_SOLVER_SUCCESS          = 0
-integer(uno_int), parameter :: UNO_SOLVER_INVALID_ARGUMENT = 1
-integer(uno_int), parameter :: UNO_SOLVER_ERROR            = 2
-
-!---------------------------------------------
-! Status codes returned by the functions that get the result of an optimization
-!---------------------------------------------
-integer(uno_int), parameter :: UNO_RESULT_SUCCESS          = 0
-integer(uno_int), parameter :: UNO_RESULT_INVALID_ARGUMENT = 1
-integer(uno_int), parameter :: UNO_RESULT_NOT_AVAILABLE    = 2
-integer(uno_int), parameter :: UNO_RESULT_INVALID_INDEX    = 3
-integer(uno_int), parameter :: UNO_RESULT_ERROR            = 4
-
-!---------------------------------------------
-! Status codes returned by uno_optimize
-!---------------------------------------------
-integer(uno_int), parameter :: UNO_OPTIMIZE_SUCCESS          = 0
-integer(uno_int), parameter :: UNO_OPTIMIZE_INVALID_ARGUMENT = 1
-integer(uno_int), parameter :: UNO_OPTIMIZE_INVALID_MODEL    = 2
-integer(uno_int), parameter :: UNO_OPTIMIZE_INVALID_OPTIONS  = 3
-integer(uno_int), parameter :: UNO_OPTIMIZE_ERROR            = 4
+integer(uno_int), parameter :: UNO_STATUS_SUCCESS          = 0
+integer(uno_int), parameter :: UNO_STATUS_INVALID_ARGUMENT = 1
+integer(uno_int), parameter :: UNO_STATUS_INVALID_INDEX    = 2
+integer(uno_int), parameter :: UNO_STATUS_INVALID_VALUE    = 3
+integer(uno_int), parameter :: UNO_STATUS_NOT_FOUND        = 4
+integer(uno_int), parameter :: UNO_STATUS_WRONG_TYPE       = 5
+integer(uno_int), parameter :: UNO_STATUS_INVALID_FILE     = 6
+integer(uno_int), parameter :: UNO_STATUS_NOT_SET          = 7
+integer(uno_int), parameter :: UNO_STATUS_NOT_AVAILABLE    = 8
+integer(uno_int), parameter :: UNO_STATUS_INVALID_MODEL    = 9
+integer(uno_int), parameter :: UNO_STATUS_INVALID_OPTIONS  = 10
+integer(uno_int), parameter :: UNO_STATUS_BUSY             = 11
+integer(uno_int), parameter :: UNO_STATUS_ERROR            = 12
 
 !---------------------------------------------
 ! Optimization status

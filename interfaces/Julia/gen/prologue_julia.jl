@@ -31,42 +31,20 @@ const UNO_OPTION_TYPE_BOOL      = Cint(2)
 const UNO_OPTION_TYPE_STRING    = Cint(3)
 const UNO_OPTION_TYPE_NOT_FOUND = Cint(-1)
 
-# Status codes returned by the functions that deal with options
-const UNO_OPTIONS_SUCCESS          = Cint(0)
-const UNO_OPTIONS_INVALID_ARGUMENT = Cint(1)
-const UNO_OPTIONS_NOT_FOUND        = Cint(2)
-const UNO_OPTIONS_WRONG_TYPE       = Cint(3)
-const UNO_OPTIONS_INVALID_VALUE    = Cint(4)
-const UNO_OPTIONS_INVALID_FILE     = Cint(5)
-const UNO_OPTIONS_ERROR            = Cint(6)
-const UNO_OPTIONS_NOT_SET          = Cint(7)
-const UNO_OPTIONS_INVALID_INDEX    = Cint(8)
-
-# Status codes returned by the functions that build a model
-const UNO_MODEL_SUCCESS          = Cint(0)
-const UNO_MODEL_INVALID_ARGUMENT = Cint(1)
-const UNO_MODEL_INVALID_INDEX    = Cint(2)
-const UNO_MODEL_INVALID_VALUE    = Cint(3)
-const UNO_MODEL_ERROR            = Cint(4)
-
-# Status codes returned by the functions that configure a solver (other than the options)
-const UNO_SOLVER_SUCCESS          = Cint(0)
-const UNO_SOLVER_INVALID_ARGUMENT = Cint(1)
-const UNO_SOLVER_ERROR            = Cint(2)
-
-# Status codes returned by the functions that get the result of an optimization
-const UNO_RESULT_SUCCESS          = Cint(0)
-const UNO_RESULT_INVALID_ARGUMENT = Cint(1)
-const UNO_RESULT_NOT_AVAILABLE    = Cint(2)
-const UNO_RESULT_INVALID_INDEX    = Cint(3)
-const UNO_RESULT_ERROR            = Cint(4)
-
-# Status codes returned by uno_optimize
-const UNO_OPTIMIZE_SUCCESS          = Cint(0)
-const UNO_OPTIMIZE_INVALID_ARGUMENT = Cint(1)
-const UNO_OPTIMIZE_INVALID_MODEL    = Cint(2)
-const UNO_OPTIMIZE_INVALID_OPTIONS  = Cint(3)
-const UNO_OPTIMIZE_ERROR            = Cint(4)
+# Status codes returned by the functions of the C API
+const UNO_STATUS_SUCCESS          = Cint(0)
+const UNO_STATUS_INVALID_ARGUMENT = Cint(1)
+const UNO_STATUS_INVALID_INDEX    = Cint(2)
+const UNO_STATUS_INVALID_VALUE    = Cint(3)
+const UNO_STATUS_NOT_FOUND        = Cint(4)
+const UNO_STATUS_WRONG_TYPE       = Cint(5)
+const UNO_STATUS_INVALID_FILE     = Cint(6)
+const UNO_STATUS_NOT_SET          = Cint(7)
+const UNO_STATUS_NOT_AVAILABLE    = Cint(8)
+const UNO_STATUS_INVALID_MODEL    = Cint(9)
+const UNO_STATUS_INVALID_OPTIONS  = Cint(10)
+const UNO_STATUS_BUSY             = Cint(11)
+const UNO_STATUS_ERROR            = Cint(12)
 
 # Optimization status
 const UNO_OPTIMIZATION_SUCCESS           = Cint(0)

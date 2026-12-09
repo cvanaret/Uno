@@ -34,8 +34,8 @@ namespace {
          this->solver = new_solver();
          ASSERT_NE(this->model, nullptr);
          ASSERT_NE(this->solver, nullptr);
-         ASSERT_EQ(uno_set_solver_string_option(this->solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);
-         ASSERT_EQ(uno_set_solver_preset(this->solver, available_preset()), UNO_OPTIONS_SUCCESS);
+         ASSERT_EQ(uno_set_solver_string_option(this->solver, "logger", "SILENT"), UNO_STATUS_SUCCESS);
+         ASSERT_EQ(uno_set_solver_preset(this->solver, available_preset()), UNO_STATUS_SUCCESS);
       }
 
       void TearDown() override {
@@ -45,7 +45,7 @@ namespace {
 
       [[nodiscard]] uno_int optimization_status() const {
          uno_int status{-1};
-         EXPECT_EQ(uno_get_optimization_status(this->solver, &status), UNO_RESULT_SUCCESS);
+         EXPECT_EQ(uno_get_optimization_status(this->solver, &status), UNO_STATUS_SUCCESS);
          return status;
       }
 
@@ -57,8 +57,8 @@ namespace {
 // a termination callback that returns 0 lets the optimization run to convergence
 TEST_F(CAPICallbackTests, TerminationCallbackReturningZeroContinues) {
    TerminationState state{0, 0};
-   ASSERT_EQ(uno_set_solver_callbacks(this->solver, nullptr, termination_callback, &state), UNO_SOLVER_SUCCESS);
-   ASSERT_EQ(uno_optimize(this->solver, this->model), UNO_OPTIMIZE_SUCCESS);
+   ASSERT_EQ(uno_set_solver_callbacks(this->solver, nullptr, termination_callback, &state), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_optimize(this->solver, this->model), UNO_STATUS_SUCCESS);
    EXPECT_EQ(this->optimization_status(), UNO_OPTIMIZATION_SUCCESS);
    EXPECT_GT(state.number_calls, 1);
 }
@@ -66,8 +66,8 @@ TEST_F(CAPICallbackTests, TerminationCallbackReturningZeroContinues) {
 // a termination callback that returns a nonzero value stops the optimization at the first call
 TEST_F(CAPICallbackTests, TerminationCallbackReturningNonzeroStops) {
    TerminationState state{1, 0};
-   ASSERT_EQ(uno_set_solver_callbacks(this->solver, nullptr, termination_callback, &state), UNO_SOLVER_SUCCESS);
-   ASSERT_EQ(uno_optimize(this->solver, this->model), UNO_OPTIMIZE_SUCCESS);
+   ASSERT_EQ(uno_set_solver_callbacks(this->solver, nullptr, termination_callback, &state), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_optimize(this->solver, this->model), UNO_STATUS_SUCCESS);
    EXPECT_EQ(this->optimization_status(), UNO_OPTIMIZATION_USER_TERMINATION);
    EXPECT_EQ(state.number_calls, 1);
 }
@@ -75,9 +75,9 @@ TEST_F(CAPICallbackTests, TerminationCallbackReturningNonzeroStops) {
 // the iterate can only be queried with valid arguments
 namespace {
    struct IterateQueries {
-      uno_int null_iterate{UNO_RESULT_SUCCESS};
-      uno_int null_value{UNO_RESULT_SUCCESS};
-      uno_int null_array{UNO_RESULT_SUCCESS};
+      uno_int null_iterate{UNO_STATUS_SUCCESS};
+      uno_int null_value{UNO_STATUS_SUCCESS};
+      uno_int null_array{UNO_STATUS_SUCCESS};
       double objective_multiplier{-1.};
       double primal_feasibility{-1.};
       double stationarity{-1.};
@@ -100,16 +100,16 @@ namespace {
 // the notify callback sees the final iterate: its residuals are those of the solution
 TEST_F(CAPICallbackTests, IterateGetters) {
    IterateQueries queries;
-   ASSERT_EQ(uno_set_solver_callbacks(this->solver, query_iterate, nullptr, &queries), UNO_SOLVER_SUCCESS);
-   ASSERT_EQ(uno_optimize(this->solver, this->model), UNO_OPTIMIZE_SUCCESS);
-   EXPECT_EQ(queries.null_iterate, UNO_RESULT_INVALID_ARGUMENT);
-   EXPECT_EQ(queries.null_value, UNO_RESULT_INVALID_ARGUMENT);
-   EXPECT_EQ(queries.null_array, UNO_RESULT_INVALID_ARGUMENT);
+   ASSERT_EQ(uno_set_solver_callbacks(this->solver, query_iterate, nullptr, &queries), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_optimize(this->solver, this->model), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(queries.null_iterate, UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(queries.null_value, UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(queries.null_array, UNO_STATUS_INVALID_ARGUMENT);
    EXPECT_EQ(queries.objective_multiplier, 1.);
    double primal_feasibility{}, stationarity{}, complementarity{};
-   ASSERT_EQ(uno_get_solution_primal_feasibility(this->solver, &primal_feasibility), UNO_RESULT_SUCCESS);
-   ASSERT_EQ(uno_get_solution_stationarity(this->solver, &stationarity), UNO_RESULT_SUCCESS);
-   ASSERT_EQ(uno_get_solution_complementarity(this->solver, &complementarity), UNO_RESULT_SUCCESS);
+   ASSERT_EQ(uno_get_solution_primal_feasibility(this->solver, &primal_feasibility), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_get_solution_stationarity(this->solver, &stationarity), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_get_solution_complementarity(this->solver, &complementarity), UNO_STATUS_SUCCESS);
    EXPECT_DOUBLE_EQ(queries.primal_feasibility, primal_feasibility);
    EXPECT_DOUBLE_EQ(queries.stationarity, stationarity);
    EXPECT_DOUBLE_EQ(queries.complementarity, complementarity);
@@ -195,8 +195,8 @@ namespace {
          }
          this->solver = new_solver();
          ASSERT_NE(this->solver, nullptr);
-         ASSERT_EQ(uno_set_solver_string_option(this->solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);
-         ASSERT_EQ(uno_set_solver_preset(this->solver, available_preset()), UNO_OPTIONS_SUCCESS);
+         ASSERT_EQ(uno_set_solver_string_option(this->solver, "logger", "SILENT"), UNO_STATUS_SUCCESS);
+         ASSERT_EQ(uno_set_solver_preset(this->solver, available_preset()), UNO_STATUS_SUCCESS);
       }
 
       void TearDown() override {
@@ -208,8 +208,8 @@ namespace {
          EvaluationState state{GetParam(), 2, return_code, 0};
          uno_model* model = create_failing_hs015_model(state);
          uno_int status{-1};
-         EXPECT_EQ(uno_optimize(this->solver, model), UNO_OPTIMIZE_SUCCESS);
-         EXPECT_EQ(uno_get_optimization_status(this->solver, &status), UNO_RESULT_SUCCESS);
+         EXPECT_EQ(uno_optimize(this->solver, model), UNO_STATUS_SUCCESS);
+         EXPECT_EQ(uno_get_optimization_status(this->solver, &status), UNO_STATUS_SUCCESS);
          EXPECT_GE(state.number_calls, 2) << "the function was not evaluated twice";
          uno_destroy_model(model);
          return status;
@@ -264,18 +264,18 @@ namespace {
    // records the iterate through the uno_iterate_get_* functions
    RecordedIterate record(const uno_iterate* iterate) {
       RecordedIterate recorded;
-      EXPECT_EQ(uno_iterate_get_number_variables(iterate, &recorded.number_variables), UNO_RESULT_SUCCESS);
-      EXPECT_EQ(uno_iterate_get_number_constraints(iterate, &recorded.number_constraints), UNO_RESULT_SUCCESS);
+      EXPECT_EQ(uno_iterate_get_number_variables(iterate, &recorded.number_variables), UNO_STATUS_SUCCESS);
+      EXPECT_EQ(uno_iterate_get_number_constraints(iterate, &recorded.number_constraints), UNO_STATUS_SUCCESS);
       const auto n = static_cast<size_t>(recorded.number_variables);
       const auto m = static_cast<size_t>(recorded.number_constraints);
       recorded.primals.resize(n);
       recorded.lower_bound_multipliers.resize(n);
       recorded.upper_bound_multipliers.resize(n);
       recorded.constraint_multipliers.resize(m);
-      EXPECT_EQ(uno_iterate_get_primals(iterate, recorded.primals.data()), UNO_RESULT_SUCCESS);
-      EXPECT_EQ(uno_iterate_get_lower_bound_multipliers(iterate, recorded.lower_bound_multipliers.data()), UNO_RESULT_SUCCESS);
-      EXPECT_EQ(uno_iterate_get_upper_bound_multipliers(iterate, recorded.upper_bound_multipliers.data()), UNO_RESULT_SUCCESS);
-      EXPECT_EQ(uno_iterate_get_constraint_multipliers(iterate, recorded.constraint_multipliers.data()), UNO_RESULT_SUCCESS);
+      EXPECT_EQ(uno_iterate_get_primals(iterate, recorded.primals.data()), UNO_STATUS_SUCCESS);
+      EXPECT_EQ(uno_iterate_get_lower_bound_multipliers(iterate, recorded.lower_bound_multipliers.data()), UNO_STATUS_SUCCESS);
+      EXPECT_EQ(uno_iterate_get_upper_bound_multipliers(iterate, recorded.upper_bound_multipliers.data()), UNO_STATUS_SUCCESS);
+      EXPECT_EQ(uno_iterate_get_constraint_multipliers(iterate, recorded.constraint_multipliers.data()), UNO_STATUS_SUCCESS);
       return recorded;
    }
 
@@ -354,10 +354,10 @@ namespace {
          }
          this->solver = new_solver();
          ASSERT_NE(this->solver, nullptr);
-         ASSERT_EQ(uno_set_solver_string_option(this->solver, "logger", "SILENT"), UNO_OPTIONS_SUCCESS);
-         ASSERT_EQ(uno_set_solver_preset(this->solver, available_preset()), UNO_OPTIONS_SUCCESS);
+         ASSERT_EQ(uno_set_solver_string_option(this->solver, "logger", "SILENT"), UNO_STATUS_SUCCESS);
+         ASSERT_EQ(uno_set_solver_preset(this->solver, available_preset()), UNO_STATUS_SUCCESS);
          ASSERT_EQ(uno_set_solver_callbacks(this->solver, recording_notify, recording_termination, &this->recorder),
-            UNO_SOLVER_SUCCESS);
+            UNO_STATUS_SUCCESS);
       }
 
       void TearDown() override {
@@ -373,7 +373,7 @@ namespace {
 TEST_P(CAPICallbackIterateTests, CallbacksReceiveUserDimensions) {
    uno_model* model = create_hs015_model();
    uno_set_lagrangian_sign_convention(model, GetParam());
-   ASSERT_EQ(uno_optimize(this->solver, model), UNO_OPTIMIZE_SUCCESS);
+   ASSERT_EQ(uno_optimize(this->solver, model), UNO_STATUS_SUCCESS);
    uno_destroy_model(model);
    expect_user_dimensions(this->recorder.notified, number_variables, number_constraints);
    expect_user_dimensions(this->recorder.termination_checks, number_variables, number_constraints);
@@ -383,10 +383,10 @@ TEST_P(CAPICallbackIterateTests, CallbacksReceiveUserDimensions) {
 TEST_P(CAPICallbackIterateTests, LastNotifiedIterateIsTheSolution) {
    uno_model* model = create_hs015_model();
    uno_set_lagrangian_sign_convention(model, GetParam());
-   ASSERT_EQ(uno_optimize(this->solver, model), UNO_OPTIMIZE_SUCCESS);
+   ASSERT_EQ(uno_optimize(this->solver, model), UNO_STATUS_SUCCESS);
    uno_destroy_model(model);
    uno_int status{-1};
-   ASSERT_EQ(uno_get_optimization_status(this->solver, &status), UNO_RESULT_SUCCESS);
+   ASSERT_EQ(uno_get_optimization_status(this->solver, &status), UNO_STATUS_SUCCESS);
    ASSERT_EQ(status, UNO_OPTIMIZATION_SUCCESS);
    ASSERT_FALSE(this->recorder.notified.empty());
    const RecordedIterate& last = this->recorder.notified.back();
@@ -394,10 +394,10 @@ TEST_P(CAPICallbackIterateTests, LastNotifiedIterateIsTheSolution) {
    ASSERT_EQ(last.number_constraints, number_constraints);
 
    std::vector<double> primals(2), lower_bound_duals(2), upper_bound_duals(2), constraint_duals(2);
-   ASSERT_EQ(uno_get_primal_solution(this->solver, primals.data()), UNO_RESULT_SUCCESS);
-   ASSERT_EQ(uno_get_lower_bound_dual_solution(this->solver, lower_bound_duals.data()), UNO_RESULT_SUCCESS);
-   ASSERT_EQ(uno_get_upper_bound_dual_solution(this->solver, upper_bound_duals.data()), UNO_RESULT_SUCCESS);
-   ASSERT_EQ(uno_get_constraint_dual_solution(this->solver, constraint_duals.data()), UNO_RESULT_SUCCESS);
+   ASSERT_EQ(uno_get_primal_solution(this->solver, primals.data()), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_get_lower_bound_dual_solution(this->solver, lower_bound_duals.data()), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_get_upper_bound_dual_solution(this->solver, upper_bound_duals.data()), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_get_constraint_dual_solution(this->solver, constraint_duals.data()), UNO_STATUS_SUCCESS);
    for (size_t index: {0, 1}) {
       EXPECT_DOUBLE_EQ(last.primals[index], primals[index]);
       EXPECT_DOUBLE_EQ(last.lower_bound_multipliers[index], lower_bound_duals[index]);
@@ -410,7 +410,7 @@ TEST_P(CAPICallbackIterateTests, LastNotifiedIterateIsTheSolution) {
 TEST_P(CAPICallbackIterateTests, CallbacksReceiveUserDimensionsDuringRestoration) {
    uno_model* model = create_infeasible_model();
    uno_set_lagrangian_sign_convention(model, GetParam());
-   ASSERT_EQ(uno_optimize(this->solver, model), UNO_OPTIMIZE_SUCCESS);
+   ASSERT_EQ(uno_optimize(this->solver, model), UNO_STATUS_SUCCESS);
    uno_destroy_model(model);
    expect_user_dimensions(this->recorder.notified, 2, 1);
    expect_user_dimensions(this->recorder.termination_checks, 2, 1);

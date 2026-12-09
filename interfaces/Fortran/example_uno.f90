@@ -97,69 +97,69 @@ program example_uno
     !---------------------------------------------------
     status = uno_create_model(problem_type, number_variables, variables_lower_bounds, variables_upper_bounds, base_indexing, &
                               model)
-    call check_status(status, UNO_MODEL_SUCCESS, "uno_create_model")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_create_model")
 
     status = uno_set_model_name(model, "hs015")
-    call check_status(status, UNO_MODEL_SUCCESS, "uno_set_model_name")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_set_model_name")
     status = uno_set_objective(model, optimization_sense, objective, gradient)
-    call check_status(status, UNO_MODEL_SUCCESS, "uno_set_objective")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_set_objective")
     status = uno_set_constraints(model, number_constraints, constraints, constraints_lower_bounds, constraints_upper_bounds, &
                                   number_jacobian_nonzeros, jacobian_row_indices, jacobian_column_indices, jacobian)
-    call check_status(status, UNO_MODEL_SUCCESS, "uno_set_constraints")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_set_constraints")
     status = uno_set_jacobian_operator(model, jacobian_operator)
-    call check_status(status, UNO_MODEL_SUCCESS, "uno_set_jacobian_operator")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_set_jacobian_operator")
     status = uno_set_jacobian_transposed_operator(model, jacobian_transposed_operator)
-    call check_status(status, UNO_MODEL_SUCCESS, "uno_set_jacobian_transposed_operator")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_set_jacobian_transposed_operator")
     ! status = uno_set_lagrangian_hessian_operator(model, lagrangian_hessian_operator)
     ! status = uno_set_lagrangian_sign_convention(model, lagrangian_sign_convention)
     status = uno_set_initial_primal_iterate(model, x0)
-    call check_status(status, UNO_MODEL_SUCCESS, "uno_set_initial_primal_iterate")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_set_initial_primal_iterate")
     status = uno_set_initial_dual_iterate(model, y0)
-    call check_status(status, UNO_MODEL_SUCCESS, "uno_set_initial_dual_iterate")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_set_initial_dual_iterate")
 
     !---------------------------------------------------
     ! Solver creation
     !---------------------------------------------------
     status = uno_create_solver(solver)
-    call check_status(status, UNO_SOLVER_SUCCESS, "uno_create_solver")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_create_solver")
     status = uno_set_solver_integer_option(solver, "max_iterations", max_iterations)
-    call check_status(status, UNO_OPTIONS_SUCCESS, "uno_set_solver_integer_option")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_set_solver_integer_option")
     status = uno_set_solver_double_option(solver, "primal_tolerance", primal_tolerance)
-    call check_status(status, UNO_OPTIONS_SUCCESS, "uno_set_solver_double_option")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_set_solver_double_option")
     status = uno_set_solver_bool_option(solver, "print_solution", print_solution)
-    call check_status(status, UNO_OPTIONS_SUCCESS, "uno_set_solver_bool_option")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_set_solver_bool_option")
     status = uno_set_solver_string_option(solver, "hessian_model", hessian_model)
-    call check_status(status, UNO_OPTIONS_SUCCESS, "uno_set_solver_string_option")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_set_solver_string_option")
     if (command_argument_count() >= 1) then
         call get_command_argument(1, preset)
     end if
     print *, 'preset = ', trim(preset)
     status = uno_set_solver_preset(solver, trim(preset))
-    call check_status(status, UNO_OPTIONS_SUCCESS, "uno_set_solver_preset")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_set_solver_preset")
 
     ! invalid options are reported with status codes and leave the options unchanged
     status = uno_set_solver_string_option(solver, "logger", "SOLENT")
-    call check_status(status, UNO_OPTIONS_INVALID_VALUE, "uno_set_solver_string_option (invalid value)")
+    call check_status(status, UNO_STATUS_INVALID_VALUE, "uno_set_solver_string_option (invalid value)")
     status = uno_set_solver_integer_option(solver, "max_iteration", max_iterations)
-    call check_status(status, UNO_OPTIONS_NOT_FOUND, "uno_set_solver_integer_option (unknown option)")
+    call check_status(status, UNO_STATUS_NOT_FOUND, "uno_set_solver_integer_option (unknown option)")
     status = uno_set_solver_double_option(solver, "max_iterations", primal_tolerance)
-    call check_status(status, UNO_OPTIONS_WRONG_TYPE, "uno_set_solver_double_option (wrong type)")
+    call check_status(status, UNO_STATUS_WRONG_TYPE, "uno_set_solver_double_option (wrong type)")
     status = uno_set_solver_preset(solver, "snopt")
-    call check_status(status, UNO_OPTIONS_INVALID_VALUE, "uno_set_solver_preset (invalid preset)")
+    call check_status(status, UNO_STATUS_INVALID_VALUE, "uno_set_solver_preset (invalid preset)")
     status = uno_load_solver_option_file(solver, "this_option_file_does_not_exist.opt")
-    call check_status(status, UNO_OPTIONS_INVALID_FILE, "uno_load_solver_option_file (missing file)")
+    call check_status(status, UNO_STATUS_INVALID_FILE, "uno_load_solver_option_file (missing file)")
 
     ! no result before the solve
     status = uno_get_optimization_status(solver, optimization_status)
-    call check_status(status, UNO_RESULT_NOT_AVAILABLE, "uno_get_optimization_status (before the solve)")
+    call check_status(status, UNO_STATUS_NOT_AVAILABLE, "uno_get_optimization_status (before the solve)")
 
     !---------------------------------------------------
     ! Run 1: solve with no Hessian. Uno defaults to L-BFGS Hessian for NLPs
     !---------------------------------------------------
     status = uno_optimize(solver, model)
-    call check_status(status, UNO_OPTIMIZE_SUCCESS, "uno_optimize")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_optimize")
     status = uno_get_solution_objective(solver, solution_objective)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_solution_objective")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_solution_objective")
     print *, 'Solution objective = ', solution_objective
 
     !---------------------------------------------------
@@ -167,26 +167,26 @@ program example_uno
     !---------------------------------------------------
     status = uno_set_lagrangian_hessian(model, number_hessian_nonzeros, hessian_triangular_part, hessian_row_indices, &
                                          hessian_column_indices, lagrangian_hessian)
-    call check_status(status, UNO_MODEL_SUCCESS, "uno_set_lagrangian_hessian")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_set_lagrangian_hessian")
     status = uno_set_lagrangian_sign_convention(model, lagrangian_sign_convention)
-    call check_status(status, UNO_MODEL_SUCCESS, "uno_set_lagrangian_sign_convention")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_set_lagrangian_sign_convention")
     ! the solver callbacks count their calls (user_data points to the counters)
     status = uno_set_solver_callbacks(solver, c_funloc(notify_hs15), c_funloc(termination_hs15), c_loc(number_callback_calls))
-    call check_status(status, UNO_SOLVER_SUCCESS, "uno_set_solver_callbacks")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_set_solver_callbacks")
     status = uno_optimize(solver, model)
-    call check_status(status, UNO_OPTIMIZE_SUCCESS, "uno_optimize")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_optimize")
     print *, 'number of acceptable iterates = ', number_callback_calls(1)
     print *, 'number of termination checks = ', number_callback_calls(2)
     if (number_callback_calls(1) <= 0) error stop 'the notify callback was not called'
     if (number_callback_calls(2) <= 0) error stop 'the termination callback was not called'
     status = uno_set_solver_callbacks(solver, c_null_funptr, c_null_funptr, c_null_ptr)
-    call check_status(status, UNO_SOLVER_SUCCESS, "uno_set_solver_callbacks (removal)")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_set_solver_callbacks (removal)")
 
     !---------------------------------------------------
     ! Get method description
     !---------------------------------------------------
     status = uno_get_method_description(solver, method_description)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_method_description")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_method_description")
     print *, 'method description = ', method_description
     ! the second run must use the exact Hessian set above (not fall back to L-BFGS)
     if (index(method_description, 'exact Hessian') == 0) then
@@ -197,98 +197,98 @@ program example_uno
     ! Get options
     !---------------------------------------------------
     status = uno_get_solver_integer_option(solver, "max_iterations", max_iterations)
-    call check_status(status, UNO_OPTIONS_SUCCESS, "uno_get_solver_integer_option")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_solver_integer_option")
     print *, 'max_iterations = ', max_iterations
     if (max_iterations /= 1000) error stop 'max_iterations was modified by a rejected option'
 
     status = uno_get_solver_double_option(solver, "dual_tolerance", dual_tolerance)
-    call check_status(status, UNO_OPTIONS_SUCCESS, "uno_get_solver_double_option")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_solver_double_option")
     print *, 'dual_tolerance = ', dual_tolerance
 
     status = uno_get_solver_bool_option(solver, "print_solution", print_solution)
-    call check_status(status, UNO_OPTIONS_SUCCESS, "uno_get_solver_bool_option")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_solver_bool_option")
     print *, 'print_solution = ', print_solution
 
     status = uno_get_solver_string_option(solver, "logger", logger)
-    call check_status(status, UNO_OPTIONS_SUCCESS, "uno_get_solver_string_option")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_solver_string_option")
     print *, 'logger = ', logger
     if (logger /= "INFO") error stop 'logger was modified by a rejected option'
 
     ! errors of the getters
     status = uno_get_solver_integer_option(solver, "max_iteration", max_iterations)
-    call check_status(status, UNO_OPTIONS_NOT_FOUND, "uno_get_solver_integer_option (unknown option)")
+    call check_status(status, UNO_STATUS_NOT_FOUND, "uno_get_solver_integer_option (unknown option)")
     status = uno_get_solver_double_option(solver, "max_iterations", dual_tolerance)
-    call check_status(status, UNO_OPTIONS_WRONG_TYPE, "uno_get_solver_double_option (wrong type)")
+    call check_status(status, UNO_STATUS_WRONG_TYPE, "uno_get_solver_double_option (wrong type)")
     status = uno_get_solver_string_option(solver, "option_file", option_file)
-    call check_status(status, UNO_OPTIONS_NOT_SET, "uno_get_solver_string_option (option without value)")
+    call check_status(status, UNO_STATUS_NOT_SET, "uno_get_solver_string_option (option without value)")
     if (allocated(option_file)) error stop 'option_file was written although it has no value'
 
     status = uno_get_option_type("linear_solver", option_type)
-    call check_status(status, UNO_OPTIONS_SUCCESS, "uno_get_option_type")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_option_type")
     print *, 'option_type for the option linear_solver = ', option_type
 
     !---------------------------------------------------
     ! Get solution
     !---------------------------------------------------
     status = uno_get_number_iterations(solver, number_iterations)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_number_iterations")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_number_iterations")
     print *, 'number_iterations = ', number_iterations
 
     status = uno_get_solve_time(solver, solve_time)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_solve_time")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_solve_time")
     print *, 'solve_time = ', solve_time
 
     status = uno_get_optimization_status(solver, optimization_status)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_optimization_status")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_optimization_status")
     print *, 'optimization_status = ', optimization_status
 
     status = uno_get_solution_status(solver, iterate_status)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_solution_status")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_solution_status")
     print *, 'iterate_status = ', iterate_status
 
     status = uno_get_solution_objective(solver, solution_objective)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_solution_objective")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_solution_objective")
     print *, 'Solution objective = ', solution_objective
 
     status = uno_get_primal_solution(solver, primal_solution)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_primal_solution")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_primal_solution")
     print *, 'Primal solution = ', primal_solution
 
     status = uno_get_constraint_dual_solution(solver, constraint_dual_solution)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_constraint_dual_solution")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_constraint_dual_solution")
     print *, 'Constraint dual solution = ', constraint_dual_solution
 
     status = uno_get_lower_bound_dual_solution(solver, lower_bound_dual_solution)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_lower_bound_dual_solution")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_lower_bound_dual_solution")
     print *, 'Lower bound dual solution = ', lower_bound_dual_solution
 
     status = uno_get_upper_bound_dual_solution(solver, upper_bound_dual_solution)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_upper_bound_dual_solution")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_upper_bound_dual_solution")
     print *, 'Upper bound dual solution = ', upper_bound_dual_solution
     
     status = uno_get_solution_constraints(solver, solution_constraints)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_solution_constraints")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_solution_constraints")
     print *, 'Solution constraints = ', solution_constraints
 
     status = uno_get_solution_primal_feasibility(solver, solution_primal_feasibility)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_solution_primal_feasibility")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_solution_primal_feasibility")
     print *, 'Primal feasibility at solution = ', solution_primal_feasibility
 
     status = uno_get_solution_stationarity(solver, solution_stationarity)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_solution_stationarity")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_solution_stationarity")
     print *, 'Stationarity at solution = ', solution_stationarity
 
     status = uno_get_solution_complementarity(solver, solution_complementarity)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_solution_complementarity")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_solution_complementarity")
 
     ! components of the solution (1-based indexing)
     status = uno_get_primal_solution_component(solver, 2, solution_objective)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_primal_solution_component")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_primal_solution_component")
     if (solution_objective /= primal_solution(2)) error stop 'Wrong primal solution component'
     status = uno_get_primal_solution_component(solver, 3, solution_objective)
-    call check_status(status, UNO_RESULT_INVALID_INDEX, "uno_get_primal_solution_component (invalid index)")
+    call check_status(status, UNO_STATUS_INVALID_INDEX, "uno_get_primal_solution_component (invalid index)")
     status = uno_get_solution_objective(solver, solution_objective)
-    call check_status(status, UNO_RESULT_SUCCESS, "uno_get_solution_objective")
+    call check_status(status, UNO_STATUS_SUCCESS, "uno_get_solution_objective")
     print *, 'Complementarity at solution = ', solution_complementarity
 
     !---------------------------------------------------
@@ -329,11 +329,11 @@ contains
         real(c_double) :: primals(2), primal_feasibility
 
         status = uno_iterate_get_number_variables(iterate, n)
-        if (status /= UNO_RESULT_SUCCESS .or. n /= 2) error stop 'uno_iterate_get_number_variables'
+        if (status /= UNO_STATUS_SUCCESS .or. n /= 2) error stop 'uno_iterate_get_number_variables'
         status = uno_iterate_get_primals(iterate, primals)
-        if (status /= UNO_RESULT_SUCCESS) error stop 'uno_iterate_get_primals'
+        if (status /= UNO_STATUS_SUCCESS) error stop 'uno_iterate_get_primals'
         status = uno_iterate_get_primal_feasibility(iterate, primal_feasibility)
-        if (status /= UNO_RESULT_SUCCESS) error stop 'uno_iterate_get_primal_feasibility'
+        if (status /= UNO_STATUS_SUCCESS) error stop 'uno_iterate_get_primal_feasibility'
         call c_f_pointer(user_data, counters, [2])
         counters(1) = counters(1) + 1
     end subroutine notify_hs15
@@ -348,7 +348,7 @@ contains
         integer(uno_int) :: m, status
 
         status = uno_iterate_get_number_constraints(iterate, m)
-        if (status /= UNO_RESULT_SUCCESS .or. m /= 2) error stop 'uno_iterate_get_number_constraints'
+        if (status /= UNO_STATUS_SUCCESS .or. m /= 2) error stop 'uno_iterate_get_number_constraints'
         call c_f_pointer(user_data, counters, [2])
         counters(2) = counters(2) + 1
         res = 0 ! continue the optimization
