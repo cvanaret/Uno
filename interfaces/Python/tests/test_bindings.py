@@ -451,6 +451,28 @@ def test_options_are_listed_with_their_python_types():
 			solver.set_option(name, defaults[option_type])
 
 
+def test_set_option_converts_the_value_based_on_the_option_type(solver):
+	# an int is a valid float
+	solver.set_option("primal_tolerance", 1)
+	assert solver.get_option("primal_tolerance") == 1. and type(solver.get_option("primal_tolerance")) is float
+	solver.set_option("primal_tolerance", np.float32(0.5))
+	assert solver.get_option("primal_tolerance") == 0.5
+	solver.set_option("max_iterations", np.int64(10))
+	assert solver.get_option("max_iterations") == 10
+	solver.set_option("print_solution", np.bool_(True))
+	assert solver.get_option("print_solution") is True
+	# a bool is not a number, a float is not an int, an int is not a bool
+	for option, value in (("max_iterations", True), ("primal_tolerance", False), ("max_iterations", 1.),
+			("print_solution", 1), ("preset", 1), ("max_iterations", "1")):
+		with pytest.raises(TypeError, match="is not of type"):
+			solver.set_option(option, value)
+	# an int outside the range of 32-bit integers
+	for value in (2**31, -2**31 - 1, 10**30):
+		with pytest.raises(ValueError, match="out of the range"):
+			solver.set_option("max_iterations", value)
+	solver.set_option("max_iterations", 2**31 - 1)
+
+
 def test_get_option_returns_the_default_preset_and_user_values(solver):
 	# every option can be read; its value has the type listed by unopy.options(), or is None if the option has no value
 	for name, option_type in unopy.options():

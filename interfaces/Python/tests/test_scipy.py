@@ -449,11 +449,10 @@ def test_int_tolerance_and_float_option(monkeypatch):
     assert options == {
         "primal_tolerance": 0.0,
         "dual_tolerance": 0.0,
-        "time_limit": 100.0,
+        "time_limit": 100,
         "max_iterations": 5,
         "print_solution": False,
     }
-    assert type(options["time_limit"]) is float
     assert type(options["max_iterations"]) is int
 
 

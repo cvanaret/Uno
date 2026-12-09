@@ -132,7 +132,7 @@ Options can be passed to the Uno solver:
 uno_solver.set_option("print_solution", True)
 ```
 
-`unopy.options()` lists the Uno options as `(name, type)` pairs, sorted by name. The type is the Python type of the values that `set_option` accepts for this option: `int`, `float`, `bool` or `str`:
+`unopy.options()` lists the Uno options as `(name, type)` pairs, sorted by name. The type is the Python type of the values that `set_option` accepts for this option: `int`, `float`, `bool` or `str` (numpy scalars are accepted, and an `int` is accepted for a `float` option, but a `bool` is never accepted for a numerical option):
 ```python
 for option_name, option_type in unopy.options():
     print(option_name, option_type.__name__)
