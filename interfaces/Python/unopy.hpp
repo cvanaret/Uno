@@ -57,10 +57,16 @@ namespace uno {
    template <typename T>
    ndarray<T> output_array(const T* data, size_t size) { return copy_to_array(data, size, true); }
 
+   // size is the size of the buffer (and of the array when it was created). A callback that resized the array in place
+   // (e.g. with ndarray.resize) is a bug: the copy would read or write out of bounds
    template <typename T>
-   void copy_output(const ndarray<T>& array, T* data) {
-      if (0 < array.size()) {
-         std::memcpy(data, array.data(), static_cast<size_t>(array.size()) * sizeof(T));
+   void copy_output(const ndarray<T>& array, T* data, size_t size) {
+      if (static_cast<size_t>(array.size()) != size) {
+         throw std::length_error("A callback resized its output array from " + std::to_string(size) + " to " +
+            std::to_string(array.size()) + " elements");
+      }
+      if (0 < size) {
+         std::memcpy(data, array.data(), size * sizeof(T));
       }
    }
 

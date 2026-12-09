@@ -74,7 +74,7 @@ namespace uno {
          // evaluate constraints
          try {
             (*this->user_model.constraint_functions)(x_py, constraints_py);
-            copy_output(constraints_py, constraints.data());
+            copy_output(constraints_py, constraints.data(), this->number_constraints);
             ++this->number_model_evaluations.constraints;
          }
          catch (...) {
@@ -91,7 +91,7 @@ namespace uno {
          // evaluate objective gradient
          try {
             (*this->user_model.objective_gradient)(x_py, gradient_py);
-            copy_output(gradient_py, gradient.data());
+            copy_output(gradient_py, gradient.data(), this->number_variables);
             view(gradient, 0, this->number_variables).scale(this->optimization_sense);
             ++this->number_model_evaluations.objective_gradient;
          }
@@ -133,7 +133,7 @@ namespace uno {
          // evaluate Jacobian
          try {
             (*this->user_model.jacobian)(x_py, jacobian_py);
-            copy_output(jacobian_py, jacobian_values);
+            copy_output(jacobian_py, jacobian_values, this->number_jacobian_nonzeros());
             ++this->number_model_evaluations.jacobian;
          }
          catch (...) {
@@ -153,7 +153,7 @@ namespace uno {
          // evaluate Lagrangian Hessian
          try {
             (*this->user_model.lagrangian_hessian)(x_py, objective_multiplier, multipliers_py, hessian_py);
-            copy_output(hessian_py, hessian_values.data());
+            copy_output(hessian_py, hessian_values.data(), this->number_hessian_nonzeros());
             ++this->number_model_evaluations.hessian;
          }
          catch (...) {
@@ -174,7 +174,7 @@ namespace uno {
          // evaluate Jacobian-vector product
          try {
             (*this->user_model.jacobian_operator)(x_py, true, vector_py, result_py);
-            copy_output(result_py, result);
+            copy_output(result_py, result, this->number_constraints);
          }
          catch (...) {
             this->handle_callback_exception<JacobianEvaluationError>();
@@ -194,7 +194,7 @@ namespace uno {
          // evaluate Jacobian^T-vector product
          try {
             (*this->user_model.jacobian_transposed_operator)(x_py, true, vector_py, result_py);
-            copy_output(result_py, result);
+            copy_output(result_py, result, this->number_variables);
          }
          catch (...) {
             this->handle_callback_exception<JacobianEvaluationError>();
@@ -217,7 +217,7 @@ namespace uno {
          // evaluate Hessian-vector product
          try {
             (*this->user_model.lagrangian_hessian_operator)(x_py, true, objective_multiplier, multipliers_py, vector_py, result_py);
-            copy_output(result_py, result.data());
+            copy_output(result_py, result.data(), this->number_variables);
          }
          catch (...) {
             this->handle_callback_exception<HessianEvaluationError>();

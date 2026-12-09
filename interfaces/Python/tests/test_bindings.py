@@ -480,6 +480,32 @@ def test_set_option_converts_the_value_based_on_the_option_type(solver):
 	solver.set_option("max_iterations", 2**31 - 1)
 
 
+def test_set_option_accepts_numpy_scalars_only(solver):
+	"""numpy scalars and 0-d arrays are converted based on their dtype: a float array is never truncated to an int"""
+	solver.set_option("max_iterations", np.array(7))
+	assert solver.get_option("max_iterations") == 7
+	solver.set_option("primal_tolerance", np.array(0.25))
+	assert solver.get_option("primal_tolerance") == 0.25
+	for option, value in (("max_iterations", np.array(2.7)), ("max_iterations", np.float64(3.)),
+			("max_iterations", np.array([3])), ("primal_tolerance", np.array([0.5])), ("print_solution", np.array([True]))):
+		with pytest.raises(TypeError, match="is not of type"):
+			solver.set_option(option, value)
+	assert solver.get_option("max_iterations") == 7
+
+
+def test_callback_cannot_resize_its_output_array(ipopt):
+	"""An output array resized in place by a callback is a bug (the copy into Uno's buffer would overflow): it is raised
+	by optimize"""
+	model = hs015()
+
+	def gradient(x, values):
+		values.resize(10, refcheck=False)
+
+	model.set_objective(unopy.MINIMIZE, lambda x: 100.*(x[1] - x[0]**2)**2 + (1. - x[0])**2, gradient)
+	with pytest.raises(ValueError, match="resized its output array"):
+		ipopt.optimize(model)
+
+
 def test_get_option_returns_the_default_preset_and_user_values(solver):
 	# every option can be read; its value has the type listed by unopy.options(), or is None if the option has no value
 	for name, option_type in unopy.options():

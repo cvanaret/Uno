@@ -3,6 +3,7 @@
 
 #include <pybind11/pybind11.h>
 #include <pybind11/functional.h>
+#include <pybind11/numpy.h>
 #include <pybind11/stl.h>
 #include <limits>
 #include <memory>
@@ -17,6 +18,18 @@
 namespace py = pybind11;
 
 namespace uno {
+   namespace {
+      // kind of the dtype of a numpy scalar or 0-d array ('b' bool, 'i' signed integer, 'u' unsigned integer, 'f' float,
+      // ...), or '\0' for any other object (including an array with at least one dimension)
+      char numpy_kind(const py::object& value) {
+         if (!py::hasattr(value, "dtype") || (py::isinstance<py::array>(value) && value.cast<py::array>().ndim() != 0)) {
+            return '\0';
+         }
+         const std::string kind = py::str(value.attr("dtype").attr("kind")).cast<std::string>();
+         return kind.empty() ? '\0' : kind[0];
+      }
+   } // namespace
+
    void define_UnoSolver(py::module& module) {
       py::class_<UnoSolverWrapper>(module, "UnoSolver")
       // constructor
@@ -30,10 +43,11 @@ namespace uno {
          if (type == Options::option_types.end()) {
             throw py::key_error(abbreviate(option_name) + " does not exist");
          }
-         const bool is_bool = py::isinstance<py::bool_>(option_value) || (py::hasattr(option_value, "dtype") &&
-            py::str(option_value.attr("dtype").attr("kind")).cast<std::string>() == "b");
-         // integers (Python or numpy), not floats
-         const bool is_integer = !is_bool && PyIndex_Check(option_value.ptr());
+         const char kind = numpy_kind(option_value);
+         const bool is_bool = py::isinstance<py::bool_>(option_value) || kind == 'b';
+         // integers (Python or numpy), not floats. PyIndex_Check is not used: it is true for any numpy array, whose
+         // conversion to int would truncate a float
+         const bool is_integer = !is_bool && (PyLong_Check(option_value.ptr()) || kind == 'i' || kind == 'u');
          switch (type->second) {
             case OptionType::BOOL:
                if (!is_bool) {
@@ -55,8 +69,7 @@ namespace uno {
                break;
             }
             case OptionType::DOUBLE:
-               if (!is_integer && !PyFloat_Check(option_value.ptr()) && !(py::hasattr(option_value, "dtype") &&
-                     py::str(option_value.attr("dtype").attr("kind")).cast<std::string>() == "f")) {
+               if (!is_integer && !PyFloat_Check(option_value.ptr()) && kind != 'f') {
                   throw py::type_error(option_name + " is not of type float");
                }
                solver.user_options.set_double(option_name, py::float_(option_value).cast<double>());
