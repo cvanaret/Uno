@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <filesystem>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -281,6 +282,33 @@ TEST_F(HSLRuntimeLoading, SecondExplicitLibraryIsAnError) {
 // user is in the same process
 TEST_F(HSLRuntimeLoading, LibhslSymbolIsNotExported) {
    EXPECT_EQ(dlsym(RTLD_DEFAULT, "LIBHSL_isfunctional"), nullptr);
+}
+#endif
+
+#ifdef _WIN32
+// a library given by its bare name is not loaded from the current directory (DLL planting), but it is loaded from a
+// directory of PATH
+TEST_F(HSLRuntimeLoading, BareNameIsNotLoadedFromTheCurrentDirectory) {
+   const std::filesystem::path stub_path{stub_library};
+   const std::filesystem::path directory = std::filesystem::temp_directory_path() / "uno_dll_planting_test";
+   std::filesystem::create_directories(directory);
+   const std::string bare_name = "uno_planted_hsl.dll";
+   std::filesystem::copy_file(stub_path, directory / bare_name, std::filesystem::copy_options::overwrite_existing);
+   const std::filesystem::path previous_directory = std::filesystem::current_path();
+   std::filesystem::current_path(directory);
+   EXPECT_FALSE(load_hsl_library());
+   {
+      const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", bare_name);
+      EXPECT_FALSE(load_hsl_library());
+   }
+   std::filesystem::current_path(previous_directory);
+   // from a directory of PATH
+   {
+      const char* path = std::getenv("PATH");
+      const ScopedEnvironmentVariable path_variable("PATH", directory.string() + ";" + (path != nullptr ? path : ""));
+      const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", bare_name);
+      EXPECT_TRUE(load_hsl_library());
+   }
 }
 #endif
 

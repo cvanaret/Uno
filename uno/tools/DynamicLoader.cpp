@@ -4,14 +4,86 @@
 #include "DynamicLoader.hpp"
 #include <cstring>
 #include <cctype>
+#include <cstdlib>
+#include <vector>
 #ifndef _WIN32
 #include <dlfcn.h>
 #endif
 
 namespace uno {
 #ifdef _WIN32
+   namespace {
+      bool is_file(const std::string& path) {
+         const DWORD attributes = GetFileAttributesA(path.c_str());
+         return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
+      }
+
+      // directory of the executable
+      std::string application_directory() {
+         char path[MAX_PATH];
+         const DWORD length = GetModuleFileNameA(nullptr, path, MAX_PATH);
+         if (length == 0 || length == MAX_PATH) {
+            return {};
+         }
+         std::string directory(path, length);
+         const size_t separator = directory.find_last_of("\\/");
+         return (separator == std::string::npos) ? std::string{} : directory.substr(0, separator);
+      }
+
+      // a library given by its bare name is searched in the directory of the executable, then in the directories of
+      // PATH, but never in the current directory (where LoadLibraryA would also look): a DLL planted in the current
+      // directory must not be loaded. Returns the absolute path of the library, or an empty string
+      std::string find_library(const std::string& name) {
+         std::vector<std::string> directories{application_directory()};
+         if (const char* path = std::getenv("PATH"); path != nullptr) {
+            std::string remaining_path{path};
+            size_t start = 0;
+            while (start <= remaining_path.size()) {
+               const size_t end = remaining_path.find(';', start);
+               std::string directory = remaining_path.substr(start, (end == std::string::npos) ? std::string::npos : end - start);
+               // an empty or relative entry (e.g. ".") would be the current directory
+               if (!directory.empty() && (directory.size() >= 2 && (directory[1] == ':' || (directory[0] == '\\' &&
+                     directory[1] == '\\')))) {
+                  directories.push_back(std::move(directory));
+               }
+               if (end == std::string::npos) {
+                  break;
+               }
+               start = end + 1;
+            }
+         }
+         for (const std::string& directory: directories) {
+            if (!directory.empty()) {
+               const std::string candidate = directory + "\\" + name;
+               if (is_file(candidate)) {
+                  return candidate;
+               }
+            }
+         }
+         return {};
+      }
+   } // namespace
+
    LibraryHandle open_library(const char* name) {
-      return LoadLibraryA(name);
+      const std::string library_name{name};
+      std::string path;
+      if (library_name.find_first_of("\\/") == std::string::npos) {
+         path = find_library(library_name);
+         if (path.empty()) {
+            return nullptr;
+         }
+      }
+      else {
+         // a (relative or absolute) path: made absolute, so that its dependencies are searched in its directory first
+         char full_path[MAX_PATH];
+         const DWORD length = GetFullPathNameA(name, MAX_PATH, full_path, nullptr);
+         if (length == 0 || length >= MAX_PATH) {
+            return nullptr;
+         }
+         path.assign(full_path, length);
+      }
+      // the dependencies of the library (e.g. libgfortran) are searched in the directory of the library first
+      return LoadLibraryExA(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
    }
 
    void close_library(LibraryHandle handle) {
