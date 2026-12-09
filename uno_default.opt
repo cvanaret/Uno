@@ -257,8 +257,8 @@ funnel_ubd 1.0
 # Multiple of the initial infeasibility for the initial upper bound on the infeasibility (double)
 funnel_fact 1.5
 
-# Rule for the funnel update (1, 2, or 3) (integer)
-funnel_update_strategy 1
+# Rule for the funnel update: standard, relaxed or margin (string)
+funnel_update_strategy standard
 
 # Whether the trial iterate should improve upon the current iterate (bool)
 funnel_require_acceptance_wrt_current_iterate false

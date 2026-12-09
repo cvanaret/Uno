@@ -122,7 +122,7 @@ namespace uno {
       options.set_double("funnel_gamma", 0.001);
       options.set_double("funnel_ubd", 1.0);
       options.set_double("funnel_fact", 1.5);
-      options.set_integer("funnel_update_strategy", 1);
+      options.set_string("funnel_update_strategy", "standard");
       options.set_bool("funnel_require_acceptance_wrt_current_iterate", false);
 
       /** line search options */

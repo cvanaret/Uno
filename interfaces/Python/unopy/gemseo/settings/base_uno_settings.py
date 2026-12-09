@@ -92,7 +92,7 @@ class BaseUnoSettings(BaseOptimizerSettings, BaseGradientBasedAlgorithmSettings)
     funnel_gamma: float | None = None
     funnel_ubd: float | None = None
     funnel_fact: float | None = None
-    funnel_update_strategy: int | None = None
+    funnel_update_strategy: str | None = None
     funnel_require_acceptance_wrt_current_iterate: bool | None = None
     LS_backtracking_ratio: float | None = None
     LS_scale_duals_with_step_length: bool | None = None

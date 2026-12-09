@@ -226,8 +226,8 @@
   },
   {
     "name": "funnel_update_strategy",
-    "type": "INTEGER",
-    "default": "1"
+    "type": "STRING",
+    "default": "\"standard\""
   },
   {
     "name": "globalization_mechanism",

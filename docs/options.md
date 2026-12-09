@@ -156,7 +156,7 @@ For each dumped iteration, two files are written to `dump_kkt_path`:
 | `funnel_gamma`                                  | double  | 0.001   | Slope in the objective sufficient reduction condition                                  |
 | `funnel_ubd`                                    | double  | 1.0     | Minimum value for the initial upper bound on the infeasibility                         |
 | `funnel_fact`                                   | double  | 1.5     | Multiple of the initial infeasibility for the initial upper bound on the infeasibility |
-| `funnel_update_strategy`                        | integer | 1       | Rule for the funnel update (1, 2, or 3)                                                |
+| `funnel_update_strategy`                        | string  | standard | Rule for the funnel update: `standard`, `relaxed` (preset funnelsqp) or `margin`      |
 | `funnel_require_acceptance_wrt_current_iterate` | bool    | `false` | Whether the trial iterate should improve upon the current iterate                      |
 
 ## Line search options

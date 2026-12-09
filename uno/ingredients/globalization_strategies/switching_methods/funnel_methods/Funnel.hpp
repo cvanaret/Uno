@@ -4,12 +4,20 @@
 #ifndef UNO_FUNNEL_H
 #define UNO_FUNNEL_H
 
-#include "../interfaces/C/uno_int.h"
+#include <string>
 #include "tools/Infinity.hpp"
 
 namespace uno {
    // forward reference
    class Options;
+
+   // rule for the update of the funnel width after an h-type iteration (option funnel_update_strategy), with the margin
+   // beta (funnel_beta) and the coefficient kappa (funnel_kappa):
+   // - STANDARD ("standard"): if trial <= current infeasibility, width = max(beta * width, (1 - kappa) * current +
+   //   kappa * trial), otherwise width = beta * width
+   // - RELAXED ("relaxed"): width = (1 - kappa) * width + kappa * trial
+   // - MARGIN ("margin"): width = beta * width
+   enum class FunnelUpdateStrategy {STANDARD, RELAXED, MARGIN};
 
    class Funnel {
    public:
@@ -28,9 +36,10 @@ namespace uno {
    protected:
       double width{Inf};
       const double margin;
-      const uno_int update_strategy;
+      const FunnelUpdateStrategy update_strategy;
       const double kappa;
 
+      [[nodiscard]] static FunnelUpdateStrategy parse_update_strategy(const std::string& update_strategy);
       [[nodiscard]] static double convex_combination(double a, double b, double coefficient);
    };
 } // namespace

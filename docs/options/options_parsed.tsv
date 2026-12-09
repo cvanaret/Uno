@@ -44,7 +44,7 @@ funnel_gamma	DOUBLE	0.001
 funnel_kappa	DOUBLE	0.5
 funnel_require_acceptance_wrt_current_iterate	BOOL	false
 funnel_ubd	DOUBLE	1.0
-funnel_update_strategy	INTEGER	1
+funnel_update_strategy	STRING	"standard"
 globalization_mechanism	STRING	<unset>
 globalization_strategy	STRING	<unset>
 hessian_model	STRING	"exact"

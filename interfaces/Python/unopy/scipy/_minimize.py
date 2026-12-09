@@ -417,7 +417,7 @@ def minimize(
         "funnel_gamma" : float
         "funnel_ubd" : float
         "funnel_fact" : float
-        "funnel_update_strategy" : int
+        "funnel_update_strategy" : str
         "funnel_require_acceptance_wrt_current_iterate" : bool
         "LS_backtracking_ratio" : float
         "LS_scale_duals_with_step_length" : bool
