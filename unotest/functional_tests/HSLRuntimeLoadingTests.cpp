@@ -23,8 +23,6 @@
 #include "ingredients/subproblem_solvers/SymmetricIndefiniteLinearSolverFactory.hpp"
 #include "options/Options.hpp"
 
-extern "C" bool LIBHSL_isfunctional();
-
 using namespace uno;
 
 namespace {
@@ -125,7 +123,7 @@ protected:
 TEST_F(HSLRuntimeLoading, MissingLibraryIsReportedCleanly) {
    const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
    EXPECT_FALSE(load_hsl_library());
-   EXPECT_FALSE(LIBHSL_isfunctional());
+   EXPECT_FALSE(hsl_library_is_functional());
    EXPECT_FALSE(ma27_symbols_available());
    EXPECT_FALSE(ma57_symbols_available());
    EXPECT_FALSE(ma86_symbols_available());
@@ -153,6 +151,7 @@ TEST_F(HSLRuntimeLoading, PartialLibraryOnlyProvidesItsSolvers) {
    EXPECT_TRUE(ma27_symbols_available());
    EXPECT_FALSE(ma57_symbols_available());
    EXPECT_FALSE(ma86_symbols_available());
+   EXPECT_TRUE(hsl_library_is_functional());
 
    // only MA27 is advertised...
    EXPECT_TRUE(is_available("MA27"));
@@ -208,6 +207,14 @@ TEST_F(HSLRuntimeLoading, FirstSuccessfulLoadWins) {
    EXPECT_TRUE(load_hsl_library(missing_library));
    EXPECT_TRUE(ma27_symbols_available());
 }
+
+#ifndef _WIN32
+// libuno does not export LIBHSL_isfunctional, the symbol of the real libhsl: it would clash with it when another HSL
+// user is in the same process
+TEST_F(HSLRuntimeLoading, LibhslSymbolIsNotExported) {
+   EXPECT_EQ(dlsym(RTLD_DEFAULT, "LIBHSL_isfunctional"), nullptr);
+}
+#endif
 
 TEST_F(HSLRuntimeLoading, LibraryCanBeReloaded) {
    const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);

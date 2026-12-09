@@ -125,9 +125,10 @@ namespace uno {
       return hsl_ma86_default_control && hsl_ma86_analyse && hsl_ma86_factor && hsl_ma86_solve && hsl_ma86_finalise &&
          hsl_mc68_default_control && hsl_mc68_order;
    }
-} // namespace
 
-// Mirrors the symbol exported by libhsl. Used in SymmetricIndefiniteLinearSolverFactory to gate MA27/MA57.
-extern "C" bool LIBHSL_isfunctional() {
-   return uno::ma57_symbols_available() || uno::ma27_symbols_available();
-}
+   // counterpart of LIBHSL_isfunctional of libhsl. It is not exported under that name: the symbol would clash with
+   // that of the real libhsl when another HSL user (e.g. Ipopt) is in the same process
+   bool hsl_library_is_functional() {
+      return ma57_symbols_available() || ma27_symbols_available();
+   }
+} // namespace

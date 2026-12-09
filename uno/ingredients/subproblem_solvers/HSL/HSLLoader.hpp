@@ -89,6 +89,8 @@ namespace uno {
    bool ma57_symbols_available();
    bool ma27_symbols_available();
    bool ma86_symbols_available();
+   // whether MA57 or MA27 is available
+   bool hsl_library_is_functional();
 } // namespace
 
 #endif // UNO_HSLLOADER_H

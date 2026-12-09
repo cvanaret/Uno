@@ -21,7 +21,8 @@
 #include "ingredients/subproblem_solvers/MA86/MA86Solver.hpp"
 #endif
 
-#ifdef HAS_HSL
+// LIBHSL_isfunctional is exported by the linked libhsl (not with runtime loading)
+#if defined(HAS_HSL) && !defined(HSL_RUNTIME_LOADING)
 namespace uno {
    extern "C" {
       bool LIBHSL_isfunctional();
@@ -79,7 +80,7 @@ namespace uno {
    std::unique_ptr<DirectSymmetricIndefiniteLinearSolver<double>> create_solver(const Options& options) {
       const auto& linear_solver = options.get_string("linear_solver");
 #ifdef HSL_RUNTIME_LOADING
-      // honor the requested HSL library name before LIBHSL_isfunctional() triggers the (cached) load
+      // honor the requested HSL library name before the *_symbols_available() functions trigger the (cached) load
       load_hsl_library(options.get_string_optional("libhsl_path").value_or(""));
 #endif
 #if defined(HAS_HSL) || defined(HAS_MA57)
