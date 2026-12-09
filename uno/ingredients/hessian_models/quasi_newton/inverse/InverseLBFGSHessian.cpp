@@ -22,7 +22,9 @@ namespace uno {
          QuasiNewtonHessian("inverse L-BFGS", model, 1., options),
          R(this->memory_size, this->memory_size),
          STv(this->memory_size),
-         YTv(this->memory_size) {
+         YTv(this->memory_size),
+         a_buffer(this->memory_size), b_buffer(this->memory_size), p1_buffer(this->memory_size), p2_buffer(this->memory_size),
+         c_buffer(model.number_variables), d_buffer(this->memory_size), e_buffer(this->memory_size) {
    }
 
    bool InverseLBFGSHessian::has_hessian_matrix() const {
@@ -107,21 +109,25 @@ namespace uno {
          DEBUG2 << "Sᵀv = " << SkTv << '\n';
          DEBUG2 << "Yᵀv = " << YkTv << '\n';
 
+         // preallocated temporaries (no allocation per product)
+         const size_t k = this->number_entries_in_memory;
+         auto a = view(this->a_buffer, 0, k);
+         auto b = view(this->b_buffer, 0, k);
+         auto p1 = view(this->p1_buffer, 0, k);
+         auto p2 = view(this->p2_buffer, 0, k);
+         auto c = view(this->c_buffer, 0, this->model.number_variables);
+         auto d = view(this->d_buffer, 0, k);
+         auto e = view(this->e_buffer, 0, k);
+
          // compute R⁻ᵀ(Yᵀv)
-         Vector<double> a(this->number_entries_in_memory);
          a = transpose(inverse(upper_triangular(Rk))) * YkTv;
          DEBUG2 << "R⁻ᵀ(Yᵀv) = " << a << "\n";
          // compute R⁻¹(Sᵀv)
-         Vector<double> b(this->number_entries_in_memory);
          b = inverse(upper_triangular(Rk)) * SkTv;
          DEBUG2 << "R⁻¹(Sᵀv) = " << b << "\n";
-         Vector<double> p1(this->number_entries_in_memory);
-         Vector<double> p2(this->number_entries_in_memory);
          p1 = -this->delta * a;
          p2 = -b;
-         Vector<double> c(this->model.number_variables);
          c = Yk * b;
-         Vector<double> d(this->number_entries_in_memory);
          d = transpose(Yk) * c;
          d.scale(this->delta);
          // scale b with diag(R)
@@ -129,7 +135,6 @@ namespace uno {
             b[index] *= this->R.entry(index, index);
          }
          d += b;
-         Vector<double> e(this->number_entries_in_memory);
          e = transpose(inverse(upper_triangular(Rk))) * d;
          p1 += e;
          // Hv = δv + S p1 + δ Y p2
