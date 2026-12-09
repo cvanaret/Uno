@@ -142,6 +142,12 @@ jobs:
         working-directory: build
         run: UNO_HSL_LIBRARY=${LIBHSL_PATH} ctest --output-on-failure --no-tests=error -C ${BUILD_TYPE} -R '^MA(27|57|86)(/|Solver\.)'
 
+      # the loader and libhsl_path tests, end-to-end with the real libhsl (UNO_TEST_LIBHSL): libhsl_path is honored even
+      # when another library was probed when the solver was created, and is never silently replaced by another library
+      - name: Run the libhsl_path tests with the real libhsl
+        working-directory: build
+        run: UNO_TEST_LIBHSL=${LIBHSL_PATH} ctest --output-on-failure --no-tests=error -C ${BUILD_TYPE} -R '^HSL(LibraryPath|RuntimeLoading)\.'
+
       - name: Run all unit tests
         working-directory: build
         run: UNO_HSL_LIBRARY=${LIBHSL_PATH} ctest --output-on-failure -C ${BUILD_TYPE}

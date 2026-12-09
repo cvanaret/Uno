@@ -2,6 +2,8 @@
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
 #include "HSLLoader.hpp"
+#include <mutex>
+#include <stdexcept>
 #include "tools/DynamicLoader.hpp"
 #include "tools/Logger.hpp"
 
@@ -37,59 +39,84 @@ namespace uno {
    namespace {
       LibraryHandle hsl_handle = nullptr;
       std::string hsl_loaded_name{}; // the library name that was actually dlopen'd (for the mismatch warning)
+      bool hsl_loaded_explicitly{false}; // loaded with an explicit library name (libhsl_path), not by a probe
+      std::mutex hsl_mutex; // the loader is shared by all the solvers (possibly on several threads)
+
+      void resolve_symbols() {
+         resolve(hsl_handle, hsl_libhsl_version, "LIBHSL_version");
+         resolve(hsl_handle, hsl_ma57id, "ma57id");
+         resolve(hsl_handle, hsl_ma57ad, "ma57ad");
+         resolve(hsl_handle, hsl_ma57bd, "ma57bd");
+         resolve(hsl_handle, hsl_ma57cd, "ma57cd");
+         resolve(hsl_handle, hsl_ma57dd, "ma57dd");
+         resolve(hsl_handle, hsl_ma57ed, "ma57ed");
+         resolve(hsl_handle, hsl_ma27id, "ma27id");
+         resolve(hsl_handle, hsl_ma27ad, "ma27ad");
+         resolve(hsl_handle, hsl_ma27bd, "ma27bd");
+         resolve(hsl_handle, hsl_ma27cd, "ma27cd");
+         resolve(hsl_handle, hsl_ma86_default_control, "ma86_default_control_d");
+         resolve(hsl_handle, hsl_ma86_analyse, "ma86_analyse_d");
+         resolve(hsl_handle, hsl_ma86_factor, "ma86_factor_d");
+         resolve(hsl_handle, hsl_ma86_solve, "ma86_solve_d");
+         resolve(hsl_handle, hsl_ma86_finalise, "ma86_finalise_d");
+         resolve(hsl_handle, hsl_mc68_default_control, "mc68_default_control_i");
+         resolve(hsl_handle, hsl_mc68_order, "mc68_order_i");
+      }
    } // anonymous namespace
 
    bool load_hsl_library(const std::string& user_library_name) {
+      const std::lock_guard<std::mutex> lock(hsl_mutex);
       // resolve the effective library name (explicit request > UNO_HSL_LIBRARY env > platform default),
       // done unconditionally so we can compare it against an already-loaded library below.
       const std::string name = resolve_library_name(user_library_name, "UNO_HSL_LIBRARY", UNO_HSL_DEFAULT_LIBRARY);
+      const bool explicit_request = !user_library_name.empty();
 
       // cache success only: a failed probe (e.g. the early available_solvers() check with no name) must not block a
       // later load with an explicit libhsl_path.
       if (hsl_handle != nullptr) {
-         // the first successful load wins; warn if an explicit, different library was requested too late
-         if (!user_library_name.empty() && name != hsl_loaded_name) {
-            WARNING << "Uno: the HSL library '" << hsl_loaded_name << "' is already loaded; ignoring the request for '"
-               << name << "' (the first load wins)\n";
+         if (!explicit_request || name == hsl_loaded_name) {
+            hsl_loaded_explicitly = hsl_loaded_explicitly || explicit_request;
+            return true;
          }
-         return true;
+         // an explicit request for another library is never silently ignored. Another explicit library cannot be
+         // replaced (HSL solvers may use it)
+         if (hsl_loaded_explicitly) {
+            throw std::invalid_argument("The HSL library '" + name + "' (libhsl_path) was requested, but the HSL library '" +
+               hsl_loaded_name + "' was already loaded with libhsl_path: only one HSL library can be used in a process");
+         }
+         // the loaded library was only probed (e.g. the default library, loaded when the default options were set):
+         // switch to the requested one. The probed library stays mapped (RTLD_NODELETE)
       }
 
-      hsl_handle = open_library(name.c_str());
-      if (hsl_handle == nullptr) {
+      LibraryHandle handle = open_library(name.c_str());
+      if (handle == nullptr) {
+         // an explicit library is never silently replaced by another one (e.g. the default library)
+         if (explicit_request) {
+            throw std::invalid_argument("The HSL library '" + name + "' (libhsl_path) could not be loaded");
+         }
          DEBUG << "Uno: could not load the HSL library '" << name << "' at runtime\n";
          return false;
       }
+      if (hsl_handle != nullptr) {
+         DEBUG << "Uno: switching from the HSL library '" << hsl_loaded_name << "' to '" << name << "' (libhsl_path)\n";
+         close_library(hsl_handle);
+      }
+      hsl_handle = handle;
       hsl_loaded_name = name;
+      hsl_loaded_explicitly = explicit_request;
       DEBUG << "Uno: loaded the HSL library '" << name << "' at runtime\n";
-
-      resolve(hsl_handle, hsl_libhsl_version, "LIBHSL_version");
-      resolve(hsl_handle, hsl_ma57id, "ma57id");
-      resolve(hsl_handle, hsl_ma57ad, "ma57ad");
-      resolve(hsl_handle, hsl_ma57bd, "ma57bd");
-      resolve(hsl_handle, hsl_ma57cd, "ma57cd");
-      resolve(hsl_handle, hsl_ma57dd, "ma57dd");
-      resolve(hsl_handle, hsl_ma57ed, "ma57ed");
-      resolve(hsl_handle, hsl_ma27id, "ma27id");
-      resolve(hsl_handle, hsl_ma27ad, "ma27ad");
-      resolve(hsl_handle, hsl_ma27bd, "ma27bd");
-      resolve(hsl_handle, hsl_ma27cd, "ma27cd");
-      resolve(hsl_handle, hsl_ma86_default_control, "ma86_default_control_d");
-      resolve(hsl_handle, hsl_ma86_analyse, "ma86_analyse_d");
-      resolve(hsl_handle, hsl_ma86_factor, "ma86_factor_d");
-      resolve(hsl_handle, hsl_ma86_solve, "ma86_solve_d");
-      resolve(hsl_handle, hsl_ma86_finalise, "ma86_finalise_d");
-      resolve(hsl_handle, hsl_mc68_default_control, "mc68_default_control_i");
-      resolve(hsl_handle, hsl_mc68_order, "mc68_order_i");
+      resolve_symbols();
       return true;
    }
 
    void unload_hsl_library() {
+      const std::lock_guard<std::mutex> lock(hsl_mutex);
       if (hsl_handle != nullptr) {
          close_library(hsl_handle);
       }
       hsl_handle = nullptr;
       hsl_loaded_name.clear();
+      hsl_loaded_explicitly = false;
       hsl_libhsl_version = nullptr;
       hsl_ma57id = nullptr;
       hsl_ma57ad = nullptr;
