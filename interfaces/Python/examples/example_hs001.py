@@ -21,7 +21,7 @@ def lagrangian_hessian(x, objective_multiplier, multipliers, hessian_values):
 
 if __name__ == '__main__':
 	# model creation: 2 variables, x[1] >= -1.5, no general constraints
-	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2, unopy.ZERO_BASED_INDEXING)
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
 	model.set_name("hs001")
 	model.set_variables_lower_bounds([-Inf, -1.5])
 	model.set_variables_upper_bounds([Inf, Inf])

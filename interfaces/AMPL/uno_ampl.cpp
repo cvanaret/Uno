@@ -1,6 +1,7 @@
 // Copyright (c) 2018-2024 Charlie Vanaret
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
+#include <memory>
 #include <string>
 #include "AMPLModel.hpp"
 #include "optimization/Result.hpp"
@@ -57,7 +58,16 @@ int main(int argc, char* argv[]) {
       // the -AMPL flag indicates that the solution should be written to the AMPL solution file
       const bool write_solution_to_file = (argc > 2 && std::string(argv[2]) == "-AMPL");
       const size_t offset = write_solution_to_file ? 3 : 2;
+      // the model is read first: with -AMPL, a *.sol file is written even if the options are invalid
+      std::unique_ptr<AMPLModel> model{};
       try {
+         // create the model
+         const char* model_name = argv[1];
+         Timer model_read_timer;
+         model_read_timer.start();
+         model = std::make_unique<AMPLModel>(model_name);
+         model_read_timer.stop();
+
          // get the command line arguments (options start at index offset)
          const auto command_line_options = Options::get_command_line_options(argc, argv, offset);
 
@@ -82,22 +92,24 @@ int main(int argc, char* argv[]) {
 
          user_options.print("User options");
 
-         // create the model
-         const char* model_name = argv[1];
-         Timer model_read_timer;
-         model_read_timer.start();
-         const AMPLModel model(model_name);
-         model_read_timer.stop();
-
          const std::string preset = user_options.get_string_optional("preset").value_or(options.get_string("preset"));
-         Presets::set(model, options, preset);
+         Presets::set(*model, options, preset);
          options.overwrite(user_options);
 
          // solve the model
-         run_uno_ampl(model, model_read_timer, options);
+         run_uno_ampl(*model, model_read_timer, options);
       }
       catch (const std::exception& e) {
          std::cout << "uno_ampl failed with the following error: " << e.what() << '\n';
+         // AMPL expects a *.sol file
+         if (write_solution_to_file && model != nullptr) {
+            try {
+               model->write_failure_to_file(e.what());
+            }
+            catch (const std::exception& write_error) {
+               std::cout << "uno_ampl could not write the solution file: " << write_error.what() << '\n';
+            }
+         }
          return EXIT_FAILURE;
       }
    }

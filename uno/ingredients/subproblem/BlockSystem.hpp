@@ -274,10 +274,10 @@ namespace uno {
 
       // uncondensed right-hand side
       void evaluate_rhs(const NewtonSystemContext& context, View<double> result) const {
-         std::vector<double> buffer;
-         buffer.reserve(largest_block_dimension(this->matrix));
+         // the buffer is allocated once (at the first evaluation)
+         this->buffer.reserve(largest_block_dimension(this->matrix));
          this->rhs.for_each_component([&](auto index, const auto& component) {
-            this->template evaluate_rhs_row<decltype(index)::value>(component, context, result, buffer);
+            this->template evaluate_rhs_row<decltype(index)::value>(component, context, result, this->buffer);
          });
       }
 
@@ -285,6 +285,7 @@ namespace uno {
       storage_t<Matrix> matrix;
       storage_t<RHS> rhs;
       Currents current_values;
+      mutable std::vector<double> buffer{}; // current-value terms of evaluate_rhs()
 
       // note: the block row is a template parameter (not a constexpr variable of an enclosing lambda) for portability (MSVC)
       template <size_t Row, typename Component>
@@ -730,15 +731,18 @@ namespace uno {
    void back_substitute_block(const Coupling& coupling, const Pivot& pivot, const Constant& constant, View<const double> kept_solution,
          View<double> solution, const Current& current = nullptr) {
       static_assert(is_scaled_partial_permutation_v<Coupling> && is_scaled_partial_permutation_v<Pivot> && is_component_vector_v<Constant>);
-      std::vector<double> coupling_terms(constant.size(), 0.);
+      // the coupling terms C u are accumulated in the solution itself (no temporary allocated at each call)
+      for (size_t index: Range(constant.size())) {
+         solution[index] = 0.;
+      }
       for (size_t entry: Range(coupling.number_nonzeros())) {
-         coupling_terms[coupling.row_index(entry)] = coupling.value(entry) * kept_solution[coupling.column_index(entry)];
+         solution[coupling.row_index(entry)] = coupling.value(entry) * kept_solution[coupling.column_index(entry)];
       }
       for (size_t entry: Range(pivot.number_nonzeros())) {
          const size_t index = pivot.row_index(entry);
          const double pivot_value = pivot.value(entry);
          check_pivot<std::decay_t<Pivot>::sign>(pivot_value);
-         solution[index] = (constant.entry(index) - coupling_terms[index]) / pivot_value;
+         solution[index] = (constant.entry(index) - solution[index]) / pivot_value;
       }
       if constexpr (!std::is_same_v<Current, std::nullptr_t>) {
          for (size_t index: Range(constant.size())) {

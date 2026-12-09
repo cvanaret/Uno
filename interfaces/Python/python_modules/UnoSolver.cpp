@@ -3,7 +3,9 @@
 
 #include <pybind11/pybind11.h>
 #include <pybind11/functional.h>
+#include <pybind11/numpy.h>
 #include <pybind11/stl.h>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -16,79 +18,76 @@
 namespace py = pybind11;
 
 namespace uno {
+   namespace {
+      // kind of the dtype of a numpy scalar or 0-d array ('b' bool, 'i' signed integer, 'u' unsigned integer, 'f' float,
+      // ...), or '\0' for any other object (including an array with at least one dimension)
+      char numpy_kind(const py::object& value) {
+         if (!py::hasattr(value, "dtype") || (py::isinstance<py::array>(value) && value.cast<py::array>().ndim() != 0)) {
+            return '\0';
+         }
+         const std::string kind = py::str(value.attr("dtype").attr("kind")).cast<std::string>();
+         return kind.empty() ? '\0' : kind[0];
+      }
+   } // namespace
+
    void define_UnoSolver(py::module& module) {
       py::class_<UnoSolverWrapper>(module, "UnoSolver")
       // constructor
       .def(py::init<>(), "Constructor")
 
       // methods
-      .def("set_option", [](UnoSolverWrapper& solver, const std::string& option_name, bool option_value) {
+      // the value is converted based on the type of the option: an int is accepted for a float option, a bool is never
+      // accepted for a numerical option (bool is a subclass of int in Python)
+      .def("set_option", [](UnoSolverWrapper& solver, const std::string& option_name, const py::object& option_value) {
          const auto type = Options::option_types.find(option_name);
-         if (type != Options::option_types.end()) { // key found
-            if (type->second == OptionType::BOOL) { // correct type
-               solver.user_options.set_bool(option_name, option_value);
-               solver.invalidate_solve_options();
-            }
-            else { // incorrect type
-               throw py::type_error(option_name + " is not of type bool");
-            }
-         }
-         else { // key not found
+         if (type == Options::option_types.end()) {
             throw py::key_error(abbreviate(option_name) + " does not exist");
          }
-      }, py::arg("option_name"), py::arg("option_value"))
-
-      .def("set_option", [](UnoSolverWrapper& solver, const std::string& option_name, uno_int option_value) {
-         const auto type = Options::option_types.find(option_name);
-         if (type != Options::option_types.end()) { // key found
-            if (type->second == OptionType::INTEGER) { // correct type
-               solver.user_options.set_integer(option_name, option_value);
-               solver.invalidate_solve_options();
+         const char kind = numpy_kind(option_value);
+         const bool is_bool = py::isinstance<py::bool_>(option_value) || kind == 'b';
+         // integers (Python or numpy), not floats. PyIndex_Check is not used: it is true for any numpy array, whose
+         // conversion to int would truncate a float
+         const bool is_integer = !is_bool && (PyLong_Check(option_value.ptr()) || kind == 'i' || kind == 'u');
+         switch (type->second) {
+            case OptionType::BOOL:
+               if (!is_bool) {
+                  throw py::type_error(option_name + " is not of type bool");
+               }
+               solver.user_options.set_bool(option_name, py::cast<bool>(py::bool_(option_value)));
+               break;
+            case OptionType::INTEGER: {
+               if (!is_integer) {
+                  throw py::type_error(option_name + " is not of type int");
+               }
+               const py::int_ integer(option_value);
+               int overflow{0};
+               const long long value = PyLong_AsLongLongAndOverflow(integer.ptr(), &overflow);
+               if (overflow != 0 || value < std::numeric_limits<uno_int>::min() || std::numeric_limits<uno_int>::max() < value) {
+                  throw py::value_error("The value of option " + option_name + " is out of the range of 32-bit integers");
+               }
+               solver.user_options.set_integer(option_name, static_cast<uno_int>(value));
+               break;
             }
-            else { // incorrect type
-               throw py::type_error(option_name + " is not of type int");
-            }
-         }
-         else { // key not found
-            throw py::key_error(abbreviate(option_name) + " does not exist");
-         }
-      }, py::arg("option_name"), py::arg("option_value"))
-
-      .def("set_option", [](UnoSolverWrapper& solver, const std::string& option_name, double option_value) {
-         const auto type = Options::option_types.find(option_name);
-         if (type != Options::option_types.end()) { // key found
-            if (type->second == OptionType::DOUBLE) { // correct type
-               solver.user_options.set_double(option_name, option_value);
-               solver.invalidate_solve_options();
-            }
-            else { // incorrect type
-               throw py::type_error(option_name + " is not of type double");
-            }
-         }
-         else { // key not found
-            throw py::key_error(abbreviate(option_name) + " does not exist");
-         }
-      }, py::arg("option_name"), py::arg("option_value"))
-
-      .def("set_option", [](UnoSolverWrapper& solver, const std::string& option_name, std::string option_value) {
-         const auto type = Options::option_types.find(option_name);
-         if (type != Options::option_types.end()) { // key found
-            if (type->second == OptionType::STRING) { // correct type
+            case OptionType::DOUBLE:
+               if (!is_integer && !PyFloat_Check(option_value.ptr()) && kind != 'f') {
+                  throw py::type_error(option_name + " is not of type float");
+               }
+               solver.user_options.set_double(option_name, py::float_(option_value).cast<double>());
+               break;
+            case OptionType::STRING: {
+               if (!py::isinstance<py::str>(option_value)) {
+                  throw py::type_error(option_name + " is not of type str");
+               }
+               std::string value = option_value.cast<std::string>();
                if (option_name == "preset") { // setting a preset sets the corresponding options
-                  solver.set_preset(std::move(option_value));
+                  solver.set_preset(std::move(value));
+                  return;
                }
-               else {
-                  solver.user_options.set_string(option_name, std::move(option_value));
-                  solver.invalidate_solve_options();
-               }
-            }
-            else { // incorrect type
-               throw py::type_error(option_name + " is not of type string");
+               solver.user_options.set_string(option_name, std::move(value));
+               break;
             }
          }
-         else { // key not found
-            throw py::key_error(abbreviate(option_name) + " does not exist");
-         }
+         solver.invalidate_solve_options();
       }, py::arg("option_name"), py::arg("option_value"))
 
       .def("get_option", [](const UnoSolverWrapper& solver, const std::string& option_name) {

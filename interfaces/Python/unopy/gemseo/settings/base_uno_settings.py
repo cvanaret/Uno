@@ -43,6 +43,7 @@ class BaseUnoSettings(BaseOptimizerSettings, BaseGradientBasedAlgorithmSettings)
     initial_point_perturbation_attempts: int | None = None
     time_limit: float | None = None
     print_solution: bool | None = None
+    handle_interrupts: bool | None = None
     diverging_iterate_threshold: float | None = None
     unbounded_objective_threshold: float | None = None
     unbounded_objective_relative_decrease: float | None = None
@@ -155,6 +156,7 @@ class BaseUnoSettings(BaseOptimizerSettings, BaseGradientBasedAlgorithmSettings)
     bound_relaxation_factor: float | None = None
     BQPD_kmax_heuristic: str | None = None
     HiGHS_feasibility_tolerance: float | None = None
+    HiGHS_warm_start: bool | None = None
     QP_solver: str | None = None
     LP_solver: str | None = None
     linear_solver: str | None = None

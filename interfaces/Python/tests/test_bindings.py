@@ -5,10 +5,13 @@
 # logging
 
 import io
+import os
+import subprocess
+import sys
 import numpy as np
 import pytest
 import unopy
-from problems import Inf, hs001, hs015
+from problems import Inf, hs001, hs015, hs015_hessian
 
 
 @pytest.fixture
@@ -24,7 +27,7 @@ def describe(array):
 
 @pytest.mark.parametrize("number_constraints", [0, 1])
 def test_callback_arrays(ipopt, number_constraints):
-	"""Inputs are read-only float64 1D arrays (including empty ones), outputs are writeable"""
+	"""Inputs are read-only float64 1D arrays (including empty ones), outputs are writeable. All are copies"""
 	seen = {}
 
 	def record(name, *arrays):
@@ -56,7 +59,7 @@ def test_callback_arrays(ipopt, number_constraints):
 	def notify(primals, lower_bound_multipliers, upper_bound_multipliers, constraint_multipliers, *residuals):
 		record("notify", primals, lower_bound_multipliers, upper_bound_multipliers, constraint_multipliers)
 
-	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2, unopy.ZERO_BASED_INDEXING)
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
 	model.set_objective(unopy.MINIMIZE, objective, objective_gradient)
 	if number_constraints == 1:
 		model.set_constraints(1, constraints, [1.], [Inf], 2, [0, 0], [0, 1], jacobian)
@@ -80,6 +83,39 @@ def test_callback_arrays(ipopt, number_constraints):
 	if number_constraints == 1:
 		assert seen["constraints"] == writeable + (1,)
 		assert seen["jacobian"] == writeable + (2,)
+
+
+def test_input_arrays_can_be_kept(ipopt):
+	"""The input arrays are copies: a callback may keep them (e.g. to record the history of the iterates)"""
+	history = []
+	model = hs015()
+	model.set_objective(unopy.MINIMIZE, lambda x: history.append(x) or 100.*(x[1] - x[0]**2)**2 + (1. - x[0])**2,
+		lambda x, g: g.__setitem__(slice(None), [400.*x[0]**3 - 400.*x[0]*x[1] + 2.*x[0] - 2., 200.*(x[1] - x[0]**2)]))
+	result = ipopt.optimize(model)
+	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
+	# the first evaluation is at the initial point, the last ones near the solution
+	assert np.array_equal(history[0], [-2., 1.])
+	assert np.allclose(history[-1], result.primal_solution, atol=1e-6)
+	assert len({x.tobytes() for x in history}) > 1
+
+
+def test_output_arrays_can_be_kept(ipopt):
+	"""The output arrays are copies, copied back once the callback has returned: keeping one is harmless"""
+	kept = []
+
+	def constraints(x, values):
+		values[:] = [x[0]*x[1], x[0] + x[1]**2]
+		kept.append(values)
+
+	model = hs015()
+	model.set_constraints(2, constraints, [1., 0.], [Inf, Inf], 4, [0, 1, 0, 1], [0, 0, 1, 1],
+		lambda x, j: j.__setitem__(slice(None), [x[1], 1., x[0], 2.*x[1]]))
+	result = ipopt.optimize(model)
+	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
+	assert np.array_equal(kept[0], [-2., -1.])  # constraints at the initial point
+	for values in kept:
+		values[:] = np.nan  # written after the callbacks returned: Uno's memory is not modified
+	assert np.all(np.isfinite(result.solution_constraints))
 
 
 ARRAY_LIKES = [
@@ -115,7 +151,7 @@ def test_upper_triangle_hessian(ipopt):
 	lambda model: model.set_lagrangian_hessian(2, unopy.LOWER_TRIANGLE, [0, 1], np.array([0]), lambda *a: None),
 ], ids=["lower bounds", "upper bounds", "initial point", "constraint bounds", "Jacobian indices", "Hessian indices"])
 def test_setters_reject_wrong_sizes(setter):
-	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2, unopy.ZERO_BASED_INDEXING)
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
 	with pytest.raises(ValueError, match="Dimension mismatch"):
 		setter(model)
 
@@ -123,17 +159,84 @@ def test_setters_reject_wrong_sizes(setter):
 @pytest.mark.parametrize("indices", [np.array([0., 1.]), [0., 1.], [0.5, 1.]], ids=["numpy float64", "floats", "fractions"])
 def test_indices_reject_floats(indices):
 	"""Indices are never silently truncated"""
-	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2, unopy.ZERO_BASED_INDEXING)
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
 	with pytest.raises(TypeError):
 		model.set_constraints(1, lambda x, c: None, [0.], [1.], 2, [0, 0], indices, lambda x, j: None)
 	with pytest.raises(TypeError):
 		model.set_lagrangian_hessian(2, unopy.LOWER_TRIANGLE, indices, [0, 1], lambda *a: None)
 
 
+@pytest.mark.parametrize("setter", [
+	lambda model: model.set_constraints(1, lambda x, c: None, [0.], [1.], 2, [0, 1], [0, 1], lambda x, j: None),
+	lambda model: model.set_constraints(1, lambda x, c: None, [0.], [1.], 2, [0, 0], [0, 2], lambda x, j: None),
+	lambda model: model.set_constraints(1, lambda x, c: None, [0.], [1.], 2, [0, -1], [0, 1], lambda x, j: None),
+	lambda model: model.set_lagrangian_hessian(2, unopy.LOWER_TRIANGLE, [0, 2], [0, 0], lambda *a: None),
+	lambda model: model.set_lagrangian_hessian(2, unopy.LOWER_TRIANGLE, [0, 1], [0, -1], lambda *a: None),
+], ids=["Jacobian row", "Jacobian column", "negative Jacobian row", "Hessian row", "negative Hessian column"])
+def test_setters_reject_out_of_range_indices(setter):
+	"""The sparsity patterns (0-based) must lie within the matrices; the model is left untouched"""
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
+	with pytest.raises(IndexError, match="out of range"):
+		setter(model)
+
+
+def test_hessian_entry_outside_the_declared_triangle_is_mirrored(ipopt):
+	"""The Hessian is symmetric: an entry in the other triangle is the same matrix entry"""
+	reference = ipopt.optimize(hs015())
+	model = hs015()
+	# (0, 1) instead of (1, 0), declared as lower triangle
+	model.set_lagrangian_hessian(3, unopy.LOWER_TRIANGLE, [0, 0, 1], [0, 1, 1], hs015_hessian)
+	result = ipopt.optimize(model)
+	assert result.number_iterations == reference.number_iterations
+	assert np.array_equal(result.primal_solution, reference.primal_solution)
+
+
+def test_empty_hessian_does_not_change_the_problem_type(ipopt):
+	"""An empty Hessian is the zero matrix of the declared (nonlinear) problem, not an LP with a zero Hessian model"""
+	model = hs015()
+	model.set_lagrangian_hessian(0, unopy.LOWER_TRIANGLE, [], [], lambda *arguments: None)
+	ipopt.set_option("max_iterations", 1)
+	ipopt.optimize(model)
+	assert ipopt.get_option("hessian_model") == "exact"
+
+
+@pytest.mark.parametrize("complete", [
+	lambda model: model.set_objective(unopy.MINIMIZE, lambda x: 0., None),
+	lambda model: model.set_constraints(2, None, [1., 0.], [Inf, Inf], 4, [0, 1, 0, 1], [0, 0, 1, 1], lambda x, j: None),
+	lambda model: model.set_constraints(2, lambda x, c: None, [1., 0.], [Inf, Inf], 4, [0, 1, 0, 1], [0, 0, 1, 1], None),
+	lambda model: model.set_lagrangian_hessian(3, unopy.LOWER_TRIANGLE, [0, 1, 1], [0, 0, 1], None),
+], ids=["objective gradient", "constraint functions", "Jacobian", "Hessian"])
+def test_incomplete_models_are_rejected(ipopt, complete):
+	"""A missing callback would silently be evaluated as zero functions or derivatives"""
+	model = hs015()
+	complete(model)
+	with pytest.raises(ValueError, match="missing"):
+		ipopt.optimize(model)
+
+
+def test_models_are_zero_based():
+	"""Python models are 0-based: there is no base indexing argument"""
+	assert not hasattr(unopy, "ONE_BASED_INDEXING")
+	assert not hasattr(unopy, "ZERO_BASED_INDEXING")
+	with pytest.raises(TypeError):
+		unopy.Model(unopy.PROBLEM_NONLINEAR, 2, 1)
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
+	model.set_variable_lower_bound(1, 0.)
+	with pytest.raises(ValueError):
+		model.set_variable_lower_bound(2, 0.)
+
+
+def test_negative_number_of_variables_is_rejected():
+	with pytest.raises(ValueError, match="number of variables"):
+		unopy.Model(unopy.PROBLEM_NONLINEAR, -1)
+	with pytest.raises(ValueError, match="number of variables"):
+		unopy.Model(unopy.PROBLEM_NONLINEAR, -1, [], [])
+
+
 @pytest.mark.parametrize("value", [np.zeros((1, 2)), [[0., 0.]], "ab", [0., None]],
 	ids=["2D array", "nested list", "string", "None entry"])
 def test_setters_reject_non_vectors(value):
-	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2, unopy.ZERO_BASED_INDEXING)
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
 	with pytest.raises(TypeError):
 		model.set_variables_lower_bounds(value)
 
@@ -158,6 +261,34 @@ def test_logger_stream(ipopt):
 	ipopt.set_option("logger", "SILENT")
 	ipopt.optimize(hs015())
 	assert stream.getvalue() == ""
+
+
+def test_solver_with_pending_log_output_is_destroyed_at_exit(tmp_path):
+	"""A solver destroyed during the finalization of the interpreter, with log output that could not be written, does not
+	write it (the GIL cannot be acquired anymore)"""
+	script = tmp_path / "script.py"
+	script.write_text("""
+import sys
+import unopy
+from problems import hs015
+
+class FailingStream:
+	def write(self, text):
+		raise OSError("closed")
+	def flush(self):
+		pass
+
+solver = unopy.UnoSolver()
+solver.set_option("logger", "INFO")
+solver.set_logger_stream(FailingStream())
+solver.set_preset("ipopt")
+solver.set_option("linear_solver", "MUMPS")
+solver.optimize(hs015())
+""")
+	tests_directory = os.path.dirname(os.path.abspath(__file__))
+	environment = dict(os.environ, PYTHONPATH=os.pathsep.join([tests_directory] + sys.path))
+	completed = subprocess.run([sys.executable, str(script)], env=environment, capture_output=True, timeout=60)
+	assert completed.returncode == 0, completed.stderr
 
 
 # each solver has its own logger stream: destroying a solver used to reset the (global) stream of the others
@@ -271,7 +402,7 @@ def test_error_messages_do_not_echo_long_strings():
 
 
 def test_model_name_has_a_bounded_length():
-	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 1, [-1.], [1.], unopy.ZERO_BASED_INDEXING)
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 1, [-1.], [1.])
 	model.set_name("a" * unopy.MAX_STRING_LENGTH)
 	with pytest.raises(ValueError, match="more than 4095"):
 		model.set_name("a" * (unopy.MAX_STRING_LENGTH + 1))
@@ -312,12 +443,67 @@ def test_options_are_listed_with_their_python_types():
 	assert option_types["primal_tolerance"] is float
 	assert option_types["print_solution"] is bool
 	assert option_types["preset"] is str
-	# set_option accepts a value of the listed type
+	# set_option accepts a value of the listed type (the default value of the option)
 	solver = unopy.UnoSolver()
-	defaults = {int: 1, float: 1., bool: False}
 	for name, option_type in options:
-		if option_type in defaults:
-			solver.set_option(name, defaults[option_type])
+		value = solver.get_option(name)
+		if option_type in (int, float, bool) and value is not None:
+			solver.set_option(name, option_type(value))
+
+
+def test_invalid_numerical_option_values_are_rejected(solver):
+	for option, value in (("primal_tolerance", float("nan")), ("LS_backtracking_ratio", 1.), ("max_iterations", -1),
+			("quasi_newton_memory_size", 0)):
+		with pytest.raises(ValueError, match=option):
+			solver.set_option(option, value)
+
+
+def test_set_option_converts_the_value_based_on_the_option_type(solver):
+	# an int is a valid float
+	solver.set_option("primal_tolerance", 1)
+	assert solver.get_option("primal_tolerance") == 1. and type(solver.get_option("primal_tolerance")) is float
+	solver.set_option("primal_tolerance", np.float32(0.5))
+	assert solver.get_option("primal_tolerance") == 0.5
+	solver.set_option("max_iterations", np.int64(10))
+	assert solver.get_option("max_iterations") == 10
+	solver.set_option("print_solution", np.bool_(True))
+	assert solver.get_option("print_solution") is True
+	# a bool is not a number, a float is not an int, an int is not a bool
+	for option, value in (("max_iterations", True), ("primal_tolerance", False), ("max_iterations", 1.),
+			("print_solution", 1), ("preset", 1), ("max_iterations", "1")):
+		with pytest.raises(TypeError, match="is not of type"):
+			solver.set_option(option, value)
+	# an int outside the range of 32-bit integers
+	for value in (2**31, -2**31 - 1, 10**30):
+		with pytest.raises(ValueError, match="out of the range"):
+			solver.set_option("max_iterations", value)
+	solver.set_option("max_iterations", 2**31 - 1)
+
+
+def test_set_option_accepts_numpy_scalars_only(solver):
+	"""numpy scalars and 0-d arrays are converted based on their dtype: a float array is never truncated to an int"""
+	solver.set_option("max_iterations", np.array(7))
+	assert solver.get_option("max_iterations") == 7
+	solver.set_option("primal_tolerance", np.array(0.25))
+	assert solver.get_option("primal_tolerance") == 0.25
+	for option, value in (("max_iterations", np.array(2.7)), ("max_iterations", np.float64(3.)),
+			("max_iterations", np.array([3])), ("primal_tolerance", np.array([0.5])), ("print_solution", np.array([True]))):
+		with pytest.raises(TypeError, match="is not of type"):
+			solver.set_option(option, value)
+	assert solver.get_option("max_iterations") == 7
+
+
+def test_callback_cannot_resize_its_output_array(ipopt):
+	"""An output array resized in place by a callback is a bug (the copy into Uno's buffer would overflow): it is raised
+	by optimize"""
+	model = hs015()
+
+	def gradient(x, values):
+		values.resize(10, refcheck=False)
+
+	model.set_objective(unopy.MINIMIZE, lambda x: 100.*(x[1] - x[0]**2)**2 + (1. - x[0])**2, gradient)
+	with pytest.raises(ValueError, match="resized its output array"):
+		ipopt.optimize(model)
 
 
 def test_get_option_returns_the_default_preset_and_user_values(solver):

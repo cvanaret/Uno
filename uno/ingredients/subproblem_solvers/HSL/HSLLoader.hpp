@@ -81,14 +81,30 @@ namespace uno {
    extern mc68_order_fp hsl_mc68_order;
 
    // dlopen the HSL library (default name per platform, overridable via the
-   // UNO_HSL_LIBRARY environment variable) and resolve the symbols. Idempotent.
+   // UNO_HSL_LIBRARY environment variable) and resolve the symbols. Idempotent. Returns whether a library is loaded.
+   // An explicit library name (libhsl_path) is never silently replaced by another library: throws std::invalid_argument
+   // if it cannot be loaded, or if another library was already loaded with an explicit name. A library loaded without
+   // an explicit name is replaced by an explicitly requested one, unless an HSL solver is using it (HSLLibraryUse):
+   // then throws std::invalid_argument. Thread-safe.
    bool load_hsl_library(const std::string& user_library_name = "");
    // close the HSL library (if loaded) and reset the symbols, so that a later load starts afresh.
    // Not thread-safe: no HSL solver may be alive.
    void unload_hsl_library();
+   // keeps the loaded HSL library in use for its lifetime: while an HSLLibraryUse exists, load_hsl_library does not
+   // replace the library. Each HSL solver holds one, acquired before it checks the symbols. Thread-safe
+   class HSLLibraryUse {
+   public:
+      HSLLibraryUse();
+      ~HSLLibraryUse();
+      HSLLibraryUse(const HSLLibraryUse&) = delete;
+      HSLLibraryUse& operator=(const HSLLibraryUse&) = delete;
+   };
+
    bool ma57_symbols_available();
    bool ma27_symbols_available();
    bool ma86_symbols_available();
+   // whether MA57 or MA27 is available
+   bool hsl_library_is_functional();
 } // namespace
 
 #endif // UNO_HSLLOADER_H

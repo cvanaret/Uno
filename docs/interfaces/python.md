@@ -28,11 +28,11 @@ Building an optimization model is incremental and starts with the information ab
 
 ```python
 model = unopy.Model(problem_type, number_variables,
-   variables_lower_bounds, variables_upper_bounds, base_indexing)
+   variables_lower_bounds, variables_upper_bounds)
 ```
 or (for an unconstrained model):
 ```python
-model = unopy.Model(problem_type, number_variables, base_indexing)
+model = unopy.Model(problem_type, number_variables)
 ```
 
 The following optional elements can be added or set to the model separately:
@@ -132,7 +132,7 @@ Options can be passed to the Uno solver:
 uno_solver.set_option("print_solution", True)
 ```
 
-`unopy.options()` lists the Uno options as `(name, type)` pairs, sorted by name. The type is the Python type of the values that `set_option` accepts for this option: `int`, `float`, `bool` or `str`:
+`unopy.options()` lists the Uno options as `(name, type)` pairs, sorted by name. The type is the Python type of the values that `set_option` accepts for this option: `int`, `float`, `bool` or `str` (numpy scalars are accepted, and an `int` is accepted for a `float` option, but a `bool` is never accepted for a numerical option):
 ```python
 for option_name, option_type in unopy.options():
     print(option_name, option_type.__name__)
@@ -167,9 +167,18 @@ def objective(x):
     return ...
 ```
 `optimize` then returns the last accepted iterate with the status `OptimizationStatus.USER_TERMINATION`, and the
-callbacks are not called again. Any other exception raised in a model function is an evaluation error: Uno backtracks
-(line search) or reduces the trust-region radius, and evaluates the functions at another point. Any other exception
-raised in a solver callback (notify or termination) stops the optimization, and is raised by `optimize`.
+callbacks are not called again.
+
+A model function that cannot be evaluated at a given point should raise `unopy.EvaluationError`; `ArithmeticError`
+(e.g. `ZeroDivisionError`, `OverflowError`) and `ValueError` (e.g. a math domain error) are treated alike. Uno then
+backtracks (line search) or reduces the trust-region radius, and evaluates the functions at another point. Any other
+exception raised in a model function (e.g. a `TypeError` caused by a bug, or a `KeyboardInterrupt`) or in a solver
+callback (notify or termination) stops the optimization, and is raised by `optimize`.
+
+By default, a Ctrl+C interrupts the optimization, which returns the current iterate with the status
+`OptimizationStatus.USER_INTERRUPTION`; Python's SIGINT handler is restored afterwards. With
+`uno_solver.set_option("handle_interrupts", False)`, Uno leaves Python's handler in place: a Ctrl+C then raises
+`KeyboardInterrupt` in the next Python callback, which stops the optimization and is raised by `optimize`.
 
 Uno mimics the state-of-the-art solvers filterSQP and IPOPT via presets:
 ```python

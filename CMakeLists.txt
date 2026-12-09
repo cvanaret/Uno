@@ -253,6 +253,7 @@ if(BQPD)
       target_sources(run_unotest PRIVATE unotest/functional_tests/BQPDSolverTests.cpp
          unotest/functional_tests/BQPDQuadraticProgramTests.cpp
          unotest/functional_tests/BQPDHessianErrorTests.cpp
+         unotest/functional_tests/BQPDConcurrencyTests.cpp
          unotest/functional_tests/SQPPathTests.cpp
          unotest/functional_tests/TrustRegionFilterTheoryTests.cpp)
    endif()
@@ -616,6 +617,27 @@ if(ENABLE_TESTS)
 
    include(GoogleTest)
    gtest_discover_tests(run_unotest DISCOVERY_MODE PRE_TEST)
+
+   # end-to-end tests of the AMPL interface (uno_ampl)
+   if(AMPLSOLVER)
+      add_dependencies(run_unotest uno_ampl)
+      # a feasibility problem (no objective) is valid AMPL
+      add_test(NAME AMPL_feasibility_problem_without_objective
+         COMMAND $<TARGET_FILE:uno_ampl> ${CMAKE_CURRENT_SOURCE_DIR}/unotest/data/feasibility_no_objective.nl logger=DISCRETE)
+      set_tests_properties(AMPL_feasibility_problem_without_objective PROPERTIES
+         PASS_REGULAR_EXPRESSION "Optimization status:[ \t]+Success")
+      # the solve result codes written into the .sol file (-AMPL): solved, iteration and time limits, invalid option
+      set(UNO_AMPL_SOLVE_CODE_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/unotest/scripts/check_ampl_solve_code.sh)
+      set(UNO_AMPL_HS015 ${CMAKE_CURRENT_SOURCE_DIR}/interfaces/AMPL/examples/hs015.nl)
+      add_test(NAME AMPL_solve_code_solved COMMAND bash ${UNO_AMPL_SOLVE_CODE_SCRIPT} $<TARGET_FILE:uno_ampl> ${UNO_AMPL_HS015} 0)
+      add_test(NAME AMPL_solve_code_iteration_limit COMMAND bash ${UNO_AMPL_SOLVE_CODE_SCRIPT} $<TARGET_FILE:uno_ampl>
+         ${UNO_AMPL_HS015} 400 max_iterations=2)
+      add_test(NAME AMPL_solve_code_time_limit COMMAND bash ${UNO_AMPL_SOLVE_CODE_SCRIPT} $<TARGET_FILE:uno_ampl>
+         ${UNO_AMPL_HS015} 401 time_limit=0)
+      # an invalid option: the .sol file is written although the solve did not start
+      add_test(NAME AMPL_solve_code_invalid_option COMMAND bash ${UNO_AMPL_SOLVE_CODE_SCRIPT} $<TARGET_FILE:uno_ampl>
+         ${UNO_AMPL_HS015} 503 max_iterations=-1)
+   endif()
 
    # end-to-end check of iterative refinement (pivoting tolerance increased, or scaling switched on, at the first
    # iteration) on Mittelmann's NARX_CFy instance. Requires the AMPL interface and the path to NARX_CFy.nl

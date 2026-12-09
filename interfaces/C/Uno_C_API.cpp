@@ -471,19 +471,21 @@ public:
    CStreamBuffer& operator=(const CStreamBuffer&) = delete;
 
 protected:
-   // called on buffer overflow
+   // called on buffer overflow. The output that the callback did not write (short count) is dropped, but the stream
+   // stays usable: a failure would set the badbit of the stream, and silence all the subsequent output
    int overflow(int character) override {
       if (character != EOF) {
             // insert the character into the buffer
             *this->pptr() = traits_type::to_char_type(character);
             this->pbump(1);
       }
-      // return EOF for error
-      return (this->flush_buffer() == 0) ? character : EOF;
+      this->flush_buffer();
+      return traits_type::not_eof(character);
    }
 
    int sync() override {
-      return this->flush_buffer();
+      this->flush_buffer();
+      return 0;
    }
 
 private:
@@ -655,7 +657,7 @@ const char* uno_status_message(uno_int status) UNO_NOEXCEPT {
       case UNO_STATUS_INVALID_FILE: return "the option file cannot be opened or is malformed";
       case UNO_STATUS_NOT_SET: return "the option has no value";
       case UNO_STATUS_NOT_AVAILABLE: return "the result is not available";
-      case UNO_STATUS_INVALID_MODEL: return "the model has neither an objective nor constraints";
+      case UNO_STATUS_INVALID_MODEL: return "the model is incomplete";
       case UNO_STATUS_INVALID_OPTIONS: return "the options cannot be resolved";
       case UNO_STATUS_BUSY: return "the solver is in use by an optimization in progress";
       case UNO_STATUS_ERROR: return "an error occurred";
@@ -778,12 +780,12 @@ uno_int uno_set_variable_lower_bound(uno_model* model, uno_int variable_index, d
          return UNO_STATUS_INVALID_ARGUMENT;
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
-      // shift the index with the base indexing
-      variable_index -= user_model->base_indexing;
-      if (variable_index < 0 || variable_index >= user_model->number_variables) {
+      if (!is_valid_index(variable_index, user_model->base_indexing, user_model->number_variables)) {
          WARNING << "Please specify a valid index."  << std::endl;
          return UNO_STATUS_INVALID_INDEX;
       }
+      // shift the index with the base indexing
+      variable_index -= user_model->base_indexing;
       user_model->variables_lower_bounds[static_cast<size_t>(variable_index)] = lower_bound;
       return UNO_STATUS_SUCCESS;
    });
@@ -796,12 +798,12 @@ uno_int uno_set_variable_upper_bound(uno_model* model, uno_int variable_index, d
          return UNO_STATUS_INVALID_ARGUMENT;
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
-      // shift the index with the base indexing
-      variable_index -= user_model->base_indexing;
-      if (variable_index < 0 || variable_index >= user_model->number_variables) {
+      if (!is_valid_index(variable_index, user_model->base_indexing, user_model->number_variables)) {
          WARNING << "Please specify a valid index."  << std::endl;
          return UNO_STATUS_INVALID_INDEX;
       }
+      // shift the index with the base indexing
+      variable_index -= user_model->base_indexing;
       user_model->variables_upper_bounds[static_cast<size_t>(variable_index)] = upper_bound;
       return UNO_STATUS_SUCCESS;
    });
@@ -850,6 +852,13 @@ uno_int uno_set_constraints(uno_model* model, uno_int number_constraints, uno_co
       // build the new data first: if an allocation fails, the model is left untouched
       const size_t unsigned_number_constraints = static_cast<size_t>(number_constraints);
       const size_t unsigned_number_jacobian_nonzeros = static_cast<size_t>(number_jacobian_nonzeros);
+      // the Jacobian entries must lie within the (m x n) matrix: Uno indexes its arrays with them
+      if (const std::optional<size_t> entry = find_out_of_range_entry(jacobian_row_indices, jacobian_column_indices,
+            unsigned_number_jacobian_nonzeros, number_constraints, user_model->number_variables, user_model->base_indexing)) {
+         WARNING << "The Jacobian entry " << *entry << " (" << jacobian_row_indices[*entry] << ", " <<
+            jacobian_column_indices[*entry] << ") is out of range." << std::endl;
+         return UNO_STATUS_INVALID_INDEX;
+      }
       // copy the bounds internally. NULL bounds are infinite (as for the variables)
       std::vector<double> lower_bounds(unsigned_number_constraints, -Inf);
       std::vector<double> upper_bounds(unsigned_number_constraints, Inf);
@@ -930,12 +939,12 @@ uno_int uno_set_constraint_lower_bound(uno_model* model, uno_int constraint_inde
          return UNO_STATUS_INVALID_ARGUMENT;
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
-      // shift the index with the base indexing
-      constraint_index -= user_model->base_indexing;
-      if (constraint_index < 0 || constraint_index >= user_model->number_constraints) {
+      if (!is_valid_index(constraint_index, user_model->base_indexing, user_model->number_constraints)) {
          WARNING << "Please specify a valid index."  << std::endl;
          return UNO_STATUS_INVALID_INDEX;
       }
+      // shift the index with the base indexing
+      constraint_index -= user_model->base_indexing;
       user_model->constraints_lower_bounds[static_cast<size_t>(constraint_index)] = lower_bound;
       return UNO_STATUS_SUCCESS;
    });
@@ -948,12 +957,12 @@ uno_int uno_set_constraint_upper_bound(uno_model* model, uno_int constraint_inde
          return UNO_STATUS_INVALID_ARGUMENT;
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
-      // shift the index with the base indexing
-      constraint_index -= user_model->base_indexing;
-      if (constraint_index < 0 || constraint_index >= user_model->number_constraints) {
+      if (!is_valid_index(constraint_index, user_model->base_indexing, user_model->number_constraints)) {
          WARNING << "Please specify a valid index."  << std::endl;
          return UNO_STATUS_INVALID_INDEX;
       }
+      // shift the index with the base indexing
+      constraint_index -= user_model->base_indexing;
       user_model->constraints_upper_bounds[static_cast<size_t>(constraint_index)] = upper_bound;
       return UNO_STATUS_SUCCESS;
    });
@@ -1004,28 +1013,31 @@ uno_int uno_set_lagrangian_hessian(uno_model* model, uno_int number_hessian_nonz
          return UNO_STATUS_INVALID_ARGUMENT;
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
-      // if the Hessian is empty, the problem is an LP
-      if (number_hessian_nonzeros == 0) {
-         user_model->problem_type = ProblemType::LINEAR;
+      // the Hessian entries must lie within the (n x n) matrix: Uno indexes its arrays with them
+      if (const std::optional<size_t> entry = find_out_of_range_entry(hessian_row_indices, hessian_column_indices,
+            static_cast<size_t>(number_hessian_nonzeros), user_model->number_variables, user_model->number_variables,
+            user_model->base_indexing)) {
+         WARNING << "The Lagrangian Hessian entry " << *entry << " (" << hessian_row_indices[*entry] << ", " <<
+            hessian_column_indices[*entry] << ") is out of range." << std::endl;
+         return UNO_STATUS_INVALID_INDEX;
       }
-      else {
-         // copy the Hessian sparsity to allow the calling code to dispose of its vectors. They are built first: if an
-         // allocation fails, the model is left untouched
-         // from now on, we only maintain the lower triangle
-         const size_t unsigned_number_hessian_nonzeros = static_cast<size_t>(number_hessian_nonzeros);
-         std::vector<uno_int> row_indices(unsigned_number_hessian_nonzeros);
-         std::vector<uno_int> column_indices(unsigned_number_hessian_nonzeros);
-         const bool lower_triangle = (hessian_triangular_part == UNO_LOWER_TRIANGLE);
-         for (size_t index: Range(unsigned_number_hessian_nonzeros)) {
-            row_indices[index] = lower_triangle ? hessian_row_indices[index] : hessian_column_indices[index];
-            column_indices[index] = lower_triangle ? hessian_column_indices[index] : hessian_row_indices[index];
-         }
-         // commit the new data (cannot throw)
-         user_model->hessian_row_indices = std::move(row_indices);
-         user_model->hessian_column_indices = std::move(column_indices);
-         user_model->hessian_triangular_part = UNO_LOWER_TRIANGLE;
-         user_model->lagrangian_hessian = lagrangian_hessian;
+      // copy the Hessian sparsity to allow the calling code to dispose of its vectors. They are built first: if an
+      // allocation fails, the model is left untouched. The whole Hessian is replaced: an empty Hessian (no nonzeros) is
+      // an explicit zero matrix if a callback is given, and does not change the problem type declared by the user.
+      // From now on, we only maintain the lower triangle. The Hessian is symmetric: an entry given in the other
+      // triangle than the declared one is the same matrix entry, and is mirrored into the lower triangle
+      const size_t unsigned_number_hessian_nonzeros = static_cast<size_t>(number_hessian_nonzeros);
+      std::vector<uno_int> row_indices(unsigned_number_hessian_nonzeros);
+      std::vector<uno_int> column_indices(unsigned_number_hessian_nonzeros);
+      for (size_t index: Range(unsigned_number_hessian_nonzeros)) {
+         row_indices[index] = std::max(hessian_row_indices[index], hessian_column_indices[index]);
+         column_indices[index] = std::min(hessian_row_indices[index], hessian_column_indices[index]);
       }
+      // commit the new data (cannot throw)
+      user_model->hessian_row_indices = std::move(row_indices);
+      user_model->hessian_column_indices = std::move(column_indices);
+      user_model->hessian_triangular_part = UNO_LOWER_TRIANGLE;
+      user_model->lagrangian_hessian = lagrangian_hessian;
       // the count is set last
       user_model->number_hessian_nonzeros = number_hessian_nonzeros;
       return UNO_STATUS_SUCCESS;
@@ -1080,9 +1092,9 @@ uno_int uno_set_initial_primal_iterate_component(uno_model* model, uno_int index
          return UNO_STATUS_INVALID_ARGUMENT;
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
-      // shift the index with the base indexing
-      index -= user_model->base_indexing;
-      if (0 <= index && index < user_model->number_variables) {
+      if (is_valid_index(index, user_model->base_indexing, user_model->number_variables)) {
+         // shift the index with the base indexing
+         index -= user_model->base_indexing;
          user_model->initial_primal_iterate[static_cast<size_t>(index)] = initial_primal_component;
          return UNO_STATUS_SUCCESS;
       }
@@ -1098,9 +1110,9 @@ uno_int uno_set_initial_dual_iterate_component(uno_model* model, uno_int index, 
          return UNO_STATUS_INVALID_ARGUMENT;
       }
       CUserModel* user_model = static_cast<CUserModel*>(model);
-      // shift the index with the base indexing
-      index -= user_model->base_indexing;
-      if (0 <= index && index < user_model->number_constraints) {
+      if (is_valid_index(index, user_model->base_indexing, user_model->number_constraints)) {
+         // shift the index with the base indexing
+         index -= user_model->base_indexing;
          user_model->initial_dual_iterate[static_cast<size_t>(index)] = initial_dual_component;
          return UNO_STATUS_SUCCESS;
       }
@@ -1534,8 +1546,8 @@ uno_int uno_optimize(uno_solver* solver, uno_model* model) UNO_NOEXCEPT {
       return UNO_STATUS_INVALID_ARGUMENT;
    }
    CUserModel* user_model = static_cast<CUserModel*>(model);
-   if (!user_model->objective_function && !user_model->constraint_functions) {
-      report_error("Please specify at least an objective or constraints.");
+   if (const std::optional<std::string> missing_element = user_model->find_missing_element()) {
+      report_error(missing_element->c_str());
       return UNO_STATUS_INVALID_MODEL;
    }
 
@@ -1717,13 +1729,12 @@ namespace {
          if (status != UNO_STATUS_SUCCESS) {
             return status;
          }
-         // shift the index with the base indexing
-         const uno_int shifted_index = index - result->base_indexing;
-         if (shifted_index < 0 || result->*size <= static_cast<size_t>(shifted_index)) {
+         // shift the index with the base indexing (after the comparison, to avoid an overflow)
+         if (index < result->base_indexing || result->*size <= static_cast<size_t>(index - result->base_indexing)) {
             report_error("The index is not valid.");
             return UNO_STATUS_INVALID_INDEX;
          }
-         *value = (result->*vector)[static_cast<size_t>(shifted_index)];
+         *value = (result->*vector)[static_cast<size_t>(index - result->base_indexing)];
          return UNO_STATUS_SUCCESS;
       });
    }

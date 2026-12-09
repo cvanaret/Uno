@@ -120,6 +120,37 @@ TEST_F(CAPILogger, InvalidArgumentsAreRejected) {
    uno_destroy_solver(solver);
 }
 
+namespace {
+   // writes nothing the first time it is called (short count), then appends the messages to a string
+   struct ShortWriteLogger {
+      std::string output{};
+      bool first_call{true};
+   };
+
+   uno_int write_nothing_first(const char* buffer, uno_int length, void* user_data) {
+      auto* logger = static_cast<ShortWriteLogger*>(user_data);
+      if (logger->first_call) {
+         logger->first_call = false;
+         return 0;
+      }
+      logger->output.append(buffer, static_cast<size_t>(length));
+      return length;
+   }
+} // namespace
+
+// a callback that writes less than it is given loses that output, but the stream remains usable: the output of the
+// following solves is received
+TEST_F(CAPILogger, ShortWriteDoesNotSilenceTheStream) {
+   const LoggedSolve solve;
+   ShortWriteLogger logger{};
+   ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, write_nothing_first, &logger), UNO_STATUS_SUCCESS);
+   solve.optimize();
+   EXPECT_FALSE(logger.first_call);
+   EXPECT_EQ(count_occurrences(logger.output, optimization_summary), 1) << logger.output;
+   solve.optimize();
+   EXPECT_EQ(count_occurrences(logger.output, optimization_summary), 2) << logger.output;
+}
+
 // the output of a solve goes to the stream of its solver, not to the default stream
 TEST_F(CAPILogger, SolverStreamReceivesTheOutputOfItsSolve) {
    DefaultStreamCapture default_stream;

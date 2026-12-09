@@ -91,6 +91,9 @@ time_limit infinity
 # Whether the primal-dual solution is printed (bool)
 print_solution false
 
+# Whether a Ctrl+C (SIGINT) interrupts the solve; false if the host handles SIGINT itself (bool)
+handle_interrupts true
+
 # Threshold on norm of primal variables to declare diverging iterate (double)
 diverging_iterate_threshold 1e20
 
@@ -491,6 +494,9 @@ BQPD_kmax_heuristic filtersqp
 
 # Primal and dual feasibility tolerances of HiGHS (HiGHS's bounds: [1e-10, inf))
 HiGHS_feasibility_tolerance 1e-9
+
+# Whether the simplex method of HiGHS starts from the basis of the previous LP subproblem (bool)
+HiGHS_warm_start false
 
 # -------------
 ## linear system scaling

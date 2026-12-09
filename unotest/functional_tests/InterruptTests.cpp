@@ -225,3 +225,21 @@ TEST_F(InterruptTests, RestoresHostHandler) {
 
    std::signal(SIGINT, default_handler);
 }
+// with handle_interrupts = false, Uno leaves the SIGINT handler of the host unchanged: the host receives the Ctrl+C, and
+// the solve is not interrupted
+TEST_F(InterruptTests, HostHandlesInterruptsWhenTheOptionIsOff) {
+   const auto default_handler = std::signal(SIGINT, interrupt_tests_sentinel_handler);
+   ASSERT_NE(default_handler, SIG_ERR);
+   sentinel_calls = 0;
+   {
+      InterruptData data{};
+      data.raise_at_evaluation = 2;
+      HS015 problem(data);
+      ASSERT_EQ(uno_set_solver_bool_option(problem.solver, "handle_interrupts", false), UNO_STATUS_SUCCESS);
+      problem.optimize();
+      ASSERT_TRUE(data.raised);
+      EXPECT_EQ(sentinel_calls, 1); // the host handler received the signal
+      EXPECT_EQ(optimization_status(problem.solver), UNO_OPTIMIZATION_SUCCESS);
+   }
+   std::signal(SIGINT, default_handler);
+}

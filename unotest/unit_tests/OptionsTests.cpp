@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -200,6 +201,42 @@ TEST(Options, MalformedOptionFileIsInvalid) {
    EXPECT_THROW(Options::load_option_file(options, file.name), InvalidOptionFile);
 }
 
+// a # starts a comment only at the start of a token, and a value can be quoted to contain spaces (e.g. paths)
+TEST(Options, OptionFileValuesCanContainSpacesAndHashes) {
+   const TemporaryFile file("unotest_quoted_options.opt",
+      "# comment\n"
+      "max_iterations 10 # trailing comment\n"
+      "libhsl_path /opt/hsl#2/libhsl.so\n"
+      "dump_kkt_path \"/home/my user/kkt dumps\"   #comment\n"
+      "   \n"
+      "logger \"DEBUG\"\n");
+   Options options;
+   Options::load_option_file(options, file.name);
+   EXPECT_EQ(options.get_int("max_iterations"), 10);
+   EXPECT_EQ(options.get_string("libhsl_path"), "/opt/hsl#2/libhsl.so");
+   EXPECT_EQ(options.get_string("dump_kkt_path"), "/home/my user/kkt dumps");
+   EXPECT_EQ(options.get_string("logger"), "DEBUG");
+}
+
+TEST(Options, OptionLineTokenization) {
+   using Tokens = std::optional<std::vector<std::string>>;
+   EXPECT_EQ(Options::tokenize_option_line(""), Tokens(std::vector<std::string>{}));
+   EXPECT_EQ(Options::tokenize_option_line("  # only a comment"), Tokens(std::vector<std::string>{}));
+   EXPECT_EQ(Options::tokenize_option_line("a b#c #d"), Tokens(std::vector<std::string>({"a", "b#c"})));
+   EXPECT_EQ(Options::tokenize_option_line("a \"#b c\""), Tokens(std::vector<std::string>({"a", "#b c"})));
+   EXPECT_EQ(Options::tokenize_option_line(R"(a "x\"y\\z")"), Tokens(std::vector<std::string>({"a", R"(x"y\z)"})));
+   EXPECT_EQ(Options::tokenize_option_line("a \"\""), Tokens(std::vector<std::string>({"a", ""})));
+   // unterminated quote, or text glued to the closing quote
+   EXPECT_EQ(Options::tokenize_option_line("a \"b"), std::nullopt);
+   EXPECT_EQ(Options::tokenize_option_line("a \"b\"c"), std::nullopt);
+}
+
+TEST(Options, OptionFileWithUnterminatedQuoteIsMalformed) {
+   const TemporaryFile file("unotest_unterminated_quote.opt", "dump_kkt_path \"/home/kkt\n");
+   Options options;
+   EXPECT_THROW(Options::load_option_file(options, file.name), InvalidOptionFile);
+}
+
 TEST(Options, OptionFileWithInvalidValueIsRejected) {
    const TemporaryFile file("unotest_invalid_value_options.opt", "max_iterations 10\nlogger SOLENT\n");
    Options options;
@@ -290,4 +327,41 @@ TEST(Strings, AbbreviateDoesNotCutAUTF8Character) {
    EXPECT_EQ(abbreviated.substr(0, 63), std::string(63, 'a'));
    EXPECT_EQ(abbreviated.substr(63, 4), "... ");
    EXPECT_NE(abbreviated.find("(165 bytes)"), std::string::npos);
+}
+
+// numerical values that would break the algorithms (infinite loops, divisions by zero) are rejected when they are set
+TEST(Options, InvalidNumericalValuesAreRejectedWhenSet) {
+   Options options;
+   const double nan = std::numeric_limits<double>::quiet_NaN();
+   EXPECT_THROW(options.set_double("primal_tolerance", nan), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("unbounded_objective_threshold", nan), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("LS_backtracking_ratio", 1.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("LS_backtracking_ratio", 0.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("TR_radius", 0.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("primal_tolerance", -1e-8), InvalidOptionValue);
+   EXPECT_THROW(options.set_integer("quasi_newton_memory_size", 0), InvalidOptionValue);
+   EXPECT_THROW(options.set_integer("max_iterations", -1), InvalidOptionValue);
+   EXPECT_THROW(options.set("time_limit", "-1"), InvalidOptionValue);
+   EXPECT_THROW(options.set("LS_backtracking_ratio", "nan"), InvalidOptionValue);
+   // the previous value is kept
+   EXPECT_FALSE(options.contains("LS_backtracking_ratio"));
+
+   // valid values (including the limits of closed ranges, 0 tolerances and the unbounded filter)
+   options.set_double("primal_tolerance", 0.);
+   options.set_double("LS_backtracking_ratio", 0.5);
+   options.set_double("time_limit", std::numeric_limits<double>::infinity());
+   options.set_double("unbounded_objective_threshold", -1e20);
+   options.set_integer("quasi_newton_memory_size", 1);
+   options.set_integer("filter_capacity", 0);
+   options.set_integer("max_iterations", 0);
+}
+
+// the default and preset values are valid
+TEST(Options, DefaultAndPresetNumericalValuesAreValid) {
+   Options options;
+   EXPECT_NO_THROW(DefaultOptions::load(options));
+   for (const std::string preset: {"filtersqp", "filterslp", "funnelsqp", "ipopt"}) {
+      Options preset_options;
+      EXPECT_NO_THROW(Presets::set(preset_options, preset)) << preset;
+   }
 }

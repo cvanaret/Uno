@@ -3,6 +3,9 @@
 
 # a callback raises unopy.UserTermination to stop Uno immediately
 
+import os
+import signal
+import sys
 import numpy as np
 import pytest
 import unopy
@@ -90,9 +93,12 @@ def test_user_termination_in_model_callback(preset, option, subproblem_solver, e
 	assert np.isfinite(result.solution_objective)
 
 
+@pytest.mark.parametrize("exception", [unopy.EvaluationError, ValueError, ZeroDivisionError],
+	ids=["EvaluationError", "ValueError", "ArithmeticError"])
 @pytest.mark.parametrize("preset, option, subproblem_solver", PRESETS)
-def test_other_exception_is_an_evaluation_error(preset, option, subproblem_solver):
-	"""Contrast: any other exception raised in a model callback is an evaluation error, handled by backtracking"""
+def test_evaluation_error_is_handled_by_backtracking(preset, option, subproblem_solver, exception):
+	"""Contrast: an evaluation error raised in a model callback (unopy.EvaluationError, ValueError, ArithmeticError) is
+	handled by backtracking"""
 	model, calls = interruptible_hs015(None, None)
 	solver = make_solver(preset, option, subproblem_solver)
 	reference_accepted = record_accepted_iterates(solver, calls)
@@ -105,7 +111,7 @@ def test_other_exception_is_an_evaluation_error(preset, option, subproblem_solve
 		calls[0] += 1
 		if calls[0] == fail_at:
 			failures.append(calls[0])
-			raise RuntimeError("evaluation failure")
+			raise exception("evaluation failure")
 		return 100.*(x[1] - x[0]**2)**2 + (1. - x[0])**2
 
 	model, calls = interruptible_hs015(None, None)
@@ -115,6 +121,64 @@ def test_other_exception_is_an_evaluation_error(preset, option, subproblem_solve
 	assert failures == [fail_at]
 	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
 	assert calls[0] > fail_at
+
+
+@pytest.mark.parametrize("exception", [TypeError, RuntimeError, KeyboardInterrupt])
+@pytest.mark.parametrize("preset, option, subproblem_solver", PRESETS)
+def test_other_exception_stops_uno_and_is_raised_by_optimize(preset, option, subproblem_solver, exception):
+	"""Any other exception raised in a model callback (a bug, KeyboardInterrupt, ...) stops Uno at once and is raised by
+	optimize: it is not mistaken for an evaluation error"""
+	calls = []
+
+	def failing_objective(x):
+		calls.append(1)
+		if len(calls) == 3:
+			raise exception("not an evaluation error")
+		return 100.*(x[1] - x[0]**2)**2 + (1. - x[0])**2
+
+	model, _ = interruptible_hs015(None, None)
+	model.set_objective(unopy.MINIMIZE, failing_objective,
+		lambda x, g: g.__setitem__(slice(None), [400.*x[0]**3 - 400.*x[0]*x[1] + 2.*x[0] - 2., 200.*(x[1] - x[0]**2)]))
+	with pytest.raises(exception, match="not an evaluation error"):
+		make_solver(preset, option, subproblem_solver).optimize(model)
+	# no evaluation after the failure
+	assert len(calls) == 3
+
+
+def test_invalid_return_value_is_raised_by_optimize(solver):
+	"""A callback that returns a value of the wrong type is a bug: it is raised by optimize"""
+	model, _ = interruptible_hs015(None, None)
+	model.set_objective(unopy.MINIMIZE, lambda x: "not a number", lambda x, g: None)
+	with pytest.raises(Exception):
+		solver.optimize(model)
+
+
+@pytest.mark.skipif(not hasattr(signal, "SIGINT") or sys.platform == "win32", reason="POSIX signals")
+def test_ctrl_c_handled_by_python(solver):
+	"""With handle_interrupts = False, Python's SIGINT handler stays in place: a Ctrl+C raises KeyboardInterrupt in the
+	callback, which stops the optimization and is raised by optimize"""
+	calls = []
+
+	def objective(x):
+		calls.append(1)
+		if len(calls) == 3:
+			os.kill(os.getpid(), signal.SIGINT)
+		return 100.*(x[1] - x[0]**2)**2 + (1. - x[0])**2
+
+	model, _ = interruptible_hs015(None, None)
+	model.set_objective(unopy.MINIMIZE, objective,
+		lambda x, g: g.__setitem__(slice(None), [400.*x[0]**3 - 400.*x[0]*x[1] + 2.*x[0] - 2., 200.*(x[1] - x[0]**2)]))
+	solver.set_option("handle_interrupts", False)
+	handler = signal.getsignal(signal.SIGINT)
+	with pytest.raises(KeyboardInterrupt):
+		solver.optimize(model)
+	assert len(calls) == 3
+	assert signal.getsignal(signal.SIGINT) is handler
+
+
+def test_evaluation_error_is_an_exception():
+	assert issubclass(unopy.EvaluationError, Exception)
+	assert not issubclass(unopy.EvaluationError, unopy.UserTermination)
 
 
 @pytest.mark.parametrize("preset, option, subproblem_solver", PRESETS)

@@ -18,25 +18,27 @@
 
 namespace uno {
    UnopyUserCallbacks::UnopyUserCallbacks(std::optional<NotifyAcceptableIterateCallback>& notify_acceptable_iterate_callback,
-         std::optional<TerminationCallback>& termination_callback, std::optional<py::error_already_set>& callback_error):
+         std::optional<TerminationCallback>& termination_callback, std::exception_ptr& callback_error):
       UserCallbacks(), notify_acceptable_iterate_callback(notify_acceptable_iterate_callback),
       termination_callback(termination_callback), callback_error(callback_error) { }
 
    void UnopyUserCallbacks::notify_acceptable_iterate(const Vector<double>& primals, const Multipliers& multipliers,
          double objective_multiplier, double primal_feasibility_residual, double stationarity_residual, double complementarity_residual) {
       if (this->notify_acceptable_iterate_callback.has_value()) {
-         const auto primals_py = input_view(primals.data(), primals.size());
-         const auto lower_bound_multipliers_py = input_view(multipliers.lower_bounds.data(), multipliers.lower_bounds.size());
-         const auto upper_bound_multipliers_py = input_view(multipliers.upper_bounds.data(), multipliers.upper_bounds.size());
-         const auto constraint_multipliers_py = input_view(multipliers.constraints.data(), multipliers.constraints.size());
+         const auto primals_py = input_array(primals.data(), primals.size());
+         const auto lower_bound_multipliers_py = input_array(multipliers.lower_bounds.data(), multipliers.lower_bounds.size());
+         const auto upper_bound_multipliers_py = input_array(multipliers.upper_bounds.data(), multipliers.upper_bounds.size());
+         const auto constraint_multipliers_py = input_array(multipliers.constraints.data(), multipliers.constraints.size());
          try {
             (*this->notify_acceptable_iterate_callback)(primals_py, lower_bound_multipliers_py, upper_bound_multipliers_py,
                constraint_multipliers_py, objective_multiplier, primal_feasibility_residual, stationarity_residual,
                complementarity_residual);
          }
-         catch (const py::error_already_set& error) {
-            // raised by optimize
-            this->callback_error = error;
+         catch (const py::error_already_set&) {
+            // raised by optimize (the first one)
+            if (!this->callback_error) {
+               this->callback_error = std::current_exception();
+            }
             throw UserTermination();
          }
       }
@@ -46,18 +48,20 @@ namespace uno {
          double objective_multiplier, double primal_feasibility_residual, double stationarity_residual,
          double complementarity_residual) {
       if (this->termination_callback.has_value()) {
-         const auto primals_py = input_view(primals.data(), primals.size());
-         const auto lower_bound_multipliers_py = input_view(multipliers.lower_bounds.data(), multipliers.lower_bounds.size());
-         const auto upper_bound_multipliers_py = input_view(multipliers.upper_bounds.data(), multipliers.upper_bounds.size());
-         const auto constraint_multipliers_py = input_view(multipliers.constraints.data(), multipliers.constraints.size());
+         const auto primals_py = input_array(primals.data(), primals.size());
+         const auto lower_bound_multipliers_py = input_array(multipliers.lower_bounds.data(), multipliers.lower_bounds.size());
+         const auto upper_bound_multipliers_py = input_array(multipliers.upper_bounds.data(), multipliers.upper_bounds.size());
+         const auto constraint_multipliers_py = input_array(multipliers.constraints.data(), multipliers.constraints.size());
          try {
             return (*this->termination_callback)(primals_py, lower_bound_multipliers_py, upper_bound_multipliers_py,
                constraint_multipliers_py, objective_multiplier, primal_feasibility_residual, stationarity_residual,
                complementarity_residual);
          }
-         catch (const py::error_already_set& error) {
-            // raised by optimize
-            this->callback_error = error;
+         catch (const py::error_already_set&) {
+            // raised by optimize (the first one)
+            if (!this->callback_error) {
+               this->callback_error = std::current_exception();
+            }
             throw UserTermination();
          }
       }
@@ -175,8 +179,14 @@ namespace uno {
          OptimizingFlag& operator=(const OptimizingFlag&) = delete;
       };
       const OptimizingFlag optimizing_flag{this->optimizing};
+      // an incomplete model would silently be evaluated as zero functions or derivatives
+      if (const std::optional<std::string> missing_element = user_model.find_missing_element()) {
+         throw std::invalid_argument(*missing_element);
+      }
+      // an exception raised by a callback that stops the optimization is raised by optimize
+      std::exception_ptr callback_error{};
       // create an instance of PythonModel, a subclass of Model
-      const PythonModel model{user_model};
+      const PythonModel model{user_model, callback_error};
 
       // the output of the optimization goes to the logger stream of this solver (if any), with the logger level of its
       // options; both are restored at the end of the optimization
@@ -197,7 +207,6 @@ namespace uno {
       this->user_options.print("User options");
 
       // solve the model
-      std::optional<py::error_already_set> callback_error{};
       UnopyUserCallbacks callbacks{this->notify_acceptable_iterate_callback, this->termination_callback, callback_error};
       Result result = this->uno_solver.solve(model, full_options, callbacks);
       Logger::flush(); // push a partial line (if any) to the Python stream
@@ -210,8 +219,8 @@ namespace uno {
          this->options_consistent_with_solve = true;
       }
       // an exception raised by a solver callback is raised by optimize
-      if (callback_error.has_value()) {
-         throw *callback_error;
+      if (callback_error) {
+         std::rethrow_exception(callback_error);
       }
       return result;
    }

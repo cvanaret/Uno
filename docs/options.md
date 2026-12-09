@@ -4,11 +4,16 @@ This document lists the configuration options that Uno accepts, their types and 
 Options are grouped by functional area.
 Defaults are taken from `uno/options/DefaultOptions.cpp`.
 
+Invalid values are rejected when an option is set: NaN values, negative values of the integer options (counts, sizes
+and enumerations), and the values outside the range of the options whose invalid values would break the algorithms
+(e.g. `LS_backtracking_ratio` in (0, 1), `TR_increase_factor` > 1, `quasi_newton_memory_size` >= 1, nonnegative
+tolerances and `time_limit`).
+
 ## Command line
 
 | Option        | Type   | Default | Description                                                                                                       |
 |:--------------|:-------|:--------|:----------------------------------------------------------------------------------------------------------------|
-| `option_file` | string | `""`    | Path to an option file whose entries override the defaults. Applies only when passed on the command line, e.g. `uno_ampl model.nl -option_file uno.opt`; it is not itself a solver option and cannot be set from within an option file. |
+| `option_file` | string | `""`    | Path to an option file whose entries override the defaults. Applies only when passed on the command line, e.g. `uno_ampl model.nl -option_file uno.opt`; it is not itself a solver option and cannot be set from within an option file. Each line contains an option name and a value separated by whitespace; a `#` at the start of a token starts a comment (a `#` inside a value, e.g. a path, does not). A value that contains whitespace or starts with `#` is double-quoted (`dump_kkt_path "/home/my user/kkt"`), with `\"` for a quote and `\\` for a backslash. |
 
 ## Ingredients
 
@@ -55,6 +60,7 @@ If not provided, the solver is chosen automatically from the available solvers (
 | `max_iterations`                      | integer | 2000     | Maximum number of outer iterations                                 |
 | `time_limit`                          | double  | infinity | Time limit                                                         |
 | `print_solution`                      | bool    | false    | Whether the primal-dual solution is printed                        |
+| `handle_interrupts`                   | bool    | true     | Whether a Ctrl+C (SIGINT) interrupts the solve (optimization status `USER_INTERRUPTION`). Set to `false` if the host handles SIGINT itself: Uno then leaves the SIGINT handler unchanged (unless a concurrent solve with `handle_interrupts = true` installs Uno's handler). If `true`, the handler in place before the solve is restored at the end, unless the host installed its own handler during the solve (it is then kept). After a first Ctrl+C, a second one terminates the process |
 | `diverging_iterate_threshold`         | double  | 1e20     | Threshold on norm of primal variables to declare diverging iterate |
 | `unbounded_objective_threshold`       | double  | -1e20    | Objective threshold under which the problem is declared unbounded  |
 | `unbounded_objective_relative_decrease` | double | 1e10    | The problem is declared unbounded when feasible iterates have an objective below f_ref - this factor * max(1, abs(f_ref)), f_ref being the objective of the first feasible iterate (inf: disabled) |
@@ -285,6 +291,7 @@ See [Linear system scaling](methods.md#linear-system-scaling) for how and when t
 | Option                        | Type   | Default | Description                                                                                       |
 | :---                          | :---   | :---    | :---                                                                                              |
 | `HiGHS_feasibility_tolerance` | double | 1e-9    | Primal and dual feasibility tolerances of HiGHS (at least 1e-10). HiGHS's default, 1e-7, makes Uno stall above its own tolerances |
+| `HiGHS_warm_start` | bool | false   | Whether the simplex method of HiGHS starts from the basis of the previous LP subproblem, when its structure did not change (faster LP solves, but on nearly degenerate LPs another optimal vertex may be returned, which changes the SLP iterates). The phase-1 LP that hot starts the QP subproblems is always warm started |
 
 ## MA57 options
 

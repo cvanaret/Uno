@@ -39,6 +39,7 @@ namespace uno {
       // temporaries
       Vector<double> STv; // Sᵀv
       Vector<double> YTv; // Yᵀv
+      Vector<double> a_buffer, b_buffer, p1_buffer, p2_buffer, c_buffer, d_buffer, e_buffer;
 
       void shift_memory_entries() override;
       void recompute_hessian_representation() override;

@@ -62,7 +62,7 @@ def lagrangian_hessian(x, objective_multiplier, multipliers, hessian_values):
 
 
 if __name__ == "__main__":
-   model = unopy.Model(unopy.PROBLEM_NONLINEAR, n, unopy.ZERO_BASED_INDEXING)
+   model = unopy.Model(unopy.PROBLEM_NONLINEAR, n)
    model.set_name(f"chained_rosenbrock_{n}")
    model.set_variables_lower_bounds([-Inf]*n)
    model.set_variables_upper_bounds([Inf]*n)

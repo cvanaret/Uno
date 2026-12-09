@@ -4,10 +4,13 @@
 // Runtime behavior of HSL_RUNTIME_LOADING, without the real (licensed) libhsl:
 // - no library: the HSL solvers are not advertised and requesting one fails with a clear exception (no crash);
 // - a partial library (the stub, which exports MA27 only): only MA27 is advertised and usable;
-// - the library name is resolved as documented: libhsl_path option > UNO_HSL_LIBRARY environment variable.
+// - the library name is resolved as documented: libhsl_path option > UNO_HSL_LIBRARY environment variable;
+// - libhsl_path is never silently ignored or replaced by another library.
+// The HSLLibraryPath tests (end-to-end, through the C API) need the real libhsl: they run when UNO_TEST_LIBHSL is set.
 
 #include <algorithm>
 #include <cstdlib>
+#include <filesystem>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -16,14 +19,13 @@
 #ifndef _WIN32
 #include <dlfcn.h>
 #endif
+#include "CAPITestProblem.hpp"
 #include "ingredients/subproblem_solvers/DirectSymmetricIndefiniteLinearSolver.hpp"
 #include "ingredients/subproblem_solvers/HSL/HSLLoader.hpp"
 #include "ingredients/subproblem_solvers/MA27/MA27Solver.hpp"
 #include "ingredients/subproblem_solvers/MA57/MA57Solver.hpp"
 #include "ingredients/subproblem_solvers/SymmetricIndefiniteLinearSolverFactory.hpp"
 #include "options/Options.hpp"
-
-extern "C" bool LIBHSL_isfunctional();
 
 using namespace uno;
 
@@ -91,6 +93,26 @@ namespace {
       }
    }
 
+   // the factory rejects an explicit libhsl_path that cannot be loaded, with an explicit message
+   void expect_not_loadable(const Options& options) {
+      try {
+         SymmetricIndefiniteLinearSolverFactory::create(options);
+         FAIL() << "the factory created " << options.get_string("linear_solver") << " although libhsl_path cannot be loaded";
+      }
+      catch (const std::invalid_argument& exception) {
+         EXPECT_NE(std::string(exception.what()).find("could not be loaded"), std::string::npos) << exception.what();
+      }
+   }
+
+   // another name of the same library file ("directory/./library"): the loader compares the names, dlopen the files
+   std::string alias_of(const std::string& library) {
+      const size_t separator = library.find_last_of("/\\");
+      if (separator == std::string::npos) {
+         return "./" + library;
+      }
+      return library.substr(0, separator) + "/." + library.substr(separator);
+   }
+
    // number of calls to the stub's ma27id (checks that Uno called into the dlopen'd library)
    std::optional<int> stub_ma27id_calls() {
 #ifdef _WIN32
@@ -125,7 +147,7 @@ protected:
 TEST_F(HSLRuntimeLoading, MissingLibraryIsReportedCleanly) {
    const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
    EXPECT_FALSE(load_hsl_library());
-   EXPECT_FALSE(LIBHSL_isfunctional());
+   EXPECT_FALSE(hsl_library_is_functional());
    EXPECT_FALSE(ma27_symbols_available());
    EXPECT_FALSE(ma57_symbols_available());
    EXPECT_FALSE(ma86_symbols_available());
@@ -139,7 +161,7 @@ TEST_F(HSLRuntimeLoading, MissingLibraryIsReportedCleanly) {
    for (const std::string solver: {"MA27", "MA57", "MA86"}) {
       SCOPED_TRACE(solver);
       expect_not_functional(make_options(solver));
-      expect_not_functional(make_options(solver, missing_library));
+      expect_not_loadable(make_options(solver, missing_library));
    }
 
    // constructing a solver directly throws instead of calling a null function pointer
@@ -153,6 +175,7 @@ TEST_F(HSLRuntimeLoading, PartialLibraryOnlyProvidesItsSolvers) {
    EXPECT_TRUE(ma27_symbols_available());
    EXPECT_FALSE(ma57_symbols_available());
    EXPECT_FALSE(ma86_symbols_available());
+   EXPECT_TRUE(hsl_library_is_functional());
 
    // only MA27 is advertised...
    EXPECT_TRUE(is_available("MA27"));
@@ -201,13 +224,116 @@ TEST_F(HSLRuntimeLoading, LibhslPathOptionTakesPrecedence) {
    EXPECT_TRUE(ma27_symbols_available());
 }
 
-TEST_F(HSLRuntimeLoading, FirstSuccessfulLoadWins) {
+// libhsl_path is never silently ignored or replaced by another library (e.g. the default library or UNO_HSL_LIBRARY)
+
+TEST_F(HSLRuntimeLoading, SameExplicitLibraryCanBeRequestedAgain) {
    const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
    ASSERT_TRUE(load_hsl_library(stub_library));
-   // a later request for another library keeps the loaded one (and warns)
-   EXPECT_TRUE(load_hsl_library(missing_library));
+   EXPECT_TRUE(load_hsl_library(stub_library));
+   // a probe (no name) keeps the explicit library
+   EXPECT_TRUE(load_hsl_library());
    EXPECT_TRUE(ma27_symbols_available());
+   EXPECT_TRUE(load_hsl_library(stub_library));
 }
+
+TEST_F(HSLRuntimeLoading, ExplicitLibraryThatCannotBeLoadedIsAnError) {
+   // nothing loaded yet
+   {
+      const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", stub_library);
+      EXPECT_THROW((void) load_hsl_library(missing_library), std::invalid_argument);
+   }
+   unload_hsl_library();
+   // a library (UNO_HSL_LIBRARY) was loaded by a probe: no silent fallback to it
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", stub_library);
+   ASSERT_TRUE(is_available("MA27")); // the probe of available_solvers(), as when the default options are set
+   EXPECT_THROW((void) load_hsl_library(missing_library), std::invalid_argument);
+   expect_not_loadable(make_options("MA27", missing_library));
+   // the probed library is still usable without libhsl_path
+   EXPECT_NE(SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27")), nullptr);
+}
+
+TEST_F(HSLRuntimeLoading, ExplicitLibraryReplacesAProbedLibrary) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", stub_library);
+   // the probe of available_solvers() (as when the default options are set) loads UNO_HSL_LIBRARY
+   ASSERT_TRUE(is_available("MA27"));
+   // libhsl_path names another library: it replaces the probed one
+   const std::string requested_library = alias_of(stub_library);
+   EXPECT_NE(SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27", requested_library)), nullptr);
+   EXPECT_TRUE(load_hsl_library(requested_library));
+   // the explicit library is now in use: another explicit library is rejected
+   EXPECT_THROW((void) load_hsl_library(stub_library), std::invalid_argument);
+}
+
+// a library loaded without libhsl_path is not replaced while an HSL solver is using it: the solver keeps calling its
+// function pointers (which, on Windows, would point into an unloaded library)
+TEST_F(HSLRuntimeLoading, LibraryInUseIsNotReplaced) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", stub_library);
+   const std::string requested_library = alias_of(stub_library);
+   {
+      const auto solver = SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27"));
+      ASSERT_NE(solver, nullptr);
+      EXPECT_THROW((void) load_hsl_library(requested_library), std::invalid_argument);
+      EXPECT_THROW(SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27", requested_library)),
+         std::invalid_argument);
+      // the library in use is unchanged
+      EXPECT_TRUE(ma27_symbols_available());
+      EXPECT_NE(SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27")), nullptr);
+   }
+   // no solver is alive anymore: the library can be replaced
+   EXPECT_NE(SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27", requested_library)), nullptr);
+}
+
+TEST_F(HSLRuntimeLoading, SecondExplicitLibraryIsAnError) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
+   ASSERT_TRUE(load_hsl_library(stub_library));
+   // HSL solvers may be using the first explicit library: it cannot be replaced
+   EXPECT_THROW((void) load_hsl_library(alias_of(stub_library)), std::invalid_argument);
+   EXPECT_THROW((void) load_hsl_library(missing_library), std::invalid_argument);
+   EXPECT_THROW(SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27", alias_of(stub_library))),
+      std::invalid_argument);
+   // the first library is still in use
+   EXPECT_TRUE(ma27_symbols_available());
+   EXPECT_NE(SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27", stub_library)), nullptr);
+}
+
+#ifndef _WIN32
+// libuno does not export LIBHSL_isfunctional, the symbol of the real libhsl: it would clash with it when another HSL
+// user is in the same process
+TEST_F(HSLRuntimeLoading, LibhslSymbolIsNotExported) {
+   EXPECT_EQ(dlsym(RTLD_DEFAULT, "LIBHSL_isfunctional"), nullptr);
+}
+#endif
+
+#ifdef _WIN32
+// a library given by its bare name is not loaded from the current directory (DLL planting), but it is loaded from a
+// directory of PATH
+TEST_F(HSLRuntimeLoading, BareNameIsNotLoadedFromTheCurrentDirectory) {
+   const std::filesystem::path stub_path{stub_library};
+   const std::filesystem::path directory = std::filesystem::temp_directory_path() / "uno_dll_planting_test";
+   std::filesystem::create_directories(directory);
+   const std::string bare_name = "uno_planted_hsl.dll";
+   std::filesystem::copy_file(stub_path, directory / bare_name, std::filesystem::copy_options::overwrite_existing);
+   const std::filesystem::path previous_directory = std::filesystem::current_path();
+   std::filesystem::current_path(directory);
+   {
+      const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", bare_name);
+      EXPECT_FALSE(load_hsl_library());
+      // a drive-relative entry of PATH ("C:") is not the current directory of the drive either
+      const std::string drive_relative = directory.root_name().string();
+      const char* path = std::getenv("PATH");
+      const ScopedEnvironmentVariable path_variable("PATH", drive_relative + ";" + (path != nullptr ? path : ""));
+      EXPECT_FALSE(load_hsl_library());
+   }
+   std::filesystem::current_path(previous_directory);
+   // from a directory of PATH
+   {
+      const char* path = std::getenv("PATH");
+      const ScopedEnvironmentVariable path_variable("PATH", directory.string() + ";" + (path != nullptr ? path : ""));
+      const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", bare_name);
+      EXPECT_TRUE(load_hsl_library());
+   }
+}
+#endif
 
 TEST_F(HSLRuntimeLoading, LibraryCanBeReloaded) {
    const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
@@ -216,4 +342,133 @@ TEST_F(HSLRuntimeLoading, LibraryCanBeReloaded) {
    EXPECT_FALSE(ma27_symbols_available());
    ASSERT_TRUE(load_hsl_library(stub_library));
    EXPECT_TRUE(ma27_symbols_available());
+}
+
+// End-to-end tests of the libhsl_path option with the real libhsl, through the C API (as the users set it). They run
+// when the environment variable UNO_TEST_LIBHSL contains the path of the real libhsl (self-hosted CI runner), and are
+// skipped otherwise. Creating a solver sets its default options, which probe the HSL library: libhsl_path, set
+// afterwards, must still be honored, and never be silently replaced by another library.
+namespace {
+   // the path of the real libhsl, or nullopt
+   std::optional<std::string> real_library() {
+      const char* path = std::getenv("UNO_TEST_LIBHSL");
+      if (path == nullptr || std::string(path).empty()) {
+         return std::nullopt;
+      }
+      return std::string(path);
+   }
+
+   struct SolveOutcome {
+      uno_int optimize_status{-1};
+      uno_int optimization_status{-1};
+      double objective{0.};
+   };
+
+   // solves hs015 with the ipopt preset and the given linear solver (and libhsl_path, if any)
+   SolveOutcome solve_hs015(const std::string& linear_solver, const std::optional<std::string>& libhsl_path) {
+      SolveOutcome outcome{};
+      uno_model* model = capi_test::create_hs015_model();
+      uno_solver* solver = capi_test::new_solver(); // sets the default options (probe of the HSL library)
+      EXPECT_NE(model, nullptr);
+      EXPECT_NE(solver, nullptr);
+      EXPECT_EQ(uno_set_solver_string_option(solver, "logger", "SILENT"), UNO_STATUS_SUCCESS);
+      EXPECT_EQ(uno_set_solver_preset(solver, "ipopt"), UNO_STATUS_SUCCESS);
+      EXPECT_EQ(uno_set_solver_string_option(solver, "linear_solver", linear_solver.c_str()), UNO_STATUS_SUCCESS);
+      if (libhsl_path.has_value()) {
+         EXPECT_EQ(uno_set_solver_string_option(solver, "libhsl_path", libhsl_path->c_str()), UNO_STATUS_SUCCESS);
+      }
+      outcome.optimize_status = uno_optimize(solver, model);
+      if (outcome.optimize_status == UNO_STATUS_SUCCESS) {
+         EXPECT_EQ(uno_get_optimization_status(solver, &outcome.optimization_status), UNO_STATUS_SUCCESS);
+         EXPECT_EQ(uno_get_solution_objective(solver, &outcome.objective), UNO_STATUS_SUCCESS);
+      }
+      uno_destroy_solver(solver);
+      uno_destroy_model(model);
+      return outcome;
+   }
+
+   void expect_solved(const SolveOutcome& outcome) {
+      EXPECT_EQ(outcome.optimize_status, UNO_STATUS_SUCCESS);
+      EXPECT_EQ(outcome.optimization_status, UNO_OPTIMIZATION_SUCCESS);
+      EXPECT_NEAR(outcome.objective, 306.5, 1e-4);
+   }
+
+   // the HSL library could not be used: the solve stops before the first iteration
+   void expect_not_solved(const SolveOutcome& outcome) {
+      EXPECT_EQ(outcome.optimize_status, UNO_STATUS_SUCCESS);
+      EXPECT_EQ(outcome.optimization_status, UNO_OPTIMIZATION_ALGORITHMIC_ERROR);
+   }
+} // namespace
+
+class HSLLibraryPath: public testing::Test {
+protected:
+   void SetUp() override {
+      unload_hsl_library();
+      const std::optional<std::string> library = real_library();
+      if (!library.has_value()) {
+         GTEST_SKIP() << "set UNO_TEST_LIBHSL to the path of the real libhsl to run these tests";
+      }
+      this->libhsl = *library;
+      // UNO_TEST_LIBHSL is set: it must be a functional libhsl (no silent skip)
+      ASSERT_TRUE(load_hsl_library(this->libhsl)) << this->libhsl;
+      ASSERT_TRUE(ma57_symbols_available() && ma27_symbols_available()) << this->libhsl << " does not provide MA27/MA57";
+      unload_hsl_library();
+   }
+
+   void TearDown() override {
+      unload_hsl_library();
+   }
+
+   std::string libhsl{};
+};
+
+// libhsl_path with no other HSL library around: all the HSL solvers come from it
+TEST_F(HSLLibraryPath, AllHSLSolversUseLibhslPath) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
+   for (const std::string linear_solver: {"MA27", "MA57", "MA86"}) {
+      SCOPED_TRACE(linear_solver);
+      expect_solved(solve_hs015(linear_solver, this->libhsl));
+   }
+}
+
+// another (default) HSL library was loaded by the probe when the solver was created: libhsl_path replaces it. The stub
+// (MA27 only) plays the role of the default library: MA57 is only available in the library of libhsl_path
+TEST_F(HSLLibraryPath, LibhslPathReplacesTheProbedDefaultLibrary) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", stub_library);
+   ASSERT_TRUE(is_available("MA27"));
+   ASSERT_FALSE(is_available("MA57")); // the stub is loaded
+   expect_solved(solve_hs015("MA57", this->libhsl));
+   EXPECT_TRUE(ma57_symbols_available());
+}
+
+// the default library (UNO_HSL_LIBRARY) is functional, but libhsl_path cannot be loaded: no silent fallback to the
+// default library
+TEST_F(HSLLibraryPath, LibhslPathThatCannotBeLoadedIsAnError) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", this->libhsl);
+   ASSERT_TRUE(is_available("MA57"));
+   for (const std::string linear_solver: {"MA27", "MA57", "MA86"}) {
+      SCOPED_TRACE(linear_solver);
+      expect_not_solved(solve_hs015(linear_solver, missing_library));
+   }
+   // without libhsl_path, the default library is used
+   expect_solved(solve_hs015("MA57", std::nullopt));
+}
+
+// libhsl_path naming the library that is already loaded (by a probe or by another solver) is fine
+TEST_F(HSLLibraryPath, SeveralSolversCanUseTheSameLibhslPath) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", this->libhsl);
+   expect_solved(solve_hs015("MA57", this->libhsl));
+   expect_solved(solve_hs015("MA27", this->libhsl));
+   expect_solved(solve_hs015("MA57", std::nullopt));
+   expect_solved(solve_hs015("MA57", this->libhsl));
+}
+
+// once a library is loaded with libhsl_path, another libhsl_path is an error (only one HSL library per process); the
+// first library remains usable
+TEST_F(HSLLibraryPath, AnotherLibhslPathIsAnError) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
+   expect_solved(solve_hs015("MA57", this->libhsl));
+   expect_not_solved(solve_hs015("MA57", alias_of(this->libhsl)));
+   expect_not_solved(solve_hs015("MA57", stub_library));
+   expect_solved(solve_hs015("MA57", this->libhsl));
 }

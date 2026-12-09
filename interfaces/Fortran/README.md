@@ -349,7 +349,7 @@ integer(uno_int) :: status
 status = uno_optimize(solver, model)
 ```
 
-`uno_optimize` returns `UNO_STATUS_SUCCESS` if the optimization was carried out (its outcome is given by the optimization status below), otherwise `UNO_STATUS_INVALID_ARGUMENT` (the solver or the model is not valid), `UNO_STATUS_INVALID_MODEL` (neither an objective nor constraints), `UNO_STATUS_INVALID_OPTIONS` (the options cannot be resolved, e.g. the `auto` preset without any subproblem solver available), `UNO_STATUS_BUSY` (the solver is already optimizing) or `UNO_STATUS_ERROR`. An error raised during the optimization itself (e.g. a linear solver that is not available in your build) is reported by the optimization status `UNO_OPTIMIZATION_ALGORITHMIC_ERROR`.
+`uno_optimize` returns `UNO_STATUS_SUCCESS` if the optimization was carried out (its outcome is given by the optimization status below), otherwise `UNO_STATUS_INVALID_ARGUMENT` (the solver or the model is not valid), `UNO_STATUS_INVALID_MODEL` (neither an objective nor constraints, or a missing callback), `UNO_STATUS_INVALID_OPTIONS` (the options cannot be resolved, e.g. the `auto` preset without any subproblem solver available), `UNO_STATUS_BUSY` (the solver is already optimizing) or `UNO_STATUS_ERROR`. An error raised during the optimization itself (e.g. a linear solver that is not available in your build) is reported by the optimization status `UNO_OPTIMIZATION_ALGORITHMIC_ERROR`.
 
 ### Inspecting the result
 

@@ -5,6 +5,7 @@
 #include <array>
 #include <cassert>
 #include <stdexcept>
+#include <utility>
 #include "AMPLModel.hpp"
 #include "optimization/EvaluationErrors.hpp"
 #include "optimization/Iterate.hpp"
@@ -15,20 +16,18 @@
 #include "Uno.hpp"
 
 namespace uno {
-   ASL* generate_asl(const std::string& file_name) {
-      ASL* asl = ASL_alloc(ASL_read_pfgh);
+   ASLPointer generate_asl(const std::string& file_name) {
+      ASLPointer asl{ASL_alloc(ASL_read_pfgh)};
       if (asl == nullptr) {
          throw std::runtime_error("The ASL could not be allocated");
       }
-      FILE* nl = jac0dim_ASL(asl, file_name.data(), static_cast<int>(file_name.size()));
+      FILE* nl = jac0dim_ASL(asl.get(), file_name.data(), static_cast<int>(file_name.size()));
       if (nl == nullptr) {
-         ASL_free(&asl);
          throw std::runtime_error("The nl file could not be read");
       }
 
       int n_discrete = asl->i.nbv_ + asl->i.niv_ + asl->i.nlvbi_ + asl->i.nlvci_ + asl->i.nlvoi_;
       if (0 < n_discrete) {
-         ASL_free(&asl);
          throw std::runtime_error("Uno does not support discrete variables");
       }
 
@@ -38,15 +37,17 @@ namespace uno {
 
       // read the file_name.nl file
       asl->i.Fortran_ = 0; // indices start at 0
-      const int read_error = pfgh_read_ASL(asl, nl, ASL_findgroups | ASL_return_read_err);
+      const int read_error = pfgh_read_ASL(asl.get(), nl, ASL_findgroups | ASL_return_read_err);
       if (read_error != 0) {
-         ASL_free(&asl);
          throw std::runtime_error("pfgh_read_ASL was to able to read the ASL");
       }
 
       // set the sign convention for the Lagrangian: Uno uses ∇²L(x, y) = ∇²f(x) - \sum_j y_j ∇²c_j(x)
       fint error_flag{0};
-      lagscale_ASL(asl, AMPLModel::lagrangian_sign_convention, &error_flag);
+      lagscale_ASL(asl.get(), AMPLModel::lagrangian_sign_convention, &error_flag);
+      if (error_flag != 0) {
+         throw std::runtime_error("lagscale_ASL could not set the sign convention of the Lagrangian");
+      }
       return asl;
    }
 
@@ -54,10 +55,13 @@ namespace uno {
    AMPLModel::AMPLModel(const std::string& file_name) : AMPLModel(file_name, generate_asl(file_name)) {
    }
 
-   AMPLModel::AMPLModel(const std::string& file_name, ASL* asl) :
+   AMPLModel::AMPLModel(const std::string& file_name, ASLPointer asl) :
          Model(file_name, static_cast<size_t>(asl->i.n_var_), static_cast<size_t>(asl->i.n_con_),
-            (asl->i.objtype_[0] == 1) ? -1. : 1. /* optimization sense */, AMPLModel::lagrangian_sign_convention, 0),
-         asl(asl),
+            // the first objective is minimized or maximized (a feasibility problem has no objective)
+            (0 < asl->i.n_obj_ && asl->i.objtype_[0] == 1) ? -1. : 1. /* optimization sense */,
+            AMPLModel::lagrangian_sign_convention, 0),
+         asl(std::move(asl)),
+         objective_weights(static_cast<size_t>(this->asl->i.n_obj_), 0.),
          // compute sparsity pattern and number of nonzeros of Lagrangian Hessian
          number_asl_hessian_nonzeros(this->compute_lagrangian_hessian_sparsity()),
          variables_lower_bounds(this->number_variables, -Inf),
@@ -95,9 +99,7 @@ namespace uno {
       this->compute_jacobian_sparsity();
    }
 
-   AMPLModel::~AMPLModel() {
-      ASL_free(&this->asl);
-   }
+   AMPLModel::~AMPLModel() = default;
 
    ProblemType AMPLModel::get_problem_type() const {
       return this->problem_type;
@@ -124,7 +126,12 @@ namespace uno {
 
    double AMPLModel::evaluate_objective(const Vector<double>& x) const {
       fint error_flag = 0;
-      const double result = this->optimization_sense * this->asl->p.Objval(this->asl, 0, x.data(), &error_flag);
+      // feasibility problem: zero objective
+      if (this->objective_weights.empty()) {
+         ++this->number_model_evaluations.objective;
+         return 0.;
+      }
+      const double result = this->optimization_sense * this->asl->p.Objval(this->asl.get(), 0, x.data(), &error_flag);
       if (0 < error_flag) {
          throw FunctionEvaluationError();
       }
@@ -134,7 +141,7 @@ namespace uno {
 
    void AMPLModel::evaluate_constraints(const Vector<double>& x, Vector<double>& constraints) const {
       fint error_flag = 0;
-      this->asl->p.Conval(this->asl, x.data(), constraints.data(), &error_flag);
+      this->asl->p.Conval(this->asl.get(), x.data(), constraints.data(), &error_flag);
       if (0 < error_flag) {
          throw FunctionEvaluationError();
       }
@@ -143,8 +150,14 @@ namespace uno {
 
    // dense gradient
    void AMPLModel::evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient) const {
+      // feasibility problem: zero objective
+      if (this->objective_weights.empty()) {
+         gradient.fill(0.);
+         ++this->number_model_evaluations.objective_gradient;
+         return;
+      }
       fint error_flag = 0;
-      this->asl->p.Objgrd(this->asl, 0, x.data(), gradient.data(), &error_flag);
+      this->asl->p.Objgrd(this->asl.get(), 0, x.data(), gradient.data(), &error_flag);
       if (0 < error_flag) {
          throw GradientEvaluationError();
       }
@@ -178,7 +191,7 @@ namespace uno {
 
    void AMPLModel::evaluate_jacobian(const Vector<double>& x, double* jacobian_values) const {
       fint error_flag = 0;
-      this->asl->p.Jacval(this->asl, x.data(), jacobian_values, &error_flag);
+      this->asl->p.Jacval(this->asl.get(), x.data(), jacobian_values, &error_flag);
       if (0 < error_flag) {
          throw JacobianEvaluationError();
       }
@@ -186,16 +199,15 @@ namespace uno {
    }
 
    // register the vector of variables
-   //this->asl->p.Xknown(this->asl, x.data(), nullptr);
+   //this->asl->p.Xknown(this->asl.get(), x.data(), nullptr);
    // unregister the vector of variables
    //this->asl->i.x_known = 0;
 
    void AMPLModel::evaluate_lagrangian_hessian(const Vector<double>& /*x*/, double objective_multiplier, const Vector<double>& multipliers,
          View<double> hessian_values) const {
-      objective_multiplier *= this->optimization_sense;
       fint error_flag = 0;
-      this->asl->p.Sphese(this->asl, nullptr, hessian_values.data(), -1, &objective_multiplier, multipliers.data(),
-         &error_flag);
+      this->asl->p.Sphese(this->asl.get(), nullptr, hessian_values.data(), -1,
+         this->weighted_objectives(objective_multiplier), multipliers.data(), &error_flag);
       if (0 < error_flag) {
          throw HessianEvaluationError();
       }
@@ -212,12 +224,10 @@ namespace uno {
 
    void AMPLModel::compute_hessian_vector_product(View<const double> /*x*/, View<const double> vector, double objective_multiplier,
          const Vector<double>& multipliers, View<double> result) const {
-      // scale by the objective sign
-      objective_multiplier *= this->optimization_sense;
-
       // compute the Hessian-vector product
       fint error_flag = 0;
-      (this->asl->p.Hvcompe)(this->asl, result.data(), vector.data(), -1, &objective_multiplier, multipliers.data(), &error_flag);
+      (this->asl->p.Hvcompe)(this->asl.get(), result.data(), vector.data(), -1, this->weighted_objectives(objective_multiplier),
+         multipliers.data(), &error_flag);
       if (0 < error_flag) {
          throw HessianEvaluationError();
       }
@@ -271,33 +281,54 @@ namespace uno {
       // do nothing
    }
 
+   // AMPL solve result codes (solve_result_num): 0-99 solved, 100-199 solved?, 200-299 infeasible, 300-399 unbounded,
+   // 400-499 limit, 500-599 failure
+   int AMPLModel::ampl_solve_code(OptimizationStatus optimization_status, SolutionStatus solution_status) {
+      switch (optimization_status) {
+         case OptimizationStatus::ITERATION_LIMIT:
+            return 400;
+         case OptimizationStatus::TIME_LIMIT:
+            return 401;
+         case OptimizationStatus::USER_TERMINATION:
+         case OptimizationStatus::USER_INTERRUPTION:
+            return 402;
+         case OptimizationStatus::EVALUATION_ERROR:
+            return 500;
+         case OptimizationStatus::ALGORITHMIC_ERROR:
+            return 501;
+         case OptimizationStatus::SUCCESS:
+         case OptimizationStatus::STAGNATION:
+            break;
+      }
+      switch (solution_status) {
+         case SolutionStatus::FEASIBLE_KKT_POINT:
+            return 0;
+         case SolutionStatus::FEASIBLE_FJ_POINT: // stationary, without constraint qualification
+         case SolutionStatus::FEASIBLE_SMALL_STEP:
+            return 100;
+         case SolutionStatus::INFEASIBLE_STATIONARY_POINT:
+            return 200;
+         case SolutionStatus::DIVERGING_ITERATE:
+         case SolutionStatus::UNBOUNDED_OBJECTIVE:
+            return 300;
+         case SolutionStatus::INFEASIBLE_SMALL_STEP:
+         case SolutionStatus::NOT_OPTIMAL:
+            break;
+      }
+      return 502;
+   }
+
    void AMPLModel::write_solution_to_file(Result& result) const {
       // write the primal-dual solution and status into a *.sol file
-      this->asl->p.solve_code_ = 400; // limit
-      if (result.solution_status == SolutionStatus::FEASIBLE_KKT_POINT) {
-         this->asl->p.solve_code_ = 0;
-      }
-      else if (result.solution_status == SolutionStatus::FEASIBLE_SMALL_STEP) {
-         this->asl->p.solve_code_ = 100;
-      }
-      else if (result.solution_status == SolutionStatus::INFEASIBLE_STATIONARY_POINT) {
-         this->asl->p.solve_code_ = 200;
-      }
-      else if (result.solution_status == SolutionStatus::DIVERGING_ITERATE ||
-            result.solution_status == SolutionStatus::UNBOUNDED_OBJECTIVE) {
-         this->asl->p.solve_code_ = 300;
-      }
-      else if (result.solution_status == SolutionStatus::INFEASIBLE_SMALL_STEP) {
-         this->asl->p.solve_code_ = 500;
-      }
+      this->asl->p.solve_code_ = AMPLModel::ampl_solve_code(result.optimization_status, result.solution_status);
 
       // include the bound duals in the .sol file, using suffixes
       SufDecl lower_bound_suffix{const_cast<char*>("lower_bound_duals"), nullptr, ASL_Sufkind_var | ASL_Sufkind_real, 0};
       SufDecl upper_bound_suffix{const_cast<char*>("upper_bound_duals"), nullptr, ASL_Sufkind_var | ASL_Sufkind_real, 0};
       std::array<SufDecl, 2> suffixes{lower_bound_suffix, upper_bound_suffix};
-      suf_declare_ASL(this->asl, suffixes.data(), suffixes.size());
-      suf_rput_ASL(this->asl, "lower_bound_duals", ASL_Sufkind_var, result.lower_bound_dual_solution.data());
-      suf_rput_ASL(this->asl, "upper_bound_duals", ASL_Sufkind_var, result.upper_bound_dual_solution.data());
+      suf_declare_ASL(this->asl.get(), suffixes.data(), suffixes.size());
+      suf_rput_ASL(this->asl.get(), "lower_bound_duals", ASL_Sufkind_var, result.lower_bound_dual_solution.data());
+      suf_rput_ASL(this->asl.get(), "upper_bound_duals", ASL_Sufkind_var, result.upper_bound_dual_solution.data());
 
       Option_Info option_info{};
       option_info.wantsol = 9; // write the solution without printing the message to stdout
@@ -311,7 +342,18 @@ namespace uno {
 
       // flip the signs of the constraint multipliers (different Lagrangian convention between ASL and Uno)
       Vector<double> ampl_dual_solution = -result.constraint_dual_solution;
-      write_sol_ASL(this->asl, message.data(), result.primal_solution.data(), ampl_dual_solution.data(), &option_info);
+      write_sol_ASL(this->asl.get(), message.data(), result.primal_solution.data(), ampl_dual_solution.data(), &option_info);
+   }
+
+   // writes a *.sol file without solution when the solve failed before Uno could return a result (e.g. an invalid option):
+   // AMPL expects a *.sol file
+   void AMPLModel::write_failure_to_file(const std::string& message) const {
+      this->asl->p.solve_code_ = 503;
+      Option_Info option_info{};
+      option_info.wantsol = 9; // write the solution without printing the message to stdout
+      std::string full_message = "Uno ";
+      full_message.append(Uno::current_version()).append(": ").append(message);
+      write_sol_ASL(this->asl.get(), full_message.data(), nullptr, nullptr, &option_info);
    }
 
    size_t AMPLModel::number_jacobian_nonzeros() const {
@@ -348,6 +390,16 @@ namespace uno {
 
    // protected member functions
 
+   // the weights of the objectives in the Lagrangian Hessian: the first objective has the objective multiplier (scaled by
+   // the objective sign), the others are ignored. nullptr if the model has no objective (the Hessian of the constraints)
+   double* AMPLModel::weighted_objectives(double objective_multiplier) const {
+      if (this->objective_weights.empty()) {
+         return nullptr;
+      }
+      this->objective_weights[0] = this->optimization_sense * objective_multiplier;
+      return this->objective_weights.data();
+   }
+
    void AMPLModel::compute_jacobian_sparsity() {
       this->jacobian_row_indices.resize(this->number_jacobian_nonzeros());
       this->jacobian_column_indices.resize(this->number_jacobian_nonzeros());
@@ -370,7 +422,7 @@ namespace uno {
       // int (*Sphset) (ASL*, SputInfo**, int nobj, int ow, int y, int uptri);
       // store in lower-triangular part
       constexpr int triangular = 2;
-      return static_cast<size_t>(this->asl->p.Sphset(this->asl, nullptr, -1, 1, 1, triangular));
+      return static_cast<size_t>(this->asl->p.Sphset(this->asl.get(), nullptr, -1, 1, 1, triangular));
    }
 
    ProblemType AMPLModel::determine_problem_type() const {

@@ -23,10 +23,6 @@ namespace uno {
       module.attr("PROBLEM_QUADRATIC") = "QP";
       module.attr("PROBLEM_NONLINEAR") = "NLP";
 
-      // Base indexing style: 0-based (C) or 1-based (Fortran)
-      module.attr("ZERO_BASED_INDEXING") = static_cast<uno_int>(UNO_ZERO_BASED_INDEXING);
-      module.attr("ONE_BASED_INDEXING") = static_cast<uno_int>(UNO_ONE_BASED_INDEXING);
-
       // Triangular part: 'L' = lower, 'U' = upper
       module.attr("LOWER_TRIANGLE") = static_cast<char>(UNO_LOWER_TRIANGLE);
       module.attr("UPPER_TRIANGLE") = static_cast<char>(UNO_UPPER_TRIANGLE);

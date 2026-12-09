@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <thread>
 #include <gtest/gtest.h>
+#include <string>
 #if !defined(_WIN32)
 #include <csignal>
 #include <sys/wait.h>
@@ -41,8 +42,9 @@ TEST(HiGHSSolver, RejectedOptionThrows) {
 TEST(HiGHSSolver, NaNFeasibilityToleranceThrows) {
    Options options;
    options.set_bool("print_subproblem", false);
-   options.set_double("HiGHS_feasibility_tolerance", std::numeric_limits<double>::quiet_NaN());
-   EXPECT_THROW(HiGHSSolver{options}, std::runtime_error);
+   // rejected when the option is set
+   EXPECT_THROW(options.set_double("HiGHS_feasibility_tolerance", std::numeric_limits<double>::quiet_NaN()),
+      InvalidOptionValue);
 }
 
 TEST(HiGHSSolver, LP) {
@@ -285,4 +287,90 @@ TEST(HiGHSSolver, UpperTriangularHessianIsMirrored) {
    for (size_t index: Range(2)) {
       EXPECT_NEAR(lower_direction.primals[index], upper_direction.primals[index], 1e-8);
    }
+}
+
+// HiGHS cannot solve a QP with an indefinite Hessian: the error reports the model status of HiGHS
+TEST(HiGHSSolver, IndefiniteHessianErrorReportsTheModelStatus) {
+   Options options;
+   options.set_bool("print_subproblem", false);
+   options.set_double("HiGHS_feasibility_tolerance", 1e-9);
+   HiGHSSolver solver(options);
+   // min -x_0^2 + x_1^2 s.t. -1 <= x <= 1 (no constraint)
+   const Vector<double> linear_objective{0., 0.};
+   const Vector<uno_int> no_indices{};
+   const Vector<double> no_values{};
+   const Vector<uno_int> hessian_row_indices{0, 1};
+   const Vector<uno_int> hessian_column_indices{0, 1};
+   const Vector<double> hessian_values{-2., 2.};
+   QuadraticProgram& quadratic_program = solver.get_quadratic_program();
+   quadratic_program.fill(linear_objective, no_indices, no_indices, no_values, hessian_row_indices, hessian_column_indices,
+      hessian_values, {-1., -1.}, {1., 1.}, {}, {});
+   Direction direction(2, 0);
+   const Vector<double> initial_point{0.5, 0.5};
+   Statistics statistics;
+   try {
+      solver.solve(statistics, initial_point, direction, WarmstartInformation{});
+      ADD_FAILURE() << "HiGHS did not fail on an indefinite Hessian (subproblem status " << static_cast<int>(direction.status) << ")";
+   }
+   catch (const std::runtime_error& error) {
+      EXPECT_NE(std::string(error.what()).find("model status"), std::string::npos) << error.what();
+   }
+}
+
+namespace {
+   // exposes the number of simplex iterations of the last HiGHS solve
+   class InstrumentedHiGHSSolver: public HiGHSSolver {
+   public:
+      using HiGHSSolver::HiGHSSolver;
+      [[nodiscard]] HighsInt simplex_iterations() const { return this->highs_solver.getInfo().simplex_iteration_count; }
+   };
+
+   // solves the LP of the LP test, twice, with the given warm-start information for the second solve; returns the
+   // numbers of simplex iterations of the second solve
+   HighsInt simplex_iterations_of_second_solve(bool warm_start, bool structure_changed) {
+      Options options;
+      options.set_bool("print_subproblem", false);
+      options.set_double("HiGHS_feasibility_tolerance", 1e-9);
+      options.set_bool("HiGHS_warm_start", warm_start);
+      InstrumentedHiGHSSolver solver(options);
+      const Vector<double> linear_objective{1., 1.};
+      const Vector<uno_int> jacobian_row_indices{0, 1, 1, 2, 2};
+      const Vector<uno_int> jacobian_column_indices{1, 0, 1, 0, 1};
+      const Vector<double> jacobian_values{1., 1., 2., 3., 2.};
+      const Vector<uno_int> no_indices{};
+      const Vector<double> no_values{};
+      QuadraticProgram& quadratic_program = solver.get_quadratic_program();
+      quadratic_program.fill(linear_objective, jacobian_row_indices, jacobian_column_indices, jacobian_values,
+         no_indices, no_indices, no_values, {0., 1.}, {4., Inf}, {-Inf, 5., 6.}, {7., 15., Inf});
+      Direction direction(2, 3);
+      WarmstartInformation warmstart_information{};
+      const Vector<double> initial_point{0., 0.};
+      Statistics statistics;
+      solver.solve(statistics, initial_point, direction, warmstart_information);
+      EXPECT_EQ(direction.status, SubproblemStatus::OPTIMAL);
+      EXPECT_LT(0, solver.simplex_iterations());
+      // same LP (e.g. a second-order correction or a trust-region radius that did not change the active bounds)
+      if (structure_changed) {
+         warmstart_information.whole_problem_changed();
+      }
+      else {
+         warmstart_information.no_changes();
+         warmstart_information.trust_region_changed = true;
+      }
+      solver.solve(statistics, initial_point, direction, warmstart_information);
+      EXPECT_EQ(direction.status, SubproblemStatus::OPTIMAL);
+      EXPECT_NEAR(direction.subproblem_objective, 2.75, 1e-9);
+      return solver.simplex_iterations();
+   }
+} // namespace
+
+// the simplex method of HiGHS starts from the basis of the previous LP when its structure did not change: the same LP is
+// solved without simplex iterations
+TEST(HiGHSSolver, LPWarmStartReusesThePreviousBasis) {
+   EXPECT_EQ(simplex_iterations_of_second_solve(true, false), 0);
+}
+
+TEST(HiGHSSolver, LPColdStartsWhenTheStructureChangesOrWithoutWarmStart) {
+   EXPECT_LT(0, simplex_iterations_of_second_solve(true, true));
+   EXPECT_LT(0, simplex_iterations_of_second_solve(false, false));
 }

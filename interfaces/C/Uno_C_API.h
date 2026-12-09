@@ -94,7 +94,7 @@ extern "C" {
       // the solve: uno_optimize picks them depending on the model
       UNO_STATUS_NOT_AVAILABLE = 8, // no result: no optimization yet, or uno_optimize failed. This is not an error: no
       // message is printed, so this status can be used to check whether a result is available
-      UNO_STATUS_INVALID_MODEL = 9, // the model has neither an objective nor constraints
+      UNO_STATUS_INVALID_MODEL = 9, // the model is incomplete (no objective nor constraints, or a missing callback)
       UNO_STATUS_INVALID_OPTIONS = 10, // the options cannot be resolved (e.g. the "auto" preset without any subproblem
       // solver available)
       UNO_STATUS_BUSY = 11, // the solver is in use by an optimization in progress (e.g. called from one of its callbacks)
@@ -310,7 +310,8 @@ extern "C" {
    // upper bounds of size "number_constraints" (NULL means -inf for the lower bounds, +inf for the upper bounds), the
    // number of nonzero elements of the Jacobian, two arrays of row and column indices for the constraint Jacobian in
    // COOrdinate format, and a function pointer of the constraint Jacobian.
-   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT,
+   // UNO_STATUS_INVALID_INDEX (a Jacobian entry outside the matrix) or UNO_STATUS_ERROR.
    uno_int uno_set_constraints(uno_model* model, uno_int number_constraints, uno_constraints_callback constraint_functions,
       const double* constraints_lower_bounds, const double* constraints_upper_bounds, uno_int number_jacobian_nonzeros,
       const uno_int* jacobian_row_indices, const uno_int* jacobian_column_indices, uno_constraints_jacobian_callback jacobian) UNO_NOEXCEPT;
@@ -355,14 +356,21 @@ extern "C" {
    // takes as inputs the number of nonzero elements of the Lagrangian Hessian, UNO_LOWER_TRIANGLE ('L') or
    // UNO_UPPER_TRIANGLE ('U') depending on which triangular part is provided, two arrays of row and column indices for
    // the Hessian in COOrdinate format, and a function pointer of the Hessian.
+   // An entry given in the other triangular part is mirrored (the matrix is symmetric): do not pass both triangles, the
+   // duplicate entries would be summed. Each call replaces the whole Hessian and does not change the problem type of the
+   // model. A Hessian without nonzeros is the zero matrix if a callback is given; with a NULL callback, the model has no
+   // Hessian (Uno then picks a quasi-Newton approximation).
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT,
-   // UNO_STATUS_INVALID_VALUE or UNO_STATUS_ERROR.
+   // UNO_STATUS_INVALID_INDEX (an entry outside the matrix), UNO_STATUS_INVALID_VALUE or UNO_STATUS_ERROR.
    uno_int uno_set_lagrangian_hessian(uno_model* model, uno_int number_hessian_nonzeros, uno_int hessian_triangular_part,
       const uno_int* hessian_row_indices, const uno_int* hessian_column_indices, uno_lagrangian_hessian_callback lagrangian_hessian) UNO_NOEXCEPT;
 
    // [optional]
    // sets the Lagrangian Hessian operator (computes Hessian-vector products) of a given model.
    // takes as inputs a function pointer of the Hessian operator.
+   // The operator may be given without a Hessian callback (matrix-free): the model is then complete even if a positive
+   // number of Hessian nonzeros was declared with a NULL callback. The Jacobian has no such alternative: its operators
+   // complement the Jacobian callback, they do not replace it.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
    uno_int uno_set_lagrangian_hessian_operator(uno_model* model, uno_lagrangian_hessian_operator_callback lagrangian_hessian_operator) UNO_NOEXCEPT;
 

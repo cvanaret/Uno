@@ -178,4 +178,8 @@ You can pass the following options as `-DOPTION=value`:
 > 2. the `UNO_HSL_LIBRARY` environment variable;
 > 3. the platform default `libhsl.so` / `libhsl.dylib` / `libhsl.dll`.
 >
+> On Windows, a bare library name (e.g. the default `libhsl.dll`) is searched in the directory of the executable and in the directories of `PATH`, but not in the current directory.
+>
+> A single HSL library is used in a process. The `libhsl_path` option is never silently ignored: if the library cannot be loaded, or if another library was already loaded with `libhsl_path`, the solve fails with an error (there is no fallback to `UNO_HSL_LIBRARY` or the default library). A library loaded without `libhsl_path` (e.g. the default library, loaded when the default options of a solver are set) is replaced by the library of `libhsl_path`, unless an HSL solver is using it: the solve then fails with an error.
+>
 > Since the default `linear_solver` is auto-selected before user options are parsed, use `UNO_HSL_LIBRARY` (rather than the `libhsl_path` option) if you want `MA27`/`MA57`/`MA86` to be picked automatically when the library is not on the default search path.

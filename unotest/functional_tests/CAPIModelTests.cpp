@@ -103,3 +103,108 @@ TEST_F(CAPIModelTests, FiniteConstraintBoundsAreEnforced) {
    ASSERT_TRUE(x.has_value());
    EXPECT_NEAR(*x, 2., 1e-6);
 }
+
+// the Lagrangian Hessian setter replaces the whole Hessian and never changes the problem type declared by the user: a
+// nonlinear model with an empty (zero) Hessian is not turned into an LP (whose Hessian model would be overridden by the
+// zero Hessian)
+TEST_F(CAPIModelTests, EmptyHessianDoesNotChangeTheProblemType) {
+   uno_model* model = create_hs015_model();
+   ASSERT_NE(model, nullptr);
+   ASSERT_EQ(uno_set_lagrangian_hessian(model, 0, UNO_LOWER_TRIANGLE, nullptr, nullptr, nullptr), UNO_STATUS_SUCCESS);
+   uno_solver* solver = new_solver();
+   uno_set_solver_string_option(solver, "logger", "SILENT");
+   uno_set_solver_preset(solver, available_preset());
+   ASSERT_EQ(uno_optimize(solver, model), UNO_STATUS_SUCCESS);
+   const char* hessian_model{nullptr};
+   ASSERT_EQ(uno_get_solver_string_option(solver, "hessian_model", &hessian_model), UNO_STATUS_SUCCESS);
+   // no Hessian available: L-BFGS, not the zero Hessian of an LP
+   EXPECT_STREQ(hessian_model, "LBFGS");
+   uno_int status{-1};
+   ASSERT_EQ(uno_get_optimization_status(solver, &status), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(status, UNO_OPTIMIZATION_SUCCESS);
+
+   // setting a Hessian again restores the exact Hessian
+   uno_int rows[] = {0, 1, 1};
+   uno_int columns[] = {0, 0, 1};
+   ASSERT_EQ(uno_set_lagrangian_hessian(model, 3, UNO_LOWER_TRIANGLE, rows, columns, lagrangian_hessian), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_optimize(solver, model), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_get_solver_string_option(solver, "hessian_model", &hessian_model), UNO_STATUS_SUCCESS);
+   EXPECT_STREQ(hessian_model, "exact");
+   uno_destroy_solver(solver);
+   uno_destroy_model(model);
+}
+
+// an incomplete model (a missing callback for a declared element) is rejected: it would silently be evaluated as zero
+// functions or derivatives
+TEST(CAPIIncompleteModelTests, MissingCallbacksAreInvalidModels) {
+   uno_int jacobian_rows[] = {0, 1, 0, 1};
+   uno_int jacobian_columns[] = {0, 0, 1, 1};
+   uno_int hessian_rows[] = {0, 1, 1};
+   uno_int hessian_columns[] = {0, 0, 1};
+   const auto expect_invalid_model = [](uno_model* model) {
+      uno_solver* solver = new_solver();
+      uno_set_solver_string_option(solver, "logger", "SILENT");
+      EXPECT_EQ(uno_optimize(solver, model), UNO_STATUS_INVALID_MODEL);
+      uno_destroy_solver(solver);
+      uno_destroy_model(model);
+   };
+   // objective without gradient
+   uno_model* model = create_hs015_model();
+   ASSERT_EQ(uno_set_objective(model, UNO_MINIMIZE, objective_function, nullptr), UNO_STATUS_SUCCESS);
+   expect_invalid_model(model);
+   // constraints without constraint functions
+   model = create_hs015_model();
+   ASSERT_EQ(uno_set_constraints(model, 2, nullptr, nullptr, nullptr, 4, jacobian_rows, jacobian_columns, jacobian),
+      UNO_STATUS_SUCCESS);
+   expect_invalid_model(model);
+   // Jacobian nonzeros without Jacobian
+   model = create_hs015_model();
+   ASSERT_EQ(uno_set_constraints(model, 2, constraint_functions, nullptr, nullptr, 4, jacobian_rows, jacobian_columns,
+      nullptr), UNO_STATUS_SUCCESS);
+   expect_invalid_model(model);
+   // Hessian nonzeros without Hessian
+   model = create_hs015_model();
+   ASSERT_EQ(uno_set_lagrangian_hessian(model, 3, UNO_LOWER_TRIANGLE, hessian_rows, hessian_columns, nullptr),
+      UNO_STATUS_SUCCESS);
+   expect_invalid_model(model);
+}
+
+namespace {
+   // Hessian-vector product of hs015 (see lagrangian_hessian)
+   uno_int hs015_hessian_operator(uno_int /*number_variables*/, uno_int /*number_constraints*/, const double* x,
+         bool /*new_x*/, double objective_multiplier, const double* multipliers, const double* vector, double* result,
+         void* /*user_data*/) {
+      const double h00 = objective_multiplier*(1200.*x[0]*x[0] - 400.*x[1] + 2.);
+      const double h10 = -400.*objective_multiplier*x[0] - multipliers[0];
+      const double h11 = 200.*objective_multiplier - 2.*multipliers[1];
+      result[0] = h00*vector[0] + h10*vector[1];
+      result[1] = h10*vector[0] + h11*vector[1];
+      return 0;
+   }
+}
+
+// a Hessian provided as an operator only (matrix-free) completes the model. The solve itself requires a subproblem
+// solver that uses the operator (BQPD): HiGHS needs an explicit Hessian matrix
+TEST(CAPIIncompleteModelTests, HessianOperatorCompletesTheModel) {
+   uno_int hessian_rows[] = {0, 1, 1};
+   uno_int hessian_columns[] = {0, 0, 1};
+   uno_model* model = create_hs015_model();
+   ASSERT_EQ(uno_set_lagrangian_hessian(model, 3, UNO_LOWER_TRIANGLE, hessian_rows, hessian_columns, nullptr),
+      UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_set_lagrangian_hessian_operator(model, hs015_hessian_operator), UNO_STATUS_SUCCESS);
+   uno_solver* solver = new_solver();
+   uno_set_solver_string_option(solver, "logger", "SILENT");
+   uno_set_solver_preset(solver, "filtersqp");
+#ifdef HAS_BQPD
+   uno_set_solver_string_option(solver, "QP_solver", "BQPD");
+#endif
+   // the model is accepted (not UNO_STATUS_INVALID_MODEL)
+   EXPECT_EQ(uno_optimize(solver, model), UNO_STATUS_SUCCESS);
+#ifdef HAS_BQPD
+   uno_int status{};
+   ASSERT_EQ(uno_get_optimization_status(solver, &status), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(status, UNO_OPTIMIZATION_SUCCESS);
+#endif
+   uno_destroy_solver(solver);
+   uno_destroy_model(model);
+}

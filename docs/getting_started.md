@@ -82,7 +82,7 @@ In Python, the bounds are attached via the functions `set_variables_lower_bounds
     ```py
     Inf = float("inf")
     number_variables = 2
-    model = unopy.Model(unopy.PROBLEM_NONLINEAR, number_variables, unopy.ZERO_BASED_INDEXING)
+    model = unopy.Model(unopy.PROBLEM_NONLINEAR, number_variables)
     model.set_variables_lower_bounds([-Inf, -Inf])
     model.set_variables_upper_bounds([0.5, Inf])
     ```

@@ -4,6 +4,7 @@
 #ifndef UNO_PYTHONMODEL_H
 #define UNO_PYTHONMODEL_H
 
+#include <exception>
 #include <vector>
 #include "../unopy.hpp"
 #include "linear_algebra/Vector.hpp"
@@ -14,7 +15,8 @@
 namespace uno {
    class PythonModel: public Model {
    public:
-      explicit PythonModel(const PythonUserModel& user_model);
+      // callback_error receives an exception of a callback that stops the optimization (to be raised by optimize)
+      PythonModel(const PythonUserModel& user_model, std::exception_ptr& callback_error);
       ~PythonModel() override = default;
 
       [[nodiscard]] ProblemType get_problem_type() const override;
@@ -88,6 +90,11 @@ namespace uno {
       // the multipliers passed to the user's Hessian callbacks, in the user's sign convention. Uno's multipliers are
       // never modified in place, so that an exception thrown by a callback cannot leave them with a flipped sign
       mutable std::vector<double> user_multipliers;
+      std::exception_ptr& callback_error;
+
+      template <typename Error>
+      [[noreturn]] void handle_callback_exception() const;
+      void keep_callback_error() const;
 
       [[nodiscard]] const double* to_user_sign_convention(const Vector<double>& multipliers) const;
    };

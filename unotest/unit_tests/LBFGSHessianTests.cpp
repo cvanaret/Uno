@@ -9,6 +9,7 @@
 #include <gtest/gtest.h>
 #include "../DenseTestModel.hpp"
 #include "ingredients/hessian_models/quasi_newton/direct/LBFGSHessian.hpp"
+#include "ingredients/hessian_models/quasi_newton/inverse/InverseLBFGSHessian.hpp"
 #include "linear_algebra/Vector.hpp"
 #include "optimization/Evaluations.hpp"
 #include "optimization/Iterate.hpp"
@@ -213,5 +214,40 @@ TEST_F(LBFGSHessianTest, InvalidDampingThresholdIsRejected) {
    for (const double threshold: {-0.1, 1., 2.}) {
       this->options.set_double("LBFGS_damping_threshold", threshold);
       EXPECT_THROW(LBFGSHessian(model, 1., this->options), std::runtime_error);
+   }
+}
+
+// inverse L-BFGS (unconstrained problems): on a quadratic with exact pairs along conjugate (here, coordinate) directions,
+// the inverse Hessian approximation is the inverse of the Hessian. The products reuse preallocated temporaries: repeated
+// products (with memories of different sizes) give the same results
+TEST_F(LBFGSHessianTest, InverseLBFGSProductsAreTheInverseHessianProducts) {
+   const DenseTestModel model = quadratic_model({3., 1.});
+   InverseLBFGSHessian hessian(model, this->options);
+   hessian.initialize_statistics(this->statistics);
+   const auto notify_inverse = [&](const std::vector<double>& x, const std::vector<double>& x_trial) {
+      Iterate current_iterate(2, 0), trial_iterate(2, 0);
+      for (size_t i = 0; i < 2; ++i) {
+         current_iterate.primals[i] = x[i];
+         trial_iterate.primals[i] = x_trial[i];
+      }
+      Evaluations current_evaluations(model), trial_evaluations(model);
+      hessian.notify_trial_iterate(this->statistics, current_iterate, trial_iterate, current_evaluations, trial_evaluations);
+   };
+   const auto inverse_product = [&](const std::vector<double>& v) {
+      std::vector<double> result(2);
+      hessian.compute_inverse_hessian_vector_product(nullptr, v.data(), result.data());
+      return result;
+   };
+   // one pair: the secant equation H y = s
+   notify_inverse({0., 0.}, {1., 0.}); // s = (1, 0), y = (3, 0)
+   std::vector<double> Hy = inverse_product({3., 0.});
+   EXPECT_NEAR(Hy[0], 1., 1e-14);
+   EXPECT_NEAR(Hy[1], 0., 1e-14);
+   // two pairs: H = diag(1/3, 1)
+   notify_inverse({1., 0.}, {1., 1.}); // s = (0, 1), y = (0, 1)
+   for (size_t repetition = 0; repetition < 2; ++repetition) {
+      const std::vector<double> Hv = inverse_product({1., 1.});
+      EXPECT_NEAR(Hv[0], 1./3., 1e-14);
+      EXPECT_NEAR(Hv[1], 1., 1e-14);
    }
 }

@@ -1,0 +1,75 @@
+name: Release HSL hot swap
+
+# Checks that the libhsl placeholder shipped in the precompiled binaries (Linux x86_64) can be hot-swapped with the
+# official libHSL, as documented in the installation guide: replaced under the same name in the same directory, without
+# recompiling. Runs on the self-hosted runner, which has the official libhsl.
+# - called by the Release workflow, on the binaries it built (before they are published);
+# - called by the BinaryBuilder.jl workflow (build-cross-compiler.yml), on the binaries of each push and pull request;
+# - on demand, on the binaries of a published release.
+
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: "Name of the artifact (Linux x86_64 binaries) uploaded by the calling workflow"
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of a published release (e.g. v3.0.0)"
+        required: true
+        type: string
+
+jobs:
+  hsl-hotswap:
+    name: HSL hot swap (Linux x86_64)
+    runs-on: self-hosted
+    env:
+      HOME: /home/optimi/cvanaret
+    steps:
+      - name: Checkout Uno
+        uses: actions/checkout@v4
+
+      - name: Set the paths
+        run: |
+          echo "LIBHSL_PATH=${HOME}/libhsl/builddir/libhsl.so" >> "$GITHUB_ENV"
+          echo "DOWNLOAD_DIR=${RUNNER_TEMP}/uno_download" >> "$GITHUB_ENV"
+          echo "UNO_DIR=${RUNNER_TEMP}/uno_hotswap" >> "$GITHUB_ENV"
+          rm -rf "${RUNNER_TEMP}/uno_download" "${RUNNER_TEMP}/uno_hotswap"
+          mkdir -p "${RUNNER_TEMP}/uno_download" "${RUNNER_TEMP}/uno_hotswap"
+
+      # binaries built by the calling workflow (Release)
+      - name: Download the artifact
+        if: inputs.artifact != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: ${{ env.DOWNLOAD_DIR }}
+
+      # binaries of a published release. The pattern matches the asset name (the file name uploaded by the Release
+      # workflow), not its display label (Uno.<tag>.linux.x86_64.tar.gz)
+      - name: Download the release asset
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download "${TAG}" --repo "${{ github.repository }}" \
+            --pattern "Uno_binaries.${TAG}.x86_64-linux-gnu-cxx11.tar.gz" --dir "${DOWNLOAD_DIR}"
+
+      - name: Extract the binaries
+        run: |
+          ARCHIVE=$(find "${DOWNLOAD_DIR}" -name '*.tar.gz' | head -n 1)
+          test -n "${ARCHIVE}" || { echo "::error::no archive downloaded"; exit 1; }
+          tar -xzf "${ARCHIVE}" -C "${UNO_DIR}"
+          ls -R "${UNO_DIR}" | head -n 100
+
+      - name: Hot-swap libhsl and solve with MA27/MA57
+        run: |
+          bash .github/scripts/test_hsl_hotswap.sh "${UNO_DIR}" "${LIBHSL_PATH}" \
+            "${{ github.workspace }}/interfaces/AMPL/examples/hs015.nl"
+
+      - name: Clean up
+        if: always()
+        run: rm -rf "${DOWNLOAD_DIR}" "${UNO_DIR}"

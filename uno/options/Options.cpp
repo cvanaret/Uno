@@ -2,6 +2,8 @@
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
 #include <algorithm>
+#include <cctype>
+#include <cmath>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -33,6 +35,7 @@ namespace uno {
       {"max_iterations", OptionType::INTEGER},
       {"time_limit", OptionType::DOUBLE},
       {"print_solution", OptionType::BOOL},
+      {"handle_interrupts", OptionType::BOOL},
       {"diverging_iterate_threshold", OptionType::DOUBLE},
       {"unbounded_objective_threshold", OptionType::DOUBLE},
       {"unbounded_objective_relative_decrease", OptionType::DOUBLE},
@@ -145,6 +148,7 @@ namespace uno {
       {"bound_relaxation_factor", OptionType::DOUBLE},
       {"BQPD_kmax_heuristic", OptionType::STRING},
       {"HiGHS_feasibility_tolerance", OptionType::DOUBLE},
+      {"HiGHS_warm_start", OptionType::BOOL},
       {"QP_solver", OptionType::STRING},
       {"LP_solver", OptionType::STRING},
       {"linear_solver", OptionType::STRING},
@@ -217,13 +221,100 @@ namespace uno {
    }
 
    // setters
+   namespace {
+      // range of a numerical option: (lower, upper), with inclusive or exclusive bounds
+      struct Range {
+         double lower;
+         bool lower_inclusive;
+         double upper;
+         bool upper_inclusive;
+
+         [[nodiscard]] bool contains(double value) const {
+            return (this->lower_inclusive ? this->lower <= value : this->lower < value) &&
+               (this->upper_inclusive ? value <= this->upper : value < this->upper);
+         }
+
+         [[nodiscard]] std::string to_string() const {
+            const auto bound = [](double value) {
+               std::ostringstream stream;
+               stream << value;
+               return stream.str();
+            };
+            return std::string(this->lower_inclusive ? "[" : "(") + bound(this->lower) + ", " + bound(this->upper) +
+               (this->upper_inclusive ? "]" : ")");
+         }
+      };
+
+      constexpr Range open_unit_interval{0., false, 1., false};
+      constexpr Range positive{0., false, Inf, true};
+      constexpr Range nonnegative{0., true, Inf, true};
+      constexpr Range greater_than_one{1., false, Inf, true};
+
+      // the ranges of the numerical options whose invalid values would break the algorithms (e.g. an infinite loop or a
+      // division by zero). The integer options are counts, sizes or enumerations: they are nonnegative. A NaN is never
+      // a valid value
+      const std::unordered_map<std::string, Range>& numerical_option_ranges() {
+         static const std::unordered_map<std::string, Range> ranges{
+            // fractions
+            {"LS_backtracking_ratio", open_unit_interval},
+            {"armijo_decrease_fraction", open_unit_interval},
+            {"filter_beta", open_unit_interval},
+            {"filter_gamma", open_unit_interval},
+            {"funnel_beta", open_unit_interval},
+            {"funnel_gamma", open_unit_interval},
+            {"barrier_k_mu", open_unit_interval},
+            // increase/decrease factors
+            {"TR_increase_factor", greater_than_one},
+            {"TR_decrease_factor", greater_than_one},
+            {"TR_aggressive_decrease_factor", greater_than_one},
+            {"regularization_increase_factor", greater_than_one},
+            {"primal_regularization_fast_increase_factor", greater_than_one},
+            {"primal_regularization_slow_increase_factor", greater_than_one},
+            {"primal_regularization_decrease_factor", greater_than_one},
+            // sizes
+            {"TR_radius", positive},
+            {"barrier_initial_parameter", positive},
+            {"quasi_newton_memory_size", Range{1., true, Inf, true}},
+            // tolerances and limits
+            {"primal_tolerance", nonnegative},
+            {"dual_tolerance", nonnegative},
+            {"acceptable_tolerance", nonnegative},
+            {"TR_min_radius", nonnegative},
+            {"time_limit", nonnegative},
+         };
+         return ranges;
+      }
+
+      void check_numerical_value(const std::string& option_name, double option_value, bool is_integer) {
+         if (std::isnan(option_value)) {
+            throw InvalidOptionValue("The value of option " + option_name + " is NaN");
+         }
+         const auto& ranges = numerical_option_ranges();
+         const auto range = ranges.find(option_name);
+         if (range != ranges.end()) {
+            if (!range->second.contains(option_value)) {
+               std::ostringstream stream;
+               stream << option_value;
+               throw InvalidOptionValue("The value " + stream.str() + " of option " + option_name + " is not in " +
+                  range->second.to_string());
+            }
+         }
+         else if (is_integer && option_value < 0.) {
+            throw InvalidOptionValue("The value " + std::to_string(static_cast<long long>(option_value)) + " of option " +
+               option_name + " is negative");
+         }
+      }
+   } // namespace
+
    void Options::set_integer(const std::string& option_name, uno_int option_value) {
       check_option_type(option_name, OptionType::INTEGER);
+      check_numerical_value(option_name, static_cast<double>(option_value), true);
       this->values[option_name] = option_value;
    }
 
    void Options::set_double(const std::string& option_name, double option_value) {
       check_option_type(option_name, OptionType::DOUBLE);
+      check_numerical_value(option_name, option_value, false);
       this->values[option_name] = option_value;
    }
 
@@ -397,12 +488,50 @@ namespace uno {
       return command_line_options;
    }
 
-	namespace {
-		void trim(std::string& string) {
-			string.erase(0, string.find_first_not_of(" \n\r\t"));
-			string.erase(string.find_last_not_of(" \n\r\t")+1);
-		}
-	}
+   // splits a line of an option file into tokens separated by whitespace. A token that starts with # starts a comment (a
+   // # inside a token, e.g. in a path, does not). A token may be double-quoted to contain whitespace or start with #; in
+   // a quoted token, \" is a quote and \\ a backslash. Returns nullopt for an unterminated quoted token
+   std::optional<std::vector<std::string>> Options::tokenize_option_line(const std::string& line) {
+      std::vector<std::string> tokens;
+      size_t position = 0;
+      const auto is_space = [](char character) { return std::isspace(static_cast<unsigned char>(character)) != 0; };
+      while (true) {
+         while (position < line.size() && is_space(line[position])) {
+            ++position;
+         }
+         if (position == line.size() || line[position] == '#') {
+            return tokens;
+         }
+         std::string token;
+         if (line[position] == '"') {
+            ++position;
+            bool terminated = false;
+            while (position < line.size()) {
+               const char character = line[position++];
+               if (character == '"') {
+                  terminated = true;
+                  break;
+               }
+               if (character == '\\' && position < line.size() && (line[position] == '"' || line[position] == '\\')) {
+                  token.push_back(line[position++]);
+               }
+               else {
+                  token.push_back(character);
+               }
+            }
+            // the closing quote must end the token
+            if (!terminated || (position < line.size() && !is_space(line[position]))) {
+               return std::nullopt;
+            }
+         }
+         else {
+            while (position < line.size() && !is_space(line[position])) {
+               token.push_back(line[position++]);
+            }
+         }
+         tokens.push_back(std::move(token));
+      }
+   }
 
    void Options::load_option_file(Options& options, const std::string& file_name) {
       std::ifstream file(file_name);
@@ -413,22 +542,15 @@ namespace uno {
       size_t line_number = 0;
       while (std::getline(file, line)) {
          ++line_number;
-         // Remove comments
-         const size_t comment_position = line.find('#');
-         if (comment_position != std::string::npos) {
-            line.erase(comment_position);
-         }
-         trim(line);
-         if (line.empty()) {
-            continue;
-         }
-         std::istringstream stream(line);
-         std::string option_name, option_value, extra_token;
-         if (!(stream >> option_name >> option_value) || (stream >> extra_token)) {
+         const std::optional<std::vector<std::string>> tokens = tokenize_option_line(line);
+         if (!tokens.has_value() || (!tokens->empty() && tokens->size() != 2)) {
             throw InvalidOptionFile("Malformed line " + std::to_string(line_number) + " in option file " + file_name + ": " +
                abbreviate(line));
          }
-         options.set(option_name, std::move(option_value));
+         if (tokens->empty()) {
+            continue;
+         }
+         options.set((*tokens)[0], (*tokens)[1]);
       }
       file.close();
    }

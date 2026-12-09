@@ -5,6 +5,17 @@
 #include "PythonStreamBuffer.hpp"
 
 namespace uno {
+   namespace {
+      // false once the interpreter is being finalized
+      bool python_is_available() {
+#if PY_VERSION_HEX >= 0x030D0000
+         return Py_IsInitialized() && !Py_IsFinalizing();
+#else
+         return Py_IsInitialized() && !_Py_IsFinalizing();
+#endif
+      }
+   } // namespace
+
    PythonStreamBuffer::PythonStreamBuffer(const pybind11::object& stream):
          write_function(stream.attr("write")),
          flush_function(stream.attr("flush")) {
@@ -12,7 +23,10 @@ namespace uno {
 
    PythonStreamBuffer::~PythonStreamBuffer() {
       try {
-         this->write_pending_text();
+         // during the finalization of the interpreter (e.g. a solver destroyed at exit), the GIL cannot be acquired
+         if (python_is_available()) {
+            this->write_pending_text();
+         }
       }
       catch (...) {
          // the Python stream may already be closed: drop the remaining output

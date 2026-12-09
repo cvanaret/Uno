@@ -426,7 +426,7 @@ jobs:
           sudo apt-get install -y cmake gfortran libblas-dev liblapack-dev g++-mingw-w64-x86-64
 
       # Shared only: a static build just archives objects without linking, so it would not
-      # catch an unresolved LIBHSL_isfunctional / MA27/MA57 symbol. Only shared links.
+      # catch an unresolved MA27/MA57 symbol. Only shared links.
       - name: Configure and build (native Linux, shared)
         run: |
           cmake -B build \

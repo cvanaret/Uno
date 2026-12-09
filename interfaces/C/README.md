@@ -19,14 +19,14 @@ otherwise a positive code of the single enumeration `uno_status`, whatever the f
 |------|---------|
 | `UNO_STATUS_SUCCESS` | success |
 | `UNO_STATUS_INVALID_ARGUMENT` | null handle, null pointer or invalid number of elements |
-| `UNO_STATUS_INVALID_INDEX` | the index of a variable, a constraint, an option or a component of the result is not valid |
+| `UNO_STATUS_INVALID_INDEX` | the index of a variable, a constraint, an option or a component of the result is not valid, or an entry of the Jacobian or Hessian sparsity pattern lies outside the matrix |
 | `UNO_STATUS_INVALID_VALUE` | the value is not valid (optimization sense, sign convention, option value, preset, ...) |
 | `UNO_STATUS_NOT_FOUND` | no option has this name |
 | `UNO_STATUS_WRONG_TYPE` | the option exists, but has a different type |
 | `UNO_STATUS_INVALID_FILE` | the option file cannot be opened or is malformed |
 | `UNO_STATUS_NOT_SET` | the option has no value |
 | `UNO_STATUS_NOT_AVAILABLE` | there is no result (no optimization yet, or `uno_optimize` failed) |
-| `UNO_STATUS_INVALID_MODEL` | the model has neither an objective nor constraints |
+| `UNO_STATUS_INVALID_MODEL` | the model is incomplete: neither an objective nor constraints, or a missing callback (objective gradient, constraint functions, Jacobian or Hessian) |
 | `UNO_STATUS_INVALID_OPTIONS` | the options cannot be resolved |
 | `UNO_STATUS_BUSY` | the solver is in use by an optimization in progress (e.g. called from one of its callbacks) |
 | `UNO_STATUS_ERROR` | any other error (e.g. out of memory) |
@@ -335,6 +335,25 @@ and reset the default logger stream to the standard output:
 uno_reset_logger_stream();
 ```
 
+### Thread safety
+
+Different solvers may optimize different models concurrently on different threads, provided that:
+- each solver has its own logger stream (the default logger stream is shared and not synchronized), and the callbacks
+  of the models and solvers are thread-safe;
+- a solver and a model are used by one optimization at a time;
+- the default logger stream (`uno_set_logger_stream_callback`, `uno_reset_logger_stream`) is not modified during the
+  optimizations.
+
+The BQPD runs of concurrent optimizations are serialized (BQPD keeps its state in global Fortran common blocks), and
+BQPD cannot be used by an optimization started from a callback of BQPD (e.g. a Hessian callback). An optimization
+started from another callback (e.g. an objective callback) may use BQPD: the next BQPD run of the outer optimization
+does not reuse the state of BQPD. Check the thread
+safety of the other third-party solvers (e.g. MUMPS, built with its sequential MPI stub) before using them
+concurrently. A Ctrl+C interrupts all the optimizations in progress, except those with the option
+`handle_interrupts` set to `false`. The SIGINT handler is process-wide: while an optimization with
+`handle_interrupts = true` is in progress, Uno's handler is installed, also for the concurrent optimizations with
+`handle_interrupts = false`.
+
 ### Solving the model
 
 The model can then be solved by Uno:
@@ -344,7 +363,7 @@ uno_int status = uno_optimize(solver, model);
 `uno_optimize` returns a status code:
 - `UNO_STATUS_SUCCESS`: the optimization was carried out and a result is available. Its outcome (success, iteration limit, evaluation error...) is described by the optimization status below;
 - `UNO_STATUS_INVALID_ARGUMENT`: the solver or the model is null;
-- `UNO_STATUS_INVALID_MODEL`: the model has neither an objective nor constraints;
+- `UNO_STATUS_INVALID_MODEL`: the model is incomplete (neither an objective nor constraints, or a missing callback);
 - `UNO_STATUS_INVALID_OPTIONS`: the options cannot be resolved (e.g. the `auto` preset without any subproblem solver available);
 - `UNO_STATUS_BUSY`: the solver is already optimizing (e.g. `uno_optimize` called from one of its callbacks);
 - `UNO_STATUS_ERROR`: any other error (e.g. out of memory).

@@ -4,6 +4,7 @@
 #ifndef UNO_UNOPY_H
 #define UNO_UNOPY_H
 
+#include <cstring>
 #include <functional>
 #include <optional>
 #include <stdexcept>
@@ -24,31 +25,50 @@ namespace uno {
    template <typename T>
    using ndarray = py::array_t<T, py::array::c_style | py::array::forcecast>;
 
-   // zero-copy numpy view of a buffer owned by C++. The array is created directly with numpy's C API: given a data
-   // pointer, numpy does not own (and never frees) the memory, and the WRITEABLE flag is set at creation. This avoids
-   // pybind11's generic constructor (heap-allocated shape/strides, copy unless a base object is given) and a
-   // Python-level "flags.writeable = False" per callback
+   // array owned by numpy, with a copy of the buffer. The arrays passed to the callbacks are copies of Uno's buffers: a
+   // callback may keep a reference to them (e.g. history.append(x)), which would otherwise be a view of Uno's memory,
+   // read after it was modified or freed
    template <typename T>
-   ndarray<T> make_view(const T* data, size_t size, bool writeable) {
+   ndarray<T> copy_to_array(const T* data, size_t size, bool writeable) {
       using api = py::detail::npy_api;
       auto& numpy = api::get();
       Py_intptr_t shape = static_cast<Py_intptr_t>(size);
-      // an empty buffer may have a null data pointer, which would make numpy allocate memory and ignore the flags
-      static const T dummy{};
+      // null data pointer: numpy allocates (and owns) the memory
       PyObject* array = numpy.PyArray_NewFromDescr_(numpy.PyArray_Type_, py::dtype::of<T>().release().ptr(), 1, &shape,
-         nullptr, const_cast<T*>(data != nullptr ? data : &dummy),
-         api::NPY_ARRAY_C_CONTIGUOUS_ | (writeable ? api::NPY_ARRAY_WRITEABLE_ : 0), nullptr);
+         nullptr, nullptr, 0, nullptr);
       if (array == nullptr) {
          throw py::error_already_set();
+      }
+      if (0 < size) {
+         std::memcpy(py::detail::array_proxy(array)->data, data, size * sizeof(T));
+      }
+      if (!writeable) {
+         py::detail::array_proxy(array)->flags &= ~api::NPY_ARRAY_WRITEABLE_;
       }
       return py::reinterpret_steal<ndarray<T>>(array);
    }
 
-   // input view (read-only) and output view (writeable)
+   // input array (read-only copy)
    template <typename T>
-   ndarray<T> input_view(const T* data, size_t size) { return make_view(data, size, false); }
+   ndarray<T> input_array(const T* data, size_t size) { return copy_to_array(data, size, false); }
+
+   // output array (writeable copy, with the current values of the buffer), copied back into the buffer by copy_output once
+   // the callback has returned
    template <typename T>
-   ndarray<T> output_view(T* data, size_t size) { return make_view(data, size, true); }
+   ndarray<T> output_array(const T* data, size_t size) { return copy_to_array(data, size, true); }
+
+   // size is the size of the buffer (and of the array when it was created). A callback that resized the array in place
+   // (e.g. with ndarray.resize) is a bug: the copy would read or write out of bounds
+   template <typename T>
+   void copy_output(const ndarray<T>& array, T* data, size_t size) {
+      if (static_cast<size_t>(array.size()) != size) {
+         throw std::length_error("A callback resized its output array from " + std::to_string(size) + " to " +
+            std::to_string(array.size()) + " elements");
+      }
+      if (0 < size) {
+         std::memcpy(data, array.data(), size * sizeof(T));
+      }
+   }
 
    // 1D array-like argument (numpy array, list, tuple, ...) converted to a std::vector by the caster below
    template <typename T>
@@ -137,6 +157,24 @@ namespace uno {
       return type;
    }
 
+   // Python type of the exception unopy.EvaluationError (set when the module is imported)
+   inline py::handle& evaluation_error_type() {
+      static py::handle type{};
+      return type;
+   }
+
+   // tag type of the exception unopy.EvaluationError
+   struct PythonEvaluationError {};
+
+   // a Python exception raised by a model callback is an evaluation error (Uno recovers, e.g. by backtracking) if it is
+   // an ArithmeticError (ZeroDivisionError, OverflowError, ...), a ValueError (e.g. a math domain error) or a
+   // unopy.EvaluationError. Any other exception (TypeError, KeyboardInterrupt, ...) is a bug of the callback or a
+   // request to stop: it stops Uno and is raised by optimize
+   inline bool is_evaluation_error(const py::error_already_set& error) {
+      return error.matches(PyExc_ArithmeticError) || error.matches(PyExc_ValueError) ||
+         (evaluation_error_type() && error.matches(evaluation_error_type()));
+   }
+
    // wraps a Python callback: a unopy.UserTermination (or a subclass) raised by the callback becomes a
    // uno::UserTermination, which stops Uno immediately. Any other Python exception is left as is
    template <typename Result, typename... Arguments>
@@ -154,6 +192,14 @@ namespace uno {
       };
    }
 
+   // a model callback: None (an empty function) is no callback
+   template <typename Result, typename... Arguments>
+   std::optional<std::function<Result(Arguments...)>> optional_callback(std::function<Result(Arguments...)> callback) {
+      if (!callback) {
+         return std::nullopt;
+      }
+      return forward_user_termination(std::move(callback));
+   }
 } // namespace
 
 #endif // UNO_UNOPY_H

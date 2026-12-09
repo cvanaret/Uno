@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -145,6 +146,15 @@ TEST_F(CAPIOptionsTests, InvalidStringValueIsRejected) {
    EXPECT_EQ(uno_set_solver_string_option(this->solver, "logger", "SOLENT"), UNO_STATUS_INVALID_VALUE);
    EXPECT_EQ(uno_set_solver_string_option(this->solver, "hessian_model", "BFGS"), UNO_STATUS_INVALID_VALUE);
    EXPECT_EQ(uno_set_solver_string_option(this->solver, "linear_solver", "MA97"), UNO_STATUS_INVALID_VALUE);
+}
+
+// numerical values that would break the algorithms (NaN, out of range) are rejected by the setters
+TEST_F(CAPIOptionsTests, InvalidNumericalValueIsRejected) {
+   EXPECT_EQ(uno_set_solver_double_option(this->solver, "primal_tolerance", std::nan("")), UNO_STATUS_INVALID_VALUE);
+   EXPECT_EQ(uno_set_solver_double_option(this->solver, "LS_backtracking_ratio", 1.), UNO_STATUS_INVALID_VALUE);
+   EXPECT_EQ(uno_set_solver_integer_option(this->solver, "quasi_newton_memory_size", 0), UNO_STATUS_INVALID_VALUE);
+   EXPECT_EQ(uno_set_solver_integer_option(this->solver, "max_iterations", -1), UNO_STATUS_INVALID_VALUE);
+   EXPECT_EQ(uno_set_solver_double_option(this->solver, "primal_tolerance", 0.), UNO_STATUS_SUCCESS);
 }
 
 TEST_F(CAPIOptionsTests, FailedSetterLeavesTheOptionsUnchanged) {

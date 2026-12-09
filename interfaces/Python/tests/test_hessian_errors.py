@@ -35,7 +35,7 @@ def hs015_positive_convention(hessian, fail_at=None):
 	def record_call(x, multipliers):
 		calls.append((np.array(x), np.array(multipliers)))
 		if len(calls) == fail_at:
-			raise RuntimeError("injected Hessian evaluation failure")
+			raise unopy.EvaluationError("injected Hessian evaluation failure")
 
 	def lagrangian_hessian(x, objective_multiplier, multipliers, hessian_values):
 		record_call(x, multipliers)
@@ -46,7 +46,7 @@ def hs015_positive_convention(hessian, fail_at=None):
 		h00, h10, h11 = hessian_entries(x, objective_multiplier, multipliers)
 		result[:] = [h00*vector[0] + h10*vector[1], h10*vector[0] + h11*vector[1]]
 
-	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2, unopy.ZERO_BASED_INDEXING)
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
 	model.set_variables_lower_bounds([-Inf, -Inf])
 	model.set_variables_upper_bounds([0.5, Inf])
 	model.set_objective(unopy.MINIMIZE, objective, objective_gradient)

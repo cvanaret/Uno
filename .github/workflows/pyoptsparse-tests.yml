@@ -76,6 +76,9 @@ jobs:
         run: |
           cd pyoptsparse
           sed -i.bak -E 's|^([[:space:]]*)("loose)|\1# \2|' pyoptsparse/pyUno/pyUno.py
+          # Uno 3.0: unopy models are 0-based, unopy.Model has no base indexing argument anymore
+          sed -i -E '/^[[:space:]]*unopy\.ZERO_BASED_INDEXING,?[[:space:]]*$/d' pyoptsparse/pyUno/pyUno.py
+          if grep -n "INDEXING" pyoptsparse/pyUno/pyUno.py; then echo "::error::pyUno.py still uses a base indexing"; exit 1; fi
 
       - name: Install pyOptSparse (no external solvers)
         run: |

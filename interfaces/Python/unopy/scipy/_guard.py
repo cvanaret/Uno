@@ -11,11 +11,13 @@ from typing import Callable
 class _EvaluationErrorGuard:
     """Catch the exceptions raised by the user functions during an optimization.
 
-    Uno converts any exception raised in a Python callback into an evaluation error,
-    which its globalization mechanism catches to backtrack and keep iterating,
-    so the original exception would be lost;
-    only the termination callback, called once per iteration, stops Uno.
-    Instead, the first exception raised by a user function is stored,
+    Uno treats some exceptions raised in a model callback
+    (``unopy.EvaluationError``, ``ArithmeticError`` and ``ValueError``)
+    as evaluation errors, which its globalization mechanism catches
+    to backtrack and keep iterating, so the original exception would be lost;
+    the other exceptions stop Uno and are raised by ``optimize``.
+    To handle all the exceptions of the user functions alike,
+    the first exception raised by a user function is stored,
     the callback returns zeros
     and the termination callback asks Uno to stop.
     Once an exception has been stored, the user functions are no longer called
