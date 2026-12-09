@@ -703,7 +703,6 @@ namespace uno {
       }
       catch (const EvaluationError&) {
          // terminate the SOCs and keep backtracking
-         SOC_termination = true;
       }
       return is_acceptable;
    }
