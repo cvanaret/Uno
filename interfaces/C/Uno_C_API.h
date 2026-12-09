@@ -76,59 +76,29 @@ extern "C" {
       UNO_OPTION_TYPE_NOT_FOUND = -1,
    };
 
-   // Status codes returned by the functions that deal with options
-   enum uno_options_status {
-      UNO_OPTIONS_SUCCESS = 0,
-      UNO_OPTIONS_INVALID_ARGUMENT = 1, // null solver, option name, option value or file name
-      UNO_OPTIONS_NOT_FOUND = 2, // no option has this name
-      UNO_OPTIONS_WRONG_TYPE = 3, // the option exists, but has a different type
-      UNO_OPTIONS_INVALID_VALUE = 4, // the value is not valid for this option
-      UNO_OPTIONS_INVALID_FILE = 5, // the option file cannot be opened or is malformed
-      UNO_OPTIONS_ERROR = 6, // any other error
-      UNO_OPTIONS_NOT_SET = 7, // the option has no value: no default value, and set neither by the
-      // user nor by the preset. With the "auto" preset, the options set by the preset (e.g. globalization_mechanism) have
-      // no value until the solve: uno_optimize picks them depending on the model
-      UNO_OPTIONS_INVALID_INDEX = 8, // the index of the option is not valid (uno_get_option)
-   };
-
-   // Status codes returned by the functions that build a model (uno_set_*(uno_model* model, ...))
-   enum uno_model_status {
-      UNO_MODEL_SUCCESS = 0,
-      UNO_MODEL_INVALID_ARGUMENT = 1, // null model, null array, or invalid number of elements
-      UNO_MODEL_INVALID_INDEX = 2, // the index of the variable or constraint is not valid
-      UNO_MODEL_INVALID_VALUE = 3, // invalid value (optimization sense, sign convention, Hessian
-      // triangle, ...)
-      UNO_MODEL_ERROR = 4, // any other error (e.g. out of memory)
-   };
-
-   // Status codes returned by the functions that configure a solver (other than the options) and by the logger
-   // functions
-   enum uno_solver_status {
-      UNO_SOLVER_SUCCESS = 0,
-      UNO_SOLVER_INVALID_ARGUMENT = 1, // null solver or logger stream callback
-      UNO_SOLVER_ERROR = 2, // any other error (e.g. a solver configured during its optimization)
-   };
-
-   // Status codes returned by the functions that get the result of an optimization
-   enum uno_result_status {
-      UNO_RESULT_SUCCESS = 0,
-      UNO_RESULT_INVALID_ARGUMENT = 1, // null solver or null pointer to the value
-      UNO_RESULT_NOT_AVAILABLE = 2, // no result: no optimization yet, or uno_optimize failed.
-      // This is not an error: no message is printed, so this status can be used to check whether a result is available
-      UNO_RESULT_INVALID_INDEX = 3, // the index of the component is not valid
-      UNO_RESULT_ERROR = 4, // any other error
-   };
-
-   // Status codes returned by uno_optimize. UNO_OPTIMIZE_SUCCESS means that the optimization was carried out and a
-   // result is available: its outcome (success, iteration limit, evaluation error...) is given by
-   // uno_get_optimization_status. The other codes mean that the optimization could not be carried out (no result)
-   enum uno_optimize_status {
-      UNO_OPTIMIZE_SUCCESS = 0,
-      UNO_OPTIMIZE_INVALID_ARGUMENT = 1, // null solver or model
-      UNO_OPTIMIZE_INVALID_MODEL = 2, // the model has neither an objective nor constraints
-      UNO_OPTIMIZE_INVALID_OPTIONS = 3, // the options cannot be resolved (e.g. the "auto" preset
-      // without any subproblem solver available)
-      UNO_OPTIMIZE_ERROR = 4, // any other error (e.g. out of memory)
+   // Status codes returned by the functions of the C API (0 upon success). Each function lists the codes it can return.
+   // uno_status_message gives a description of a code. The optimization itself (success, iteration limit, ...) is
+   // described by the optimization and solution statuses below, not by a status code.
+   enum uno_status {
+      UNO_STATUS_SUCCESS = 0,
+      UNO_STATUS_INVALID_ARGUMENT = 1, // null handle, null pointer or invalid number of elements
+      UNO_STATUS_INVALID_INDEX = 2, // the index (of a variable, a constraint, an option or a component of the result) is
+      // not valid
+      UNO_STATUS_INVALID_VALUE = 3, // the value is not valid (optimization sense, sign convention, Hessian triangle,
+      // option value, preset, model name, ...)
+      UNO_STATUS_NOT_FOUND = 4, // no option has this name
+      UNO_STATUS_WRONG_TYPE = 5, // the option exists, but has a different type
+      UNO_STATUS_INVALID_FILE = 6, // the option file cannot be opened or is malformed
+      UNO_STATUS_NOT_SET = 7, // the option has no value: no default value, and set neither by the user nor by the
+      // preset. With the "auto" preset, the options set by the preset (e.g. globalization_mechanism) have no value until
+      // the solve: uno_optimize picks them depending on the model
+      UNO_STATUS_NOT_AVAILABLE = 8, // no result: no optimization yet, or uno_optimize failed. This is not an error: no
+      // message is printed, so this status can be used to check whether a result is available
+      UNO_STATUS_INVALID_MODEL = 9, // the model has neither an objective nor constraints
+      UNO_STATUS_INVALID_OPTIONS = 10, // the options cannot be resolved (e.g. the "auto" preset without any subproblem
+      // solver available)
+      UNO_STATUS_BUSY = 11, // the solver is in use by an optimization in progress (e.g. called from one of its callbacks)
+      UNO_STATUS_ERROR = 12, // any other error (e.g. out of memory)
    };
 
    // Optimization status
@@ -269,6 +239,10 @@ extern "C" {
    // get the current Uno version as v major.minor.patch
    void uno_get_version(uno_int* major, uno_int* minor, uno_int* patch) UNO_NOEXCEPT;
 
+   // returns a description of a status code (e.g. "the option does not exist" for UNO_STATUS_NOT_FOUND), or "unknown
+   // status" if "status" is not a status code. The string is static: it remains valid for the lifetime of the program.
+   const char* uno_status_message(uno_int status) UNO_NOEXCEPT;
+
    // creates an optimization model that can be solved by Uno.
    // initially, the model contains "number_variables" variables, no objective function, and no constraints.
    // takes as inputs the type of problem (UNO_PROBLEM_LINEAR, UNO_PROBLEM_QUADRATIC, or UNO_PROBLEM_NONLINEAR), the
@@ -276,8 +250,8 @@ extern "C" {
    // bounds, +inf for the upper bounds), and the vector indexing (0 for C-style indexing, 1 for Fortran-style indexing).
    // bounds (of variables and constraints) whose magnitude is at least UNO_INFINITY (1e20) are infinite.
    // the new model is written into "model", and must be destroyed with uno_destroy_model.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT (null "model", or a
-   // non-positive number of variables), UNO_MODEL_INVALID_VALUE (problem type or base indexing) or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT (null "model", or a
+   // non-positive number of variables), UNO_STATUS_INVALID_VALUE (problem type or base indexing) or UNO_STATUS_ERROR.
    // If it failed, *model is set to NULL (if "model" is not null).
    uno_int uno_create_model(uno_int problem_type, uno_int number_variables, const double* variables_lower_bounds,
       const double* variables_upper_bounds, uno_int base_indexing, uno_model** model) UNO_NOEXCEPT;
@@ -293,40 +267,40 @@ extern "C" {
    // [optional]
    // sets the name of a given model (used e.g. in logs and KKT system dumps).
    // an empty name falls back to the interface default.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT,
+   // UNO_STATUS_INVALID_VALUE or UNO_STATUS_ERROR.
    uno_int uno_set_model_name(uno_model* model, const char* name) UNO_NOEXCEPT;
 
    // [optional]
    // sets the variables lower bounds of a given model.
    // takes as inputs an array of lower bounds of size "number_variables", different from NULL.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
    uno_int uno_set_variables_lower_bounds(uno_model* model, const double* variables_lower_bounds) UNO_NOEXCEPT;
 
    // [optional]
    // sets the variables upper bounds of a given model.
    // takes as inputs an array of upper bounds of size "number_variables", different from NULL.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
    uno_int uno_set_variables_upper_bounds(uno_model* model, const double* variables_upper_bounds) UNO_NOEXCEPT;
 
    // [optional]
    // sets the lower bound of a given variable.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX
-   // or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_INDEX
+   // or UNO_STATUS_ERROR.
    uno_int uno_set_variable_lower_bound(uno_model* model, uno_int variable_index, double lower_bound) UNO_NOEXCEPT;
 
    // [optional]
    // sets the upper bound of a given variable.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX
-   // or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_INDEX
+   // or UNO_STATUS_ERROR.
    uno_int uno_set_variable_upper_bound(uno_model* model, uno_int variable_index, double upper_bound) UNO_NOEXCEPT;
 
    // [optional]
    // sets the objective and objective gradient of a given model.
    // takes as inputs the optimization sense (UNO_MINIMIZE or UNO_MAXIMIZE), a function pointer of the objective
    // function and a function pointer of its gradient function.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT,
+   // UNO_STATUS_INVALID_VALUE or UNO_STATUS_ERROR.
    uno_int uno_set_objective(uno_model* model, uno_int optimization_sense, uno_objective_callback objective_function,
       uno_objective_gradient_callback objective_gradient) UNO_NOEXCEPT;
 
@@ -336,7 +310,7 @@ extern "C" {
    // upper bounds of size "number_constraints" (NULL means -inf for the lower bounds, +inf for the upper bounds), the
    // number of nonzero elements of the Jacobian, two arrays of row and column indices for the constraint Jacobian in
    // COOrdinate format, and a function pointer of the constraint Jacobian.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
    uno_int uno_set_constraints(uno_model* model, uno_int number_constraints, uno_constraints_callback constraint_functions,
       const double* constraints_lower_bounds, const double* constraints_upper_bounds, uno_int number_jacobian_nonzeros,
       const uno_int* jacobian_row_indices, const uno_int* jacobian_column_indices, uno_constraints_jacobian_callback jacobian) UNO_NOEXCEPT;
@@ -344,35 +318,35 @@ extern "C" {
    // [optional]
    // sets the constraints lower bounds of a given model.
    // takes as inputs an array of lower bounds of size "number_constraints", different from NULL.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
    uno_int uno_set_constraints_lower_bounds(uno_model* model, const double* constraints_lower_bounds) UNO_NOEXCEPT;
 
    // [optional]
    // sets the constraints upper bounds of a given model.
    // takes as inputs an array of upper bounds of size "number_constraints", different from NULL.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
    uno_int uno_set_constraints_upper_bounds(uno_model* model, const double* constraints_upper_bounds) UNO_NOEXCEPT;
 
    // [optional]
    // sets the lower bound of a given constraint.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX
-   // or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_INDEX
+   // or UNO_STATUS_ERROR.
    uno_int uno_set_constraint_lower_bound(uno_model* model, uno_int constraint_index, double lower_bound) UNO_NOEXCEPT;
 
    // [optional]
    // sets the upper bound of a given constraint.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX
-   // or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_INDEX
+   // or UNO_STATUS_ERROR.
    uno_int uno_set_constraint_upper_bound(uno_model* model, uno_int constraint_index, double upper_bound) UNO_NOEXCEPT;
 
    // [optional]
    // sets the Jacobian operator (computes Jacobian-vector products) of a given model.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
    uno_int uno_set_jacobian_operator(uno_model* model, uno_constraints_jacobian_operator_callback jacobian_operator) UNO_NOEXCEPT;
 
    // [optional]
    // sets the Jacobian transposed operator (computes Jacobian^T-vector products) of a given model.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
    uno_int uno_set_jacobian_transposed_operator(uno_model* model, uno_constraints_jacobian_transposed_operator_callback jacobian_transposed_operator) UNO_NOEXCEPT;
 
    // [optional]
@@ -381,15 +355,15 @@ extern "C" {
    // takes as inputs the number of nonzero elements of the Lagrangian Hessian, UNO_LOWER_TRIANGLE ('L') or
    // UNO_UPPER_TRIANGLE ('U') depending on which triangular part is provided, two arrays of row and column indices for
    // the Hessian in COOrdinate format, and a function pointer of the Hessian.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT,
+   // UNO_STATUS_INVALID_VALUE or UNO_STATUS_ERROR.
    uno_int uno_set_lagrangian_hessian(uno_model* model, uno_int number_hessian_nonzeros, uno_int hessian_triangular_part,
       const uno_int* hessian_row_indices, const uno_int* hessian_column_indices, uno_lagrangian_hessian_callback lagrangian_hessian) UNO_NOEXCEPT;
 
    // [optional]
    // sets the Lagrangian Hessian operator (computes Hessian-vector products) of a given model.
    // takes as inputs a function pointer of the Hessian operator.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
    uno_int uno_set_lagrangian_hessian_operator(uno_model* model, uno_lagrangian_hessian_operator_callback lagrangian_hessian_operator) UNO_NOEXCEPT;
 
    // [optional]
@@ -397,50 +371,50 @@ extern "C" {
    // if "lagrangian_sign_convention" == UNO_MULTIPLIER_POSITIVE, the Lagrangian is rho*f(x) + y^T c(x)
    // if "lagrangian_sign_convention" == UNO_MULTIPLIER_NEGATIVE, the Lagrangian is rho*f(x) - y^T c(x)
    // if not set, Uno defaults to UNO_MULTIPLIER_NEGATIVE.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT,
-   // UNO_MODEL_INVALID_VALUE or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT,
+   // UNO_STATUS_INVALID_VALUE or UNO_STATUS_ERROR.
    uno_int uno_set_lagrangian_sign_convention(uno_model* model, uno_int lagrangian_sign_convention) UNO_NOEXCEPT;
 
    // [optional]
    // sets the user data of a given model.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
    uno_int uno_set_user_data(uno_model* model, void* user_data) UNO_NOEXCEPT;
 
    // [optional]
    // sets one component of the initial primal iterate for a given model.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX
-   // or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_INDEX
+   // or UNO_STATUS_ERROR.
    uno_int uno_set_initial_primal_iterate_component(uno_model* model, uno_int index, double initial_primal_component) UNO_NOEXCEPT;
 
    // [optional]
    // sets one component of the initial dual iterate for a given model.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT, UNO_MODEL_INVALID_INDEX
-   // or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_INDEX
+   // or UNO_STATUS_ERROR.
    uno_int uno_set_initial_dual_iterate_component(uno_model* model, uno_int index, double initial_dual_component) UNO_NOEXCEPT;
 
    // [optional]
    // sets the initial primal iterate of a given model.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
    uno_int uno_set_initial_primal_iterate(uno_model* model, const double* initial_primal_iterate) UNO_NOEXCEPT;
 
    // [optional]
    // sets the initial dual iterate of a given model.
-   // returns UNO_MODEL_SUCCESS (0) if it succeeded, otherwise UNO_MODEL_INVALID_ARGUMENT or UNO_MODEL_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
    uno_int uno_set_initial_dual_iterate(uno_model* model, const double* initial_dual_iterate) UNO_NOEXCEPT;
 
    // creates the Uno solver.
    // the new solver is written into "solver", and must be destroyed with uno_destroy_solver.
-   // returns UNO_SOLVER_SUCCESS (0) if it succeeded, otherwise UNO_SOLVER_INVALID_ARGUMENT (null "solver") or
-   // UNO_SOLVER_ERROR (e.g. out of memory). If it failed, *solver is set to NULL (if "solver" is not null).
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT (null "solver") or
+   // UNO_STATUS_ERROR (e.g. out of memory). If it failed, *solver is set to NULL (if "solver" is not null).
    uno_int uno_create_solver(uno_solver** solver) UNO_NOEXCEPT;
 
    // sets a particular option in the Uno solver.
    // takes as inputs the name of the option and the value to which it should be set.
    // the possible types are integer, double, bool and string. The value of a string option with enumerated values
    // (e.g. logger, hessian_model, linear_solver) is checked against the possible values. A string value longer than
-   // UNO_MAX_STRING_LENGTH is invalid (UNO_OPTIONS_INVALID_VALUE), and so is an option name (UNO_OPTIONS_NOT_FOUND).
-   // returns UNO_OPTIONS_SUCCESS if it succeeded, otherwise UNO_OPTIONS_INVALID_ARGUMENT, UNO_OPTIONS_NOT_FOUND,
-   // UNO_OPTIONS_WRONG_TYPE, UNO_OPTIONS_INVALID_VALUE or UNO_OPTIONS_ERROR. If it failed, the options are unchanged.
+   // UNO_MAX_STRING_LENGTH is invalid (UNO_STATUS_INVALID_VALUE), and so is an option name (UNO_STATUS_NOT_FOUND).
+   // returns UNO_STATUS_SUCCESS if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_NOT_FOUND,
+   // UNO_STATUS_WRONG_TYPE, UNO_STATUS_INVALID_VALUE or UNO_STATUS_ERROR. If it failed, the options are unchanged.
    uno_int uno_set_solver_integer_option(uno_solver* solver, const char* option_name, uno_int option_value) UNO_NOEXCEPT;
    uno_int uno_set_solver_double_option(uno_solver* solver, const char* option_name, double option_value) UNO_NOEXCEPT;
    uno_int uno_set_solver_bool_option(uno_solver* solver, const char* option_name, bool option_value) UNO_NOEXCEPT;
@@ -449,9 +423,9 @@ extern "C" {
    // gets the type of an option (the option types do not depend on the solver).
    // takes as inputs the name of the option and a pointer to the type, into which UNO_OPTION_TYPE_INTEGER,
    // UNO_OPTION_TYPE_DOUBLE, UNO_OPTION_TYPE_BOOL or UNO_OPTION_TYPE_STRING is written.
-   // returns UNO_OPTIONS_SUCCESS if it succeeded, otherwise UNO_OPTIONS_INVALID_ARGUMENT (null option name or pointer),
-   // UNO_OPTIONS_NOT_FOUND (no option has this name, e.g. a name longer than UNO_MAX_STRING_LENGTH) or
-   // UNO_OPTIONS_ERROR. The type is written only if it succeeded. No message is printed: this function can be used to
+   // returns UNO_STATUS_SUCCESS if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT (null option name or pointer),
+   // UNO_STATUS_NOT_FOUND (no option has this name, e.g. a name longer than UNO_MAX_STRING_LENGTH) or
+   // UNO_STATUS_ERROR. The type is written only if it succeeded. No message is printed: this function can be used to
    // check whether an option exists.
    uno_int uno_get_option_type(const char* option_name, uno_int* option_type) UNO_NOEXCEPT;
 
@@ -463,33 +437,33 @@ extern "C" {
    // UNO_MAX_STRING_LENGTH characters) is owned by Uno and remains valid until the end of the program.
    // takes as outputs a pointer to the name and a pointer to the type (UNO_OPTION_TYPE_INTEGER, UNO_OPTION_TYPE_DOUBLE,
    // UNO_OPTION_TYPE_BOOL or UNO_OPTION_TYPE_STRING).
-   // returns UNO_OPTIONS_SUCCESS if it succeeded, otherwise UNO_OPTIONS_INVALID_ARGUMENT (null output),
-   // UNO_OPTIONS_INVALID_INDEX or UNO_OPTIONS_ERROR. The outputs are written only if it succeeded.
+   // returns UNO_STATUS_SUCCESS if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT (null output),
+   // UNO_STATUS_INVALID_INDEX or UNO_STATUS_ERROR. The outputs are written only if it succeeded.
    uno_int uno_get_option(uno_int index, const char** option_name, uno_int* option_type) UNO_NOEXCEPT;
 
    // [optional] loads the options from a given option file.
    // takes as input the name of the option file. A name longer than UNO_MAX_STRING_LENGTH is invalid
-   // (UNO_OPTIONS_INVALID_FILE).
-   // returns UNO_OPTIONS_SUCCESS if it succeeded, otherwise UNO_OPTIONS_INVALID_ARGUMENT, UNO_OPTIONS_INVALID_FILE,
-   // UNO_OPTIONS_NOT_FOUND, UNO_OPTIONS_INVALID_VALUE or UNO_OPTIONS_ERROR. If it failed, the options are unchanged.
+   // (UNO_STATUS_INVALID_FILE).
+   // returns UNO_STATUS_SUCCESS if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_FILE,
+   // UNO_STATUS_NOT_FOUND, UNO_STATUS_INVALID_VALUE or UNO_STATUS_ERROR. If it failed, the options are unchanged.
    uno_int uno_load_solver_option_file(uno_solver* solver, const char* file_name) UNO_NOEXCEPT;
 
    // sets a particular preset in the Uno solver. A preset name longer than UNO_MAX_STRING_LENGTH is invalid
-   // (UNO_OPTIONS_INVALID_VALUE).
-   // returns UNO_OPTIONS_SUCCESS if it succeeded, otherwise UNO_OPTIONS_INVALID_ARGUMENT, UNO_OPTIONS_INVALID_VALUE
-   // or UNO_OPTIONS_ERROR. If it failed, the options are unchanged.
+   // (UNO_STATUS_INVALID_VALUE).
+   // returns UNO_STATUS_SUCCESS if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_VALUE
+   // or UNO_STATUS_ERROR. If it failed, the options are unchanged.
    uno_int uno_set_solver_preset(uno_solver* solver, const char* preset_name) UNO_NOEXCEPT;
 
    // [optional]
    // sets the user callbacks for solver (a null callback is not called). "user_data" is passed to both callbacks.
-   // Fails if called during uno_optimize with this solver (e.g. from a callback).
-   // returns UNO_SOLVER_SUCCESS (0) if it succeeded, otherwise UNO_SOLVER_INVALID_ARGUMENT or UNO_SOLVER_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_BUSY (called
+   // during uno_optimize with this solver, e.g. from a callback) or UNO_STATUS_ERROR.
    uno_int uno_set_solver_callbacks(uno_solver* solver, uno_notify_acceptable_iterate_callback notify_acceptable_iterate_callback,
       uno_termination_callback termination_callback, void* user_data) UNO_NOEXCEPT;
 
    // the following functions query the iterate passed to the solver callbacks (only during the call).
-   // they write the value into their last argument and return UNO_RESULT_SUCCESS if it succeeded, otherwise
-   // UNO_RESULT_INVALID_ARGUMENT (null iterate or pointer; a null array is allowed if it is empty). The value is written
+   // they write the value into their last argument and return UNO_STATUS_SUCCESS if it succeeded, otherwise
+   // UNO_STATUS_INVALID_ARGUMENT (null iterate or pointer; a null array is allowed if it is empty). The value is written
    // only if it succeeded.
 
    // gets the number of variables and the number of constraints of the model
@@ -517,13 +491,13 @@ extern "C" {
    // sets the default logger stream callback, shared by all the solvers that have no logger stream of their own
    // (see uno_set_solver_logger_stream_callback). The default logger stream is not synchronized: solvers that run
    // concurrently on different threads must have their own logger streams.
-   // returns UNO_SOLVER_SUCCESS (0) if it succeeded, otherwise UNO_SOLVER_INVALID_ARGUMENT (null callback)
-   // or UNO_SOLVER_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT (null callback)
+   // or UNO_STATUS_ERROR.
    uno_int uno_set_logger_stream_callback(uno_logger_stream_callback logger_stream_callback, void* user_data) UNO_NOEXCEPT;
 
    // [optional]
    // resets the default logger stream to the standard output.
-   // returns UNO_SOLVER_SUCCESS (0) if it succeeded, otherwise UNO_SOLVER_ERROR.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_ERROR.
    uno_int uno_reset_logger_stream(void) UNO_NOEXCEPT;
 
    // [optional]
@@ -534,32 +508,32 @@ extern "C" {
    // model functions) write to the stream of the solver whose function runs on the current thread (e.g. from a callback
    // during uno_optimize), otherwise to the default logger stream. A solver without a logger stream of its own writes
    // to the default logger stream, also when it is used within a function of another solver (e.g. from a callback).
-   // Fails if called during uno_optimize with this solver (e.g. from a callback): the stream in use would be destroyed.
-   // returns UNO_SOLVER_SUCCESS (0) if it succeeded, otherwise UNO_SOLVER_INVALID_ARGUMENT (null solver or callback) or
-   // UNO_SOLVER_ERROR (e.g. called during the optimization of the solver).
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT (null solver or callback),
+   // UNO_STATUS_BUSY (called during uno_optimize with this solver, e.g. from a callback: the stream in use would be
+   // destroyed) or UNO_STATUS_ERROR.
    uno_int uno_set_solver_logger_stream_callback(uno_solver* solver, uno_logger_stream_callback logger_stream_callback,
       void* user_data) UNO_NOEXCEPT;
 
    // [optional]
    // resets the logger stream of the solver: its output goes to the default logger stream.
-   // Fails if called during uno_optimize with this solver (e.g. from a callback).
-   // returns UNO_SOLVER_SUCCESS (0) if it succeeded, otherwise UNO_SOLVER_INVALID_ARGUMENT (null solver) or
-   // UNO_SOLVER_ERROR (e.g. called during the optimization of the solver).
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT (null solver), UNO_STATUS_BUSY
+   // (called during uno_optimize with this solver, e.g. from a callback) or UNO_STATUS_ERROR.
    uno_int uno_reset_solver_logger_stream(uno_solver* solver) UNO_NOEXCEPT;
 
    // optimizes a given model using the Uno solver and given options. The logger level (option "logger") and the logger
    // stream of the solver apply during the optimization only: the previous ones are restored afterwards.
-   // returns UNO_OPTIMIZE_SUCCESS if the optimization was carried out (its outcome is given by
-   // uno_get_optimization_status), otherwise UNO_OPTIMIZE_INVALID_ARGUMENT, UNO_OPTIMIZE_INVALID_MODEL,
-   // UNO_OPTIMIZE_INVALID_OPTIONS or UNO_OPTIMIZE_ERROR. An error raised during the optimization itself (including the
+   // returns UNO_STATUS_SUCCESS if the optimization was carried out (its outcome is given by
+   // uno_get_optimization_status), otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_MODEL,
+   // UNO_STATUS_INVALID_OPTIONS, UNO_STATUS_BUSY (called during uno_optimize with this solver, e.g. from a callback) or
+   // UNO_STATUS_ERROR. An error raised during the optimization itself (including the
    // construction of the subproblem solvers, e.g. an unavailable linear solver) is reported by the optimization status
    // UNO_OPTIMIZATION_ALGORITHMIC_ERROR. The result of a previous optimization is discarded in all cases.
    uno_int uno_optimize(uno_solver* solver, uno_model* model) UNO_NOEXCEPT;
 
    // gets the description of the optimization method used by Uno to solve the model
    // example: TR Fletcher-filter restoration inequality-constrained SQP method with exact Hessian and no inertia correction
-   // like the other result getters, returns UNO_RESULT_SUCCESS if it succeeded, otherwise UNO_RESULT_INVALID_ARGUMENT or
-   // UNO_RESULT_NOT_AVAILABLE (no optimization yet, or uno_optimize failed). The string is owned by the solver:
+   // like the other result getters, returns UNO_STATUS_SUCCESS if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or
+   // UNO_STATUS_NOT_AVAILABLE (no optimization yet, or uno_optimize failed). The string is owned by the solver:
    // it remains valid until the next uno_optimize or uno_destroy_solver. It has at most UNO_MAX_STRING_LENGTH
    // characters.
    uno_int uno_get_method_description(const uno_solver* solver, const char** method_description) UNO_NOEXCEPT;
@@ -572,9 +546,9 @@ extern "C" {
    // picked by the "auto" preset and, for a string option, the value overridden by the solver (e.g. hessian_model). If
    // the options are modified during uno_optimize (e.g. from a callback), the value is the one set by the user,
    // otherwise by the preset, otherwise the default value.
-   // returns UNO_OPTIONS_SUCCESS if it succeeded, UNO_OPTIONS_NOT_SET if the option has no value, otherwise
-   // UNO_OPTIONS_INVALID_ARGUMENT, UNO_OPTIONS_NOT_FOUND, UNO_OPTIONS_WRONG_TYPE or UNO_OPTIONS_ERROR. The value is
-   // written only if the status is UNO_OPTIONS_SUCCESS.
+   // returns UNO_STATUS_SUCCESS if it succeeded, UNO_STATUS_NOT_SET if the option has no value, otherwise
+   // UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_NOT_FOUND, UNO_STATUS_WRONG_TYPE or UNO_STATUS_ERROR. The value is
+   // written only if the status is UNO_STATUS_SUCCESS.
    // the string is owned by the solver: it remains valid until the options of the solver are modified, the next
    // uno_optimize, or uno_destroy_solver. It has at most UNO_MAX_STRING_LENGTH characters.
    uno_int uno_get_solver_integer_option(const uno_solver* solver, const char* option_name, uno_int* option_value) UNO_NOEXCEPT;
@@ -583,10 +557,10 @@ extern "C" {
    uno_int uno_get_solver_string_option(const uno_solver* solver, const char* option_name, const char** option_value) UNO_NOEXCEPT;
 
    // the following functions get the result of the last optimization (once the model was solved).
-   // they write the value into their last argument and return UNO_RESULT_SUCCESS if it succeeded, otherwise
-   // UNO_RESULT_INVALID_ARGUMENT, UNO_RESULT_NOT_AVAILABLE (no optimization yet, or uno_optimize failed),
-   // UNO_RESULT_INVALID_INDEX (for the components) or UNO_RESULT_ERROR. The value is written only if the status is
-   // UNO_RESULT_SUCCESS. The indices of the components follow the base indexing of the model.
+   // they write the value into their last argument and return UNO_STATUS_SUCCESS if it succeeded, otherwise
+   // UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_NOT_AVAILABLE (no optimization yet, or uno_optimize failed),
+   // UNO_STATUS_INVALID_INDEX (for the components) or UNO_STATUS_ERROR. The value is written only if the status is
+   // UNO_STATUS_SUCCESS. The indices of the components follow the base indexing of the model.
 
    // gets the optimization status (UNO_OPTIMIZATION_SUCCESS, UNO_OPTIMIZATION_ITERATION_LIMIT, ...)
    uno_int uno_get_optimization_status(const uno_solver* solver, uno_int* optimization_status) UNO_NOEXCEPT;

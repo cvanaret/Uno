@@ -232,9 +232,9 @@ end
     end
 
     solver = uno_solver()
-    @test uno_set_solver_preset(solver, "filtersqp") == UnoSolver.UNO_OPTIONS_SUCCESS
-    @test uno_set_solver_bool_option(solver, "print_solution", true) == UnoSolver.UNO_OPTIONS_SUCCESS
-    @test uno_optimize(solver, model) == UnoSolver.UNO_OPTIMIZE_SUCCESS
+    @test uno_set_solver_preset(solver, "filtersqp") == UnoSolver.UNO_STATUS_SUCCESS
+    @test uno_set_solver_bool_option(solver, "print_solution", true) == UnoSolver.UNO_STATUS_SUCCESS
+    @test uno_optimize(solver, model) == UnoSolver.UNO_STATUS_SUCCESS
 
     @test UnoSolver.uno_get_method_description(solver) == "TR Fletcher-filter restoration inequality-constrained SQP method with exact Hessian and no inertia correction"
 
@@ -243,10 +243,10 @@ end
     uno_set_initial_dual_iterate(model, y0)
     solver_auto = uno_solver(logger="SILENT")
     @test UnoSolver.uno_get_solver_string_option(solver_auto, "globalization_mechanism") === nothing
-    @test uno_optimize(solver_auto, model) == UnoSolver.UNO_OPTIMIZE_SUCCESS
+    @test uno_optimize(solver_auto, model) == UnoSolver.UNO_STATUS_SUCCESS
     @test UnoSolver.uno_get_solver_string_option(solver_auto, "globalization_mechanism") in ("LS", "TR")
     @test UnoSolver.uno_get_solver_string_option(solver_auto, "hessian_model") == "exact"
-    @test uno_set_solver_integer_option(solver_auto, "max_iterations", 100) == UnoSolver.UNO_OPTIONS_SUCCESS
+    @test uno_set_solver_integer_option(solver_auto, "max_iterations", 100) == UnoSolver.UNO_STATUS_SUCCESS
     @test UnoSolver.uno_get_solver_string_option(solver_auto, "globalization_mechanism") === nothing
     # the getters are exported. uno_get_solver_option returns the value of an option of any type
     @test uno_get_solver_option(solver_auto, "max_iterations") == 100
@@ -318,10 +318,10 @@ end
     uno_set_initial_dual_iterate(model, y0)
 
     solver = uno_solver()
-    @test uno_set_solver_preset(solver, "filtersqp") == UnoSolver.UNO_OPTIONS_SUCCESS
-    @test uno_set_solver_bool_option(solver, "print_solution", true) == UnoSolver.UNO_OPTIONS_SUCCESS
-    @test uno_set_solver_string_option(solver, "hessian_model", "LBFGS") == UnoSolver.UNO_OPTIONS_SUCCESS
-    @test uno_optimize(solver, model) == UnoSolver.UNO_OPTIMIZE_SUCCESS
+    @test uno_set_solver_preset(solver, "filtersqp") == UnoSolver.UNO_STATUS_SUCCESS
+    @test uno_set_solver_bool_option(solver, "print_solution", true) == UnoSolver.UNO_STATUS_SUCCESS
+    @test uno_set_solver_string_option(solver, "hessian_model", "LBFGS") == UnoSolver.UNO_STATUS_SUCCESS
+    @test uno_optimize(solver, model) == UnoSolver.UNO_STATUS_SUCCESS
 
     optimization_status = UnoSolver.uno_get_optimization_status(solver)
     solution_status = UnoSolver.uno_get_solution_status(solver)
@@ -505,9 +505,9 @@ end
     end
 
     solver = uno_solver()
-    @test uno_set_solver_preset(solver, "filtersqp") == UnoSolver.UNO_OPTIONS_SUCCESS
-    @test uno_set_solver_bool_option(solver, "print_solution", true) == UnoSolver.UNO_OPTIONS_SUCCESS
-    @test uno_optimize(solver, model) == UnoSolver.UNO_OPTIMIZE_SUCCESS
+    @test uno_set_solver_preset(solver, "filtersqp") == UnoSolver.UNO_STATUS_SUCCESS
+    @test uno_set_solver_bool_option(solver, "print_solution", true) == UnoSolver.UNO_STATUS_SUCCESS
+    @test uno_optimize(solver, model) == UnoSolver.UNO_STATUS_SUCCESS
 
     optimization_status = UnoSolver.uno_get_optimization_status(solver)
     solution_status = UnoSolver.uno_get_solution_status(solver)
@@ -559,10 +559,10 @@ end
     uno_set_initial_primal_iterate(model, x0)
 
     solver = uno_solver()
-    @test uno_set_solver_preset(solver, "filtersqp") == UnoSolver.UNO_OPTIONS_SUCCESS
-    @test uno_set_solver_bool_option(solver, "print_solution", true) == UnoSolver.UNO_OPTIONS_SUCCESS
-    @test uno_set_solver_string_option(solver, "hessian_model", "LBFGS") == UnoSolver.UNO_OPTIONS_SUCCESS
-    @test uno_optimize(solver, model) == UnoSolver.UNO_OPTIMIZE_SUCCESS
+    @test uno_set_solver_preset(solver, "filtersqp") == UnoSolver.UNO_STATUS_SUCCESS
+    @test uno_set_solver_bool_option(solver, "print_solution", true) == UnoSolver.UNO_STATUS_SUCCESS
+    @test uno_set_solver_string_option(solver, "hessian_model", "LBFGS") == UnoSolver.UNO_STATUS_SUCCESS
+    @test uno_optimize(solver, model) == UnoSolver.UNO_STATUS_SUCCESS
 
     optimization_status = UnoSolver.uno_get_optimization_status(solver)
     solution_status = UnoSolver.uno_get_solution_status(solver)
@@ -627,24 +627,24 @@ end
 
 @testset "Options -- status codes" begin
   solver = uno_solver()
-  @test uno_set_solver_integer_option(solver, "max_iterations", Cint(50)) == UnoSolver.UNO_OPTIONS_SUCCESS
-  @test uno_set_solver_double_option(solver, "primal_tolerance", 1e-6) == UnoSolver.UNO_OPTIONS_SUCCESS
-  @test uno_set_solver_bool_option(solver, "print_solution", true) == UnoSolver.UNO_OPTIONS_SUCCESS
-  @test uno_set_solver_string_option(solver, "hessian_model", "LBFGS") == UnoSolver.UNO_OPTIONS_SUCCESS
-  @test uno_set_solver_integer_option(solver, "max_iteration", Cint(50)) == UnoSolver.UNO_OPTIONS_NOT_FOUND
-  @test uno_set_solver_double_option(solver, "max_iterations", 50.0) == UnoSolver.UNO_OPTIONS_WRONG_TYPE
-  @test uno_set_solver_string_option(solver, "logger", "SOLENT") == UnoSolver.UNO_OPTIONS_INVALID_VALUE
-  @test uno_set_solver_preset(solver, "snopt") == UnoSolver.UNO_OPTIONS_INVALID_VALUE
-  @test UnoSolver.uno_load_solver_option_file(solver, "this_option_file_does_not_exist.opt") == UnoSolver.UNO_OPTIONS_INVALID_FILE
-  @test uno_set_solver_integer_option(C_NULL, "max_iterations", Cint(50)) == UnoSolver.UNO_OPTIONS_INVALID_ARGUMENT
+  @test uno_set_solver_integer_option(solver, "max_iterations", Cint(50)) == UnoSolver.UNO_STATUS_SUCCESS
+  @test uno_set_solver_double_option(solver, "primal_tolerance", 1e-6) == UnoSolver.UNO_STATUS_SUCCESS
+  @test uno_set_solver_bool_option(solver, "print_solution", true) == UnoSolver.UNO_STATUS_SUCCESS
+  @test uno_set_solver_string_option(solver, "hessian_model", "LBFGS") == UnoSolver.UNO_STATUS_SUCCESS
+  @test uno_set_solver_integer_option(solver, "max_iteration", Cint(50)) == UnoSolver.UNO_STATUS_NOT_FOUND
+  @test uno_set_solver_double_option(solver, "max_iterations", 50.0) == UnoSolver.UNO_STATUS_WRONG_TYPE
+  @test uno_set_solver_string_option(solver, "logger", "SOLENT") == UnoSolver.UNO_STATUS_INVALID_VALUE
+  @test uno_set_solver_preset(solver, "snopt") == UnoSolver.UNO_STATUS_INVALID_VALUE
+  @test UnoSolver.uno_load_solver_option_file(solver, "this_option_file_does_not_exist.opt") == UnoSolver.UNO_STATUS_INVALID_FILE
+  @test uno_set_solver_integer_option(C_NULL, "max_iterations", Cint(50)) == UnoSolver.UNO_STATUS_INVALID_ARGUMENT
   option_type = Ref{Cint}(-2)
-  @test UnoSolver.uno_get_option_type("logger", option_type) == UnoSolver.UNO_OPTIONS_SUCCESS
+  @test UnoSolver.uno_get_option_type("logger", option_type) == UnoSolver.UNO_STATUS_SUCCESS
   @test option_type[] == UnoSolver.UNO_OPTION_TYPE_STRING
-  @test UnoSolver.uno_get_option_type("loger", option_type) == UnoSolver.UNO_OPTIONS_NOT_FOUND
+  @test UnoSolver.uno_get_option_type("loger", option_type) == UnoSolver.UNO_STATUS_NOT_FOUND
   # the creation functions return a status code and write the handle
   c_model = Ref{Ptr{Cvoid}}(C_NULL)
   @test UnoSolver.uno_create_unconstrained_model(Cint(-1), Cint(1), UnoSolver.UNO_ONE_BASED_INDEXING, c_model) ==
-    UnoSolver.UNO_MODEL_INVALID_VALUE
+    UnoSolver.UNO_STATUS_INVALID_VALUE
   @test c_model[] == C_NULL
 end
 
@@ -661,10 +661,10 @@ end
 @testset "Strings -- maximum length" begin
   max_length = UnoSolver.UNO_MAX_STRING_LENGTH
   solver = uno_solver()
-  @test uno_set_solver_string_option(solver, "libhsl_path", "a"^max_length) == UnoSolver.UNO_OPTIONS_SUCCESS
+  @test uno_set_solver_string_option(solver, "libhsl_path", "a"^max_length) == UnoSolver.UNO_STATUS_SUCCESS
   @test UnoSolver.uno_get_solver_string_option(solver, "libhsl_path") == "a"^max_length
-  @test uno_set_solver_string_option(solver, "libhsl_path", "a"^(max_length + 1)) == UnoSolver.UNO_OPTIONS_INVALID_VALUE
-  @test uno_set_solver_integer_option(solver, "a"^(max_length + 1), Cint(1)) == UnoSolver.UNO_OPTIONS_NOT_FOUND
+  @test uno_set_solver_string_option(solver, "libhsl_path", "a"^(max_length + 1)) == UnoSolver.UNO_STATUS_INVALID_VALUE
+  @test uno_set_solver_integer_option(solver, "a"^(max_length + 1), Cint(1)) == UnoSolver.UNO_STATUS_NOT_FOUND
   @test UnoSolver.uno_get_solver_string_option(solver, "libhsl_path") == "a"^max_length # unchanged
   # a null character would truncate the string: rejected by the conversion to Cstring
   @test_throws ArgumentError uno_set_solver_string_option(solver, "libhsl_path", "lib\0hsl.so")
@@ -694,7 +694,7 @@ end
 # https://github.com/cvanaret/Uno/issues/925: the getters used to throw for the options without a value
 @testset "Options -- getters (issue 925)" begin
   solver = uno_solver()
-  @test uno_set_solver_integer_option(solver, "max_iterations", Cint(50)) == UnoSolver.UNO_OPTIONS_SUCCESS
+  @test uno_set_solver_integer_option(solver, "max_iterations", Cint(50)) == UnoSolver.UNO_STATUS_SUCCESS
   @test UnoSolver.uno_get_solver_integer_option(solver, "max_iterations") == 50
   @test UnoSolver.uno_get_solver_double_option(solver, "primal_tolerance") > 0.0
   @test UnoSolver.uno_get_solver_bool_option(solver, "print_solution") isa Bool
@@ -704,7 +704,7 @@ end
   # the options set by the "auto" preset have no value before the solve
   @test UnoSolver.uno_get_solver_string_option(solver, "globalization_mechanism") === nothing
   @test UnoSolver.uno_get_solver_string_option(solver, "option_file") === nothing
-  @test uno_set_solver_preset(solver, "filtersqp") == UnoSolver.UNO_OPTIONS_SUCCESS
+  @test uno_set_solver_preset(solver, "filtersqp") == UnoSolver.UNO_STATUS_SUCCESS
   @test UnoSolver.uno_get_solver_string_option(solver, "globalization_mechanism") == "TR"
 
   # errors
@@ -718,14 +718,14 @@ end
   option_name = Ref{Cstring}(C_NULL)
   option_type = Ref{Cint}(UnoSolver.UNO_OPTION_TYPE_NOT_FOUND)
   for index in 0:number_options-1
-    @test UnoSolver.uno_get_option(Cint(index), option_name, option_type) == UnoSolver.UNO_OPTIONS_SUCCESS
+    @test UnoSolver.uno_get_option(Cint(index), option_name, option_type) == UnoSolver.UNO_STATUS_SUCCESS
     name = unsafe_string(option_name[])
     type = Ref{Cint}(UnoSolver.UNO_OPTION_TYPE_NOT_FOUND)
-    @test UnoSolver.uno_get_option_type(name, type) == UnoSolver.UNO_OPTIONS_SUCCESS
+    @test UnoSolver.uno_get_option_type(name, type) == UnoSolver.UNO_STATUS_SUCCESS
     @test option_type[] == type[]
     UnoSolver.uno_get_solver_option(solver, name)
   end
-  @test UnoSolver.uno_get_option(Cint(number_options), option_name, option_type) == UnoSolver.UNO_OPTIONS_INVALID_INDEX
+  @test UnoSolver.uno_get_option(Cint(number_options), option_name, option_type) == UnoSolver.UNO_STATUS_INVALID_INDEX
   # high-level listing: name => Julia type, sorted by name
   options = uno_options()
   @test length(options) == number_options
@@ -743,13 +743,13 @@ end
 
   # low-level status codes: the value is untouched if the getter fails
   value = Ref{Cint}(-1)
-  @test UnoSolver.uno_get_solver_integer_option(C_NULL, "max_iterations", value) == UnoSolver.UNO_OPTIONS_INVALID_ARGUMENT
-  @test UnoSolver.uno_get_solver_integer_option(solver, "max_iteration", value) == UnoSolver.UNO_OPTIONS_NOT_FOUND
-  @test UnoSolver.uno_get_solver_integer_option(solver, "primal_tolerance", value) == UnoSolver.UNO_OPTIONS_WRONG_TYPE
+  @test UnoSolver.uno_get_solver_integer_option(C_NULL, "max_iterations", value) == UnoSolver.UNO_STATUS_INVALID_ARGUMENT
+  @test UnoSolver.uno_get_solver_integer_option(solver, "max_iteration", value) == UnoSolver.UNO_STATUS_NOT_FOUND
+  @test UnoSolver.uno_get_solver_integer_option(solver, "primal_tolerance", value) == UnoSolver.UNO_STATUS_WRONG_TYPE
   @test value[] == -1
   string_value = Ref{Cstring}(C_NULL)
   solver_auto = uno_solver()
-  @test UnoSolver.uno_get_solver_string_option(solver_auto, "hessian_model", string_value) == UnoSolver.UNO_OPTIONS_NOT_SET
+  @test UnoSolver.uno_get_solver_string_option(solver_auto, "hessian_model", string_value) == UnoSolver.UNO_STATUS_NOT_SET
   @test string_value[] == C_NULL
 end
 
@@ -776,22 +776,22 @@ end
   @test_throws ErrorException UnoSolver.uno_get_primal_solution(solver, zeros(2))
   @test_throws ErrorException uno_get_method_description(solver)
   value = Ref{Cdouble}(-1.0)
-  @test UnoSolver.uno_get_solution_objective(solver.c_solver, value) == UnoSolver.UNO_RESULT_NOT_AVAILABLE
+  @test UnoSolver.uno_get_solution_objective(solver.c_solver, value) == UnoSolver.UNO_STATUS_NOT_AVAILABLE
   @test value[] == -1.0
-  @test UnoSolver.uno_get_solution_objective(C_NULL, value) == UnoSolver.UNO_RESULT_INVALID_ARGUMENT
+  @test UnoSolver.uno_get_solution_objective(C_NULL, value) == UnoSolver.UNO_STATUS_INVALID_ARGUMENT
 
   # uno_optimize returns a status code
-  @test uno_optimize(C_NULL, model) == UnoSolver.UNO_OPTIMIZE_INVALID_ARGUMENT
-  @test uno_optimize(solver, C_NULL) == UnoSolver.UNO_OPTIMIZE_INVALID_ARGUMENT
+  @test uno_optimize(C_NULL, model) == UnoSolver.UNO_STATUS_INVALID_ARGUMENT
+  @test uno_optimize(solver, C_NULL) == UnoSolver.UNO_STATUS_INVALID_ARGUMENT
   @test !UnoSolver.uno_has_result(solver)
-  @test UnoSolver.uno_optimize_status_message(UnoSolver.UNO_OPTIMIZE_INVALID_MODEL) ==
+  @test UnoSolver.uno_status_string(UnoSolver.UNO_STATUS_INVALID_MODEL) ==
     "the model has neither an objective nor constraints"
   @test_throws ErrorException("Uno could not optimize the model: invalid argument.") UnoSolver._uno_check_optimize_status(
-    UnoSolver.UNO_OPTIMIZE_INVALID_ARGUMENT)
-  @test UnoSolver._uno_check_optimize_status(UnoSolver.UNO_OPTIMIZE_SUCCESS) === nothing
+    UnoSolver.UNO_STATUS_INVALID_ARGUMENT)
+  @test UnoSolver._uno_check_optimize_status(UnoSolver.UNO_STATUS_SUCCESS) === nothing
 
   # successful solve
-  @test uno_optimize(solver, model) == UnoSolver.UNO_OPTIMIZE_SUCCESS
+  @test uno_optimize(solver, model) == UnoSolver.UNO_STATUS_SUCCESS
   @test UnoSolver.uno_has_result(solver)
   @test UnoSolver.uno_get_optimization_status(solver) == UnoSolver.UNO_OPTIMIZATION_SUCCESS
   @test UnoSolver.uno_get_solution_objective(solver) ≈ 0.0 atol = 1e-8
@@ -800,7 +800,7 @@ end
   # 1-based indexing in Julia
   @test UnoSolver.uno_get_primal_solution_component(solver, 2) == x[2]
   @test_throws ErrorException UnoSolver.uno_get_primal_solution_component(solver, 3)
-  @test UnoSolver.uno_get_primal_solution_component(solver.c_solver, Cint(3), value) == UnoSolver.UNO_RESULT_INVALID_INDEX
+  @test UnoSolver.uno_get_primal_solution_component(solver.c_solver, Cint(3), value) == UnoSolver.UNO_STATUS_INVALID_INDEX
   @test UnoSolver.uno_get_number_iterations(solver) > 0
   @test !isempty(uno_get_method_description(solver))
 end
@@ -810,9 +810,9 @@ end
 function _notify_iterate(iterate::Ptr{Cvoid}, user_data::Ptr{Cvoid})::Cvoid
   counts = unsafe_pointer_to_objref(user_data)::Vector{Int}
   number_variables = Ref{Cint}(0)
-  if UnoSolver.uno_iterate_get_number_variables(iterate, number_variables) == UnoSolver.UNO_RESULT_SUCCESS
+  if UnoSolver.uno_iterate_get_number_variables(iterate, number_variables) == UnoSolver.UNO_STATUS_SUCCESS
     primals = zeros(number_variables[])
-    if UnoSolver.uno_iterate_get_primals(iterate, primals) == UnoSolver.UNO_RESULT_SUCCESS
+    if UnoSolver.uno_iterate_get_primals(iterate, primals) == UnoSolver.UNO_STATUS_SUCCESS
       counts[1] += 1
     end
   end
@@ -822,7 +822,7 @@ end
 function _terminate_iterate(iterate::Ptr{Cvoid}, user_data::Ptr{Cvoid})::Cint
   counts = unsafe_pointer_to_objref(user_data)::Vector{Int}
   stationarity = Ref{Cdouble}(-1.0)
-  UnoSolver.uno_iterate_get_stationarity(iterate, stationarity) == UnoSolver.UNO_RESULT_SUCCESS || return Cint(1)
+  UnoSolver.uno_iterate_get_stationarity(iterate, stationarity) == UnoSolver.UNO_STATUS_SUCCESS || return Cint(1)
   counts[2] += 1
   return (counts[2] == counts[3]) ? Cint(1) : Cint(0)
 end
@@ -845,8 +845,8 @@ end
   counts = [0, 0, 0]
   GC.@preserve counts begin
     @test UnoSolver.uno_set_solver_callbacks(solver.c_solver, notify, terminate, pointer_from_objref(counts)) ==
-      UnoSolver.UNO_SOLVER_SUCCESS
-    @test uno_optimize(solver, model) == UnoSolver.UNO_OPTIMIZE_SUCCESS
+      UnoSolver.UNO_STATUS_SUCCESS
+    @test uno_optimize(solver, model) == UnoSolver.UNO_STATUS_SUCCESS
   end
   @test counts[1] > 0
   @test counts[2] > 0
@@ -856,11 +856,11 @@ end
   counts = [0, 0, 1]
   GC.@preserve counts begin
     @test UnoSolver.uno_set_solver_callbacks(solver.c_solver, C_NULL, terminate, pointer_from_objref(counts)) ==
-      UnoSolver.UNO_SOLVER_SUCCESS
-    @test uno_optimize(solver, model) == UnoSolver.UNO_OPTIMIZE_SUCCESS
+      UnoSolver.UNO_STATUS_SUCCESS
+    @test uno_optimize(solver, model) == UnoSolver.UNO_STATUS_SUCCESS
   end
   @test counts[1] == 0
   @test counts[2] == 1
   @test UnoSolver.uno_get_optimization_status(solver) == UnoSolver.UNO_OPTIMIZATION_USER_TERMINATION
-  @test UnoSolver.uno_set_solver_callbacks(solver.c_solver, C_NULL, C_NULL, C_NULL) == UnoSolver.UNO_SOLVER_SUCCESS
+  @test UnoSolver.uno_set_solver_callbacks(solver.c_solver, C_NULL, C_NULL, C_NULL) == UnoSolver.UNO_STATUS_SUCCESS
 end

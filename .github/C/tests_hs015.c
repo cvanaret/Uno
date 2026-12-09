@@ -76,7 +76,7 @@ uno_int lagrangian_hessian_max_positive_sign(uno_int /*number_variables*/, uno_i
 
 // stops if the result of the optimization could not be retrieved
 void check_result(uno_int status, const char* function_name) {
-	if (status != UNO_RESULT_SUCCESS) {
+	if (status != UNO_STATUS_SUCCESS) {
 		fprintf(stderr, "%s failed with status %d\n", function_name, (int)status);
 		exit(EXIT_FAILURE);
 	}
@@ -122,7 +122,7 @@ void solve_instance(uno_int optimization_sense, uno_int lagrangian_sign_conventi
 	uno_model* model = NULL;
 	const uno_int model_status = uno_create_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
       variables_upper_bounds, base_indexing, &model);
-	assert(model_status == UNO_MODEL_SUCCESS);
+	assert(model_status == UNO_STATUS_SUCCESS);
 	if (optimization_sense == UNO_MINIMIZE) {
 		uno_set_objective(model, optimization_sense, objective_function, objective_gradient);
 	}
@@ -157,15 +157,15 @@ void solve_instance(uno_int optimization_sense, uno_int lagrangian_sign_conventi
 	// solver creation
 	uno_solver* solver = NULL;
 	const uno_int solver_status = uno_create_solver(&solver);
-	assert(solver_status == UNO_SOLVER_SUCCESS);
+	assert(solver_status == UNO_STATUS_SUCCESS);
 	const uno_int preset_status = uno_set_solver_preset(solver, "filtersqp");
-	assert(preset_status == UNO_OPTIONS_SUCCESS);
+	assert(preset_status == UNO_STATUS_SUCCESS);
 	const uno_int logger_status = uno_set_solver_string_option(solver, "logger", "INFO");
-	assert(logger_status == UNO_OPTIONS_SUCCESS);
+	assert(logger_status == UNO_STATUS_SUCCESS);
 
 	// solve
 	const uno_int optimize_status = uno_optimize(solver, model);
-	assert(optimize_status == UNO_OPTIMIZE_SUCCESS);
+	assert(optimize_status == UNO_STATUS_SUCCESS);
 	
 	// tests
 	uno_int optimization_status;

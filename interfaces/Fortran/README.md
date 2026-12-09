@@ -14,11 +14,15 @@ The file `uno_fortran.f90` complements this layer by providing Fortran-friendly 
 These wrappers handle the conversion between Fortran `character` variables and null-terminated C strings, as well as the associated memory management.
 Trailing blanks are removed from the strings passed to Uno.
 A single trailing `c_null_char` (e.g. `'logger'//c_null_char`) is accepted and dropped.
-A string that contains `c_null_char` followed by other characters (which C would silently truncate) is rejected by the wrappers without calling the C API: they return the value that the C function returns for an invalid value of that argument (e.g. `UNO_OPTIONS_INVALID_VALUE` for an option value, `UNO_OPTIONS_NOT_FOUND` for an option name, `UNO_MODEL_INVALID_VALUE` for a model name).
+A string that contains `c_null_char` followed by other characters (which C would silently truncate) is rejected by the wrappers without calling the C API: they return the value that the C function returns for an invalid value of that argument (e.g. `UNO_STATUS_INVALID_VALUE` for an option value, `UNO_STATUS_NOT_FOUND` for an option name, `UNO_STATUS_INVALID_VALUE` for a model name).
 A string longer than `UNO_MAX_STRING_LENGTH` (4095) characters is rejected by the C API, with the same status codes.
 The strings returned by Uno have at most `UNO_MAX_STRING_LENGTH` characters: the wrappers read at most `UNO_MAX_STRING_LENGTH + 1` characters of them.
 
 Used together, `uno_c.f90` and `uno_fortran.f90` provide complete access to the Uno C API.
+
+The functions that can fail return an `integer(uno_int)` status code: `UNO_STATUS_SUCCESS` (0) upon success, and otherwise one of the
+codes `UNO_STATUS_*` (the same codes for all the functions; see the C interface). `uno_status_message(status)` returns a
+description of a code as a Fortran string.
 Both files must be included when using Uno from Fortran and linked against the Uno library (`libuno`).
 
 An example program is available in [`example_uno.f90`](example_uno.f90).
@@ -80,7 +84,7 @@ status = uno_create_unconstrained_model(problem_type, number_variables, &
                                         base_indexing, model)
 ```
 where `problem_type` is the integer constant `UNO_PROBLEM_LINEAR`, `UNO_PROBLEM_QUADRATIC` or `UNO_PROBLEM_NONLINEAR`.
-The functions return `UNO_MODEL_SUCCESS` and write the model into their last argument (`c_null_ptr` upon failure).
+The functions return `UNO_STATUS_SUCCESS` and write the model into their last argument (`c_null_ptr` upon failure).
 Bounds whose magnitude is at least `UNO_INFINITY` (1e20) are infinite.
 
 The following optional elements can be added or set to the model separately:
@@ -255,7 +259,7 @@ status = uno_set_solver_bool_option(solver, "print_solution", print_solution)
 status = uno_set_solver_string_option(solver, "hessian_model", hessian_model)
 ```
 
-The functions that set options return a status code: `UNO_OPTIONS_SUCCESS` if the option was set, otherwise `UNO_OPTIONS_INVALID_ARGUMENT`, `UNO_OPTIONS_NOT_FOUND` (unknown option), `UNO_OPTIONS_WRONG_TYPE`, `UNO_OPTIONS_INVALID_VALUE` (e.g. a misspelled value of a string option), `UNO_OPTIONS_INVALID_FILE` or `UNO_OPTIONS_ERROR`. If the status is not `UNO_OPTIONS_SUCCESS`, the options are left unchanged.
+The functions that set options return a status code: `UNO_STATUS_SUCCESS` if the option was set, otherwise `UNO_STATUS_INVALID_ARGUMENT`, `UNO_STATUS_NOT_FOUND` (unknown option), `UNO_STATUS_WRONG_TYPE`, `UNO_STATUS_INVALID_VALUE` (e.g. a misspelled value of a string option), `UNO_STATUS_INVALID_FILE` or `UNO_STATUS_ERROR`. If the status is not `UNO_STATUS_SUCCESS`, the options are left unchanged.
 
 Options can also be loaded from a file that contains an `option value` pair per line (the example file `uno_default.opt` in the root directory contains Uno's default options). The options are set in this particular order. Anything that follows a `#` is treated as a comment and is ignored.
 
@@ -281,7 +285,7 @@ status = uno_get_solver_bool_option(solver, "print_solution", print_solution)
 status = uno_get_solver_string_option(solver, "hessian_model", hessian_model)
 ```
 
-The getters return `UNO_OPTIONS_SUCCESS` and write the value if the option has a value, and `UNO_OPTIONS_NOT_SET` if the option exists but has no value, e.g. an option set by the `auto` preset before the solve. After a successful solve, and until the options are modified, the getters return the values used by the solve, including the values picked by the `auto` preset and the options overridden by the solver. Otherwise, they return `UNO_OPTIONS_INVALID_ARGUMENT`, `UNO_OPTIONS_NOT_FOUND`, `UNO_OPTIONS_WRONG_TYPE` or `UNO_OPTIONS_ERROR`. The value is written only if the status is `UNO_OPTIONS_SUCCESS`.
+The getters return `UNO_STATUS_SUCCESS` and write the value if the option has a value, and `UNO_STATUS_NOT_SET` if the option exists but has no value, e.g. an option set by the `auto` preset before the solve. After a successful solve, and until the options are modified, the getters return the values used by the solve, including the values picked by the `auto` preset and the options overridden by the solver. Otherwise, they return `UNO_STATUS_INVALID_ARGUMENT`, `UNO_STATUS_NOT_FOUND`, `UNO_STATUS_WRONG_TYPE` or `UNO_STATUS_ERROR`. The value is written only if the status is `UNO_STATUS_SUCCESS`.
 
 Listing the options (the index is 0-based, and the options are sorted by name):
 
@@ -292,13 +296,13 @@ character(:), allocatable :: option_name
 number_options = uno_get_number_options()
 do index = 0, number_options - 1
     status = uno_get_option(index, option_name, option_type)
-    if (status == UNO_OPTIONS_SUCCESS .and. option_type == UNO_OPTION_TYPE_DOUBLE) then
+    if (status == UNO_STATUS_SUCCESS .and. option_type == UNO_OPTION_TYPE_DOUBLE) then
         ! user's code ...
     end if
 end do
 ```
 
-`uno_get_option` returns `UNO_OPTIONS_SUCCESS`, otherwise `UNO_OPTIONS_INVALID_INDEX` or `UNO_OPTIONS_ERROR`. The name and the type are written only if the status is `UNO_OPTIONS_SUCCESS`.
+`uno_get_option` returns `UNO_STATUS_SUCCESS`, otherwise `UNO_STATUS_INVALID_INDEX` or `UNO_STATUS_ERROR`. The name and the type are written only if the status is `UNO_STATUS_SUCCESS`.
 
 Setting a preset:
 
@@ -333,8 +337,8 @@ status = uno_set_solver_callbacks(solver, c_funloc(notify_callback), c_funloc(te
 The iterate is queried with `uno_iterate_get_number_variables`, `uno_iterate_get_number_constraints`,
 `uno_iterate_get_primals`, `uno_iterate_get_constraint_multipliers`, `uno_iterate_get_lower_bound_multipliers`,
 `uno_iterate_get_upper_bound_multipliers`, `uno_iterate_get_objective_multiplier`, `uno_iterate_get_primal_feasibility`,
-`uno_iterate_get_stationarity` and `uno_iterate_get_complementarity`, which return `UNO_RESULT_SUCCESS` or
-`UNO_RESULT_INVALID_ARGUMENT`.
+`uno_iterate_get_stationarity` and `uno_iterate_get_complementarity`, which return `UNO_STATUS_SUCCESS` or
+`UNO_STATUS_INVALID_ARGUMENT`.
 
 ### Solving the model
 
@@ -345,11 +349,11 @@ integer(uno_int) :: status
 status = uno_optimize(solver, model)
 ```
 
-`uno_optimize` returns `UNO_OPTIMIZE_SUCCESS` if the optimization was carried out (its outcome is given by the optimization status below), otherwise `UNO_OPTIMIZE_INVALID_ARGUMENT` (the solver or the model is not valid), `UNO_OPTIMIZE_INVALID_MODEL` (neither an objective nor constraints), `UNO_OPTIMIZE_INVALID_OPTIONS` (the options cannot be resolved, e.g. the `auto` preset without any subproblem solver available) or `UNO_OPTIMIZE_ERROR`. An error raised during the optimization itself (e.g. a linear solver that is not available in your build) is reported by the optimization status `UNO_OPTIMIZATION_ALGORITHMIC_ERROR`.
+`uno_optimize` returns `UNO_STATUS_SUCCESS` if the optimization was carried out (its outcome is given by the optimization status below), otherwise `UNO_STATUS_INVALID_ARGUMENT` (the solver or the model is not valid), `UNO_STATUS_INVALID_MODEL` (neither an objective nor constraints), `UNO_STATUS_INVALID_OPTIONS` (the options cannot be resolved, e.g. the `auto` preset without any subproblem solver available), `UNO_STATUS_BUSY` (the solver is already optimizing) or `UNO_STATUS_ERROR`. An error raised during the optimization itself (e.g. a linear solver that is not available in your build) is reported by the optimization status `UNO_OPTIMIZATION_ALGORITHMIC_ERROR`.
 
 ### Inspecting the result
 
-The following functions allow you to inspect the solution. They write the value into their last argument and return an `integer(uno_int)` status: `UNO_RESULT_SUCCESS` if the value was written, otherwise `UNO_RESULT_INVALID_ARGUMENT`, `UNO_RESULT_NOT_AVAILABLE` (no optimization yet, or `uno_optimize` failed), `UNO_RESULT_INVALID_INDEX` or `UNO_RESULT_ERROR`. The value is written only if the status is `UNO_RESULT_SUCCESS`.
+The following functions allow you to inspect the solution. They write the value into their last argument and return an `integer(uno_int)` status: `UNO_STATUS_SUCCESS` if the value was written, otherwise `UNO_STATUS_INVALID_ARGUMENT`, `UNO_STATUS_NOT_AVAILABLE` (no optimization yet, or `uno_optimize` failed), `UNO_STATUS_INVALID_INDEX` or `UNO_STATUS_ERROR`. The value is written only if the status is `UNO_STATUS_SUCCESS`.
 
 * optimization status:
 

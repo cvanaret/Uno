@@ -6,6 +6,44 @@
 !==============================================================
 
 !---------------------------------------------
+! uno_status_message
+!---------------------------------------------
+function uno_status_message(status) &
+   result(status_message)
+   integer(uno_int), value :: status
+   character(:), allocatable :: status_message
+   type(c_ptr) :: ptr_status_message_c
+   integer :: i, n
+   character(c_char), pointer :: status_message_c(:)
+
+   interface
+      function uno_status_message_c(status) &
+         result(status_message) &
+         bind(C, name="uno_status_message")
+         import :: uno_int, c_ptr
+         integer(uno_int), value :: status
+         type(c_ptr) :: status_message
+      end function uno_status_message_c
+   end interface
+
+   ptr_status_message_c = uno_status_message_c(status)
+   if (.not. c_associated(ptr_status_message_c)) then
+      status_message = ""
+      return
+   end if
+   call c_f_pointer(ptr_status_message_c, status_message_c, [UNO_MAX_STRING_LENGTH + 1])
+   n = 0
+   do while (n < UNO_MAX_STRING_LENGTH)
+      if (status_message_c(n+1) == c_null_char) exit
+      n = n + 1
+   end do
+   allocate(character(len=n)::status_message)
+   do i = 1, n
+      status_message(i:i) = status_message_c(i)
+   end do
+end function uno_status_message
+
+!---------------------------------------------
 ! uno_set_model_name
 !---------------------------------------------
 function uno_set_model_name(model, name) result(status)
@@ -31,7 +69,7 @@ function uno_set_model_name(model, name) result(status)
       if (name(n:n) == c_null_char) n = n - 1
    end if
    if (index(name(1:n), c_null_char) > 0) then
-      status = UNO_MODEL_INVALID_VALUE
+      status = UNO_STATUS_INVALID_VALUE
       return
    end if
    allocate(name_c(n+1))
@@ -71,7 +109,7 @@ function uno_set_solver_integer_option(solver, option_name, option_value) result
       if (option_name(n:n) == c_null_char) n = n - 1
    end if
    if (index(option_name(1:n), c_null_char) > 0) then
-      status = UNO_OPTIONS_NOT_FOUND
+      status = UNO_STATUS_NOT_FOUND
       return
    end if
    allocate(option_name_c(n+1))
@@ -111,7 +149,7 @@ function uno_set_solver_double_option(solver, option_name, option_value) result(
       if (option_name(n:n) == c_null_char) n = n - 1
    end if
    if (index(option_name(1:n), c_null_char) > 0) then
-      status = UNO_OPTIONS_NOT_FOUND
+      status = UNO_STATUS_NOT_FOUND
       return
    end if
    allocate(option_name_c(n+1))
@@ -151,7 +189,7 @@ function uno_set_solver_bool_option(solver, option_name, option_value) result(st
       if (option_name(n:n) == c_null_char) n = n - 1
    end if
    if (index(option_name(1:n), c_null_char) > 0) then
-      status = UNO_OPTIONS_NOT_FOUND
+      status = UNO_STATUS_NOT_FOUND
       return
    end if
    allocate(option_name_c(n+1))
@@ -192,7 +230,7 @@ function uno_set_solver_string_option(solver, option_name, option_value) result(
       if (option_name(n:n) == c_null_char) n = n - 1
    end if
    if (index(option_name(1:n), c_null_char) > 0) then
-      status = UNO_OPTIONS_NOT_FOUND
+      status = UNO_STATUS_NOT_FOUND
       return
    end if
    allocate(option_name_c(n+1))
@@ -205,7 +243,7 @@ function uno_set_solver_string_option(solver, option_name, option_value) result(
       if (option_value(n:n) == c_null_char) n = n - 1
    end if
    if (index(option_value(1:n), c_null_char) > 0) then
-      status = UNO_OPTIONS_INVALID_VALUE
+      status = UNO_STATUS_INVALID_VALUE
       return
    end if
    allocate(option_value_c(n+1))
@@ -244,7 +282,7 @@ function uno_get_option_type(option_name, option_type) result(status)
       if (option_name(n:n) == c_null_char) n = n - 1
    end if
    if (index(option_name(1:n), c_null_char) > 0) then
-      status = UNO_OPTIONS_NOT_FOUND
+      status = UNO_STATUS_NOT_FOUND
       return
    end if
    allocate(option_name_c(n+1))
@@ -324,7 +362,7 @@ function uno_load_solver_option_file(solver, file_name) result(status)
       if (file_name(n:n) == c_null_char) n = n - 1
    end if
    if (index(file_name(1:n), c_null_char) > 0) then
-      status = UNO_OPTIONS_INVALID_FILE
+      status = UNO_STATUS_INVALID_FILE
       return
    end if
    allocate(file_name_c(n+1))
@@ -362,7 +400,7 @@ function uno_set_solver_preset(solver, preset_name) result(status)
       if (preset_name(n:n) == c_null_char) n = n - 1
    end if
    if (index(preset_name(1:n), c_null_char) > 0) then
-      status = UNO_OPTIONS_INVALID_VALUE
+      status = UNO_STATUS_INVALID_VALUE
       return
    end if
    allocate(preset_name_c(n+1))
@@ -442,7 +480,7 @@ function uno_get_solver_integer_option(solver, option_name, option_value) result
       if (option_name(n:n) == c_null_char) n = n - 1
    end if
    if (index(option_name(1:n), c_null_char) > 0) then
-      status = UNO_OPTIONS_NOT_FOUND
+      status = UNO_STATUS_NOT_FOUND
       return
    end if
    allocate(option_name_c(n+1))
@@ -482,7 +520,7 @@ function uno_get_solver_double_option(solver, option_name, option_value) result(
       if (option_name(n:n) == c_null_char) n = n - 1
    end if
    if (index(option_name(1:n), c_null_char) > 0) then
-      status = UNO_OPTIONS_NOT_FOUND
+      status = UNO_STATUS_NOT_FOUND
       return
    end if
    allocate(option_name_c(n+1))
@@ -522,7 +560,7 @@ function uno_get_solver_bool_option(solver, option_name, option_value) result(st
       if (option_name(n:n) == c_null_char) n = n - 1
    end if
    if (index(option_name(1:n), c_null_char) > 0) then
-      status = UNO_OPTIONS_NOT_FOUND
+      status = UNO_STATUS_NOT_FOUND
       return
    end if
    allocate(option_name_c(n+1))
@@ -564,7 +602,7 @@ function uno_get_solver_string_option(solver, option_name, option_value) result(
       if (option_name(n:n) == c_null_char) n = n - 1
    end if
    if (index(option_name(1:n), c_null_char) > 0) then
-      status = UNO_OPTIONS_NOT_FOUND
+      status = UNO_STATUS_NOT_FOUND
       return
    end if
    allocate(option_name_c(n+1))

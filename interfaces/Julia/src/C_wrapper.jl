@@ -114,7 +114,7 @@ function uno_set_variables_lower_bounds(model::Model, variables_lower_bounds::Ve
   GC.@preserve model begin
     flag = uno_set_variables_lower_bounds(model.c_model, variables_lower_bounds)
   end
-  flag == UNO_MODEL_SUCCESS || error("Failed to set variables lower bounds via uno_set_variables_lower_bounds.")
+  flag == UNO_STATUS_SUCCESS || error("Failed to set variables lower bounds via uno_set_variables_lower_bounds.")
   return
 end
 
@@ -123,7 +123,7 @@ function uno_set_variable_lower_bound(model::Model, variable_index::Int, lower_b
   GC.@preserve model begin
     flag = uno_set_variable_lower_bound(model.c_model, Cint(variable_index), lower_bound)
   end
-  flag == UNO_MODEL_SUCCESS || error("Failed to set variable lower bound via uno_set_variable_lower_bound.")
+  flag == UNO_STATUS_SUCCESS || error("Failed to set variable lower bound via uno_set_variable_lower_bound.")
   return
 end
 
@@ -132,7 +132,7 @@ function uno_set_variables_upper_bounds(model::Model, variables_upper_bounds::Ve
   GC.@preserve model begin
     flag = uno_set_variables_upper_bounds(model.c_model, variables_upper_bounds)
   end
-  flag == UNO_MODEL_SUCCESS || error("Failed to set variables upper bounds via uno_set_variables_upper_bounds.")
+  flag == UNO_STATUS_SUCCESS || error("Failed to set variables upper bounds via uno_set_variables_upper_bounds.")
   return
 end
 
@@ -141,7 +141,7 @@ function uno_set_variable_upper_bound(model::Model, variable_index::Int, upper_b
   GC.@preserve model begin
     flag = uno_set_variable_upper_bound(model.c_model, Cint(variable_index), upper_bound)
   end
-  flag == UNO_MODEL_SUCCESS || error("Failed to set variable upper bound via uno_set_variable_upper_bound.")
+  flag == UNO_STATUS_SUCCESS || error("Failed to set variable upper bound via uno_set_variable_upper_bound.")
   return
 end
 
@@ -150,7 +150,7 @@ function uno_set_constraints_lower_bounds(model::Model, constraints_lower_bounds
   GC.@preserve model begin
     flag = uno_set_constraints_lower_bounds(model.c_model, constraints_lower_bounds)
   end
-  flag == UNO_MODEL_SUCCESS || error("Failed to set constraints lower bounds via uno_set_constraints_lower_bounds.")
+  flag == UNO_STATUS_SUCCESS || error("Failed to set constraints lower bounds via uno_set_constraints_lower_bounds.")
   return
 end
 
@@ -159,7 +159,7 @@ function uno_set_constraint_lower_bound(model::Model, constraint_index::Int, low
   GC.@preserve model begin
     flag = uno_set_constraint_lower_bound(model.c_model, Cint(constraint_index), lower_bound)
   end
-  flag == UNO_MODEL_SUCCESS || error("Failed to set constraint lower bound via uno_set_constraint_lower_bound.")
+  flag == UNO_STATUS_SUCCESS || error("Failed to set constraint lower bound via uno_set_constraint_lower_bound.")
   return
 end
 
@@ -168,7 +168,7 @@ function uno_set_constraints_upper_bounds(model::Model, constraints_upper_bounds
   GC.@preserve model begin
     flag = uno_set_constraints_upper_bounds(model.c_model, constraints_upper_bounds)
   end
-  flag == UNO_MODEL_SUCCESS || error("Failed to set constraints upper bounds via uno_set_constraints_upper_bounds.")
+  flag == UNO_STATUS_SUCCESS || error("Failed to set constraints upper bounds via uno_set_constraints_upper_bounds.")
   return
 end
 
@@ -177,7 +177,7 @@ function uno_set_constraint_upper_bound(model::Model, constraint_index::Int, upp
   GC.@preserve model begin
     flag = uno_set_constraint_upper_bound(model.c_model, Cint(constraint_index), upper_bound)
   end
-  flag == UNO_MODEL_SUCCESS || error("Failed to set constraint upper bound via uno_set_constraint_upper_bound.")
+  flag == UNO_STATUS_SUCCESS || error("Failed to set constraint upper bound via uno_set_constraint_upper_bound.")
   return
 end
 
@@ -186,7 +186,7 @@ function uno_set_initial_primal_iterate(model::Model, initial_primal_iterate::Ve
   GC.@preserve model begin
     flag = uno_set_initial_primal_iterate(model.c_model, initial_primal_iterate)
   end
-  flag == UNO_MODEL_SUCCESS || error("Failed to set initial primal iterate via uno_set_initial_primal_iterate.")
+  flag == UNO_STATUS_SUCCESS || error("Failed to set initial primal iterate via uno_set_initial_primal_iterate.")
   return
 end
 
@@ -195,7 +195,7 @@ function uno_set_initial_primal_iterate_component(model::Model, index::Int, init
   GC.@preserve model begin
     flag = uno_set_initial_primal_iterate_component(model.c_model, Cint(index), initial_primal_component)
   end
-  flag == UNO_MODEL_SUCCESS || error("Failed to set initial primal iterate component via uno_set_initial_primal_iterate_component.")
+  flag == UNO_STATUS_SUCCESS || error("Failed to set initial primal iterate component via uno_set_initial_primal_iterate_component.")
   return
 end
 
@@ -204,7 +204,7 @@ function uno_set_initial_dual_iterate(model::Model, initial_dual_iterate::Vector
   GC.@preserve model begin
     flag = uno_set_initial_dual_iterate(model.c_model, initial_dual_iterate)
   end
-  flag == UNO_MODEL_SUCCESS || error("Failed to set initial dual iterate via uno_set_initial_dual_iterate.")
+  flag == UNO_STATUS_SUCCESS || error("Failed to set initial dual iterate via uno_set_initial_dual_iterate.")
   return
 end
 
@@ -213,7 +213,7 @@ function uno_set_initial_dual_iterate_component(model::Model, index::Int, initia
   GC.@preserve model begin
     flag = uno_set_initial_dual_iterate_component(model.c_model, Cint(index), initial_dual_component)
   end
-  flag == UNO_MODEL_SUCCESS || error("Failed to set initial dual iterate component via uno_set_initial_dual_iterate_component.")
+  flag == UNO_STATUS_SUCCESS || error("Failed to set initial dual iterate component via uno_set_initial_dual_iterate_component.")
   return
 end
 
@@ -272,7 +272,7 @@ function uno_model(
   base_indexing = UNO_ONE_BASED_INDEXING  # Fortran-style indexing
   c_model_ref = Ref{Ptr{Cvoid}}(C_NULL)
   status = uno_create_model(c_problem_type, Cint(nvar), lvar, uvar, base_indexing, c_model_ref)
-  status == UNO_MODEL_SUCCESS || error("Failed to construct the Uno model (status $status).")
+  status == UNO_STATUS_SUCCESS || error("Failed to construct the Uno model ($(uno_status_string(status))).")
   c_model = c_model_ref[]
   isempty(name) || uno_set_model_name(c_model, name)
   model = Model(c_model, nvar, ncon, eval_objective, eval_constraints, eval_gradient,
@@ -280,45 +280,45 @@ function uno_model(
 
   user_data = pointer_from_objref(model)::Ptr{Cvoid}
   flag = uno_set_user_data(c_model, user_data)
-  flag == UNO_MODEL_SUCCESS || error("Failed to set user data via uno_set_user_data.")
+  flag == UNO_STATUS_SUCCESS || error("Failed to set user data via uno_set_user_data.")
 
   eval_objective_c = @cfunction(uno_objective, Cint, (Cint, Ptr{Float64}, Bool, Ptr{Float64}, Ptr{Cvoid}))
   eval_gradient_c = @cfunction(uno_objective_gradient, Cint, (Cint, Ptr{Float64}, Bool, Ptr{Float64}, Ptr{Cvoid}))
   flag = uno_set_objective(c_model, optimization_sense, eval_objective_c, eval_gradient_c)
-  flag == UNO_MODEL_SUCCESS || error("Failed to set objective and gradient via uno_set_objective.")
+  flag == UNO_STATUS_SUCCESS || error("Failed to set objective and gradient via uno_set_objective.")
 
   if !isnothing(eval_hessian)
     eval_hessian_c = @cfunction(uno_lagrangian_hessian, Cint, (Cint, Cint, Cint, Ptr{Float64}, Bool, Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}))
     flag = uno_set_lagrangian_hessian(c_model, Cint(nnzh), Cint(hessian_triangle), hrows, hcols, eval_hessian_c)
-    flag == UNO_MODEL_SUCCESS || error("Failed to set Lagrangian Hessian via uno_set_lagrangian_hessian.")
+    flag == UNO_STATUS_SUCCESS || error("Failed to set Lagrangian Hessian via uno_set_lagrangian_hessian.")
   end
 
   if !isnothing(eval_Hv)
     eval_Hv_c = @cfunction(uno_lagrangian_hessian_operator, Cint, (Cint, Cint, Ptr{Float64}, Bool, Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}))
     flag = uno_set_lagrangian_hessian_operator(c_model, eval_Hv_c)
-    flag == UNO_MODEL_SUCCESS || error("Failed to set Hessian operator via uno_set_lagrangian_hessian_operator.")
+    flag == UNO_STATUS_SUCCESS || error("Failed to set Hessian operator via uno_set_lagrangian_hessian_operator.")
   end
 
   flag = uno_set_lagrangian_sign_convention(c_model, Cint(lagrangian_sign))
-  flag == UNO_MODEL_SUCCESS || error("Failed to set Lagrangian sign convention via uno_set_lagrangian_sign_convention.")
+  flag == UNO_STATUS_SUCCESS || error("Failed to set Lagrangian sign convention via uno_set_lagrangian_sign_convention.")
 
   if ncon > 0
     @assert !isnothing(eval_constraints) && !isnothing(eval_jacobian)
     eval_constraints_c = @cfunction(uno_constraints, Cint, (Cint, Cint, Ptr{Float64}, Bool, Ptr{Float64}, Ptr{Cvoid}))
     eval_jacobian_c = @cfunction(uno_jacobian, Cint, (Cint, Cint, Cint, Ptr{Float64}, Bool, Ptr{Float64}, Ptr{Cvoid}))
     flag = uno_set_constraints(c_model, Cint(ncon), eval_constraints_c, lcon, ucon, Cint(nnzj), jrows, jcols, eval_jacobian_c)
-    flag == UNO_MODEL_SUCCESS || error("Failed to set constraints and Jacobian via uno_set_constraints.")
+    flag == UNO_STATUS_SUCCESS || error("Failed to set constraints and Jacobian via uno_set_constraints.")
 
     if !isnothing(eval_Jv)
       eval_Jv_c = @cfunction(uno_jacobian_operator, Cint, (Cint, Cint, Ptr{Float64}, Bool, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}))
       flag = uno_set_jacobian_operator(c_model, eval_Jv_c)
-      flag == UNO_MODEL_SUCCESS || error("Failed to set Jacobian operator via uno_set_jacobian_operator.")
+      flag == UNO_STATUS_SUCCESS || error("Failed to set Jacobian operator via uno_set_jacobian_operator.")
     end
 
     if !isnothing(eval_Jtv)
       eval_Jtv_c = @cfunction(uno_jacobian_transposed_operator, Cint, (Cint, Cint, Ptr{Float64}, Bool, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}))
       flag = uno_set_jacobian_transposed_operator(c_model, eval_Jtv_c)
-      flag == UNO_MODEL_SUCCESS || error("Failed to set transposed Jacobian operator via uno_set_jacobian_transposed_operator.")
+      flag == UNO_STATUS_SUCCESS || error("Failed to set transposed Jacobian operator via uno_set_jacobian_transposed_operator.")
     end
 
     if !isnothing(y0)
@@ -399,9 +399,9 @@ end
 
 # value of an option given the status returned by a getter: `nothing` if the option has no value
 function _uno_option_value(status::Integer, option_name, value)
-  status == UNO_OPTIONS_SUCCESS && return value
-  status == UNO_OPTIONS_NOT_SET && return nothing
-  error("Unable to get the option `\"$option_name\"`: $(uno_options_status_message(status)).")
+  status == UNO_STATUS_SUCCESS && return value
+  status == UNO_STATUS_NOT_SET && return nothing
+  error("Unable to get the option `\"$option_name\"`: $(uno_status_string(status)).")
 end
 
 """
@@ -452,7 +452,7 @@ function uno_get_solver_string_option(solver::Solver, option_name::String)
   GC.@preserve solver begin
     status = uno_get_solver_string_option(solver.c_solver, option_name, value)
     # copy the string while the solver is alive
-    string_value = (status == UNO_OPTIONS_SUCCESS) ? unsafe_string(value[]) : ""
+    string_value = (status == UNO_STATUS_SUCCESS) ? unsafe_string(value[]) : ""
   end
   return _uno_option_value(status, option_name, string_value)
 end
@@ -466,14 +466,14 @@ if the option does not exist.
 function uno_get_solver_option(solver::Solver, option_name::String)
   type_ref = Ref{Cint}(UNO_OPTION_TYPE_NOT_FOUND)
   status = uno_get_option_type(option_name, type_ref)
-  status == UNO_OPTIONS_SUCCESS ||
-    error("Unable to get the option `\"$option_name\"`: $(uno_options_status_message(status)).")
+  status == UNO_STATUS_SUCCESS ||
+    error("Unable to get the option `\"$option_name\"`: $(uno_status_string(status)).")
   type = type_ref[]
   type == UNO_OPTION_TYPE_INTEGER && return uno_get_solver_integer_option(solver, option_name)
   type == UNO_OPTION_TYPE_DOUBLE && return uno_get_solver_double_option(solver, option_name)
   type == UNO_OPTION_TYPE_BOOL && return uno_get_solver_bool_option(solver, option_name)
   type == UNO_OPTION_TYPE_STRING && return uno_get_solver_string_option(solver, option_name)
-  error("Unable to get the option `\"$option_name\"`: $(uno_options_status_message(UNO_OPTIONS_NOT_FOUND)).")
+  error("Unable to get the option `\"$option_name\"`: $(uno_status_string(UNO_STATUS_NOT_FOUND)).")
 end
 
 """
@@ -496,7 +496,7 @@ function uno_options()
   option_type = Ref{Cint}(UNO_OPTION_TYPE_NOT_FOUND)
   for index in 1:number_options
     status = uno_get_option(Cint(index - 1), option_name, option_type)
-    status == UNO_OPTIONS_SUCCESS || error("Unable to get the option $(index - 1): $(uno_options_status_message(status)).")
+    status == UNO_STATUS_SUCCESS || error("Unable to get the option $(index - 1): $(uno_status_string(status)).")
     type = option_type[] == UNO_OPTION_TYPE_INTEGER ? Cint :
            option_type[] == UNO_OPTION_TYPE_DOUBLE ? Cdouble :
            option_type[] == UNO_OPTION_TYPE_BOOL ? Bool : String
@@ -506,42 +506,22 @@ function uno_options()
 end
 
 """
-    uno_result_status_message(status::Integer)
+    uno_status_string(status::Integer)
 
-Return a description of a status code returned by the functions of the C API that get the result of an optimization.
+Return the description of a status code returned by the functions of the C API (`uno_status_message`).
 """
-function uno_result_status_message(status::Integer)
-  status == UNO_RESULT_SUCCESS && return "success"
-  status == UNO_RESULT_INVALID_ARGUMENT && return "invalid argument"
-  status == UNO_RESULT_NOT_AVAILABLE && return "the result is not available"
-  status == UNO_RESULT_INVALID_INDEX && return "the index is not valid"
-  return "an error occurred"
-end
+uno_status_string(status::Integer) = unsafe_string(uno_status_message(Cint(status)))
 
 function _uno_check_result_status(status::Integer, function_name)
-  status == UNO_RESULT_SUCCESS && return nothing
-  error("$function_name failed: $(uno_result_status_message(status)).")
-end
-
-"""
-    uno_optimize_status_message(status::Integer)
-
-Return a description of a status code returned by `uno_optimize`. `UNO_OPTIMIZE_SUCCESS` means that the optimization
-was carried out: its outcome is given by the optimization status.
-"""
-function uno_optimize_status_message(status::Integer)
-  status == UNO_OPTIMIZE_SUCCESS && return "success"
-  status == UNO_OPTIMIZE_INVALID_ARGUMENT && return "invalid argument"
-  status == UNO_OPTIMIZE_INVALID_MODEL && return "the model has neither an objective nor constraints"
-  status == UNO_OPTIMIZE_INVALID_OPTIONS && return "the options cannot be resolved"
-  return "an error occurred"
+  status == UNO_STATUS_SUCCESS && return nothing
+  error("$function_name failed: $(uno_status_string(status)).")
 end
 
 """
     uno_optimize(solver, model)
 
-Solve the model with the solver, and return a status code (`UNO_OPTIMIZE_SUCCESS` if the optimization was carried
-out; see [`uno_optimize_status_message`](@ref)).
+Solve the model with the solver, and return a status code (`UNO_STATUS_SUCCESS` if the optimization was carried
+out; see [`uno_status_string`](@ref)).
 """
 function uno_optimize(solver, model)
   # the logger of Uno (its level and its stream) is set per OS thread for the duration of the optimization: the task must
@@ -559,20 +539,20 @@ end
 
 # throws an error if uno_optimize could not carry out the optimization
 function _uno_check_optimize_status(status::Integer)
-  status == UNO_OPTIMIZE_SUCCESS && return nothing
-  error("Uno could not optimize the model: $(uno_optimize_status_message(status)).")
+  status == UNO_STATUS_SUCCESS && return nothing
+  error("Uno could not optimize the model: $(uno_status_string(status)).")
 end
 
 """
     uno_has_result(solver::Solver)
 
 Return whether the result of an optimization is available: `false` before the first optimization, or if the last call
-to `uno_optimize` did not return `UNO_OPTIMIZE_SUCCESS`.
+to `uno_optimize` did not return `UNO_STATUS_SUCCESS`.
 """
 function uno_has_result(solver::Solver)
   optimization_status = Ref{Cint}(0)
   status = GC.@preserve solver uno_get_optimization_status(solver.c_solver, optimization_status)
-  return status == UNO_RESULT_SUCCESS
+  return status == UNO_STATUS_SUCCESS
 end
 
 function uno_get_method_description(solver::Solver)
@@ -625,33 +605,16 @@ for getter in (:uno_get_primal_solution, :uno_get_constraint_dual_solution, :uno
 end
 
 """
-    uno_options_status_message(status::Integer)
-
-Return a description of a status code returned by the functions of the C API that deal with options.
-"""
-function uno_options_status_message(status::Integer)
-  status == UNO_OPTIONS_SUCCESS && return "success"
-  status == UNO_OPTIONS_INVALID_ARGUMENT && return "invalid argument"
-  status == UNO_OPTIONS_NOT_FOUND && return "the option does not exist"
-  status == UNO_OPTIONS_WRONG_TYPE && return "the option has a different type"
-  status == UNO_OPTIONS_INVALID_VALUE && return "the value is not valid for this option"
-  status == UNO_OPTIONS_INVALID_FILE && return "the option file cannot be opened or is malformed"
-  status == UNO_OPTIONS_NOT_SET && return "the option has no value"
-  status == UNO_OPTIONS_INVALID_INDEX && return "the index of the option is not valid"
-  return "an error occurred"
-end
-
-"""
     uno_check_option_status(status::Integer, option_name, option_value)
 
 Throw an `ErrorException` if `status`, returned when setting the option `option_name` to `option_value`, is not
-`UNO_OPTIONS_SUCCESS`.
+`UNO_STATUS_SUCCESS`.
 """
 function uno_check_option_status(status::Integer, option_name, option_value)
-  status == UNO_OPTIONS_SUCCESS && return nothing
+  status == UNO_STATUS_SUCCESS && return nothing
   value = option_value isa AbstractString ? _uno_abbreviate(option_value) : option_value
   error("Unable to set the option `\"$(_uno_abbreviate(string(option_name)))\"` to `$(repr(value))`: " *
-    "$(uno_options_status_message(status)).")
+    "$(uno_status_string(status)).")
 end
 
 # a string in an error message: it may be arbitrarily long, so only its beginning is shown
@@ -660,7 +623,7 @@ _uno_abbreviate(s::AbstractString) = ncodeunits(s) <= 64 ? s : string(first(s, 6
 function uno_solver(; kwargs...)
   c_solver_ref = Ref{Ptr{Cvoid}}(C_NULL)
   status = uno_create_solver(c_solver_ref)
-  status == UNO_SOLVER_SUCCESS || error("Failed to construct the Uno solver (status $status).")
+  status == UNO_STATUS_SUCCESS || error("Failed to construct the Uno solver ($(uno_status_string(status))).")
   c_solver = c_solver_ref[]
   solver = Solver(c_solver)
   # register the finalizer first: the solver is destroyed even if an option is rejected

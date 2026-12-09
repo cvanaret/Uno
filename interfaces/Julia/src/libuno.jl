@@ -27,37 +27,19 @@ const UNO_OPTION_TYPE_BOOL = Cint(2)
 const UNO_OPTION_TYPE_STRING = Cint(3)
 const UNO_OPTION_TYPE_NOT_FOUND = Cint(-1)
 
-const UNO_OPTIONS_SUCCESS = Cint(0)
-const UNO_OPTIONS_INVALID_ARGUMENT = Cint(1)
-const UNO_OPTIONS_NOT_FOUND = Cint(2)
-const UNO_OPTIONS_WRONG_TYPE = Cint(3)
-const UNO_OPTIONS_INVALID_VALUE = Cint(4)
-const UNO_OPTIONS_INVALID_FILE = Cint(5)
-const UNO_OPTIONS_ERROR = Cint(6)
-const UNO_OPTIONS_NOT_SET = Cint(7)
-const UNO_OPTIONS_INVALID_INDEX = Cint(8)
-
-const UNO_MODEL_SUCCESS = Cint(0)
-const UNO_MODEL_INVALID_ARGUMENT = Cint(1)
-const UNO_MODEL_INVALID_INDEX = Cint(2)
-const UNO_MODEL_INVALID_VALUE = Cint(3)
-const UNO_MODEL_ERROR = Cint(4)
-
-const UNO_SOLVER_SUCCESS = Cint(0)
-const UNO_SOLVER_INVALID_ARGUMENT = Cint(1)
-const UNO_SOLVER_ERROR = Cint(2)
-
-const UNO_RESULT_SUCCESS = Cint(0)
-const UNO_RESULT_INVALID_ARGUMENT = Cint(1)
-const UNO_RESULT_NOT_AVAILABLE = Cint(2)
-const UNO_RESULT_INVALID_INDEX = Cint(3)
-const UNO_RESULT_ERROR = Cint(4)
-
-const UNO_OPTIMIZE_SUCCESS = Cint(0)
-const UNO_OPTIMIZE_INVALID_ARGUMENT = Cint(1)
-const UNO_OPTIMIZE_INVALID_MODEL = Cint(2)
-const UNO_OPTIMIZE_INVALID_OPTIONS = Cint(3)
-const UNO_OPTIMIZE_ERROR = Cint(4)
+const UNO_STATUS_SUCCESS = Cint(0)
+const UNO_STATUS_INVALID_ARGUMENT = Cint(1)
+const UNO_STATUS_INVALID_INDEX = Cint(2)
+const UNO_STATUS_INVALID_VALUE = Cint(3)
+const UNO_STATUS_NOT_FOUND = Cint(4)
+const UNO_STATUS_WRONG_TYPE = Cint(5)
+const UNO_STATUS_INVALID_FILE = Cint(6)
+const UNO_STATUS_NOT_SET = Cint(7)
+const UNO_STATUS_NOT_AVAILABLE = Cint(8)
+const UNO_STATUS_INVALID_MODEL = Cint(9)
+const UNO_STATUS_INVALID_OPTIONS = Cint(10)
+const UNO_STATUS_BUSY = Cint(11)
+const UNO_STATUS_ERROR = Cint(12)
 
 const UNO_OPTIMIZATION_SUCCESS = Cint(0)
 const UNO_OPTIMIZATION_ITERATION_LIMIT = Cint(1)
@@ -80,6 +62,10 @@ const UNO_SOLUTION_UNBOUNDED_OBJECTIVE = Cint(7)
 function uno_get_version(major, minor, patch)
     @ccall libuno.uno_get_version(major::Ptr{Int32}, minor::Ptr{Int32},
                                   patch::Ptr{Int32})::Cvoid
+end
+
+function uno_status_message(status)
+    @ccall libuno.uno_status_message(status::Int32)::Cstring
 end
 
 function uno_create_model(problem_type, number_variables, variables_lower_bounds,

@@ -230,7 +230,7 @@
 !  load option file
 
     uno_status = uno_load_solver_option_file( solver, options_file_name )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_OPTIONS_SUCCESS,                    &
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS,                    &
                            'uno_load_solver_option_file' )
 
 !  provide the exact Hessian. The Hessian model is not set here: an option set
@@ -247,85 +247,85 @@
 !  call the optimizer
 
     uno_status = uno_optimize( solver, model )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_OPTIMIZE_SUCCESS, 'uno_optimize' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_optimize' )
 
 !  recover method description
 
     WRITE( out, "( /, ' Solved CUTEst problem ', A, ' with Uno version ',     &
    &  I0, '.', I0, '.', I0, ' using a' )" ) TRIM( p_name ), major, minor, patch
     uno_status = uno_get_method_description( solver, method_description )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_method_description' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_method_description' )
     WRITE( 6, "( 1X, A )" ) method_description
 
 !  recover solution statistics
 
     uno_status = uno_get_optimization_status( solver, optimization_status )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_optimization_status' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_optimization_status' )
     WRITE( out, "( /, ' Optimization status:  ', 11X, A )" )                   &
       OPT_STAT( optimization_status )
 
     uno_status = uno_get_solution_status( solver, iterate_status )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_solution_status' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_solution_status' )
     WRITE( out, "( ' Iterate status: ', 17X, A )" ) ITER_STAT( iterate_status )
 
     uno_status = uno_get_solution_objective( solver, solution_objective )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_solution_objective' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_solution_objective' )
     WRITE( out, "( ' Solution objective: ', 11X, ES22.14 )" ) solution_objective
 
     uno_status = uno_get_solution_primal_feasibility( solver, solution_primal_feasibility )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_solution_primal_feasibility' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_solution_primal_feasibility' )
     WRITE( out, "( ' Primal feasibility at solution:', ES22.14 )" )            &
       solution_primal_feasibility
 
     uno_status = uno_get_solution_stationarity( solver, solution_stationarity )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_solution_stationarity' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_solution_stationarity' )
     WRITE( out, "( ' Stationarity at solution:      ', ES22.14 )" )            &
       solution_stationarity
 
     uno_status = uno_get_solution_complementarity( solver, solution_complementarity )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_solution_complementarity' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_solution_complementarity' )
     WRITE( out, "( ' Complementarity at solution:   ', ES22.14 )" )            &
       solution_complementarity
 
     uno_status = uno_get_number_iterations( solver, number_iterations )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_number_iterations' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_number_iterations' )
     WRITE( out, "( ' Number iterations ', 15X, I0 )" ) number_iterations
 
     uno_status = uno_get_number_objective_evaluations( solver, number_objective_evaluations )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_number_objective_evaluations' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_number_objective_evaluations' )
     WRITE( out, "( ' Objective evaluations: ', 10X, I0 )" )                    &
       number_objective_evaluations                                            
 
     uno_status = uno_get_number_constraint_evaluations( solver, number_constraint_evaluations )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_number_constraint_evaluations' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_number_constraint_evaluations' )
     WRITE( out, "( ' Constraints evaluations: ', 8X, I0 )" )                   &
       number_constraint_evaluations
 
     uno_status = uno_get_number_objective_gradient_evaluations( solver, number_objective_gradient_evaluations )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_number_objective_gradient_evaluations' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_number_objective_gradient_evaluations' )
     WRITE( out, "( ' Objective gradient evaluations: ', 1X, I0 )" )           &
       number_objective_gradient_evaluations
 
     uno_status = uno_get_number_jacobian_evaluations( solver, number_jacobian_evaluations )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_number_jacobian_evaluations' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_number_jacobian_evaluations' )
     WRITE( out, "( ' Jacobian evaluations: ', 11X, I0 )" )                     &
       number_jacobian_evaluations
 
     uno_status = uno_get_number_hessian_evaluations( solver, number_hessian_evaluations )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_number_hessian_evaluations' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_number_hessian_evaluations' )
     WRITE( out, "( ' Hessian evaluations: ', 12X, I0 )" )                      &
       number_hessian_evaluations
     uno_status = uno_get_number_subproblems_solved( solver, number_subproblems_solved )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_number_subproblems_solved' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_number_subproblems_solved' )
     WRITE( out, "( ' Number of subproblems solved: ', 3X, I0 )" )              &
       number_subproblems_solved
     uno_status = uno_get_solve_time( solver, cpu_time )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_solve_time' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_solve_time' )
     WRITE( out, "( ' CPU time (secs) ', 13X, F9.3 ) ") cpu_time
 
     uno_status = uno_get_solver_bool_option( solver, "write_solution_to_file", &
                                              write_solution_to_file )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_OPTIONS_SUCCESS,                    &
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS,                    &
                            'uno_get_solver_bool_option' )
 
 !  if required, write the solution to a file
@@ -367,11 +367,11 @@
       CALL CUTEST_varnames( status, n, X_names )
       IF ( status /= 0 ) GO TO 10
       uno_status = uno_get_primal_solution( solver, X )
-      CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_primal_solution' )
+      CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_primal_solution' )
       uno_status = uno_get_lower_bound_dual_solution( solver, Z_l )
-      CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_lower_bound_dual_solution' )
+      CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_lower_bound_dual_solution' )
       uno_status = uno_get_upper_bound_dual_solution( solver, Z_u )
-      CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_upper_bound_dual_solution' )
+      CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_upper_bound_dual_solution' )
 
       WRITE( output_sol, "( /, ' Solution: ', /,                               &
      & '                                       ',                              &
@@ -406,9 +406,9 @@
 !       CALL CUTEST_ccf( status, n, m, X, C )
 !       IF ( status /= 0 ) GO TO 10
         uno_status = uno_get_solution_constraints( solver, C )
-        CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_solution_constraints' )
+        CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_solution_constraints' )
         uno_status = uno_get_constraint_dual_solution( solver, Y )
-        CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_constraint_dual_solution' )
+        CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_constraint_dual_solution' )
         WRITE( output_sol, "( /, ' Constraints: ', /,                          &
        & '                                       ',                            &
        & '   <---------------- Bounds ----------------> ', /                   &

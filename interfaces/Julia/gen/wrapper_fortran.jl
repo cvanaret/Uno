@@ -500,19 +500,19 @@ end
 # The length is checked by the C layer (at most UNO_MAX_STRING_LENGTH characters). Every string argument of the C API
 # must have an entry
 const NULL_CHARACTER_FAILURE = Dict(
-  ("uno_set_model_name", "name")                     => "UNO_MODEL_INVALID_VALUE",
-  ("uno_set_solver_integer_option", "option_name")   => "UNO_OPTIONS_NOT_FOUND",
-  ("uno_set_solver_double_option", "option_name")    => "UNO_OPTIONS_NOT_FOUND",
-  ("uno_set_solver_bool_option", "option_name")      => "UNO_OPTIONS_NOT_FOUND",
-  ("uno_set_solver_string_option", "option_name")    => "UNO_OPTIONS_NOT_FOUND",
-  ("uno_set_solver_string_option", "option_value")   => "UNO_OPTIONS_INVALID_VALUE",
-  ("uno_get_option_type", "option_name")             => "UNO_OPTIONS_NOT_FOUND",
-  ("uno_load_solver_option_file", "file_name")       => "UNO_OPTIONS_INVALID_FILE",
-  ("uno_set_solver_preset", "preset_name")           => "UNO_OPTIONS_INVALID_VALUE",
-  ("uno_get_solver_integer_option", "option_name")   => "UNO_OPTIONS_NOT_FOUND",
-  ("uno_get_solver_double_option", "option_name")    => "UNO_OPTIONS_NOT_FOUND",
-  ("uno_get_solver_bool_option", "option_name")      => "UNO_OPTIONS_NOT_FOUND",
-  ("uno_get_solver_string_option", "option_name")    => "UNO_OPTIONS_NOT_FOUND",
+  ("uno_set_model_name", "name")                     => "UNO_STATUS_INVALID_VALUE",
+  ("uno_set_solver_integer_option", "option_name")   => "UNO_STATUS_NOT_FOUND",
+  ("uno_set_solver_double_option", "option_name")    => "UNO_STATUS_NOT_FOUND",
+  ("uno_set_solver_bool_option", "option_name")      => "UNO_STATUS_NOT_FOUND",
+  ("uno_set_solver_string_option", "option_name")    => "UNO_STATUS_NOT_FOUND",
+  ("uno_set_solver_string_option", "option_value")   => "UNO_STATUS_INVALID_VALUE",
+  ("uno_get_option_type", "option_name")             => "UNO_STATUS_NOT_FOUND",
+  ("uno_load_solver_option_file", "file_name")       => "UNO_STATUS_INVALID_FILE",
+  ("uno_set_solver_preset", "preset_name")           => "UNO_STATUS_INVALID_VALUE",
+  ("uno_get_solver_integer_option", "option_name")   => "UNO_STATUS_NOT_FOUND",
+  ("uno_get_solver_double_option", "option_name")    => "UNO_STATUS_NOT_FOUND",
+  ("uno_get_solver_bool_option", "option_name")      => "UNO_STATUS_NOT_FOUND",
+  ("uno_get_solver_string_option", "option_name")    => "UNO_STATUS_NOT_FOUND",
 )
 
 # converts the Fortran string argument "sarg" (without its trailing blanks and a single trailing c_null_char) into the

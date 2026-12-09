@@ -18,7 +18,7 @@ using namespace uno::capi_test;
 
 static_assert(noexcept(uno_set_solver_logger_stream_callback(nullptr, nullptr, nullptr)));
 static_assert(noexcept(uno_reset_solver_logger_stream(nullptr)));
-// the logger functions return a status code (UNO_SOLVER_SUCCESS upon success)
+// the logger functions return a status code (UNO_STATUS_SUCCESS upon success)
 static_assert(std::is_same_v<decltype(uno_set_solver_logger_stream_callback(nullptr, nullptr, nullptr)), uno_int>);
 static_assert(std::is_same_v<decltype(uno_reset_solver_logger_stream(nullptr)), uno_int>);
 static_assert(std::is_same_v<decltype(uno_set_logger_stream_callback(nullptr, nullptr)), uno_int>);
@@ -58,8 +58,8 @@ namespace {
       explicit LoggedSolve(const char* preset = available_preset()): model(create_hs015_model()), solver(new_solver()) {
          EXPECT_NE(this->model, nullptr);
          EXPECT_NE(this->solver, nullptr);
-         EXPECT_EQ(uno_set_solver_preset(this->solver, preset), UNO_OPTIONS_SUCCESS);
-         EXPECT_EQ(uno_set_solver_string_option(this->solver, "logger", "INFO"), UNO_OPTIONS_SUCCESS);
+         EXPECT_EQ(uno_set_solver_preset(this->solver, preset), UNO_STATUS_SUCCESS);
+         EXPECT_EQ(uno_set_solver_string_option(this->solver, "logger", "INFO"), UNO_STATUS_SUCCESS);
       }
       ~LoggedSolve() {
          uno_destroy_solver(this->solver);
@@ -69,7 +69,7 @@ namespace {
       LoggedSolve& operator=(const LoggedSolve&) = delete;
 
       void optimize() const {
-         EXPECT_EQ(uno_optimize(this->solver, this->model), UNO_OPTIMIZE_SUCCESS);
+         EXPECT_EQ(uno_optimize(this->solver, this->model), UNO_STATUS_SUCCESS);
       }
 
       uno_model* const model;
@@ -80,10 +80,10 @@ namespace {
    class DefaultStreamCapture {
    public:
       DefaultStreamCapture() {
-         EXPECT_EQ(uno_set_logger_stream_callback(append_to_string, &this->output), UNO_SOLVER_SUCCESS);
+         EXPECT_EQ(uno_set_logger_stream_callback(append_to_string, &this->output), UNO_STATUS_SUCCESS);
       }
       ~DefaultStreamCapture() {
-         EXPECT_EQ(uno_reset_logger_stream(), UNO_SOLVER_SUCCESS);
+         EXPECT_EQ(uno_reset_logger_stream(), UNO_STATUS_SUCCESS);
       }
       DefaultStreamCapture(const DefaultStreamCapture&) = delete;
       DefaultStreamCapture& operator=(const DefaultStreamCapture&) = delete;
@@ -111,12 +111,12 @@ private:
 
 TEST_F(CAPILogger, InvalidArgumentsAreRejected) {
    std::string output{};
-   EXPECT_EQ(uno_set_solver_logger_stream_callback(nullptr, append_to_string, &output), UNO_SOLVER_INVALID_ARGUMENT);
-   EXPECT_EQ(uno_reset_solver_logger_stream(nullptr), UNO_SOLVER_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_solver_logger_stream_callback(nullptr, append_to_string, &output), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_reset_solver_logger_stream(nullptr), UNO_STATUS_INVALID_ARGUMENT);
    uno_solver* solver = new_solver();
    ASSERT_NE(solver, nullptr);
-   EXPECT_EQ(uno_set_solver_logger_stream_callback(solver, nullptr, nullptr), UNO_SOLVER_INVALID_ARGUMENT);
-   EXPECT_EQ(uno_reset_solver_logger_stream(solver), UNO_SOLVER_SUCCESS);
+   EXPECT_EQ(uno_set_solver_logger_stream_callback(solver, nullptr, nullptr), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_reset_solver_logger_stream(solver), UNO_STATUS_SUCCESS);
    uno_destroy_solver(solver);
 }
 
@@ -125,7 +125,7 @@ TEST_F(CAPILogger, SolverStreamReceivesTheOutputOfItsSolve) {
    DefaultStreamCapture default_stream;
    const LoggedSolve solve;
    std::string output{};
-   ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output), UNO_SOLVER_SUCCESS);
+   ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output), UNO_STATUS_SUCCESS);
    solve.optimize();
    EXPECT_EQ(count_occurrences(output, optimization_summary), 1) << output;
    EXPECT_EQ(default_stream.output, "");
@@ -137,9 +137,9 @@ TEST_F(CAPILogger, SolverStreamReceivesTheWarningsOfItsFunctions) {
    DefaultStreamCapture default_stream;
    const LoggedSolve solve;
    std::string output{};
-   ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output), UNO_SOLVER_SUCCESS);
-   EXPECT_EQ(uno_set_solver_integer_option(solve.solver, "not_an_option", 1), UNO_OPTIONS_NOT_FOUND);
-   EXPECT_EQ(uno_get_solution_objective(solve.solver, nullptr), UNO_RESULT_INVALID_ARGUMENT);
+   ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_set_solver_integer_option(solve.solver, "not_an_option", 1), UNO_STATUS_NOT_FOUND);
+   EXPECT_EQ(uno_get_solution_objective(solve.solver, nullptr), UNO_STATUS_INVALID_ARGUMENT);
    EXPECT_NE(output.find("not_an_option"), std::string::npos) << output;
    EXPECT_NE(output.find("valid pointer"), std::string::npos) << output;
    EXPECT_EQ(default_stream.output, "");
@@ -150,8 +150,8 @@ TEST_F(CAPILogger, SolversHaveTheirOwnStreams) {
    DefaultStreamCapture default_stream;
    const LoggedSolve first_solve, second_solve;
    std::string first_output{}, second_output{};
-   ASSERT_EQ(uno_set_solver_logger_stream_callback(first_solve.solver, append_to_string, &first_output), UNO_SOLVER_SUCCESS);
-   ASSERT_EQ(uno_set_solver_logger_stream_callback(second_solve.solver, append_to_string, &second_output), UNO_SOLVER_SUCCESS);
+   ASSERT_EQ(uno_set_solver_logger_stream_callback(first_solve.solver, append_to_string, &first_output), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_logger_stream_callback(second_solve.solver, append_to_string, &second_output), UNO_STATUS_SUCCESS);
    first_solve.optimize();
    EXPECT_EQ(count_occurrences(first_output, optimization_summary), 1);
    EXPECT_EQ(second_output, "");
@@ -168,8 +168,8 @@ TEST_F(CAPILogger, SolverWithoutStreamUsesTheDefaultStream) {
    std::string output{};
    solve.optimize();
    EXPECT_EQ(count_occurrences(default_stream.output, optimization_summary), 1);
-   ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output), UNO_SOLVER_SUCCESS);
-   ASSERT_EQ(uno_reset_solver_logger_stream(solve.solver), UNO_SOLVER_SUCCESS);
+   ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_reset_solver_logger_stream(solve.solver), UNO_STATUS_SUCCESS);
    solve.optimize();
    EXPECT_EQ(count_occurrences(default_stream.output, optimization_summary), 2);
    EXPECT_EQ(output, "");
@@ -181,7 +181,7 @@ TEST_F(CAPILogger, DestroyedSolverLeavesNoDanglingStream) {
    std::string output{};
    uno_solver* solver = new_solver();
    ASSERT_NE(solver, nullptr);
-   ASSERT_EQ(uno_set_solver_logger_stream_callback(solver, append_to_string, &output), UNO_SOLVER_SUCCESS);
+   ASSERT_EQ(uno_set_solver_logger_stream_callback(solver, append_to_string, &output), UNO_STATUS_SUCCESS);
    uno_destroy_solver(solver);
    EXPECT_EQ(&Logger::stream(), previous_stream);
 }
@@ -192,7 +192,7 @@ TEST_F(CAPILogger, SolveStreamIsRestored) {
    const std::ostream* const previous_stream = &Logger::stream();
    const LoggedSolve solve;
    std::string output{};
-   ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output), UNO_SOLVER_SUCCESS);
+   ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output), UNO_STATUS_SUCCESS);
    EXPECT_EQ(&Logger::stream(), previous_stream);
    solve.optimize();
    EXPECT_EQ(&Logger::stream(), previous_stream);
@@ -205,8 +205,8 @@ TEST_F(CAPILogger, SolveLevelIsRestored) {
    {
       const LoggedSolve solve;
       std::string output{};
-      ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output), UNO_SOLVER_SUCCESS);
-      ASSERT_EQ(uno_set_solver_string_option(solve.solver, "logger", "DEBUG"), UNO_OPTIONS_SUCCESS);
+      ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output), UNO_STATUS_SUCCESS);
+      ASSERT_EQ(uno_set_solver_string_option(solve.solver, "logger", "DEBUG"), UNO_STATUS_SUCCESS);
       solve.optimize();
       EXPECT_EQ(Logger::level(), WARNING);
    }
@@ -225,10 +225,10 @@ TEST_F(CAPILogger, ConcurrentSolvesDoNotInterfere) {
    for (size_t thread_index = 0; thread_index < number_threads; ++thread_index) {
       threads.emplace_back([&outputs, thread_index]() {
          const LoggedSolve solve("filterslp");
-         EXPECT_EQ(uno_set_solver_string_option(solve.solver, "LP_solver", "HiGHS"), UNO_OPTIONS_SUCCESS);
-         EXPECT_EQ(uno_set_solver_string_option(solve.solver, "QP_solver", "HiGHS"), UNO_OPTIONS_SUCCESS);
+         EXPECT_EQ(uno_set_solver_string_option(solve.solver, "LP_solver", "HiGHS"), UNO_STATUS_SUCCESS);
+         EXPECT_EQ(uno_set_solver_string_option(solve.solver, "QP_solver", "HiGHS"), UNO_STATUS_SUCCESS);
          if (uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &outputs[thread_index]) ==
-               UNO_SOLVER_SUCCESS) {
+               UNO_STATUS_SUCCESS) {
             for (size_t solve_index = 0; solve_index < number_solves; ++solve_index) {
                solve.optimize();
             }
@@ -266,7 +266,7 @@ namespace {
 TEST_F(CAPILogger, ReentrantLoggerCallback) {
    const LoggedSolve solve;
    ReentrantLogger logger;
-   ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, reentrant_logger, &logger), UNO_SOLVER_SUCCESS);
+   ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, reentrant_logger, &logger), UNO_STATUS_SUCCESS);
    solve.optimize();
    EXPECT_EQ(count_occurrences(logger.output, optimization_summary), 1);
    EXPECT_EQ(count_occurrences(logger.output, "Please specify a valid solver."), 1) << logger.output;
@@ -276,9 +276,9 @@ TEST_F(CAPILogger, ReentrantLoggerCallback) {
 TEST_F(CAPILogger, ReentrantDefaultLoggerCallback) {
    const LoggedSolve solve;
    ReentrantLogger logger;
-   ASSERT_EQ(uno_set_logger_stream_callback(reentrant_logger, &logger), UNO_SOLVER_SUCCESS);
+   ASSERT_EQ(uno_set_logger_stream_callback(reentrant_logger, &logger), UNO_STATUS_SUCCESS);
    solve.optimize();
-   EXPECT_EQ(uno_reset_logger_stream(), UNO_SOLVER_SUCCESS);
+   EXPECT_EQ(uno_reset_logger_stream(), UNO_STATUS_SUCCESS);
    EXPECT_EQ(count_occurrences(logger.output, optimization_summary), 1);
    EXPECT_EQ(count_occurrences(logger.output, "Please specify a valid solver."), 1) << logger.output;
 }
@@ -311,7 +311,7 @@ TEST_F(CAPILogger, SolverWithoutStreamUsesTheDefaultStreamWithinAnotherSolver) {
    DefaultStreamCapture default_stream;
    const LoggedSolve solve;
    NestedSolverLogger logger;
-   ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, nested_solver_logger, &logger), UNO_SOLVER_SUCCESS);
+   ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, nested_solver_logger, &logger), UNO_STATUS_SUCCESS);
    solve.optimize();
    EXPECT_EQ(count_occurrences(logger.output, optimization_summary), 1);
    EXPECT_EQ(count_occurrences(logger.output, "option_of_the_other_solver"), 0) << logger.output;
@@ -326,16 +326,16 @@ TEST_F(CAPILogger, AllWarningsOfTheSolverFunctionsGoToItsStream) {
    DefaultStreamCapture default_stream;
    const LoggedSolve solve;
    std::string output{};
-   ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output), UNO_SOLVER_SUCCESS);
-   EXPECT_EQ(uno_set_solver_string_option(solve.solver, "logger", nullptr), UNO_OPTIONS_INVALID_ARGUMENT);
-   EXPECT_EQ(uno_set_solver_integer_option(solve.solver, nullptr, 1), UNO_OPTIONS_INVALID_ARGUMENT);
-   EXPECT_EQ(uno_set_solver_preset(solve.solver, nullptr), UNO_OPTIONS_INVALID_ARGUMENT);
-   EXPECT_EQ(uno_load_solver_option_file(solve.solver, nullptr), UNO_OPTIONS_INVALID_ARGUMENT);
-   ASSERT_TRUE(uno_set_solver_string_option(solve.solver, "logger", "SILENT") == UNO_OPTIONS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_set_solver_string_option(solve.solver, "logger", nullptr), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_solver_integer_option(solve.solver, nullptr, 1), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_solver_preset(solve.solver, nullptr), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_load_solver_option_file(solve.solver, nullptr), UNO_STATUS_INVALID_ARGUMENT);
+   ASSERT_TRUE(uno_set_solver_string_option(solve.solver, "logger", "SILENT") == UNO_STATUS_SUCCESS);
    solve.optimize();
    double value{};
-   EXPECT_EQ(uno_get_primal_solution_component(solve.solver, 1000, &value), UNO_RESULT_INVALID_INDEX);
-   EXPECT_EQ(uno_get_primal_solution(solve.solver, nullptr), UNO_RESULT_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_get_primal_solution_component(solve.solver, 1000, &value), UNO_STATUS_INVALID_INDEX);
+   EXPECT_EQ(uno_get_primal_solution(solve.solver, nullptr), UNO_STATUS_INVALID_ARGUMENT);
    for (const char* message: {"valid option value", "valid option name", "valid preset", "valid option file name",
          "The index is not valid", "valid pointer to the values"}) {
       EXPECT_EQ(count_occurrences(output, message), 1) << message << "\n" << output;
@@ -344,14 +344,17 @@ TEST_F(CAPILogger, AllWarningsOfTheSolverFunctionsGoToItsStream) {
 }
 
 namespace {
-   // tries to replace the logger stream and the callbacks of the solver during its optimization
+   // tries to replace the logger stream and the callbacks of the solver, and to start another optimization with it,
+   // during its optimization
    struct Replacement {
       uno_solver* solver{nullptr};
+      uno_model* model{nullptr};
       std::string other_output{};
       size_t calls{0};
-      uno_int set_stream{UNO_SOLVER_SUCCESS};
-      uno_int reset_stream{UNO_SOLVER_SUCCESS};
-      uno_int set_callbacks{UNO_SOLVER_SUCCESS};
+      uno_int set_stream{UNO_STATUS_SUCCESS};
+      uno_int reset_stream{UNO_STATUS_SUCCESS};
+      uno_int set_callbacks{UNO_STATUS_SUCCESS};
+      uno_int optimize{UNO_STATUS_SUCCESS};
    };
 
    uno_int replace_during_optimization(const uno_iterate* /*iterate*/, void* user_data) {
@@ -361,6 +364,7 @@ namespace {
             &replacement->other_output);
          replacement->reset_stream = uno_reset_solver_logger_stream(replacement->solver);
          replacement->set_callbacks = uno_set_solver_callbacks(replacement->solver, nullptr, nullptr, nullptr);
+         replacement->optimize = uno_optimize(replacement->solver, replacement->model);
       }
       return 0;
    }
@@ -371,17 +375,18 @@ namespace {
 TEST_F(CAPILogger, StreamAndCallbacksCannotBeReplacedDuringTheOptimization) {
    const LoggedSolve solve;
    std::string output{};
-   ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output), UNO_SOLVER_SUCCESS);
-   Replacement replacement{solve.solver};
-   ASSERT_EQ(uno_set_solver_callbacks(solve.solver, nullptr, replace_during_optimization, &replacement), UNO_SOLVER_SUCCESS);
+   ASSERT_EQ(uno_set_solver_logger_stream_callback(solve.solver, append_to_string, &output), UNO_STATUS_SUCCESS);
+   Replacement replacement{solve.solver, solve.model};
+   ASSERT_EQ(uno_set_solver_callbacks(solve.solver, nullptr, replace_during_optimization, &replacement), UNO_STATUS_SUCCESS);
    solve.optimize();
    EXPECT_GT(replacement.calls, 1u);
-   EXPECT_EQ(replacement.set_stream, UNO_SOLVER_ERROR);
-   EXPECT_EQ(replacement.reset_stream, UNO_SOLVER_ERROR);
-   EXPECT_EQ(replacement.set_callbacks, UNO_SOLVER_ERROR);
+   EXPECT_EQ(replacement.set_stream, UNO_STATUS_BUSY);
+   EXPECT_EQ(replacement.reset_stream, UNO_STATUS_BUSY);
+   EXPECT_EQ(replacement.set_callbacks, UNO_STATUS_BUSY);
+   EXPECT_EQ(replacement.optimize, UNO_STATUS_BUSY);
    EXPECT_EQ(count_occurrences(output, optimization_summary), 1) << output;
    EXPECT_EQ(replacement.other_output, "");
    // after the optimization, they can be replaced
-   EXPECT_EQ(uno_reset_solver_logger_stream(solve.solver), UNO_SOLVER_SUCCESS);
-   EXPECT_EQ(uno_set_solver_callbacks(solve.solver, nullptr, nullptr, nullptr), UNO_SOLVER_SUCCESS);
+   EXPECT_EQ(uno_reset_solver_logger_stream(solve.solver), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_set_solver_callbacks(solve.solver, nullptr, nullptr, nullptr), UNO_STATUS_SUCCESS);
 }

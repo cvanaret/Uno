@@ -131,13 +131,13 @@ namespace {
    // results of the last optimization
    uno_int optimization_status(const uno_solver* solver) {
       uno_int status{-1};
-      EXPECT_EQ(uno_get_optimization_status(solver, &status), UNO_RESULT_SUCCESS);
+      EXPECT_EQ(uno_get_optimization_status(solver, &status), UNO_STATUS_SUCCESS);
       return status;
    }
 
    uno_int number_iterations(const uno_solver* solver) {
       uno_int iterations{-1};
-      EXPECT_EQ(uno_get_number_iterations(solver, &iterations), UNO_RESULT_SUCCESS);
+      EXPECT_EQ(uno_get_number_iterations(solver, &iterations), UNO_STATUS_SUCCESS);
       return iterations;
    }
 
@@ -168,12 +168,12 @@ TEST_F(InterruptTests, TerminatesAtEndOfOuterIteration) {
    EXPECT_EQ(number_iterations(problem.solver), 1);
 
    std::vector<double> primals(number_variables);
-   EXPECT_EQ(uno_get_primal_solution(problem.solver, primals.data()), UNO_RESULT_SUCCESS);
+   EXPECT_EQ(uno_get_primal_solution(problem.solver, primals.data()), UNO_STATUS_SUCCESS);
    for (double primal: primals) {
       EXPECT_TRUE(std::isfinite(primal));
    }
    double objective{};
-   EXPECT_EQ(uno_get_solution_objective(problem.solver, &objective), UNO_RESULT_SUCCESS);
+   EXPECT_EQ(uno_get_solution_objective(problem.solver, &objective), UNO_STATUS_SUCCESS);
    EXPECT_TRUE(std::isfinite(objective));
 }
 
