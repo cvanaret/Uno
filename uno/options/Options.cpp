@@ -148,6 +148,7 @@ namespace uno {
       {"bound_relaxation_factor", OptionType::DOUBLE},
       {"BQPD_kmax_heuristic", OptionType::STRING},
       {"HiGHS_feasibility_tolerance", OptionType::DOUBLE},
+      {"HiGHS_warm_start", OptionType::BOOL},
       {"QP_solver", OptionType::STRING},
       {"LP_solver", OptionType::STRING},
       {"linear_solver", OptionType::STRING},

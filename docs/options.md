@@ -291,6 +291,7 @@ See [Linear system scaling](methods.md#linear-system-scaling) for how and when t
 | Option                        | Type   | Default | Description                                                                                       |
 | :---                          | :---   | :---    | :---                                                                                              |
 | `HiGHS_feasibility_tolerance` | double | 1e-9    | Primal and dual feasibility tolerances of HiGHS (at least 1e-10). HiGHS's default, 1e-7, makes Uno stall above its own tolerances |
+| `HiGHS_warm_start` | bool | false   | Whether the simplex method of HiGHS starts from the basis of the previous LP subproblem, when its structure did not change (faster LP solves, but on nearly degenerate LPs another optimal vertex may be returned, which changes the SLP iterates). The phase-1 LP that hot starts the QP subproblems is always warm started |
 
 ## MA57 options
 

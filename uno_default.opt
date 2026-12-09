@@ -495,6 +495,9 @@ BQPD_kmax_heuristic filtersqp
 # Primal and dual feasibility tolerances of HiGHS (HiGHS's bounds: [1e-10, inf))
 HiGHS_feasibility_tolerance 1e-9
 
+# Whether the simplex method of HiGHS starts from the basis of the previous LP subproblem (bool)
+HiGHS_warm_start false
+
 # -------------
 ## linear system scaling
 # -------------

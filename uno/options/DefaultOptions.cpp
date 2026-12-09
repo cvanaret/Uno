@@ -240,6 +240,11 @@ namespace uno {
       /** HiGHS options **/
       // primal and dual feasibility tolerances of HiGHS (its default, 1e-7, makes Uno stall above its own tolerances)
       options.set_double("HiGHS_feasibility_tolerance", 1e-9);
+      // warm start the simplex method of HiGHS on the LP subproblems with the basis of the previous subproblem (same
+      // structure). Off by default: on nearly degenerate LPs (objective almost parallel to a linearized constraint near
+      // a solution), the warm-started simplex may return another optimal vertex than a cold start, which changes the SLP
+      // iterates (fewer or more iterations)
+      options.set_bool("HiGHS_warm_start", false);
 
       /** linear system scaling (applied by the direct linear solvers, see ScalingStrategy) **/
       // symmetric diagonal scaling of the matrices of the direct linear solver (none|ruiz|matching). The solvers' own scalings

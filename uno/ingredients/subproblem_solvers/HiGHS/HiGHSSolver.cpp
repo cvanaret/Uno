@@ -9,6 +9,7 @@
 #include "HiGHSSolver.hpp"
 #include "HiGHSQuadraticProgram.hpp"
 #include "ingredients/subproblem/Subproblem.hpp"
+#include "optimization/WarmstartInformation.hpp"
 #include "optimization/Direction.hpp"
 #include "options/Options.hpp"
 #include "tools/Infinity.hpp"
@@ -26,7 +27,9 @@ namespace uno {
    } // namespace
 
    HiGHSSolver::HiGHSSolver(const Options& options):
-         QPSolver(), print_subproblem(options.get_bool("print_subproblem")) {
+         QPSolver(), print_subproblem(options.get_bool("print_subproblem")),
+         // (the solver may be built from partial options, e.g. in the tests)
+         warm_start(options.get_bool_optional("HiGHS_warm_start").value_or(false)) {
       INFO << "Running HiGHS v" << highsVersion() << '\n';
       set_highs_option(this->highs_solver, "output_flag", false);
       // with HiGHS's default feasibility tolerances (1e-7), the subproblem steps may violate the linearized
@@ -60,7 +63,7 @@ namespace uno {
    }
 
    void HiGHSSolver::solve(Statistics& /*statistics*/, const Vector<double>& /*initial_point*/, Direction& direction,
-         const WarmstartInformation& /*warmstart_information*/) {
+         const WarmstartInformation& warmstart_information) {
       if (this->print_subproblem) {
          DEBUG << "Subproblem:\n";
          DEBUG << "Hessian: " << view(this->quadratic_program->model.hessian_.value_) << '\n';
@@ -75,6 +78,17 @@ namespace uno {
                this->quadratic_program->model.lp_.row_upper_[constraint_index]<< "]\n";
          }
       }
+      // the bases of the previous solve are reused if the structure of the subproblem did not change
+      const bool same_structure = !warmstart_information.hessian_sparsity_changed &&
+         !warmstart_information.jacobian_sparsity_changed &&
+         this->previous_number_variables == this->quadratic_program->number_variables &&
+         this->previous_number_constraints == this->quadratic_program->number_constraints;
+      if (!same_structure) {
+         this->previous_basis.valid = false;
+         this->previous_phase1_basis.valid = false;
+      }
+      this->previous_number_variables = this->quadratic_program->number_variables;
+      this->previous_number_constraints = this->quadratic_program->number_constraints;
       this->solve_subproblem(direction);
    }
 
@@ -97,9 +111,14 @@ namespace uno {
       const size_t dimension = this->quadratic_program->number_variables + this->quadratic_program->number_constraints;
       this->highs_solver.setOptionValue("qp_iteration_limit", static_cast<HighsInt>(1000 + 10 * dimension));
 
-      // safeguard: provide the active-set QP solver with a feasible starting point (see hot_start_qp_solver())
-      if (0 < this->quadratic_program->model.hessian_.dim_ && !this->quadratic_program->model.hessian_.index_.empty()) {
+      const bool is_qp = (0 < this->quadratic_program->model.hessian_.dim_ && !this->quadratic_program->model.hessian_.index_.empty());
+      if (is_qp) {
+         // safeguard: provide the active-set QP solver with a feasible starting point (see hot_start_qp_solver())
          this->hot_start_qp_solver();
+      }
+      else {
+         // LP: warm start the simplex method with the basis of the previous solve
+         this->set_previous_basis(this->highs_solver, this->previous_basis);
       }
 
       DEBUG2 << "Running HiGHS\n";
@@ -152,6 +171,9 @@ namespace uno {
       direction.status = SubproblemStatus::OPTIMAL;
       const HighsSolution& solution = this->highs_solver.getSolution();
       const HighsBasis& basis = this->highs_solver.getBasis();
+      if (!is_qp && this->warm_start) {
+         this->previous_basis = basis;
+      }
       const auto& variables_lower_bounds = this->quadratic_program->model.lp_.col_lower_;
       const auto& variables_upper_bounds = this->quadratic_program->model.lp_.col_upper_;
       // read the primal solution and bound dual solution
@@ -210,6 +232,20 @@ namespace uno {
       return std::min(maximum_objective_scale, static_cast<HighsInt>(std::ceil(-std::log2(smallest_curvature))));
    }
 
+   // passModel discards the basis of a solver: the previous basis (of a subproblem with the same structure) is given back.
+   // Any basis of the right dimensions is a valid starting basis for the simplex method (it may be primal or dual
+   // infeasible); if HiGHS rejects it, the solve cold starts
+   void HiGHSSolver::set_previous_basis(Highs& solver, const HighsBasis& basis) const {
+      if (this->warm_start && basis.valid) {
+         if (solver.setBasis(basis) == HighsStatus::kError) {
+            DEBUG2 << "HiGHS rejected the previous basis: cold start\n";
+         }
+         else {
+            DEBUG2 << "HiGHS warm started with the previous basis\n";
+         }
+      }
+   }
+
    // Without a hot start, HiGHS' active-set QP solver computes its starting point by solving a phase-1 LP, then zeroes
    // all primal values and row activities whose magnitude is below 1e-4 (zero_activity_tolerance in
    // qpsolver/feasibility_highs.hpp, HiGHS 1.16). Close to a solution of the NLP, the SQP steps are smaller than this
@@ -223,11 +259,21 @@ namespace uno {
       this->phase1_lp.col_cost_.assign(lp.col_cost_.size(), 0.);
       this->phase1_lp.offset_ = 0.;
       bool hot_start = false;
-      if (this->phase1_solver.passModel(this->phase1_lp) != HighsStatus::kError &&
-            this->phase1_solver.run() != HighsStatus::kError &&
+      const bool phase1_model_passed = (this->phase1_solver.passModel(this->phase1_lp) != HighsStatus::kError);
+      // warm start the phase-1 LP with the basis of the previous phase-1 LP (always: any feasible point of the phase-1 LP
+      // is a valid hot start of the QP solver)
+      if (phase1_model_passed && this->previous_phase1_basis.valid) {
+         if (this->phase1_solver.setBasis(this->previous_phase1_basis) == HighsStatus::kError) {
+            DEBUG2 << "HiGHS rejected the previous phase-1 basis: cold start\n";
+         }
+      }
+      if (phase1_model_passed && this->phase1_solver.run() != HighsStatus::kError &&
             this->phase1_solver.getModelStatus() == HighsModelStatus::kOptimal) {
          const HighsSolution& phase1_solution = this->phase1_solver.getSolution();
          const HighsBasis& phase1_basis = this->phase1_solver.getBasis();
+         if (phase1_basis.valid) {
+            this->previous_phase1_basis = phase1_basis;
+         }
          if (phase1_solution.value_valid && phase1_basis.valid) {
             hot_start = (this->highs_solver.setSolution(phase1_solution) != HighsStatus::kError &&
                this->highs_solver.setBasis(phase1_basis) != HighsStatus::kError);

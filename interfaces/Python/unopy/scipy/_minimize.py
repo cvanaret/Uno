@@ -481,6 +481,7 @@ def minimize(
         "bound_relaxation_factor" : float
         "BQPD_kmax_heuristic" : str
         "HiGHS_feasibility_tolerance" : float
+        "HiGHS_warm_start" : bool
         "QP_solver" : str
         "LP_solver" : str
         "linear_solver" : str
