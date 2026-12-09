@@ -187,7 +187,8 @@ extern "C" {
    // Lagrange multipliers of size "number_constraints", and an object "user_data", and stores the entries of the
    // sparse Lagrangian Hessian in the vector "hessian_values" of size "number_hessian_nonzeros". The values should be
    // in the same order as the Hessian indices passed to uno_set_lagrangian_hessian.
-   // Only the lower triangular part of the symmetric Lagrangian Hessian should be provided.
+   // Only one triangular part of the symmetric Lagrangian Hessian is provided: the entries are those passed to
+   // uno_set_lagrangian_hessian, in the triangle declared there (UNO_LOWER_TRIANGLE or UNO_UPPER_TRIANGLE).
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
    // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_lagrangian_hessian_callback)(uno_int number_variables, uno_int number_constraints, uno_int number_hessian_nonzeros,
@@ -354,7 +355,8 @@ extern "C" {
 
    // [optional]
    // sets the Lagrangian Hessian of a given model.
-   // /!\ since the Lagrangian Hessian is symmetric, we ask for either the lower or the triangular part of the matrix.
+   // /!\ since the Lagrangian Hessian is symmetric, we ask for either the lower or the upper triangular part of the
+   // matrix.
    // takes as inputs the number of nonzero elements of the Lagrangian Hessian, UNO_LOWER_TRIANGLE ('L') or
    // UNO_UPPER_TRIANGLE ('U') depending on which triangular part is provided, two arrays of row and column indices for
    // the Hessian in COOrdinate format, and a function pointer of the Hessian.
