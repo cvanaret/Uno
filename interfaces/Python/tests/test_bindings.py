@@ -443,12 +443,19 @@ def test_options_are_listed_with_their_python_types():
 	assert option_types["primal_tolerance"] is float
 	assert option_types["print_solution"] is bool
 	assert option_types["preset"] is str
-	# set_option accepts a value of the listed type
+	# set_option accepts a value of the listed type (the default value of the option)
 	solver = unopy.UnoSolver()
-	defaults = {int: 1, float: 1., bool: False}
 	for name, option_type in options:
-		if option_type in defaults:
-			solver.set_option(name, defaults[option_type])
+		value = solver.get_option(name)
+		if option_type in (int, float, bool) and value is not None:
+			solver.set_option(name, option_type(value))
+
+
+def test_invalid_numerical_option_values_are_rejected(solver):
+	for option, value in (("primal_tolerance", float("nan")), ("LS_backtracking_ratio", 1.), ("max_iterations", -1),
+			("quasi_newton_memory_size", 0)):
+		with pytest.raises(ValueError, match=option):
+			solver.set_option(option, value)
 
 
 def test_set_option_converts_the_value_based_on_the_option_type(solver):

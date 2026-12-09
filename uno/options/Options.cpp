@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -218,13 +219,100 @@ namespace uno {
    }
 
    // setters
+   namespace {
+      // range of a numerical option: (lower, upper), with inclusive or exclusive bounds
+      struct Range {
+         double lower;
+         bool lower_inclusive;
+         double upper;
+         bool upper_inclusive;
+
+         [[nodiscard]] bool contains(double value) const {
+            return (this->lower_inclusive ? this->lower <= value : this->lower < value) &&
+               (this->upper_inclusive ? value <= this->upper : value < this->upper);
+         }
+
+         [[nodiscard]] std::string to_string() const {
+            const auto bound = [](double value) {
+               std::ostringstream stream;
+               stream << value;
+               return stream.str();
+            };
+            return std::string(this->lower_inclusive ? "[" : "(") + bound(this->lower) + ", " + bound(this->upper) +
+               (this->upper_inclusive ? "]" : ")");
+         }
+      };
+
+      constexpr Range open_unit_interval{0., false, 1., false};
+      constexpr Range positive{0., false, Inf, true};
+      constexpr Range nonnegative{0., true, Inf, true};
+      constexpr Range greater_than_one{1., false, Inf, true};
+
+      // the ranges of the numerical options whose invalid values would break the algorithms (e.g. an infinite loop or a
+      // division by zero). The integer options are counts, sizes or enumerations: they are nonnegative. A NaN is never
+      // a valid value
+      const std::unordered_map<std::string, Range>& numerical_option_ranges() {
+         static const std::unordered_map<std::string, Range> ranges{
+            // fractions
+            {"LS_backtracking_ratio", open_unit_interval},
+            {"armijo_decrease_fraction", open_unit_interval},
+            {"filter_beta", open_unit_interval},
+            {"filter_gamma", open_unit_interval},
+            {"funnel_beta", open_unit_interval},
+            {"funnel_gamma", open_unit_interval},
+            {"barrier_k_mu", open_unit_interval},
+            // increase/decrease factors
+            {"TR_increase_factor", greater_than_one},
+            {"TR_decrease_factor", greater_than_one},
+            {"TR_aggressive_decrease_factor", greater_than_one},
+            {"regularization_increase_factor", greater_than_one},
+            {"primal_regularization_fast_increase_factor", greater_than_one},
+            {"primal_regularization_slow_increase_factor", greater_than_one},
+            {"primal_regularization_decrease_factor", greater_than_one},
+            // sizes
+            {"TR_radius", positive},
+            {"barrier_initial_parameter", positive},
+            {"quasi_newton_memory_size", Range{1., true, Inf, true}},
+            // tolerances and limits
+            {"primal_tolerance", nonnegative},
+            {"dual_tolerance", nonnegative},
+            {"acceptable_tolerance", nonnegative},
+            {"TR_min_radius", nonnegative},
+            {"time_limit", nonnegative},
+         };
+         return ranges;
+      }
+
+      void check_numerical_value(const std::string& option_name, double option_value, bool is_integer) {
+         if (std::isnan(option_value)) {
+            throw InvalidOptionValue("The value of option " + option_name + " is NaN");
+         }
+         const auto& ranges = numerical_option_ranges();
+         const auto range = ranges.find(option_name);
+         if (range != ranges.end()) {
+            if (!range->second.contains(option_value)) {
+               std::ostringstream stream;
+               stream << option_value;
+               throw InvalidOptionValue("The value " + stream.str() + " of option " + option_name + " is not in " +
+                  range->second.to_string());
+            }
+         }
+         else if (is_integer && option_value < 0.) {
+            throw InvalidOptionValue("The value " + std::to_string(static_cast<long long>(option_value)) + " of option " +
+               option_name + " is negative");
+         }
+      }
+   } // namespace
+
    void Options::set_integer(const std::string& option_name, uno_int option_value) {
       check_option_type(option_name, OptionType::INTEGER);
+      check_numerical_value(option_name, static_cast<double>(option_value), true);
       this->values[option_name] = option_value;
    }
 
    void Options::set_double(const std::string& option_name, double option_value) {
       check_option_type(option_name, OptionType::DOUBLE);
+      check_numerical_value(option_name, option_value, false);
       this->values[option_name] = option_value;
    }
 

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -290,4 +291,41 @@ TEST(Strings, AbbreviateDoesNotCutAUTF8Character) {
    EXPECT_EQ(abbreviated.substr(0, 63), std::string(63, 'a'));
    EXPECT_EQ(abbreviated.substr(63, 4), "... ");
    EXPECT_NE(abbreviated.find("(165 bytes)"), std::string::npos);
+}
+
+// numerical values that would break the algorithms (infinite loops, divisions by zero) are rejected when they are set
+TEST(Options, InvalidNumericalValuesAreRejectedWhenSet) {
+   Options options;
+   const double nan = std::numeric_limits<double>::quiet_NaN();
+   EXPECT_THROW(options.set_double("primal_tolerance", nan), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("unbounded_objective_threshold", nan), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("LS_backtracking_ratio", 1.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("LS_backtracking_ratio", 0.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("TR_radius", 0.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("primal_tolerance", -1e-8), InvalidOptionValue);
+   EXPECT_THROW(options.set_integer("quasi_newton_memory_size", 0), InvalidOptionValue);
+   EXPECT_THROW(options.set_integer("max_iterations", -1), InvalidOptionValue);
+   EXPECT_THROW(options.set("time_limit", "-1"), InvalidOptionValue);
+   EXPECT_THROW(options.set("LS_backtracking_ratio", "nan"), InvalidOptionValue);
+   // the previous value is kept
+   EXPECT_FALSE(options.contains("LS_backtracking_ratio"));
+
+   // valid values (including the limits of closed ranges, 0 tolerances and the unbounded filter)
+   options.set_double("primal_tolerance", 0.);
+   options.set_double("LS_backtracking_ratio", 0.5);
+   options.set_double("time_limit", std::numeric_limits<double>::infinity());
+   options.set_double("unbounded_objective_threshold", -1e20);
+   options.set_integer("quasi_newton_memory_size", 1);
+   options.set_integer("filter_capacity", 0);
+   options.set_integer("max_iterations", 0);
+}
+
+// the default and preset values are valid
+TEST(Options, DefaultAndPresetNumericalValuesAreValid) {
+   Options options;
+   EXPECT_NO_THROW(DefaultOptions::load(options));
+   for (const std::string preset: {"filtersqp", "filterslp", "funnelsqp", "ipopt"}) {
+      Options preset_options;
+      EXPECT_NO_THROW(Presets::set(preset_options, preset)) << preset;
+   }
 }

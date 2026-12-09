@@ -41,8 +41,9 @@ TEST(HiGHSSolver, RejectedOptionThrows) {
 TEST(HiGHSSolver, NaNFeasibilityToleranceThrows) {
    Options options;
    options.set_bool("print_subproblem", false);
-   options.set_double("HiGHS_feasibility_tolerance", std::numeric_limits<double>::quiet_NaN());
-   EXPECT_THROW(HiGHSSolver{options}, std::runtime_error);
+   // rejected when the option is set
+   EXPECT_THROW(options.set_double("HiGHS_feasibility_tolerance", std::numeric_limits<double>::quiet_NaN()),
+      InvalidOptionValue);
 }
 
 TEST(HiGHSSolver, LP) {
