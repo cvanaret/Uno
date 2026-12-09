@@ -393,7 +393,7 @@ TEST(Options, RenamedOptions) {
       catch (const OptionNotFound& exception) {
          EXPECT_NE(std::string(exception.what()).find("renamed to " + new_name), std::string::npos) << exception.what();
       }
-      EXPECT_THROW(Options::get_option_type(old_name), OptionNotFound);
+      EXPECT_THROW(static_cast<void>(Options::get_option_type(old_name)), OptionNotFound);
       EXPECT_EQ(Options::renamed_option_hint(new_name), "");
    }
 }
