@@ -616,6 +616,17 @@ if(ENABLE_TESTS)
       set_target_properties(run_unotest PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
    endif()
 
+   # tests of AMPLModel against the ASL (built only if the ASL is found)
+   if(AMPLSOLVER)
+      target_sources(run_unotest PRIVATE interfaces/AMPL/AMPLModel.cpp unotest/functional_tests/AMPLHessianPointTests.cpp)
+      get_filename_component(amplsolver_directory ${AMPLSOLVER} DIRECTORY)
+      target_include_directories(run_unotest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/interfaces/AMPL)
+      target_include_directories(run_unotest SYSTEM PRIVATE ${amplsolver_directory})
+      target_link_libraries(run_unotest PRIVATE ${AMPLSOLVER})
+      target_compile_definitions(run_unotest PRIVATE
+         UNO_TEST_HS015_PATH="${CMAKE_CURRENT_SOURCE_DIR}/interfaces/AMPL/examples/hs015.nl")
+   endif()
+
    include(GoogleTest)
    gtest_discover_tests(run_unotest DISCOVERY_MODE PRE_TEST)
 
