@@ -17,6 +17,7 @@ type EvaluationResult = std::result::Result<(), EvaluationError>;
 type ObjectiveFn<'a> = dyn FnMut(&[f64]) -> std::result::Result<f64, EvaluationError> + 'a;
 type VectorFn<'a> = dyn FnMut(&[f64], &mut [f64]) -> EvaluationResult + 'a;
 type HessianFn<'a> = dyn FnMut(&[f64], f64, &[f64], &mut [f64]) -> EvaluationResult + 'a;
+// the operators receive the flag new_x of the C API (the other closures do not)
 type JacobianOperatorFn<'a> = dyn FnMut(&[f64], bool, &[f64], &mut [f64]) -> EvaluationResult + 'a;
 type HessianOperatorFn<'a> = dyn FnMut(&[f64], bool, f64, &[f64], &[f64], &mut [f64]) -> EvaluationResult + 'a;
 
@@ -50,7 +51,7 @@ struct ModelCallbacks<'a> {
 /// The setters check their arguments (lengths, sparsity indices) and return an error if they are invalid: the
 /// indices are not checked by the C API, and invalid indices would corrupt the memory of Uno.
 pub struct Problem<'a> {
-    model: NonNull<c_void>,
+    model: NonNull<ffi::uno_model>,
     number_variables: usize,
     number_constraints: usize,
     // owned (Box::into_raw), freed in Drop. A raw pointer, not a Box: Uno accesses the closures through user_data,
@@ -146,11 +147,16 @@ impl<'a> Problem<'a> {
             return Err(invalid_argument("the model must have at least one variable"));
         }
         let n = to_uno_int(number_variables, "the number of variables")?;
-        // SAFETY: valid C string, plain integers
-        let model = locked(|| unsafe {
-            ffi::uno_create_unconstrained_model(problem_type.to_c().as_ptr(), n, ffi::UNO_ZERO_BASED_INDEXING)
-        });
-        let model = NonNull::new(model).ok_or(UnoError::Model { function: "uno_create_unconstrained_model" })?;
+        let mut model: *mut ffi::uno_model = std::ptr::null_mut();
+        // SAFETY: plain integers and a valid output pointer
+        check_model(
+            locked(|| unsafe {
+                ffi::uno_create_unconstrained_model(problem_type.to_c(), n, ffi::UNO_ZERO_BASED_INDEXING, &mut model)
+            }),
+            "uno_create_unconstrained_model",
+        )?;
+        let model = NonNull::new(model)
+            .ok_or(UnoError::Model { function: "uno_create_unconstrained_model", status: ffi::UNO_STATUS_ERROR })?;
         let callbacks = NonNull::from(Box::leak(Box::<ModelCallbacks<'a>>::default()));
         let problem = Self { model, number_variables, number_constraints: 0, callbacks };
         // SAFETY: the callbacks outlive the model (see Drop)
@@ -171,7 +177,7 @@ impl<'a> Problem<'a> {
         self.number_constraints
     }
 
-    pub(crate) fn as_ptr(&self) -> *mut c_void {
+    pub(crate) fn as_ptr(&self) -> *mut ffi::uno_model {
         self.model.as_ptr()
     }
 
@@ -301,8 +307,7 @@ impl<'a> Problem<'a> {
     /// * `hessian(x, objective_multiplier, multipliers, values)` fills `values` (length `nnz`) in the order of the
     ///   sparsity pattern; `multipliers` has length `m`. It returns `()` or a `Result<(), EvaluationError>`.
     ///
-    /// The Hessian is used when the option `hessian_model` is `exact`. The sparsity pattern must not be empty: for a
-    /// linear problem, do not set a Hessian (or use [`ProblemType::Linear`]).
+    /// The Hessian is used when the option `hessian_model` is `exact`. An empty sparsity pattern is the zero matrix.
     pub fn set_lagrangian_hessian<H, S>(
         &mut self,
         triangle: Triangle,
@@ -314,13 +319,6 @@ impl<'a> Problem<'a> {
         H: FnMut(&[f64], f64, &[f64], &mut [f64]) -> S + 'a,
         S: IntoEvaluationResult,
     {
-        if rows.is_empty() && columns.is_empty() {
-            // uno_set_lagrangian_hessian would set the problem type to LINEAR for good, and a Hessian set afterwards
-            // would be ignored
-            return Err(invalid_argument(
-                "Hessian: empty sparsity pattern (do not set a Hessian, or use ProblemType::Linear)",
-            ));
-        }
         let n = self.number_variables;
         let (uno_rows, uno_columns) = convert_sparsity(rows, columns, n, n, "Hessian")?;
         if let Some((row, column)) = rows.iter().zip(columns).find(|&(row, column)| match triangle {
@@ -352,9 +350,12 @@ impl<'a> Problem<'a> {
         Ok(self)
     }
 
-    /// Sets the Jacobian operator: `operator(x, evaluate_at_x, v, result)` computes the Jacobian-vector product
-    /// `result = J(x) v` (`v` of length `n`, `result` of length `m`). If `evaluate_at_x` is false, the Jacobian of
-    /// the last evaluation can be reused.
+    /// Sets the Jacobian operator: `operator(x, new_x, v, result)` computes the Jacobian-vector product
+    /// `result = J(x) v` (`v` of length `n`, `result` of length `m`).
+    ///
+    /// `new_x` is false if the previous evaluation, by any of the closures of the problem, was at the same `x`, and
+    /// true otherwise (as in Ipopt): quantities computed at `x` and stored by the closures can then be reused. It says
+    /// nothing about `v`, and does not mean that the Jacobian itself was computed at `x`.
     pub fn set_jacobian_operator<O, S>(&mut self, mut operator: O) -> Result<&mut Self>
     where
         O: FnMut(&[f64], bool, &[f64], &mut [f64]) -> S + 'a,
@@ -365,14 +366,14 @@ impl<'a> Problem<'a> {
             locked(|| unsafe { ffi::uno_set_jacobian_operator(self.as_ptr(), Some(jacobian_operator_trampoline)) }),
             "uno_set_jacobian_operator",
         )?;
-        self.callbacks().jacobian_operator = Some(Box::new(move |x, evaluate_at_x, v, result| {
-            operator(x, evaluate_at_x, v, result).into_evaluation_result()
-        }));
+        self.callbacks().jacobian_operator =
+            Some(Box::new(move |x, new_x, v, result| operator(x, new_x, v, result).into_evaluation_result()));
         Ok(self)
     }
 
-    /// Sets the transposed Jacobian operator: `operator(x, evaluate_at_x, v, result)` computes the product
-    /// `result = J(x)ᵀ v` (`v` of length `m`, `result` of length `n`).
+    /// Sets the transposed Jacobian operator: `operator(x, new_x, v, result)` computes the product
+    /// `result = J(x)ᵀ v` (`v` of length `m`, `result` of length `n`). See
+    /// [`set_jacobian_operator`](Self::set_jacobian_operator) for `new_x`.
     pub fn set_jacobian_transposed_operator<O, S>(&mut self, mut operator: O) -> Result<&mut Self>
     where
         O: FnMut(&[f64], bool, &[f64], &mut [f64]) -> S + 'a,
@@ -385,15 +386,16 @@ impl<'a> Problem<'a> {
             }),
             "uno_set_jacobian_transposed_operator",
         )?;
-        self.callbacks().jacobian_transposed_operator = Some(Box::new(move |x, evaluate_at_x, v, result| {
-            operator(x, evaluate_at_x, v, result).into_evaluation_result()
-        }));
+        self.callbacks().jacobian_transposed_operator =
+            Some(Box::new(move |x, new_x, v, result| operator(x, new_x, v, result).into_evaluation_result()));
         Ok(self)
     }
 
-    /// Sets the Lagrangian Hessian operator: `operator(x, evaluate_at_x, objective_multiplier, multipliers, v,
-    /// result)` computes the Hessian-vector product `result = ∇²ₓₓL(x, y) v` (`multipliers` of length `m`, `v` and
-    /// `result` of length `n`).
+    /// Sets the Lagrangian Hessian operator: `operator(x, new_x, objective_multiplier, multipliers, v, result)`
+    /// computes the Hessian-vector product `result = ∇²ₓₓL(x, y) v` (`multipliers` of length `m`, `v` and `result` of
+    /// length `n`). See [`set_jacobian_operator`](Self::set_jacobian_operator) for `new_x`, which says nothing about
+    /// the multipliers. The operator may be given without [`set_lagrangian_hessian`](Self::set_lagrangian_hessian)
+    /// (matrix-free).
     pub fn set_lagrangian_hessian_operator<O, S>(&mut self, mut operator: O) -> Result<&mut Self>
     where
         O: FnMut(&[f64], bool, f64, &[f64], &[f64], &mut [f64]) -> S + 'a,
@@ -406,8 +408,8 @@ impl<'a> Problem<'a> {
             }),
             "uno_set_lagrangian_hessian_operator",
         )?;
-        self.callbacks().hessian_operator = Some(Box::new(move |x, evaluate_at_x, rho, y, v, result| {
-            operator(x, evaluate_at_x, rho, y, v, result).into_evaluation_result()
+        self.callbacks().hessian_operator = Some(Box::new(move |x, new_x, rho, y, v, result| {
+            operator(x, new_x, rho, y, v, result).into_evaluation_result()
         }));
         Ok(self)
     }
@@ -582,6 +584,7 @@ fn missing_closure() -> EvaluationResult {
 unsafe extern "C" fn objective_trampoline(
     number_variables: uno_int,
     x: *const f64,
+    _new_x: bool,
     objective_value: *mut f64,
     user_data: *mut c_void,
 ) -> uno_int {
@@ -601,6 +604,7 @@ unsafe extern "C" fn objective_trampoline(
 unsafe extern "C" fn objective_gradient_trampoline(
     number_variables: uno_int,
     x: *const f64,
+    _new_x: bool,
     gradient: *mut f64,
     user_data: *mut c_void,
 ) -> uno_int {
@@ -614,6 +618,7 @@ unsafe extern "C" fn constraints_trampoline(
     number_variables: uno_int,
     number_constraints: uno_int,
     x: *const f64,
+    _new_x: bool,
     constraint_values: *mut f64,
     user_data: *mut c_void,
 ) -> uno_int {
@@ -625,8 +630,10 @@ unsafe extern "C" fn constraints_trampoline(
 
 unsafe extern "C" fn jacobian_trampoline(
     number_variables: uno_int,
+    _number_constraints: uno_int,
     number_jacobian_nonzeros: uno_int,
     x: *const f64,
+    _new_x: bool,
     jacobian_values: *mut f64,
     user_data: *mut c_void,
 ) -> uno_int {
@@ -642,6 +649,7 @@ unsafe extern "C" fn hessian_trampoline(
     number_constraints: uno_int,
     number_hessian_nonzeros: uno_int,
     x: *const f64,
+    _new_x: bool,
     objective_multiplier: f64,
     multipliers: *const f64,
     hessian_values: *mut f64,
@@ -660,7 +668,7 @@ unsafe extern "C" fn jacobian_operator_trampoline(
     number_variables: uno_int,
     number_constraints: uno_int,
     x: *const f64,
-    evaluate_at_x: bool,
+    new_x: bool,
     vector: *const f64,
     result: *mut f64,
     user_data: *mut c_void,
@@ -669,7 +677,7 @@ unsafe extern "C" fn jacobian_operator_trampoline(
     let x = slice(x, number_variables);
     let (v, result) = (slice(vector, number_variables), slice_mut(result, number_constraints));
     let ModelCallbacks { jacobian_operator, panic, .. } = callbacks;
-    panic.evaluate(|| jacobian_operator.as_mut().map_or_else(missing_closure, |f| f(x, evaluate_at_x, v, result)))
+    panic.evaluate(|| jacobian_operator.as_mut().map_or_else(missing_closure, |f| f(x, new_x, v, result)))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -677,7 +685,7 @@ unsafe extern "C" fn jacobian_transposed_operator_trampoline(
     number_variables: uno_int,
     number_constraints: uno_int,
     x: *const f64,
-    evaluate_at_x: bool,
+    new_x: bool,
     vector: *const f64,
     result: *mut f64,
     user_data: *mut c_void,
@@ -686,9 +694,7 @@ unsafe extern "C" fn jacobian_transposed_operator_trampoline(
     let x = slice(x, number_variables);
     let (v, result) = (slice(vector, number_constraints), slice_mut(result, number_variables));
     let ModelCallbacks { jacobian_transposed_operator, panic, .. } = callbacks;
-    panic.evaluate(|| {
-        jacobian_transposed_operator.as_mut().map_or_else(missing_closure, |f| f(x, evaluate_at_x, v, result))
-    })
+    panic.evaluate(|| jacobian_transposed_operator.as_mut().map_or_else(missing_closure, |f| f(x, new_x, v, result)))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -696,7 +702,7 @@ unsafe extern "C" fn hessian_operator_trampoline(
     number_variables: uno_int,
     number_constraints: uno_int,
     x: *const f64,
-    evaluate_at_x: bool,
+    new_x: bool,
     objective_multiplier: f64,
     multipliers: *const f64,
     vector: *const f64,
@@ -709,8 +715,6 @@ unsafe extern "C" fn hessian_operator_trampoline(
     let (v, result) = (slice(vector, number_variables), slice_mut(result, number_variables));
     let ModelCallbacks { hessian_operator, panic, .. } = callbacks;
     panic.evaluate(|| {
-        hessian_operator
-            .as_mut()
-            .map_or_else(missing_closure, |f| f(x, evaluate_at_x, objective_multiplier, y, v, result))
+        hessian_operator.as_mut().map_or_else(missing_closure, |f| f(x, new_x, objective_multiplier, y, v, result))
     })
 }

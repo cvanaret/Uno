@@ -207,7 +207,7 @@ fn hessian_operator_without_hessian_matrix() {
     let products = Cell::new(0);
     let mut problem = hs015(LagrangianSignConvention::Negative, false);
     problem
-        .set_lagrangian_hessian_operator(|x, _evaluate_at_x, rho, y, v, result| {
+        .set_lagrangian_hessian_operator(|x, _new_x, rho, y, v, result| {
             products.set(products.get() + 1);
             let h00 = rho * (1200.0 * x[0] * x[0] - 400.0 * x[1] + 2.0);
             let h10 = -400.0 * rho * x[0] - y[0];
@@ -757,7 +757,7 @@ fn available_options_and_their_values() {
     let options = available_options();
     assert!(options.contains(&("max_iterations".to_string(), OptionType::Integer)));
     assert!(options.contains(&("hessian_model".to_string(), OptionType::String)));
-    // every option has a type that matches its getter, and a value or none (UNO_OPTIONS_NOT_SET)
+    // every option has a type that matches its getter, and a value or none (UNO_STATUS_NOT_SET)
     let solver = Solver::new();
     for (name, option_type) in &options {
         assert_eq!(solver.option_type(name), Some(*option_type), "{name}");
@@ -779,7 +779,11 @@ fn version() {
     let (major, minor, patch) = uno_solver::version();
     assert_eq!(
         (major, minor, patch),
-        (uno_solver::ffi::UNO_VERSION_MAJOR, uno_solver::ffi::UNO_VERSION_MINOR, uno_solver::ffi::UNO_VERSION_PATCH)
+        (
+            uno_solver::ffi::UNO_VERSION_MAJOR as uno_solver::uno_int,
+            uno_solver::ffi::UNO_VERSION_MINOR as uno_solver::uno_int,
+            uno_solver::ffi::UNO_VERSION_PATCH as uno_solver::uno_int
+        )
     );
 }
 

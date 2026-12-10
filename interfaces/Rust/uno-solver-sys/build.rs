@@ -128,11 +128,13 @@ fn pkg_config(version: &str) -> Option<PathBuf> {
 // the version of Uno whose header the bindings were generated from
 fn bindings_version() -> Result<String, String> {
     let ffi = fs::read_to_string("src/ffi.rs").map_err(|error| format!("cannot read src/ffi.rs: {error}"))?;
+    // e.g. "pub const UNO_VERSION_MAJOR: u32 = 2;" (the type is that given by bindgen to the macro)
     let component = |name: &str| -> Result<String, String> {
-        let prefix = format!("pub const {name}: uno_int = ");
+        let prefix = format!("pub const {name}: ");
         ffi.lines()
             .find_map(|line| line.strip_prefix(&prefix))
-            .and_then(|value| value.strip_suffix(';'))
+            .and_then(|line| line.split_once(" = "))
+            .and_then(|(_, value)| value.strip_suffix(';'))
             .map(str::to_owned)
             .ok_or_else(|| format!("cannot find {name} in src/ffi.rs"))
     };
