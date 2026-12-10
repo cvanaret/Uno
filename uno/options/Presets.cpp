@@ -25,7 +25,7 @@ namespace uno {
       throw std::runtime_error("Unknown preset");
    }
 
-   Preset Presets::pick_auto_preset(const Model& model) {
+   Preset Presets::pick_auto_preset(const Model& model, const Options& user_options) {
       // thresholds encode "dense active-set QP stops scaling around here"
       // TODO: calibrate on a representative benchmark set (CUTEst, MINLPTests)
       constexpr size_t large_problem_dimension = 2000;       // n + m
@@ -34,7 +34,11 @@ namespace uno {
 
       // the preset must be supported by the available subproblem solvers
       const bool has_QP_solver = (0 < QPSolverFactory::available_solvers.size());
-      const bool has_linear_solver = !SymmetricIndefiniteLinearSolverFactory::available_solvers().empty();
+      // a linear solver is available if the user picked one (its availability is checked when it is created), or if a
+      // default one can be picked with the user options: libhsl_path is loaded first, and a libhsl_path that cannot be
+      // loaded is an error, never silently ignored
+      const bool has_linear_solver = user_options.contains("linear_solver") ||
+         SymmetricIndefiniteLinearSolverFactory::default_solver(user_options).has_value();
       if (!has_QP_solver && !has_linear_solver) {
          throw std::runtime_error("The auto preset requires a QP solver or a linear solver, but none is available");
       }
@@ -77,9 +81,9 @@ namespace uno {
       }
    }
 
-   void Presets::set(const Model& model, Options& options, const std::string& preset) {
+   void Presets::set(const Model& model, Options& options, const std::string& preset, const Options& user_options) {
       if (preset == "auto") {
-         set(options, pick_auto_preset(model));
+         set(options, pick_auto_preset(model, user_options));
       }
       else {
          set(options, from_string(preset));

@@ -93,7 +93,7 @@ int main(int argc, char* argv[]) {
          user_options.print("User options");
 
          const std::string preset = user_options.get_string_optional("preset").value_or(options.get_string("preset"));
-         Presets::set(*model, options, preset);
+         Presets::set(*model, options, preset, user_options);
          options.overwrite(user_options);
 
          // solve the model

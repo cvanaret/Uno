@@ -201,7 +201,7 @@ namespace uno {
       Options full_options = this->default_options;
       const std::string preset = this->user_options.get_string_optional("preset").value_or(this->default_options.get_string("preset"));
       if (preset == "auto") {
-         Presets::set(model, full_options, preset);
+         Presets::set(model, full_options, preset, this->user_options);
       }
       else {
          full_options.overwrite(this->preset_options);

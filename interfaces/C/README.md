@@ -365,7 +365,7 @@ uno_int status = uno_optimize(solver, model);
 - `UNO_STATUS_SUCCESS`: the optimization was carried out and a result is available. Its outcome (success, iteration limit, evaluation error...) is described by the optimization status below;
 - `UNO_STATUS_INVALID_ARGUMENT`: the solver or the model is null;
 - `UNO_STATUS_INVALID_MODEL`: the model is incomplete (neither an objective nor constraints, or a missing callback) or invalid (a NaN bound, a lower bound greater than the upper bound, a lower bound of +inf, an upper bound of -inf, or a component of the initial point that is not finite);
-- `UNO_STATUS_INVALID_OPTIONS`: the options cannot be resolved (e.g. the `auto` preset without any subproblem solver available);
+- `UNO_STATUS_INVALID_OPTIONS`: the options cannot be resolved (e.g. the `auto` preset without any subproblem solver available, or with a `libhsl_path` that cannot be loaded);
 - `UNO_STATUS_BUSY`: the solver is already optimizing (e.g. `uno_optimize` called from one of its callbacks);
 - `UNO_STATUS_ERROR`: any other error (e.g. out of memory).
 

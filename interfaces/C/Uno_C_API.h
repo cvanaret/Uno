@@ -99,7 +99,7 @@ extern "C" {
       // invalid (a NaN bound, a lower bound greater than the upper bound, a lower bound of +inf, an upper bound of -inf,
       // or a component of the initial primal or dual point that is not finite)
       UNO_STATUS_INVALID_OPTIONS = 10, // the options cannot be resolved (e.g. the "auto" preset without any subproblem
-      // solver available)
+      // solver available, or with a libhsl_path that cannot be loaded)
       UNO_STATUS_BUSY = 11, // the solver is in use by an optimization in progress (e.g. called from one of its callbacks)
       UNO_STATUS_ERROR = 12, // any other error (e.g. out of memory)
    };

@@ -256,6 +256,87 @@ TEST_F(HSLRuntimeLoading, CAPIDefaultLinearSolverHonorsLibhslPath) {
    uno_destroy_model(model);
 }
 
+namespace {
+   // a bound-constrained model large enough for the auto preset to pick the ipopt preset (if a linear solver is
+   // available): min sum_i (x_i - 1)^2 s.t. 0 <= x <= 0.5
+   constexpr uno_int large_number_variables = 2000;
+
+   uno_int large_objective(uno_int number_variables, const double* x, bool /*new_x*/, double* objective_value, void* /*user_data*/) {
+      *objective_value = 0.;
+      for (uno_int index = 0; index < number_variables; ++index) {
+         *objective_value += (x[index] - 1.) * (x[index] - 1.);
+      }
+      return 0;
+   }
+
+   uno_int large_gradient(uno_int number_variables, const double* x, bool /*new_x*/, double* gradient, void* /*user_data*/) {
+      for (uno_int index = 0; index < number_variables; ++index) {
+         gradient[index] = 2. * (x[index] - 1.);
+      }
+      return 0;
+   }
+
+   uno_int large_hessian(uno_int /*number_variables*/, uno_int /*number_constraints*/, uno_int number_hessian_nonzeros,
+         const double* /*x*/, bool /*new_x*/, double objective_multiplier, const double* /*multipliers*/,
+         double* hessian_values, void* /*user_data*/) {
+      for (uno_int index = 0; index < number_hessian_nonzeros; ++index) {
+         hessian_values[index] = 2. * objective_multiplier;
+      }
+      return 0;
+   }
+
+   uno_model* create_large_model() {
+      const std::vector<double> lower_bounds(large_number_variables, 0.);
+      const std::vector<double> upper_bounds(large_number_variables, 0.5);
+      uno_model* model = capi_test::new_model(UNO_PROBLEM_QUADRATIC, large_number_variables, lower_bounds.data(),
+         upper_bounds.data(), UNO_ZERO_BASED_INDEXING);
+      std::vector<uno_int> diagonal(large_number_variables);
+      for (uno_int index = 0; index < large_number_variables; ++index) {
+         diagonal[static_cast<size_t>(index)] = index;
+      }
+      EXPECT_EQ(uno_set_objective(model, UNO_MINIMIZE, large_objective, large_gradient), UNO_STATUS_SUCCESS);
+      EXPECT_EQ(uno_set_lagrangian_hessian(model, large_number_variables, UNO_LOWER_TRIANGLE, diagonal.data(),
+         diagonal.data(), large_hessian), UNO_STATUS_SUCCESS);
+      return model;
+   }
+} // namespace
+
+// the auto preset checks whether a linear solver is available with the library of libhsl_path: here, its MA27 is the only
+// linear solver of a build without MUMPS, SSIDS and HiPO, and the large model calls for the ipopt preset. No iteration is
+// performed (the stub cannot factorize)
+TEST_F(HSLRuntimeLoading, AutoPresetHonorsLibhslPath) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
+   uno_model* model = create_large_model();
+   uno_solver* solver = capi_test::new_solver();
+   ASSERT_NE(model, nullptr);
+   ASSERT_NE(solver, nullptr);
+   ASSERT_EQ(uno_set_solver_string_option(solver, "logger", "SILENT"), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_string_option(solver, "libhsl_path", stub_library.c_str()), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_integer_option(solver, "max_iterations", 0), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_optimize(solver, model), UNO_STATUS_SUCCESS);
+   const char* value{nullptr};
+   ASSERT_EQ(uno_get_solver_string_option(solver, "inequality_handling_method", &value), UNO_STATUS_SUCCESS);
+   EXPECT_STREQ(value, "interior_point");
+   ASSERT_EQ(uno_get_solver_string_option(solver, "linear_solver", &value), UNO_STATUS_SUCCESS);
+   EXPECT_STREQ(value, "MA27");
+   uno_destroy_solver(solver);
+   uno_destroy_model(model);
+}
+
+// libhsl_path is never silently ignored, also by the auto preset: if it cannot be loaded, the options cannot be resolved
+TEST_F(HSLRuntimeLoading, AutoPresetRejectsLibhslPathThatCannotBeLoaded) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", stub_library);
+   uno_model* model = capi_test::create_hs015_model();
+   uno_solver* solver = capi_test::new_solver();
+   ASSERT_NE(model, nullptr);
+   ASSERT_NE(solver, nullptr);
+   ASSERT_EQ(uno_set_solver_string_option(solver, "logger", "SILENT"), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_string_option(solver, "libhsl_path", missing_library.c_str()), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_optimize(solver, model), UNO_STATUS_INVALID_OPTIONS);
+   uno_destroy_solver(solver);
+   uno_destroy_model(model);
+}
+
 // libhsl_path is never silently ignored or replaced by another library (e.g. the default library or UNO_HSL_LIBRARY)
 
 TEST_F(HSLRuntimeLoading, SameExplicitLibraryCanBeRequestedAgain) {

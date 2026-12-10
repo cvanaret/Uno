@@ -1593,7 +1593,7 @@ uno_int optimize(uno_solver* solver, uno_model* model) noexcept {
       Options full_options = solver->default_options;
       const std::string preset = solver->user_options.get_string_optional("preset").value_or(solver->default_options.get_string("preset"));
       if (preset == "auto") {
-         Presets::set(uno_model, full_options, preset);
+         Presets::set(uno_model, full_options, preset, solver->user_options);
       }
       else {
          full_options.overwrite(solver->preset_options);
