@@ -417,11 +417,11 @@ def minimize(
         "funnel_gamma" : float
         "funnel_ubd" : float
         "funnel_fact" : float
-        "funnel_update_strategy" : int
+        "funnel_update_strategy" : str
         "funnel_require_acceptance_wrt_current_iterate" : bool
         "LS_backtracking_ratio" : float
         "LS_scale_duals_with_step_length" : bool
-        "gamma_alpha" : float
+        "LS_min_step_length_safety_factor" : float
         "LS_watchdog_shortened_iterations_trigger" : int
         "LS_watchdog_max_trial_iterations" : int
         "LS_soft_restoration" : bool
@@ -437,11 +437,11 @@ def minimize(
         "regularization_increase_factor" : float
         "primal_regularization_initial_factor" : float
         "dual_regularization_fraction" : float
-        "primal_regularization_lb" : float
+        "primal_regularization_lower_bound" : float
         "primal_regularization_decrease_factor" : float
         "primal_regularization_fast_increase_factor" : float
         "primal_regularization_slow_increase_factor" : float
-        "threshold_unsuccessful_attempts" : int
+        "primal_regularization_fast_increase_trigger" : int
         "regularize_all_variables" : bool
         "iterative_refinement_min_steps" : int
         "iterative_refinement_max_steps" : int
@@ -475,7 +475,7 @@ def minimize(
         "barrier_push_variable_to_interior_k2" : float
         "barrier_damping_factor" : float
         "barrier_small_infeasibility_factor" : float
-        "least_square_multiplier_max_norm" : float
+        "least_squares_multipliers_max_norm" : float
         "bound_multiplier_max_norm" : float
         "constraint_violation_tolerance" : float
         "bound_relaxation_factor" : float

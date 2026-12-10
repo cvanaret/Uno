@@ -48,11 +48,11 @@ namespace uno {
       const double regularization_failure_threshold;
       const double primal_regularization_initial_factor;
       const double dual_regularization_fraction;
-      const double primal_regularization_lb;
+      const double primal_regularization_lower_bound;
       const double primal_regularization_decrease_factor;
       const double primal_regularization_fast_increase_factor;
       const double primal_regularization_slow_increase_factor;
-      const size_t threshold_unsuccessful_attempts;
+      const size_t primal_regularization_fast_increase_trigger;
       const bool regularize_all_variables;
 
       void regularize_until_correct_inertia(Statistics& statistics, double dual_regularization_parameter,

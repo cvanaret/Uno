@@ -111,6 +111,8 @@ namespace uno {
       void print(const std::string& header) const;
 
       static const std::unordered_map<std::string, OptionType> option_types;
+      // for an option renamed in Uno 3.0, " (renamed to <new name> in Uno 3.0)"; otherwise, an empty string
+      [[nodiscard]] static std::string renamed_option_hint(const std::string& option_name);
 
    protected:
       std::unordered_map<std::string, OptionValue> values;

@@ -37,7 +37,7 @@ namespace uno {
             use_trust_region, options.get_bool("use_proximal_term"), options.get_double("residual_scaling_threshold")),
          linear_feasibility_tolerance(options.get_double("primal_tolerance")),
          switch_to_optimality_requires_linearized_feasibility(options.get_bool("switch_to_optimality_requires_linearized_feasibility")),
-         least_square_multiplier_max_norm(options.get_double("least_square_multiplier_max_norm")),
+         least_squares_multipliers_max_norm(options.get_double("least_squares_multipliers_max_norm")),
          bound_multiplier_max_norm(options.get_double("bound_multiplier_max_norm")),
          soft_restoration_error_reduction_factor(options.get_double("LS_soft_restoration_error_reduction_factor")),
          constraints_buffer(model.number_constraints) {
@@ -74,7 +74,7 @@ namespace uno {
 
       // initial iterate
       this->optimality.inequality_handling_method->create_initial_iterate(initial_iterate, evaluation_cache.current_evaluations,
-         this->least_square_multiplier_max_norm);
+         this->least_squares_multipliers_max_norm);
       const auto& reformulated_problem = this->optimality.inequality_handling_method->reformulated_problem();
       reformulated_problem.evaluate_progress_measures(initial_iterate, evaluation_cache.current_evaluations, this->progress_norm);
       compute_residuals(reformulated_problem, initial_iterate, evaluation_cache.current_evaluations);
@@ -536,7 +536,7 @@ namespace uno {
       // check termination
       if (this->current_phase == Phase::OPTIMALITY) {
          this->optimality.inequality_handling_method->update_multipliers_of_square_problem(trial_iterate, trial_evaluations,
-            this->least_square_multiplier_max_norm);
+            this->least_squares_multipliers_max_norm);
       }
       const auto current_ingredients = this->current();
       const auto& reformulated_problem = current_ingredients.inequality_handling_method.reformulated_problem();

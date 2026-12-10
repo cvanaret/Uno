@@ -99,7 +99,7 @@ namespace uno {
       Vector<double> pre_restoration_primals{};
       bool first_switch_to_feasibility{true};
       bool first_test_of_switch_back{true};
-      const double least_square_multiplier_max_norm;
+      const double least_squares_multipliers_max_norm;
       const double bound_multiplier_max_norm;
       const double soft_restoration_error_reduction_factor;
       // the iterate at which the soft restoration phase started was added to the optimality filter

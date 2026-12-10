@@ -11,8 +11,21 @@
 namespace uno {
    Funnel::Funnel(const Options& options):
          margin(options.get_double("funnel_beta")),
-         update_strategy(options.get_int("funnel_update_strategy")),
+         update_strategy(Funnel::parse_update_strategy(options.get_string("funnel_update_strategy"))),
          kappa(options.get_double("funnel_kappa")) {
+   }
+
+   FunnelUpdateStrategy Funnel::parse_update_strategy(const std::string& update_strategy) {
+      if (update_strategy == "standard") {
+         return FunnelUpdateStrategy::STANDARD;
+      }
+      else if (update_strategy == "relaxed") {
+         return FunnelUpdateStrategy::RELAXED;
+      }
+      else if (update_strategy == "margin") {
+         return FunnelUpdateStrategy::MARGIN;
+      }
+      throw std::invalid_argument("The funnel update strategy " + update_strategy + " is unknown");
    }
 
    void Funnel::set_infeasibility_upper_bound(double new_upper_bound) {
@@ -34,7 +47,7 @@ namespace uno {
    }
 
    void Funnel::update(double current_infeasibility, double trial_infeasibility) {
-      if (this->update_strategy == 1) {
+      if (this->update_strategy == FunnelUpdateStrategy::STANDARD) {
          if (trial_infeasibility <= current_infeasibility) {
             this->width = std::max(this->margin * this->width,
                convex_combination(current_infeasibility, trial_infeasibility, this->kappa));
@@ -44,14 +57,11 @@ namespace uno {
             this->width = this->margin * this->width;
          }
       }
-      else if (this->update_strategy == 2) {
+      else if (this->update_strategy == FunnelUpdateStrategy::RELAXED) {
          this->width = convex_combination(this->width, trial_infeasibility, this->kappa);
       }
-      else if (this->update_strategy == 3) {
+      else { // MARGIN
          this->width = this->margin * this->width;
-      }
-      else {
-         throw std::runtime_error("Funnel update strategy " + std::to_string(this->update_strategy) + " is unknown");
       }
       DEBUG << "\t\tNew funnel parameter is: " << this->width << '\n';
    }

@@ -375,7 +375,9 @@ public:
    }
 
 protected:
-   const CUserModel& user_model;
+   // a copy of the user model, taken when the optimization starts: the user model may be modified or destroyed during
+   // the optimization (e.g. from a callback) without affecting it
+   const CUserModel user_model;
    // the point of the previous evaluation, to compute the "new_x" flag of the callbacks
    mutable std::vector<double> previous_evaluation_point{};
    mutable bool has_previous_evaluation_point{false};
@@ -563,6 +565,9 @@ struct uno_solver {
    // the options used by the last solve (defaults -> preset, including the values picked by the "auto" preset -> user).
    // Valid only if options_consistent_with_solve
    Options solve_options{};
+   // uno_destroy_solver was called during the optimization (e.g. from a callback): the solver is destroyed when
+   // uno_optimize returns
+   bool destruction_requested{false};
 };
 
 namespace {
@@ -657,7 +662,7 @@ const char* uno_status_message(uno_int status) UNO_NOEXCEPT {
       case UNO_STATUS_INVALID_FILE: return "the option file cannot be opened or is malformed";
       case UNO_STATUS_NOT_SET: return "the option has no value";
       case UNO_STATUS_NOT_AVAILABLE: return "the result is not available";
-      case UNO_STATUS_INVALID_MODEL: return "the model is incomplete";
+      case UNO_STATUS_INVALID_MODEL: return "the model is incomplete or invalid";
       case UNO_STATUS_INVALID_OPTIONS: return "the options cannot be resolved";
       case UNO_STATUS_BUSY: return "the solver is in use by an optimization in progress";
       case UNO_STATUS_ERROR: return "an error occurred";
@@ -1514,11 +1519,26 @@ uno_int uno_reset_solver_logger_stream(uno_solver* solver) UNO_NOEXCEPT {
    });
 }
 
+namespace {
+   uno_int optimize(uno_solver* solver, uno_model* model) noexcept;
+} // namespace
+
 uno_int uno_optimize(uno_solver* solver, uno_model* model) UNO_NOEXCEPT {
    if (solver == nullptr) {
       report_error("Please specify a valid solver.");
       return UNO_STATUS_INVALID_ARGUMENT;
    }
+   const uno_int status = optimize(solver, model);
+   // the solver was destroyed during its optimization (e.g. from a callback): the destruction was deferred until now.
+   // A nested call (e.g. uno_optimize called from a callback, which returns UNO_STATUS_BUSY) does not destroy it
+   if (solver->destruction_requested && !solver->optimizing) {
+      delete solver;
+   }
+   return status;
+}
+
+namespace {
+uno_int optimize(uno_solver* solver, uno_model* model) noexcept {
    // the output of the optimization goes to the logger stream of the solver (if any). The logger level set by the
    // options applies to this optimization only
    const LoggerScope logger_scope = solver_logger_scope(*solver);
@@ -1549,6 +1569,17 @@ uno_int uno_optimize(uno_solver* solver, uno_model* model) UNO_NOEXCEPT {
    if (const std::optional<std::string> missing_element = user_model->find_missing_element()) {
       report_error(missing_element->c_str());
       return UNO_STATUS_INVALID_MODEL;
+   }
+   // invalid data (e.g. crossed bounds) would make Uno return a wrong result
+   try {
+      if (const std::optional<std::string> invalid_element = user_model->find_invalid_element()) {
+         report_error(invalid_element->c_str());
+         return UNO_STATUS_INVALID_MODEL;
+      }
+   }
+   catch (...) {
+      report_error("An error occurred while checking the model");
+      return UNO_STATUS_ERROR;
    }
 
    // the status returned if an exception is raised: it depends on the current stage
@@ -1607,6 +1638,7 @@ uno_int uno_optimize(uno_solver* solver, uno_model* model) UNO_NOEXCEPT {
    }
    return failure_status;
 }
+} // namespace
 
 namespace {
    // gets the value of an option of type "type": the value set by the user, otherwise by the preset, otherwise the default
@@ -1886,5 +1918,13 @@ void uno_destroy_model(uno_model* model) UNO_NOEXCEPT {
 }
 
 void uno_destroy_solver(uno_solver* solver) UNO_NOEXCEPT {
+   if (solver == nullptr) {
+      return;
+   }
+   // during its optimization (e.g. from a callback), the solver is in use: it is destroyed when uno_optimize returns
+   if (solver->optimizing) {
+      solver->destruction_requested = true;
+      return;
+   }
    delete solver;
 }

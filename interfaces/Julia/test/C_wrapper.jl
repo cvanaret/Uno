@@ -785,7 +785,7 @@ end
   @test uno_optimize(solver, C_NULL) == UnoSolver.UNO_STATUS_INVALID_ARGUMENT
   @test !UnoSolver.uno_has_result(solver)
   @test UnoSolver.uno_status_string(UnoSolver.UNO_STATUS_INVALID_MODEL) ==
-    "the model is incomplete"
+    "the model is incomplete or invalid"
   @test_throws ErrorException("Uno could not optimize the model: invalid argument.") UnoSolver._uno_check_optimize_status(
     UnoSolver.UNO_STATUS_INVALID_ARGUMENT)
   @test UnoSolver._uno_check_optimize_status(UnoSolver.UNO_STATUS_SUCCESS) === nothing
@@ -863,4 +863,51 @@ end
   @test counts[2] == 1
   @test UnoSolver.uno_get_optimization_status(solver) == UnoSolver.UNO_OPTIMIZATION_USER_TERMINATION
   @test UnoSolver.uno_set_solver_callbacks(solver.c_solver, C_NULL, C_NULL, C_NULL) == UnoSolver.UNO_STATUS_SUCCESS
+end
+
+@testset "Exceptions thrown by the evaluation callbacks" begin
+  # Rosenbrock function without Hessian (L-BFGS). The objective throws "exception" at its "fail_at"-th call
+  function rosenbrock_model(exception, fail_at)
+    calls = Ref(0)
+    function objective(userdata, x)
+      calls[] += 1
+      calls[] == fail_at && throw(exception)
+      return (1.0 - x[1])^2 + 100.0 * (x[2] - x[1]^2)^2
+    end
+    function gradient(userdata, g, x)
+      g[1] = -2.0 * (1.0 - x[1]) - 400.0 * x[1] * (x[2] - x[1]^2)
+      g[2] = 200.0 * (x[2] - x[1]^2)
+      return g
+    end
+    model = uno_model("NLP", true, 2, [-Inf, -Inf], [Inf, Inf], Cint[], Cint[], 0, objective, gradient, nothing,
+                      nothing, nothing, 'L', 1, [-1.2, 1.0])
+    return model, calls
+  end
+
+  solver = uno_solver(logger="SILENT", preset="filtersqp")
+
+  # evaluation errors: Uno recovers (e.g. by backtracking), no exception crosses uno_optimize
+  for exception in (DomainError(-1.0, "log of a negative number"), OverflowError("overflow"), DivideError(),
+                    UnoSolver.EvaluationError("cannot evaluate"))
+    model, calls = rosenbrock_model(exception, 3)
+    @test uno_optimize(solver, model) == UnoSolver.UNO_STATUS_SUCCESS
+    @test calls[] > 3
+    @test UnoSolver.uno_get_optimization_status(solver) != UnoSolver.UNO_OPTIMIZATION_USER_TERMINATION
+  end
+
+  # any other exception stops the optimization and is rethrown by uno_optimize
+  for exception in (ErrorException("bug in the callback"), ArgumentError("bad argument"), InterruptException())
+    model, calls = rosenbrock_model(exception, 3)
+    @test_throws typeof(exception) uno_optimize(solver, model)
+    @test calls[] == 3
+    @test UnoSolver.uno_get_optimization_status(solver) == UnoSolver.UNO_OPTIMIZATION_USER_TERMINATION
+    @test isnothing(model.callback_error)
+  end
+
+  # the solver and the model remain usable: the exception did not unwind through Uno (which would leave the solver
+  # busy, i.e. UNO_STATUS_BUSY)
+  model, calls = rosenbrock_model(ErrorException("bug in the callback"), 3)
+  @test_throws ErrorException uno_optimize(solver, model)
+  @test uno_optimize(solver, model) == UnoSolver.UNO_STATUS_SUCCESS
+  @test UnoSolver.uno_get_optimization_status(solver) == UnoSolver.UNO_OPTIMIZATION_SUCCESS
 end

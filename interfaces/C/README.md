@@ -26,7 +26,7 @@ otherwise a positive code of the single enumeration `uno_status`, whatever the f
 | `UNO_STATUS_INVALID_FILE` | the option file cannot be opened or is malformed |
 | `UNO_STATUS_NOT_SET` | the option has no value |
 | `UNO_STATUS_NOT_AVAILABLE` | there is no result (no optimization yet, or `uno_optimize` failed) |
-| `UNO_STATUS_INVALID_MODEL` | the model is incomplete: neither an objective nor constraints, or a missing callback (objective gradient, constraint functions, Jacobian or Hessian) |
+| `UNO_STATUS_INVALID_MODEL` | the model is incomplete: neither an objective nor constraints, or a missing callback (objective gradient, constraint functions, Jacobian or Hessian); or invalid: a NaN bound, a lower bound greater than the upper bound, a lower bound of +inf, an upper bound of -inf, or a component of the initial primal or dual point that is not finite |
 | `UNO_STATUS_INVALID_OPTIONS` | the options cannot be resolved |
 | `UNO_STATUS_BUSY` | the solver is in use by an optimization in progress (e.g. called from one of its callbacks) |
 | `UNO_STATUS_ERROR` | any other error (e.g. out of memory) |
@@ -340,7 +340,8 @@ uno_reset_logger_stream();
 Different solvers may optimize different models concurrently on different threads, provided that:
 - each solver has its own logger stream (the default logger stream is shared and not synchronized), and the callbacks
   of the models and solvers are thread-safe;
-- a solver and a model are used by one optimization at a time;
+- a solver is used by one optimization at a time, and a model is not modified while another thread starts an
+  optimization with it (`uno_optimize` copies the model when the optimization starts);
 - the default logger stream (`uno_set_logger_stream_callback`, `uno_reset_logger_stream`) is not modified during the
   optimizations.
 
@@ -363,12 +364,12 @@ uno_int status = uno_optimize(solver, model);
 `uno_optimize` returns a status code:
 - `UNO_STATUS_SUCCESS`: the optimization was carried out and a result is available. Its outcome (success, iteration limit, evaluation error...) is described by the optimization status below;
 - `UNO_STATUS_INVALID_ARGUMENT`: the solver or the model is null;
-- `UNO_STATUS_INVALID_MODEL`: the model is incomplete (neither an objective nor constraints, or a missing callback);
+- `UNO_STATUS_INVALID_MODEL`: the model is incomplete (neither an objective nor constraints, or a missing callback) or invalid (a NaN bound, a lower bound greater than the upper bound, a lower bound of +inf, an upper bound of -inf, or a component of the initial point that is not finite);
 - `UNO_STATUS_INVALID_OPTIONS`: the options cannot be resolved (e.g. the `auto` preset without any subproblem solver available);
 - `UNO_STATUS_BUSY`: the solver is already optimizing (e.g. `uno_optimize` called from one of its callbacks);
 - `UNO_STATUS_ERROR`: any other error (e.g. out of memory).
 
-In all cases, the result of a previous optimization is discarded. An error raised during the optimization itself, including the construction of the subproblem solvers (e.g. a linear solver that is not available in your build), is reported by the optimization status `UNO_OPTIMIZATION_ALGORITHMIC_ERROR`.
+In all cases, the result of a previous optimization is discarded. The optimization works on a copy of the model taken when it starts: the model may be modified or destroyed during the optimization (e.g. from a callback), which only affects the next optimizations. A solver destroyed during its own optimization (e.g. `uno_destroy_solver` called from a callback) is destroyed when `uno_optimize` returns. An error raised during the optimization itself, including the construction of the subproblem solvers (e.g. a linear solver that is not available in your build), is reported by the optimization status `UNO_OPTIMIZATION_ALGORITHMIC_ERROR`.
 
 ### Inspecting the result
 

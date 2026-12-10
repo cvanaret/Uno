@@ -94,7 +94,9 @@ extern "C" {
       // the solve: uno_optimize picks them depending on the model
       UNO_STATUS_NOT_AVAILABLE = 8, // no result: no optimization yet, or uno_optimize failed. This is not an error: no
       // message is printed, so this status can be used to check whether a result is available
-      UNO_STATUS_INVALID_MODEL = 9, // the model is incomplete (no objective nor constraints, or a missing callback)
+      UNO_STATUS_INVALID_MODEL = 9, // the model is incomplete (no objective nor constraints, or a missing callback) or
+      // invalid (a NaN bound, a lower bound greater than the upper bound, a lower bound of +inf, an upper bound of -inf,
+      // or a component of the initial primal or dual point that is not finite)
       UNO_STATUS_INVALID_OPTIONS = 10, // the options cannot be resolved (e.g. the "auto" preset without any subproblem
       // solver available)
       UNO_STATUS_BUSY = 11, // the solver is in use by an optimization in progress (e.g. called from one of its callbacks)
@@ -185,7 +187,8 @@ extern "C" {
    // Lagrange multipliers of size "number_constraints", and an object "user_data", and stores the entries of the
    // sparse Lagrangian Hessian in the vector "hessian_values" of size "number_hessian_nonzeros". The values should be
    // in the same order as the Hessian indices passed to uno_set_lagrangian_hessian.
-   // Only the lower triangular part of the symmetric Lagrangian Hessian should be provided.
+   // Only one triangular part of the symmetric Lagrangian Hessian is provided: the entries are those passed to
+   // uno_set_lagrangian_hessian, in the triangle declared there (UNO_LOWER_TRIANGLE or UNO_UPPER_TRIANGLE).
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
    // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_lagrangian_hessian_callback)(uno_int number_variables, uno_int number_constraints, uno_int number_hessian_nonzeros,
@@ -352,7 +355,8 @@ extern "C" {
 
    // [optional]
    // sets the Lagrangian Hessian of a given model.
-   // /!\ since the Lagrangian Hessian is symmetric, we ask for either the lower or the triangular part of the matrix.
+   // /!\ since the Lagrangian Hessian is symmetric, we ask for either the lower or the upper triangular part of the
+   // matrix.
    // takes as inputs the number of nonzero elements of the Lagrangian Hessian, UNO_LOWER_TRIANGLE ('L') or
    // UNO_UPPER_TRIANGLE ('U') depending on which triangular part is provided, two arrays of row and column indices for
    // the Hessian in COOrdinate format, and a function pointer of the Hessian.
@@ -536,6 +540,8 @@ extern "C" {
    // UNO_STATUS_ERROR. An error raised during the optimization itself (including the
    // construction of the subproblem solvers, e.g. an unavailable linear solver) is reported by the optimization status
    // UNO_OPTIMIZATION_ALGORITHMIC_ERROR. The result of a previous optimization is discarded in all cases.
+   // The optimization works on a copy of the model taken when it starts: the model may be modified or destroyed during
+   // the optimization (e.g. from a callback), which affects only the next optimizations.
    uno_int uno_optimize(uno_solver* solver, uno_model* model) UNO_NOEXCEPT;
 
    // gets the description of the optimization method used by Uno to solve the model
@@ -639,10 +645,13 @@ extern "C" {
    // gets the number of subproblems solved by the solver
    uno_int uno_get_number_subproblems_solved(const uno_solver* solver, uno_int* number_subproblems) UNO_NOEXCEPT;
 
-   // destroys a given Uno model. Once destroyed, the model cannot be used anymore.
+   // destroys a given Uno model (nothing if "model" is NULL). Once destroyed, the model cannot be used anymore. A model
+   // may be destroyed during its optimization (e.g. from a callback): the optimization works on a copy of the model.
    void uno_destroy_model(uno_model* model) UNO_NOEXCEPT;
 
-   // destroy an Uno solver. Once destroyed, the solver cannot be used anymore.
+   // destroys a given Uno solver (nothing if "solver" is NULL). Once destroyed, the solver cannot be used anymore. If it
+   // is destroyed during its optimization (e.g. from a callback), the optimization carries on, and the solver is
+   // destroyed when uno_optimize returns (its result is then lost).
    void uno_destroy_solver(uno_solver* solver) UNO_NOEXCEPT;
 
 #ifdef __cplusplus

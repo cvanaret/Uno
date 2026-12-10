@@ -183,6 +183,10 @@ namespace uno {
       if (const std::optional<std::string> missing_element = user_model.find_missing_element()) {
          throw std::invalid_argument(*missing_element);
       }
+      // invalid data (e.g. crossed bounds) would make Uno return a wrong result
+      if (const std::optional<std::string> invalid_element = user_model.find_invalid_element()) {
+         throw std::invalid_argument(*invalid_element);
+      }
       // an exception raised by a callback that stops the optimization is raised by optimize
       std::exception_ptr callback_error{};
       // create an instance of PythonModel, a subclass of Model

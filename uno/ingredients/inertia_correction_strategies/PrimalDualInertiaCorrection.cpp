@@ -18,11 +18,11 @@ namespace uno {
          regularization_failure_threshold(options.get_double("regularization_failure_threshold")),
          primal_regularization_initial_factor(options.get_double("primal_regularization_initial_factor")),
          dual_regularization_fraction(options.get_double("dual_regularization_fraction")),
-         primal_regularization_lb(options.get_double("primal_regularization_lb")),
+         primal_regularization_lower_bound(options.get_double("primal_regularization_lower_bound")),
          primal_regularization_decrease_factor(options.get_double("primal_regularization_decrease_factor")),
          primal_regularization_fast_increase_factor(options.get_double("primal_regularization_fast_increase_factor")),
          primal_regularization_slow_increase_factor(options.get_double("primal_regularization_slow_increase_factor")),
-         threshold_unsuccessful_attempts(options.get_unsigned_int("threshold_unsuccessful_attempts")),
+         primal_regularization_fast_increase_trigger(options.get_unsigned_int("primal_regularization_fast_increase_trigger")),
          regularize_all_variables(options.get_bool("regularize_all_variables")) {
    }
 
@@ -199,9 +199,9 @@ namespace uno {
    bool PrimalDualInertiaCorrection::increase_primal_regularization(size_t number_attempts) {
       if (this->primal_regularization == 0.) {
          this->primal_regularization = (this->previous_primal_regularization == 0.) ? this->primal_regularization_initial_factor :
-            std::max(this->primal_regularization_lb, this->previous_primal_regularization / this->primal_regularization_decrease_factor);
+            std::max(this->primal_regularization_lower_bound, this->previous_primal_regularization / this->primal_regularization_decrease_factor);
       }
-      else if (this->previous_primal_regularization == 0. || this->threshold_unsuccessful_attempts < number_attempts) {
+      else if (this->previous_primal_regularization == 0. || this->primal_regularization_fast_increase_trigger < number_attempts) {
          this->primal_regularization *= this->primal_regularization_fast_increase_factor;
       }
       else {

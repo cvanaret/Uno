@@ -168,7 +168,7 @@ namespace uno {
          options.set_double("funnel_ubd", 1.0);
          options.set_double("funnel_fact", 1.5);
          options.set_double("switching_infeasibility_exponent", 2);
-         options.set_integer("funnel_update_strategy", 2);
+         options.set_string("funnel_update_strategy", "relaxed");
       }
       else if (preset == Preset::FILTERSLP) {
          options.set_string("constraint_relaxation_strategy", "feasibility_restoration");

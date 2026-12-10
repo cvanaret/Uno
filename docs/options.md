@@ -156,7 +156,7 @@ For each dumped iteration, two files are written to `dump_kkt_path`:
 | `funnel_gamma`                                  | double  | 0.001   | Slope in the objective sufficient reduction condition                                  |
 | `funnel_ubd`                                    | double  | 1.0     | Minimum value for the initial upper bound on the infeasibility                         |
 | `funnel_fact`                                   | double  | 1.5     | Multiple of the initial infeasibility for the initial upper bound on the infeasibility |
-| `funnel_update_strategy`                        | integer | 1       | Rule for the funnel update (1, 2, or 3)                                                |
+| `funnel_update_strategy`                        | string  | standard | Rule for the funnel update: `standard`, `relaxed` (preset funnelsqp) or `margin`      |
 | `funnel_require_acceptance_wrt_current_iterate` | bool    | `false` | Whether the trial iterate should improve upon the current iterate                      |
 
 ## Line search options
@@ -165,7 +165,7 @@ For each dumped iteration, two files are written to `dump_kkt_path`:
 |:----------------------------------|:--------|:--------|:-----------------------------------------------------------------|
 | `LS_backtracking_ratio`           | double  | 0.5     | Decrease ratio of the step length for backtracking line search   |
 | `LS_scale_duals_with_step_length` | bool    | `true`  | Whether the Lagrange multipliers are scaled with the step length |
-| `gamma_alpha`                     | double  | 0.05    | Safety factor for the minimum step length                        |
+| `LS_min_step_length_safety_factor`                     | double  | 0.05    | Safety factor for the minimum step length                        |
 | `LS_watchdog_shortened_iterations_trigger` | integer | 10 | Number of consecutive shortened steps that triggers the watchdog (0 disables it) |
 | `LS_watchdog_max_trial_iterations` | integer | 3 | Maximum number of watchdog iterations in which the full step is accepted unchecked |
 | `LS_soft_restoration` | bool | `false` | Upon line search failure, try steps that reduce the primal-dual error before the feasibility restoration phase (interior-point methods) |
@@ -187,11 +187,11 @@ For each dumped iteration, two files are written to `dump_kkt_path`:
 | `primal_regularization_initial_factor`       | double  | 1e-4    | Initial value of primal inertia correction coefficient                                  |
 | `regularization_increase_factor`             | double  | 2       | Increase factor for the primal inertia correction coefficient                           |
 | `dual_regularization_fraction`               | double  | 1e-8    | Fraction of the dual inertia correction parameter                                       |
-| `primal_regularization_lb`                   | double  | 1e-20   | Minimum value of the primal inertia correction coefficient upon decrease                |
+| `primal_regularization_lower_bound`                   | double  | 1e-20   | Minimum value of the primal inertia correction coefficient upon decrease                |
 | `primal_regularization_decrease_factor`      | double  | 3.0     | Decrease factor for the primal inertia correction coefficient                           |
 | `primal_regularization_fast_increase_factor` | double  | 100.0   | Fast increase factor for the primal inertia correction coefficient                      |
 | `primal_regularization_slow_increase_factor` | double  | 8.0     | Slow increase factor for the primal inertia correction coefficient                      |
-| `threshold_unsuccessful_attempts`            | integer | 8       | Number of unsuccessful attempts until inertia correction becomes more aggressive        |
+| `primal_regularization_fast_increase_trigger`            | integer | 8       | Number of unsuccessful attempts after which the primal regularization increases by the fast increase factor        |
 | `regularize_all_variables`                   | bool | true       | Whether all variables or only the original variables are regularized        |
 
 ## Iterative refinement options
@@ -275,7 +275,7 @@ See [Linear system scaling](methods.md#linear-system-scaling) for how and when t
 | `barrier_push_variable_to_interior_k2` | double | 1e-2    | Coefficient for the perturbation of the initial bounds                     |
 | `barrier_damping_factor`               | double | 1e-5    | Damping coefficient for single bounds                                      |
 | `barrier_small_infeasibility_factor`   | double | 1e-4    | Factor in the small infeasibility test (also the threshold below which the trust region bounds h-type steps) |
-| `least_square_multiplier_max_norm`     | double | 1e3     | Maximum accepted norm of the least-square multipliers                      |
+| `least_squares_multipliers_max_norm`     | double | 1e3     | Maximum accepted norm of the least-squares multipliers                      |
 | `bound_multiplier_max_norm`            | double | 1e3     | Maximum accepted norm of the bound duals when switching from restoration to optimality |
 | `constraint_violation_tolerance`       | double | 1e-4    | Constraint violation tolerance                                             |
 | `bound_relaxation_factor`              | double | 1e-8    | Bound relaxation factor                                                    |
