@@ -17,6 +17,8 @@ pub enum UnoError {
     Model {
         /// Name of the C function that failed.
         function: &'static str,
+        /// The status code returned by the C function (`UNO_STATUS_*`).
+        status: uno_int,
     },
     /// A function of the C API that deals with options failed.
     Option {
@@ -42,62 +44,63 @@ pub enum UnoError {
     SolveInProgress,
 }
 
-/// Reason why a function of the C API that deals with options failed (the `UNO_OPTIONS_*` status codes).
+/// Reason why a function of the C API that deals with options failed (its `UNO_STATUS_*` status code).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum OptionErrorKind {
-    /// Null solver, option name, option value or file name (`UNO_OPTIONS_INVALID_ARGUMENT`).
+    /// Null solver, option name, option value or file name (`UNO_STATUS_INVALID_ARGUMENT`).
     InvalidArgument,
-    /// No option has this name (`UNO_OPTIONS_NOT_FOUND`).
+    /// No option has this name (`UNO_STATUS_NOT_FOUND`).
     NotFound,
-    /// The option exists, but has a different type (`UNO_OPTIONS_WRONG_TYPE`).
+    /// The option exists, but has a different type (`UNO_STATUS_WRONG_TYPE`).
     WrongType,
-    /// The value is not valid for this option (`UNO_OPTIONS_INVALID_VALUE`).
+    /// The value is not valid for this option (`UNO_STATUS_INVALID_VALUE`).
     InvalidValue,
-    /// The option file cannot be opened or is malformed (`UNO_OPTIONS_INVALID_FILE`).
+    /// The option file cannot be opened or is malformed (`UNO_STATUS_INVALID_FILE`).
     InvalidFile,
     /// The option has no value: no default value, and set neither by the user nor by the preset
-    /// (`UNO_OPTIONS_NOT_SET`).
+    /// (`UNO_STATUS_NOT_SET`).
     NotSet,
-    /// Any other error (`UNO_OPTIONS_ERROR`, or an unknown status code).
+    /// Any other error (`UNO_STATUS_ERROR`, or another status code).
     Other,
 }
 
 impl OptionErrorKind {
     pub(crate) fn from_status(status: uno_int) -> Self {
         match status {
-            ffi::UNO_OPTIONS_INVALID_ARGUMENT => Self::InvalidArgument,
-            ffi::UNO_OPTIONS_NOT_FOUND => Self::NotFound,
-            ffi::UNO_OPTIONS_WRONG_TYPE => Self::WrongType,
-            ffi::UNO_OPTIONS_INVALID_VALUE => Self::InvalidValue,
-            ffi::UNO_OPTIONS_INVALID_FILE => Self::InvalidFile,
-            ffi::UNO_OPTIONS_NOT_SET => Self::NotSet,
+            ffi::UNO_STATUS_INVALID_ARGUMENT => Self::InvalidArgument,
+            ffi::UNO_STATUS_NOT_FOUND => Self::NotFound,
+            ffi::UNO_STATUS_WRONG_TYPE => Self::WrongType,
+            ffi::UNO_STATUS_INVALID_VALUE => Self::InvalidValue,
+            ffi::UNO_STATUS_INVALID_FILE => Self::InvalidFile,
+            ffi::UNO_STATUS_NOT_SET => Self::NotSet,
             _ => Self::Other,
         }
     }
 }
 
-/// Reason why `uno_optimize` could not carry out the optimization (the `UNO_OPTIMIZE_*` status codes).
+/// Reason why `uno_optimize` could not carry out the optimization (its `UNO_STATUS_*` status code).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum OptimizeErrorKind {
-    /// Null solver or model (`UNO_OPTIMIZE_INVALID_ARGUMENT`).
+    /// Null solver or model (`UNO_STATUS_INVALID_ARGUMENT`).
     InvalidArgument,
-    /// The model has neither an objective nor constraints (`UNO_OPTIMIZE_INVALID_MODEL`).
+    /// The model is incomplete (no objective nor constraints, or a missing callback) or invalid (e.g. a NaN bound, a
+    /// lower bound greater than the upper bound, or a non-finite initial point) (`UNO_STATUS_INVALID_MODEL`).
     InvalidModel,
     /// The options cannot be resolved, e.g. the "auto" preset without any subproblem solver available
-    /// (`UNO_OPTIMIZE_INVALID_OPTIONS`).
+    /// (`UNO_STATUS_INVALID_OPTIONS`).
     InvalidOptions,
-    /// Any other error, e.g. out of memory (`UNO_OPTIMIZE_ERROR`, or an unknown status code).
+    /// Any other error, e.g. out of memory (`UNO_STATUS_ERROR`, or another status code).
     Other,
 }
 
 impl OptimizeErrorKind {
     pub(crate) fn from_status(status: uno_int) -> Self {
         match status {
-            ffi::UNO_OPTIMIZE_INVALID_ARGUMENT => Self::InvalidArgument,
-            ffi::UNO_OPTIMIZE_INVALID_MODEL => Self::InvalidModel,
-            ffi::UNO_OPTIMIZE_INVALID_OPTIONS => Self::InvalidOptions,
+            ffi::UNO_STATUS_INVALID_ARGUMENT => Self::InvalidArgument,
+            ffi::UNO_STATUS_INVALID_MODEL => Self::InvalidModel,
+            ffi::UNO_STATUS_INVALID_OPTIONS => Self::InvalidOptions,
             _ => Self::Other,
         }
     }
@@ -121,7 +124,7 @@ impl fmt::Display for OptimizeErrorKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::InvalidArgument => "invalid solver or model",
-            Self::InvalidModel => "the model has neither an objective nor constraints",
+            Self::InvalidModel => "the model is incomplete or invalid",
             Self::InvalidOptions => "the options cannot be resolved",
             Self::Other => "unknown error",
         })
@@ -132,10 +135,10 @@ impl fmt::Display for UnoError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidArgument(message) => write!(f, "invalid argument: {message}"),
-            Self::Model { function } => write!(f, "`{function}` failed"),
+            Self::Model { function, status } => write!(f, "`{function}` failed: {}", status_message(*status)),
             Self::Option { kind, name } => write!(f, "option `{name}`: {kind}"),
             Self::Optimize(kind) => write!(f, "the optimization could not be carried out: {kind}"),
-            Self::Result { function, status } => write!(f, "`{function}` failed with status {status}"),
+            Self::Result { function, status } => write!(f, "`{function}` failed: {}", status_message(*status)),
             Self::SolveInProgress => f.write_str("not allowed during a solve (from a callback)"),
         }
     }
@@ -150,16 +153,28 @@ pub(crate) fn invalid_argument(message: impl Into<String>) -> UnoError {
     UnoError::InvalidArgument(message.into())
 }
 
-pub(crate) fn check_model(ok: bool, function: &'static str) -> Result<()> {
-    if ok {
+// the description of a status code given by Uno (uno_status_message)
+fn status_message(status: uno_int) -> String {
+    // SAFETY: returns a static null-terminated string (or null)
+    let message = unsafe { ffi::uno_status_message(status) };
+    if message.is_null() {
+        format!("status {status}")
+    } else {
+        // SAFETY: static null-terminated string
+        format!("{} (status {status})", unsafe { std::ffi::CStr::from_ptr(message) }.to_string_lossy())
+    }
+}
+
+pub(crate) fn check_model(status: uno_int, function: &'static str) -> Result<()> {
+    if status == ffi::UNO_STATUS_SUCCESS {
         Ok(())
     } else {
-        Err(UnoError::Model { function })
+        Err(UnoError::Model { function, status })
     }
 }
 
 pub(crate) fn check_option(status: uno_int, name: &str) -> Result<()> {
-    if status == ffi::UNO_OPTIONS_SUCCESS {
+    if status == ffi::UNO_STATUS_SUCCESS {
         Ok(())
     } else {
         Err(UnoError::Option { kind: OptionErrorKind::from_status(status), name: name.to_owned() })
@@ -167,7 +182,7 @@ pub(crate) fn check_option(status: uno_int, name: &str) -> Result<()> {
 }
 
 pub(crate) fn check_result(status: uno_int, function: &'static str) -> Result<()> {
-    if status == ffi::UNO_RESULT_SUCCESS {
+    if status == ffi::UNO_STATUS_SUCCESS {
         Ok(())
     } else {
         Err(UnoError::Result { function, status })

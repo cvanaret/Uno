@@ -54,7 +54,7 @@ jobs:
       - name: Check that the bindings are those of the release
         run: |
           ffi=interfaces/Rust/uno-solver-sys/src/ffi.rs
-          component() { sed -n "s/^pub const UNO_VERSION_$1: uno_int = \([0-9]*\);.*/\1/p" "$ffi"; }
+          component() { sed -n "s/^pub const UNO_VERSION_$1: [a-z0-9_]* = \([0-9]*\);.*/\1/p" "$ffi"; }
           version="$(component MAJOR).$(component MINOR).$(component PATCH)"
           echo "Bindings: v$version, tag: ${{ inputs.tag }}"
           [ "v$version" = "${{ inputs.tag }}" ] || { echo "::error::the bindings (v$version) do not match the tag ${{ inputs.tag }}"; exit 1; }

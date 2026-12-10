@@ -89,9 +89,9 @@ problem.set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], |x, rho,
 ```
 - matrix-free operators: Jacobian-vector products, transposed Jacobian-vector products, and Hessian-vector products:
 ```rust
-problem.set_jacobian_operator(|x, evaluate_at_x, v, result| { /* result = J(x) v */ })?;
-problem.set_jacobian_transposed_operator(|x, evaluate_at_x, v, result| { /* result = J(x)ᵀ v */ })?;
-problem.set_lagrangian_hessian_operator(|x, evaluate_at_x, rho, y, v, result| { /* result = ∇²L(x, y) v */ })?;
+problem.set_jacobian_operator(|x, new_x, v, result| { /* result = J(x) v */ })?;
+problem.set_jacobian_transposed_operator(|x, new_x, v, result| { /* result = J(x)ᵀ v */ })?;
+problem.set_lagrangian_hessian_operator(|x, new_x, rho, y, v, result| { /* result = ∇²L(x, y) v */ })?;
 ```
 - the Lagrangian sign convention (default: `LagrangianSignConvention::Negative`, that is $\rho f(x) - y^T c(x)$):
 ```rust

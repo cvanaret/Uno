@@ -2,65 +2,87 @@
 
 // Generated from interfaces/C/Uno_C_API.h by generate_bindings.sh: do not edit.
 
+pub const UNO_INFINITY: f64 = 100000000000000000000.0;
+pub const UNO_VERSION_MAJOR: u32 = 2;
+pub const UNO_VERSION_MINOR: u32 = 9;
+pub const UNO_VERSION_PATCH: u32 = 3;
 pub type uno_int = i32;
-pub const UNO_MINIMIZE: uno_int = 1;
-pub const UNO_MAXIMIZE: uno_int = -1;
-pub const UNO_MULTIPLIER_POSITIVE: uno_int = 1;
-pub const UNO_MULTIPLIER_NEGATIVE: uno_int = -1;
-pub const UNO_PROBLEM_LINEAR: &::std::ffi::CStr = c"LP";
-pub const UNO_PROBLEM_QUADRATIC: &::std::ffi::CStr = c"QP";
-pub const UNO_PROBLEM_NONLINEAR: &::std::ffi::CStr = c"NLP";
-pub const UNO_ZERO_BASED_INDEXING: uno_int = 0;
-pub const UNO_ONE_BASED_INDEXING: uno_int = 1;
-pub const UNO_LOWER_TRIANGLE: ::std::os::raw::c_char = 76;
-pub const UNO_UPPER_TRIANGLE: ::std::os::raw::c_char = 85;
-pub const UNO_OPTION_TYPE_INTEGER: uno_int = 0;
-pub const UNO_OPTION_TYPE_DOUBLE: uno_int = 1;
-pub const UNO_OPTION_TYPE_BOOL: uno_int = 2;
-pub const UNO_OPTION_TYPE_STRING: uno_int = 3;
-pub const UNO_OPTION_TYPE_NOT_FOUND: uno_int = -1;
-pub const UNO_OPTIONS_SUCCESS: uno_int = 0;
-pub const UNO_OPTIONS_INVALID_ARGUMENT: uno_int = 1;
-pub const UNO_OPTIONS_NOT_FOUND: uno_int = 2;
-pub const UNO_OPTIONS_WRONG_TYPE: uno_int = 3;
-pub const UNO_OPTIONS_INVALID_VALUE: uno_int = 4;
-pub const UNO_OPTIONS_INVALID_FILE: uno_int = 5;
-pub const UNO_OPTIONS_ERROR: uno_int = 6;
-pub const UNO_OPTIONS_NOT_SET: uno_int = 7;
-pub const UNO_RESULT_SUCCESS: uno_int = 0;
-pub const UNO_RESULT_INVALID_ARGUMENT: uno_int = 1;
-pub const UNO_RESULT_NOT_AVAILABLE: uno_int = 2;
-pub const UNO_RESULT_INVALID_INDEX: uno_int = 3;
-pub const UNO_RESULT_ERROR: uno_int = 4;
-pub const UNO_OPTIMIZE_SUCCESS: uno_int = 0;
-pub const UNO_OPTIMIZE_INVALID_ARGUMENT: uno_int = 1;
-pub const UNO_OPTIMIZE_INVALID_MODEL: uno_int = 2;
-pub const UNO_OPTIMIZE_INVALID_OPTIONS: uno_int = 3;
-pub const UNO_OPTIMIZE_ERROR: uno_int = 4;
-pub const UNO_SUCCESS: uno_int = 0;
-pub const UNO_ITERATION_LIMIT: uno_int = 1;
-pub const UNO_TIME_LIMIT: uno_int = 2;
-pub const UNO_EVALUATION_ERROR: uno_int = 3;
-pub const UNO_ALGORITHMIC_ERROR: uno_int = 4;
-pub const UNO_USER_TERMINATION: uno_int = 5;
-pub const UNO_USER_INTERRUPTION: uno_int = 6;
-pub const UNO_STAGNATION: uno_int = 7;
-pub const UNO_NOT_OPTIMAL: uno_int = 0;
-pub const UNO_FEASIBLE_KKT_POINT: uno_int = 1;
-pub const UNO_FEASIBLE_FJ_POINT: uno_int = 2;
-pub const UNO_INFEASIBLE_STATIONARY_POINT: uno_int = 3;
-pub const UNO_FEASIBLE_SMALL_STEP: uno_int = 4;
-pub const UNO_INFEASIBLE_SMALL_STEP: uno_int = 5;
-pub const UNO_DIVERGING_ITERATE: uno_int = 6;
-pub const UNO_UNBOUNDED_OBJECTIVE: uno_int = 7;
-pub const UNO_VERSION_MAJOR: uno_int = 2;
-pub const UNO_VERSION_MINOR: uno_int = 9;
-pub const UNO_VERSION_PATCH: uno_int = 3;
-pub type uno_options_iterator = *mut ::std::os::raw::c_void;
+pub const UNO_MINIMIZE: uno_optimization_sense = 1;
+pub const UNO_MAXIMIZE: uno_optimization_sense = -1;
+pub type uno_optimization_sense = uno_int;
+pub const UNO_MULTIPLIER_POSITIVE: uno_multiplier_sign_convention = 1;
+pub const UNO_MULTIPLIER_NEGATIVE: uno_multiplier_sign_convention = -1;
+pub type uno_multiplier_sign_convention = uno_int;
+pub const UNO_PROBLEM_LINEAR: uno_problem_type = 0;
+pub const UNO_PROBLEM_QUADRATIC: uno_problem_type = 1;
+pub const UNO_PROBLEM_NONLINEAR: uno_problem_type = 2;
+pub type uno_problem_type = uno_int;
+pub const UNO_ZERO_BASED_INDEXING: uno_base_indexing = 0;
+pub const UNO_ONE_BASED_INDEXING: uno_base_indexing = 1;
+pub type uno_base_indexing = uno_int;
+pub const UNO_LOWER_TRIANGLE: uno_triangular_part = 76;
+pub const UNO_UPPER_TRIANGLE: uno_triangular_part = 85;
+pub type uno_triangular_part = uno_int;
+pub const UNO_MAX_STRING_LENGTH: uno_string_limits = 4095;
+pub type uno_string_limits = uno_int;
+pub const UNO_OPTION_TYPE_INTEGER: uno_option_type = 0;
+pub const UNO_OPTION_TYPE_DOUBLE: uno_option_type = 1;
+pub const UNO_OPTION_TYPE_BOOL: uno_option_type = 2;
+pub const UNO_OPTION_TYPE_STRING: uno_option_type = 3;
+pub const UNO_OPTION_TYPE_NOT_FOUND: uno_option_type = -1;
+pub type uno_option_type = uno_int;
+pub const UNO_STATUS_SUCCESS: uno_status = 0;
+pub const UNO_STATUS_INVALID_ARGUMENT: uno_status = 1;
+pub const UNO_STATUS_INVALID_INDEX: uno_status = 2;
+pub const UNO_STATUS_INVALID_VALUE: uno_status = 3;
+pub const UNO_STATUS_NOT_FOUND: uno_status = 4;
+pub const UNO_STATUS_WRONG_TYPE: uno_status = 5;
+pub const UNO_STATUS_INVALID_FILE: uno_status = 6;
+pub const UNO_STATUS_NOT_SET: uno_status = 7;
+pub const UNO_STATUS_NOT_AVAILABLE: uno_status = 8;
+pub const UNO_STATUS_INVALID_MODEL: uno_status = 9;
+pub const UNO_STATUS_INVALID_OPTIONS: uno_status = 10;
+pub const UNO_STATUS_BUSY: uno_status = 11;
+pub const UNO_STATUS_ERROR: uno_status = 12;
+pub type uno_status = uno_int;
+pub const UNO_OPTIMIZATION_SUCCESS: uno_optimization_status = 0;
+pub const UNO_OPTIMIZATION_ITERATION_LIMIT: uno_optimization_status = 1;
+pub const UNO_OPTIMIZATION_TIME_LIMIT: uno_optimization_status = 2;
+pub const UNO_OPTIMIZATION_EVALUATION_ERROR: uno_optimization_status = 3;
+pub const UNO_OPTIMIZATION_ALGORITHMIC_ERROR: uno_optimization_status = 4;
+pub const UNO_OPTIMIZATION_USER_TERMINATION: uno_optimization_status = 5;
+pub const UNO_OPTIMIZATION_USER_INTERRUPTION: uno_optimization_status = 6;
+pub const UNO_OPTIMIZATION_STAGNATION: uno_optimization_status = 7;
+pub type uno_optimization_status = uno_int;
+pub const UNO_SOLUTION_NOT_OPTIMAL: uno_solution_status = 0;
+pub const UNO_SOLUTION_FEASIBLE_KKT_POINT: uno_solution_status = 1;
+pub const UNO_SOLUTION_FEASIBLE_FJ_POINT: uno_solution_status = 2;
+pub const UNO_SOLUTION_INFEASIBLE_STATIONARY_POINT: uno_solution_status = 3;
+pub const UNO_SOLUTION_FEASIBLE_SMALL_STEP: uno_solution_status = 4;
+pub const UNO_SOLUTION_INFEASIBLE_SMALL_STEP: uno_solution_status = 5;
+pub const UNO_SOLUTION_DIVERGING_ITERATE: uno_solution_status = 6;
+pub const UNO_SOLUTION_UNBOUNDED_OBJECTIVE: uno_solution_status = 7;
+pub type uno_solution_status = uno_int;
+#[repr(C)]
+#[derive(Debug)]
+pub struct uno_model {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct uno_solver {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct uno_iterate {
+    _unused: [u8; 0],
+}
 pub type uno_objective_callback = ::std::option::Option<
     unsafe extern "C" fn(
         number_variables: uno_int,
         x: *const f64,
+        new_x: bool,
         objective_value: *mut f64,
         user_data: *mut ::std::os::raw::c_void,
     ) -> uno_int,
@@ -70,6 +92,7 @@ pub type uno_constraints_callback = ::std::option::Option<
         number_variables: uno_int,
         number_constraints: uno_int,
         x: *const f64,
+        new_x: bool,
         constraint_values: *mut f64,
         user_data: *mut ::std::os::raw::c_void,
     ) -> uno_int,
@@ -78,6 +101,7 @@ pub type uno_objective_gradient_callback = ::std::option::Option<
     unsafe extern "C" fn(
         number_variables: uno_int,
         x: *const f64,
+        new_x: bool,
         gradient: *mut f64,
         user_data: *mut ::std::os::raw::c_void,
     ) -> uno_int,
@@ -85,8 +109,10 @@ pub type uno_objective_gradient_callback = ::std::option::Option<
 pub type uno_constraints_jacobian_callback = ::std::option::Option<
     unsafe extern "C" fn(
         number_variables: uno_int,
+        number_constraints: uno_int,
         number_jacobian_nonzeros: uno_int,
         x: *const f64,
+        new_x: bool,
         jacobian_values: *mut f64,
         user_data: *mut ::std::os::raw::c_void,
     ) -> uno_int,
@@ -97,6 +123,7 @@ pub type uno_lagrangian_hessian_callback = ::std::option::Option<
         number_constraints: uno_int,
         number_hessian_nonzeros: uno_int,
         x: *const f64,
+        new_x: bool,
         objective_multiplier: f64,
         multipliers: *const f64,
         hessian_values: *mut f64,
@@ -108,7 +135,7 @@ pub type uno_constraints_jacobian_operator_callback = ::std::option::Option<
         number_variables: uno_int,
         number_constraints: uno_int,
         x: *const f64,
-        evaluate_at_x: bool,
+        new_x: bool,
         vector: *const f64,
         result: *mut f64,
         user_data: *mut ::std::os::raw::c_void,
@@ -119,7 +146,7 @@ pub type uno_constraints_jacobian_transposed_operator_callback = ::std::option::
         number_variables: uno_int,
         number_constraints: uno_int,
         x: *const f64,
-        evaluate_at_x: bool,
+        new_x: bool,
         vector: *const f64,
         result: *mut f64,
         user_data: *mut ::std::os::raw::c_void,
@@ -130,7 +157,7 @@ pub type uno_lagrangian_hessian_operator_callback = ::std::option::Option<
         number_variables: uno_int,
         number_constraints: uno_int,
         x: *const f64,
-        evaluate_at_x: bool,
+        new_x: bool,
         objective_multiplier: f64,
         multipliers: *const f64,
         vector: *const f64,
@@ -138,35 +165,10 @@ pub type uno_lagrangian_hessian_operator_callback = ::std::option::Option<
         user_data: *mut ::std::os::raw::c_void,
     ) -> uno_int,
 >;
-pub type uno_notify_acceptable_iterate_callback = ::std::option::Option<
-    unsafe extern "C" fn(
-        number_variables: uno_int,
-        number_constraints: uno_int,
-        primals: *const f64,
-        lower_bound_multipliers: *const f64,
-        upper_bound_multipliers: *const f64,
-        constraint_multipliers: *const f64,
-        objective_multiplier: f64,
-        primal_feasibility_residual: f64,
-        stationarity_residual: f64,
-        complementarity_residual: f64,
-        user_data: *mut ::std::os::raw::c_void,
-    ),
->;
+pub type uno_notify_acceptable_iterate_callback =
+    ::std::option::Option<unsafe extern "C" fn(iterate: *const uno_iterate, user_data: *mut ::std::os::raw::c_void)>;
 pub type uno_termination_callback = ::std::option::Option<
-    unsafe extern "C" fn(
-        number_variables: uno_int,
-        number_constraints: uno_int,
-        primals: *const f64,
-        lower_bound_multipliers: *const f64,
-        upper_bound_multipliers: *const f64,
-        constraint_multipliers: *const f64,
-        objective_multiplier: f64,
-        primal_feasibility_residual: f64,
-        stationarity_residual: f64,
-        complementarity_residual: f64,
-        user_data: *mut ::std::os::raw::c_void,
-    ) -> uno_int,
+    unsafe extern "C" fn(iterate: *const uno_iterate, user_data: *mut ::std::os::raw::c_void) -> uno_int,
 >;
 pub type uno_logger_stream_callback = ::std::option::Option<
     unsafe extern "C" fn(
@@ -179,45 +181,34 @@ pub type uno_logger_stream_callback = ::std::option::Option<
 #[cfg_attr(windows, link(name = "libuno", kind = "raw-dylib"))]
 extern "C" {
     pub fn uno_get_version(major: *mut uno_int, minor: *mut uno_int, patch: *mut uno_int);
+    pub fn uno_status_message(status: uno_int) -> *const ::std::os::raw::c_char;
     pub fn uno_create_model(
-        problem_type: *const ::std::os::raw::c_char,
+        problem_type: uno_int,
         number_variables: uno_int,
         variables_lower_bounds: *const f64,
         variables_upper_bounds: *const f64,
         base_indexing: uno_int,
-    ) -> *mut ::std::os::raw::c_void;
+        model: *mut *mut uno_model,
+    ) -> uno_int;
     pub fn uno_create_unconstrained_model(
-        problem_type: *const ::std::os::raw::c_char,
+        problem_type: uno_int,
         number_variables: uno_int,
         base_indexing: uno_int,
-    ) -> *mut ::std::os::raw::c_void;
-    pub fn uno_set_model_name(model: *mut ::std::os::raw::c_void, name: *const ::std::os::raw::c_char) -> bool;
-    pub fn uno_set_variables_lower_bounds(
-        model: *mut ::std::os::raw::c_void,
-        variables_lower_bounds: *const f64,
-    ) -> bool;
-    pub fn uno_set_variables_upper_bounds(
-        model: *mut ::std::os::raw::c_void,
-        variables_upper_bounds: *const f64,
-    ) -> bool;
-    pub fn uno_set_variable_lower_bound(
-        model: *mut ::std::os::raw::c_void,
-        variable_index: uno_int,
-        lower_bound: f64,
-    ) -> bool;
-    pub fn uno_set_variable_upper_bound(
-        model: *mut ::std::os::raw::c_void,
-        variable_index: uno_int,
-        upper_bound: f64,
-    ) -> bool;
+        model: *mut *mut uno_model,
+    ) -> uno_int;
+    pub fn uno_set_model_name(model: *mut uno_model, name: *const ::std::os::raw::c_char) -> uno_int;
+    pub fn uno_set_variables_lower_bounds(model: *mut uno_model, variables_lower_bounds: *const f64) -> uno_int;
+    pub fn uno_set_variables_upper_bounds(model: *mut uno_model, variables_upper_bounds: *const f64) -> uno_int;
+    pub fn uno_set_variable_lower_bound(model: *mut uno_model, variable_index: uno_int, lower_bound: f64) -> uno_int;
+    pub fn uno_set_variable_upper_bound(model: *mut uno_model, variable_index: uno_int, upper_bound: f64) -> uno_int;
     pub fn uno_set_objective(
-        model: *mut ::std::os::raw::c_void,
+        model: *mut uno_model,
         optimization_sense: uno_int,
         objective_function: uno_objective_callback,
         objective_gradient: uno_objective_gradient_callback,
-    ) -> bool;
+    ) -> uno_int;
     pub fn uno_set_constraints(
-        model: *mut ::std::os::raw::c_void,
+        model: *mut uno_model,
         number_constraints: uno_int,
         constraint_functions: uno_constraints_callback,
         constraints_lower_bounds: *const f64,
@@ -226,218 +217,194 @@ extern "C" {
         jacobian_row_indices: *const uno_int,
         jacobian_column_indices: *const uno_int,
         jacobian: uno_constraints_jacobian_callback,
-    ) -> bool;
-    pub fn uno_set_constraints_lower_bounds(
-        model: *mut ::std::os::raw::c_void,
-        constraints_lower_bounds: *const f64,
-    ) -> bool;
-    pub fn uno_set_constraints_upper_bounds(
-        model: *mut ::std::os::raw::c_void,
-        constraints_upper_bounds: *const f64,
-    ) -> bool;
+    ) -> uno_int;
+    pub fn uno_set_constraints_lower_bounds(model: *mut uno_model, constraints_lower_bounds: *const f64) -> uno_int;
+    pub fn uno_set_constraints_upper_bounds(model: *mut uno_model, constraints_upper_bounds: *const f64) -> uno_int;
     pub fn uno_set_constraint_lower_bound(
-        model: *mut ::std::os::raw::c_void,
+        model: *mut uno_model,
         constraint_index: uno_int,
         lower_bound: f64,
-    ) -> bool;
+    ) -> uno_int;
     pub fn uno_set_constraint_upper_bound(
-        model: *mut ::std::os::raw::c_void,
+        model: *mut uno_model,
         constraint_index: uno_int,
         upper_bound: f64,
-    ) -> bool;
+    ) -> uno_int;
     pub fn uno_set_jacobian_operator(
-        model: *mut ::std::os::raw::c_void,
+        model: *mut uno_model,
         jacobian_operator: uno_constraints_jacobian_operator_callback,
-    ) -> bool;
+    ) -> uno_int;
     pub fn uno_set_jacobian_transposed_operator(
-        model: *mut ::std::os::raw::c_void,
+        model: *mut uno_model,
         jacobian_transposed_operator: uno_constraints_jacobian_transposed_operator_callback,
-    ) -> bool;
+    ) -> uno_int;
     pub fn uno_set_lagrangian_hessian(
-        model: *mut ::std::os::raw::c_void,
+        model: *mut uno_model,
         number_hessian_nonzeros: uno_int,
-        hessian_triangular_part: ::std::os::raw::c_char,
+        hessian_triangular_part: uno_int,
         hessian_row_indices: *const uno_int,
         hessian_column_indices: *const uno_int,
         lagrangian_hessian: uno_lagrangian_hessian_callback,
-    ) -> bool;
+    ) -> uno_int;
     pub fn uno_set_lagrangian_hessian_operator(
-        model: *mut ::std::os::raw::c_void,
+        model: *mut uno_model,
         lagrangian_hessian_operator: uno_lagrangian_hessian_operator_callback,
-    ) -> bool;
-    pub fn uno_set_lagrangian_sign_convention(
-        model: *mut ::std::os::raw::c_void,
-        lagrangian_sign_convention: uno_int,
-    ) -> bool;
-    pub fn uno_set_user_data(model: *mut ::std::os::raw::c_void, user_data: *mut ::std::os::raw::c_void) -> bool;
+    ) -> uno_int;
+    pub fn uno_set_lagrangian_sign_convention(model: *mut uno_model, lagrangian_sign_convention: uno_int) -> uno_int;
+    pub fn uno_set_user_data(model: *mut uno_model, user_data: *mut ::std::os::raw::c_void) -> uno_int;
     pub fn uno_set_initial_primal_iterate_component(
-        model: *mut ::std::os::raw::c_void,
+        model: *mut uno_model,
         index: uno_int,
         initial_primal_component: f64,
-    ) -> bool;
+    ) -> uno_int;
     pub fn uno_set_initial_dual_iterate_component(
-        model: *mut ::std::os::raw::c_void,
+        model: *mut uno_model,
         index: uno_int,
         initial_dual_component: f64,
-    ) -> bool;
-    pub fn uno_set_initial_primal_iterate(
-        model: *mut ::std::os::raw::c_void,
-        initial_primal_iterate: *const f64,
-    ) -> bool;
-    pub fn uno_set_initial_dual_iterate(model: *mut ::std::os::raw::c_void, initial_dual_iterate: *const f64) -> bool;
-    pub fn uno_create_solver() -> *mut ::std::os::raw::c_void;
+    ) -> uno_int;
+    pub fn uno_set_initial_primal_iterate(model: *mut uno_model, initial_primal_iterate: *const f64) -> uno_int;
+    pub fn uno_set_initial_dual_iterate(model: *mut uno_model, initial_dual_iterate: *const f64) -> uno_int;
+    pub fn uno_create_solver(solver: *mut *mut uno_solver) -> uno_int;
     pub fn uno_set_solver_integer_option(
-        solver: *mut ::std::os::raw::c_void,
+        solver: *mut uno_solver,
         option_name: *const ::std::os::raw::c_char,
         option_value: uno_int,
     ) -> uno_int;
     pub fn uno_set_solver_double_option(
-        solver: *mut ::std::os::raw::c_void,
+        solver: *mut uno_solver,
         option_name: *const ::std::os::raw::c_char,
         option_value: f64,
     ) -> uno_int;
     pub fn uno_set_solver_bool_option(
-        solver: *mut ::std::os::raw::c_void,
+        solver: *mut uno_solver,
         option_name: *const ::std::os::raw::c_char,
         option_value: bool,
     ) -> uno_int;
     pub fn uno_set_solver_string_option(
-        solver: *mut ::std::os::raw::c_void,
+        solver: *mut uno_solver,
         option_name: *const ::std::os::raw::c_char,
         option_value: *const ::std::os::raw::c_char,
     ) -> uno_int;
-    pub fn uno_get_solver_option_type(
-        solver: *mut ::std::os::raw::c_void,
-        option_name: *const ::std::os::raw::c_char,
+    pub fn uno_get_option_type(option_name: *const ::std::os::raw::c_char, option_type: *mut uno_int) -> uno_int;
+    pub fn uno_get_number_options() -> uno_int;
+    pub fn uno_get_option(
+        index: uno_int,
+        option_name: *mut *const ::std::os::raw::c_char,
+        option_type: *mut uno_int,
     ) -> uno_int;
-    pub fn uno_options_begin_iterator() -> uno_options_iterator;
-    pub fn uno_options_end_iterator() -> uno_options_iterator;
-    pub fn uno_options_next_iterator(iterator: *mut uno_options_iterator);
-    pub fn uno_options_iterator_name(iterator: uno_options_iterator) -> *const ::std::os::raw::c_char;
-    pub fn uno_options_iterator_type(iterator: uno_options_iterator) -> uno_int;
-    pub fn uno_options_destroy_iterator(iterator: *mut uno_options_iterator);
-    pub fn uno_load_solver_option_file(
-        solver: *mut ::std::os::raw::c_void,
-        file_name: *const ::std::os::raw::c_char,
-    ) -> uno_int;
-    pub fn uno_set_solver_preset(
-        solver: *mut ::std::os::raw::c_void,
-        preset_name: *const ::std::os::raw::c_char,
-    ) -> uno_int;
+    pub fn uno_load_solver_option_file(solver: *mut uno_solver, file_name: *const ::std::os::raw::c_char) -> uno_int;
+    pub fn uno_set_solver_preset(solver: *mut uno_solver, preset_name: *const ::std::os::raw::c_char) -> uno_int;
     pub fn uno_set_solver_callbacks(
-        solver: *mut ::std::os::raw::c_void,
+        solver: *mut uno_solver,
         notify_acceptable_iterate_callback: uno_notify_acceptable_iterate_callback,
         termination_callback: uno_termination_callback,
         user_data: *mut ::std::os::raw::c_void,
-    ) -> bool;
+    ) -> uno_int;
+    pub fn uno_iterate_get_number_variables(iterate: *const uno_iterate, number_variables: *mut uno_int) -> uno_int;
+    pub fn uno_iterate_get_number_constraints(iterate: *const uno_iterate, number_constraints: *mut uno_int)
+        -> uno_int;
+    pub fn uno_iterate_get_primals(iterate: *const uno_iterate, primals: *mut f64) -> uno_int;
+    pub fn uno_iterate_get_constraint_multipliers(
+        iterate: *const uno_iterate,
+        constraint_multipliers: *mut f64,
+    ) -> uno_int;
+    pub fn uno_iterate_get_lower_bound_multipliers(
+        iterate: *const uno_iterate,
+        lower_bound_multipliers: *mut f64,
+    ) -> uno_int;
+    pub fn uno_iterate_get_upper_bound_multipliers(
+        iterate: *const uno_iterate,
+        upper_bound_multipliers: *mut f64,
+    ) -> uno_int;
+    pub fn uno_iterate_get_objective_multiplier(iterate: *const uno_iterate, objective_multiplier: *mut f64)
+        -> uno_int;
+    pub fn uno_iterate_get_primal_feasibility(iterate: *const uno_iterate, primal_feasibility: *mut f64) -> uno_int;
+    pub fn uno_iterate_get_stationarity(iterate: *const uno_iterate, stationarity: *mut f64) -> uno_int;
+    pub fn uno_iterate_get_complementarity(iterate: *const uno_iterate, complementarity: *mut f64) -> uno_int;
     pub fn uno_set_logger_stream_callback(
         logger_stream_callback: uno_logger_stream_callback,
         user_data: *mut ::std::os::raw::c_void,
-    ) -> bool;
-    pub fn uno_reset_logger_stream() -> bool;
+    ) -> uno_int;
+    pub fn uno_reset_logger_stream() -> uno_int;
     pub fn uno_set_solver_logger_stream_callback(
-        solver: *mut ::std::os::raw::c_void,
+        solver: *mut uno_solver,
         logger_stream_callback: uno_logger_stream_callback,
         user_data: *mut ::std::os::raw::c_void,
-    ) -> bool;
-    pub fn uno_reset_solver_logger_stream(solver: *mut ::std::os::raw::c_void) -> bool;
-    pub fn uno_optimize(solver: *mut ::std::os::raw::c_void, model: *mut ::std::os::raw::c_void) -> uno_int;
+    ) -> uno_int;
+    pub fn uno_reset_solver_logger_stream(solver: *mut uno_solver) -> uno_int;
+    pub fn uno_optimize(solver: *mut uno_solver, model: *mut uno_model) -> uno_int;
     pub fn uno_get_method_description(
-        solver: *mut ::std::os::raw::c_void,
+        solver: *const uno_solver,
         method_description: *mut *const ::std::os::raw::c_char,
     ) -> uno_int;
     pub fn uno_get_solver_integer_option(
-        solver: *mut ::std::os::raw::c_void,
+        solver: *const uno_solver,
         option_name: *const ::std::os::raw::c_char,
         option_value: *mut uno_int,
     ) -> uno_int;
     pub fn uno_get_solver_double_option(
-        solver: *mut ::std::os::raw::c_void,
+        solver: *const uno_solver,
         option_name: *const ::std::os::raw::c_char,
         option_value: *mut f64,
     ) -> uno_int;
     pub fn uno_get_solver_bool_option(
-        solver: *mut ::std::os::raw::c_void,
+        solver: *const uno_solver,
         option_name: *const ::std::os::raw::c_char,
         option_value: *mut bool,
     ) -> uno_int;
     pub fn uno_get_solver_string_option(
-        solver: *mut ::std::os::raw::c_void,
+        solver: *const uno_solver,
         option_name: *const ::std::os::raw::c_char,
         option_value: *mut *const ::std::os::raw::c_char,
     ) -> uno_int;
-    pub fn uno_get_optimization_status(
-        solver: *mut ::std::os::raw::c_void,
-        optimization_status: *mut uno_int,
-    ) -> uno_int;
-    pub fn uno_get_solution_status(solver: *mut ::std::os::raw::c_void, solution_status: *mut uno_int) -> uno_int;
-    pub fn uno_get_solution_objective(solver: *mut ::std::os::raw::c_void, solution_objective: *mut f64) -> uno_int;
+    pub fn uno_get_optimization_status(solver: *const uno_solver, optimization_status: *mut uno_int) -> uno_int;
+    pub fn uno_get_solution_status(solver: *const uno_solver, solution_status: *mut uno_int) -> uno_int;
+    pub fn uno_get_solution_objective(solver: *const uno_solver, solution_objective: *mut f64) -> uno_int;
     pub fn uno_get_primal_solution_component(
-        solver: *mut ::std::os::raw::c_void,
+        solver: *const uno_solver,
         index: uno_int,
         primal_component: *mut f64,
     ) -> uno_int;
     pub fn uno_get_constraint_dual_solution_component(
-        solver: *mut ::std::os::raw::c_void,
+        solver: *const uno_solver,
         index: uno_int,
         constraint_dual_component: *mut f64,
     ) -> uno_int;
     pub fn uno_get_lower_bound_dual_solution_component(
-        solver: *mut ::std::os::raw::c_void,
+        solver: *const uno_solver,
         index: uno_int,
         lower_bound_dual_component: *mut f64,
     ) -> uno_int;
     pub fn uno_get_upper_bound_dual_solution_component(
-        solver: *mut ::std::os::raw::c_void,
+        solver: *const uno_solver,
         index: uno_int,
         upper_bound_dual_component: *mut f64,
     ) -> uno_int;
-    pub fn uno_get_primal_solution(solver: *mut ::std::os::raw::c_void, primal_solution: *mut f64) -> uno_int;
-    pub fn uno_get_constraint_dual_solution(
-        solver: *mut ::std::os::raw::c_void,
-        constraint_dual_solution: *mut f64,
-    ) -> uno_int;
-    pub fn uno_get_lower_bound_dual_solution(
-        solver: *mut ::std::os::raw::c_void,
-        lower_bound_dual_solution: *mut f64,
-    ) -> uno_int;
-    pub fn uno_get_upper_bound_dual_solution(
-        solver: *mut ::std::os::raw::c_void,
-        upper_bound_dual_solution: *mut f64,
-    ) -> uno_int;
-    pub fn uno_get_solution_constraints(solver: *mut ::std::os::raw::c_void, constraint_values: *mut f64) -> uno_int;
-    pub fn uno_get_solution_primal_feasibility(
-        solver: *mut ::std::os::raw::c_void,
-        primal_feasibility: *mut f64,
-    ) -> uno_int;
-    pub fn uno_get_solution_stationarity(solver: *mut ::std::os::raw::c_void, stationarity: *mut f64) -> uno_int;
-    pub fn uno_get_solution_complementarity(solver: *mut ::std::os::raw::c_void, complementarity: *mut f64) -> uno_int;
-    pub fn uno_get_number_iterations(solver: *mut ::std::os::raw::c_void, number_iterations: *mut uno_int) -> uno_int;
-    pub fn uno_get_cpu_time(solver: *mut ::std::os::raw::c_void, cpu_time: *mut f64) -> uno_int;
-    pub fn uno_get_number_objective_evaluations(
-        solver: *mut ::std::os::raw::c_void,
-        number_evaluations: *mut uno_int,
-    ) -> uno_int;
+    pub fn uno_get_primal_solution(solver: *const uno_solver, primal_solution: *mut f64) -> uno_int;
+    pub fn uno_get_constraint_dual_solution(solver: *const uno_solver, constraint_dual_solution: *mut f64) -> uno_int;
+    pub fn uno_get_lower_bound_dual_solution(solver: *const uno_solver, lower_bound_dual_solution: *mut f64)
+        -> uno_int;
+    pub fn uno_get_upper_bound_dual_solution(solver: *const uno_solver, upper_bound_dual_solution: *mut f64)
+        -> uno_int;
+    pub fn uno_get_solution_constraints(solver: *const uno_solver, constraint_values: *mut f64) -> uno_int;
+    pub fn uno_get_solution_primal_feasibility(solver: *const uno_solver, primal_feasibility: *mut f64) -> uno_int;
+    pub fn uno_get_solution_stationarity(solver: *const uno_solver, stationarity: *mut f64) -> uno_int;
+    pub fn uno_get_solution_complementarity(solver: *const uno_solver, complementarity: *mut f64) -> uno_int;
+    pub fn uno_get_number_iterations(solver: *const uno_solver, number_iterations: *mut uno_int) -> uno_int;
+    pub fn uno_get_solve_time(solver: *const uno_solver, solve_time: *mut f64) -> uno_int;
+    pub fn uno_get_number_objective_evaluations(solver: *const uno_solver, number_evaluations: *mut uno_int)
+        -> uno_int;
     pub fn uno_get_number_constraint_evaluations(
-        solver: *mut ::std::os::raw::c_void,
+        solver: *const uno_solver,
         number_evaluations: *mut uno_int,
     ) -> uno_int;
     pub fn uno_get_number_objective_gradient_evaluations(
-        solver: *mut ::std::os::raw::c_void,
+        solver: *const uno_solver,
         number_evaluations: *mut uno_int,
     ) -> uno_int;
-    pub fn uno_get_number_jacobian_evaluations(
-        solver: *mut ::std::os::raw::c_void,
-        number_evaluations: *mut uno_int,
-    ) -> uno_int;
-    pub fn uno_get_number_hessian_evaluations(
-        solver: *mut ::std::os::raw::c_void,
-        number_evaluations: *mut uno_int,
-    ) -> uno_int;
-    pub fn uno_get_number_subproblem_solved_evaluations(
-        solver: *mut ::std::os::raw::c_void,
-        number_subproblems: *mut uno_int,
-    ) -> uno_int;
-    pub fn uno_destroy_model(model: *mut ::std::os::raw::c_void);
-    pub fn uno_destroy_solver(solver: *mut ::std::os::raw::c_void);
+    pub fn uno_get_number_jacobian_evaluations(solver: *const uno_solver, number_evaluations: *mut uno_int) -> uno_int;
+    pub fn uno_get_number_hessian_evaluations(solver: *const uno_solver, number_evaluations: *mut uno_int) -> uno_int;
+    pub fn uno_get_number_subproblems_solved(solver: *const uno_solver, number_subproblems: *mut uno_int) -> uno_int;
+    pub fn uno_destroy_model(model: *mut uno_model);
+    pub fn uno_destroy_solver(solver: *mut uno_solver);
 }

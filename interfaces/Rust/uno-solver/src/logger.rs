@@ -186,14 +186,14 @@ fn replace_default_logger(closure: Option<Box<DefaultLoggerFn>>) -> Result<()> {
     let previous = locked(|| -> Result<Option<Utf8Writer<DefaultLoggerFn>>> {
         // the C++ stream is replaced first: the previous stream is flushed (into the previous closure) and destroyed
         // SAFETY: the trampoline matches the callback type; it does not use user_data
-        let ok = unsafe {
+        let status = unsafe {
             if new_logger.is_some() {
                 ffi::uno_set_logger_stream_callback(Some(default_logger_trampoline), std::ptr::null_mut())
             } else {
                 ffi::uno_reset_logger_stream()
             }
         };
-        check_model(ok, function)?;
+        check_model(status, function)?;
         let mut logger = DEFAULT_LOGGER.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         Ok(std::mem::replace(&mut *logger, new_logger.take()))
     });

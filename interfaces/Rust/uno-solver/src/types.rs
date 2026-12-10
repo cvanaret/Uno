@@ -1,9 +1,7 @@
 // Copyright (c) 2026 Charlie Vanaret
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
-use std::ffi::CStr;
 use std::fmt;
-use std::os::raw::c_char;
 
 use crate::ffi;
 use crate::ffi::uno_int;
@@ -20,7 +18,7 @@ pub enum ProblemType {
 }
 
 impl ProblemType {
-    pub(crate) fn to_c(self) -> &'static CStr {
+    pub(crate) fn to_c(self) -> uno_int {
         match self {
             Self::Linear => ffi::UNO_PROBLEM_LINEAR,
             Self::Quadratic => ffi::UNO_PROBLEM_QUADRATIC,
@@ -57,7 +55,7 @@ pub enum Triangle {
 }
 
 impl Triangle {
-    pub(crate) fn to_c(self) -> c_char {
+    pub(crate) fn to_c(self) -> uno_int {
         match self {
             Self::Lower => ffi::UNO_LOWER_TRIANGLE,
             Self::Upper => ffi::UNO_UPPER_TRIANGLE,
@@ -113,23 +111,24 @@ impl OptionType {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum OptimizationStatus {
-    /// The optimization terminated successfully (`UNO_SUCCESS`); see [`SolutionStatus`] for the type of point.
+    /// The optimization terminated successfully (`UNO_OPTIMIZATION_SUCCESS`); see [`SolutionStatus`] for the type of
+    /// point.
     Success,
-    /// The iteration limit was reached (`UNO_ITERATION_LIMIT`).
+    /// The iteration limit was reached (`UNO_OPTIMIZATION_ITERATION_LIMIT`).
     IterationLimit,
-    /// The time limit was reached (`UNO_TIME_LIMIT`).
+    /// The time limit was reached (`UNO_OPTIMIZATION_TIME_LIMIT`).
     TimeLimit,
-    /// An evaluation failed and could not be recovered from (`UNO_EVALUATION_ERROR`).
+    /// An evaluation failed and could not be recovered from (`UNO_OPTIMIZATION_EVALUATION_ERROR`).
     EvaluationError,
-    /// An algorithmic error occurred (`UNO_ALGORITHMIC_ERROR`).
+    /// An algorithmic error occurred (`UNO_OPTIMIZATION_ALGORITHMIC_ERROR`).
     AlgorithmicError,
-    /// A callback requested the termination (`UNO_USER_TERMINATION`).
+    /// A callback requested the termination (`UNO_OPTIMIZATION_USER_TERMINATION`).
     UserTermination,
-    /// The optimization was interrupted, e.g. by SIGINT (`UNO_USER_INTERRUPTION`).
+    /// The optimization was interrupted, e.g. by SIGINT (`UNO_OPTIMIZATION_USER_INTERRUPTION`).
     UserInterruption,
-    /// No progress could be made before a solution could be certified (`UNO_STAGNATION`); the solution status
-    /// ([`SolutionStatus::FeasibleSmallStep`] or [`SolutionStatus::InfeasibleSmallStep`]) tells whether the final
-    /// iterate is feasible.
+    /// No progress could be made before a solution could be certified (`UNO_OPTIMIZATION_STAGNATION`); the solution
+    /// status ([`SolutionStatus::FeasibleSmallStep`] or [`SolutionStatus::InfeasibleSmallStep`]) tells whether the
+    /// final iterate is feasible.
     Stagnation,
     /// A status code unknown to this version of the crate.
     Unknown(uno_int),
@@ -138,14 +137,14 @@ pub enum OptimizationStatus {
 impl OptimizationStatus {
     pub(crate) fn from_c(status: uno_int) -> Self {
         match status {
-            ffi::UNO_SUCCESS => Self::Success,
-            ffi::UNO_ITERATION_LIMIT => Self::IterationLimit,
-            ffi::UNO_TIME_LIMIT => Self::TimeLimit,
-            ffi::UNO_EVALUATION_ERROR => Self::EvaluationError,
-            ffi::UNO_ALGORITHMIC_ERROR => Self::AlgorithmicError,
-            ffi::UNO_USER_TERMINATION => Self::UserTermination,
-            ffi::UNO_USER_INTERRUPTION => Self::UserInterruption,
-            ffi::UNO_STAGNATION => Self::Stagnation,
+            ffi::UNO_OPTIMIZATION_SUCCESS => Self::Success,
+            ffi::UNO_OPTIMIZATION_ITERATION_LIMIT => Self::IterationLimit,
+            ffi::UNO_OPTIMIZATION_TIME_LIMIT => Self::TimeLimit,
+            ffi::UNO_OPTIMIZATION_EVALUATION_ERROR => Self::EvaluationError,
+            ffi::UNO_OPTIMIZATION_ALGORITHMIC_ERROR => Self::AlgorithmicError,
+            ffi::UNO_OPTIMIZATION_USER_TERMINATION => Self::UserTermination,
+            ffi::UNO_OPTIMIZATION_USER_INTERRUPTION => Self::UserInterruption,
+            ffi::UNO_OPTIMIZATION_STAGNATION => Self::Stagnation,
             other => Self::Unknown(other),
         }
     }
@@ -171,21 +170,21 @@ impl fmt::Display for OptimizationStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum SolutionStatus {
-    /// The point is not optimal (`UNO_NOT_OPTIMAL`).
+    /// The point is not optimal (`UNO_SOLUTION_NOT_OPTIMAL`).
     NotOptimal,
-    /// Feasible stationary point (`UNO_FEASIBLE_KKT_POINT`).
+    /// Feasible stationary point (`UNO_SOLUTION_FEASIBLE_KKT_POINT`).
     FeasibleKktPoint,
-    /// Stationary point without constraint qualification (`UNO_FEASIBLE_FJ_POINT`).
+    /// Stationary point without constraint qualification (`UNO_SOLUTION_FEASIBLE_FJ_POINT`).
     FeasibleFjPoint,
-    /// Infeasible stationary point of the constraint violation (`UNO_INFEASIBLE_STATIONARY_POINT`).
+    /// Infeasible stationary point of the constraint violation (`UNO_SOLUTION_INFEASIBLE_STATIONARY_POINT`).
     InfeasibleStationaryPoint,
-    /// Feasible point, small step (`UNO_FEASIBLE_SMALL_STEP`).
+    /// Feasible point, small step (`UNO_SOLUTION_FEASIBLE_SMALL_STEP`).
     FeasibleSmallStep,
-    /// Infeasible point, small step (`UNO_INFEASIBLE_SMALL_STEP`).
+    /// Infeasible point, small step (`UNO_SOLUTION_INFEASIBLE_SMALL_STEP`).
     InfeasibleSmallStep,
-    /// The iterates diverge (`UNO_DIVERGING_ITERATE`).
+    /// The iterates diverge (`UNO_SOLUTION_DIVERGING_ITERATE`).
     DivergingIterate,
-    /// The objective is unbounded (`UNO_UNBOUNDED_OBJECTIVE`).
+    /// The objective is unbounded (`UNO_SOLUTION_UNBOUNDED_OBJECTIVE`).
     UnboundedObjective,
     /// A status code unknown to this version of the crate.
     Unknown(uno_int),
@@ -194,14 +193,14 @@ pub enum SolutionStatus {
 impl SolutionStatus {
     pub(crate) fn from_c(status: uno_int) -> Self {
         match status {
-            ffi::UNO_NOT_OPTIMAL => Self::NotOptimal,
-            ffi::UNO_FEASIBLE_KKT_POINT => Self::FeasibleKktPoint,
-            ffi::UNO_FEASIBLE_FJ_POINT => Self::FeasibleFjPoint,
-            ffi::UNO_INFEASIBLE_STATIONARY_POINT => Self::InfeasibleStationaryPoint,
-            ffi::UNO_FEASIBLE_SMALL_STEP => Self::FeasibleSmallStep,
-            ffi::UNO_INFEASIBLE_SMALL_STEP => Self::InfeasibleSmallStep,
-            ffi::UNO_DIVERGING_ITERATE => Self::DivergingIterate,
-            ffi::UNO_UNBOUNDED_OBJECTIVE => Self::UnboundedObjective,
+            ffi::UNO_SOLUTION_NOT_OPTIMAL => Self::NotOptimal,
+            ffi::UNO_SOLUTION_FEASIBLE_KKT_POINT => Self::FeasibleKktPoint,
+            ffi::UNO_SOLUTION_FEASIBLE_FJ_POINT => Self::FeasibleFjPoint,
+            ffi::UNO_SOLUTION_INFEASIBLE_STATIONARY_POINT => Self::InfeasibleStationaryPoint,
+            ffi::UNO_SOLUTION_FEASIBLE_SMALL_STEP => Self::FeasibleSmallStep,
+            ffi::UNO_SOLUTION_INFEASIBLE_SMALL_STEP => Self::InfeasibleSmallStep,
+            ffi::UNO_SOLUTION_DIVERGING_ITERATE => Self::DivergingIterate,
+            ffi::UNO_SOLUTION_UNBOUNDED_OBJECTIVE => Self::UnboundedObjective,
             other => Self::Unknown(other),
         }
     }
