@@ -15,7 +15,41 @@
 #include "tools/Infinity.hpp"
 #include "Uno.hpp"
 
+// exported by the ASL (pshvprod.c), but not declared in its headers
+extern "C" void hvpcompe_ASL(ASL* asl, real* hv, const real* p, int nobj, const real* ow, const real* y, fint* nerror);
+
 namespace uno {
+   namespace {
+      // The second-order routines of the classic ASL ("solvers": sphes, hvcomp) work at the most recently evaluated point
+      // (Lastx), not at a point passed as argument: after an evaluation at a trial iterate, they would silently work at the
+      // trial iterate. This guard registers x as the current point of the ASL for its lifetime (xknown). Function values and
+      // partials that are stale for x are then recomputed lazily by ASL (nxval stamps); nothing is recomputed if x is
+      // already the last point. Leaving the known-point mode (xunknown) is required: while x_known is set, ASL skips its
+      // checks of the point, and a later evaluation at another point would silently be performed at x.
+      class KnownPointGuard {
+      public:
+         KnownPointGuard(ASL* asl, const double* x): asl(asl) {
+            fint error_flag = 0;
+            this->asl->p.Xknown(this->asl, x, &error_flag);
+            if (0 < error_flag) {
+               // the destructor is not called if the constructor throws
+               this->asl->i.x_known = 0;
+               throw HessianEvaluationError();
+            }
+         }
+
+         ~KnownPointGuard() {
+            this->asl->i.x_known = 0; // xunknown()
+         }
+
+         KnownPointGuard(const KnownPointGuard&) = delete;
+         KnownPointGuard& operator=(const KnownPointGuard&) = delete;
+
+      private:
+         ASL* const asl;
+      };
+   } // namespace
+
    ASLPointer generate_asl(const std::string& file_name) {
       ASLPointer asl{ASL_alloc(ASL_read_pfgh)};
       if (asl == nullptr) {
@@ -40,6 +74,12 @@ namespace uno {
       const int read_error = pfgh_read_ASL(asl.get(), nl, ASL_findgroups | ASL_return_read_err);
       if (read_error != 0) {
          throw std::runtime_error("pfgh_read_ASL was to able to read the ASL");
+      }
+      // ASL before ampl/asl 95d2466 (2026-10-29): pfgh_read does not install hvcompe, and the slot keeps the default stub,
+      // which aborts ("hvcompe called before pfgh_read"). Install it only if the slot still holds the stub: with an
+      // objective adjustment (obj_adj.c), pfgh_read installed hvcompe_adj, which must be kept
+      if (asl->p.Hvcompe == edagpars_ASL.Hvcompe) {
+         asl->p.Hvcompe = asl->p.Hvcompe_nomap = hvpcompe_ASL;
       }
 
       // set the sign convention for the Lagrangian: Uno uses ∇²L(x, y) = ∇²f(x) - \sum_j y_j ∇²c_j(x)
@@ -114,9 +154,10 @@ namespace uno {
    }
 
    bool AMPLModel::has_hessian_operator() const {
-      // As long as we use the ASL library ("solvers"), we need to form the explicit Hessian
-      // The reason is that the ASL Hessian representation changes as soon as trial
-      // iterates are evaluated. The variant "solvers2" should address the issue.
+      // The classic ASL ("solvers") has a single evaluation workspace: the Hessian-vector products are computed at the
+      // correct point (see KnownPointGuard), but after each evaluation at a trial iterate, the first product at the current
+      // iterate recomputes the function values and partials there. Until this cost is benchmarked, we form the explicit
+      // Hessian. The variant "solvers2" (one EvalWorkspace per point) should address the issue.
       return false;
    }
 
@@ -198,13 +239,10 @@ namespace uno {
       ++this->number_model_evaluations.jacobian;
    }
 
-   // register the vector of variables
-   //this->asl->p.Xknown(this->asl.get(), x.data(), nullptr);
-   // unregister the vector of variables
-   //this->asl->i.x_known = 0;
-
-   void AMPLModel::evaluate_lagrangian_hessian(const Vector<double>& /*x*/, double objective_multiplier, const Vector<double>& multipliers,
+   void AMPLModel::evaluate_lagrangian_hessian(const Vector<double>& x, double objective_multiplier, const Vector<double>& multipliers,
          View<double> hessian_values) const {
+      // sphes works at the last evaluated point: make it x
+      const KnownPointGuard known_point_guard(this->asl.get(), x.data());
       fint error_flag = 0;
       this->asl->p.Sphese(this->asl.get(), nullptr, hessian_values.data(), -1,
          this->weighted_objectives(objective_multiplier), multipliers.data(), &error_flag);
@@ -222,8 +260,11 @@ namespace uno {
       throw std::runtime_error("AMPLModel::compute_jacobian_transposed_vector_product not implemented");
    }
 
-   void AMPLModel::compute_hessian_vector_product(View<const double> /*x*/, View<const double> vector, double objective_multiplier,
+   void AMPLModel::compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
          const Vector<double>& multipliers, View<double> result) const {
+      // hvcomp works at the last evaluated point: make it x
+      const KnownPointGuard known_point_guard(this->asl.get(), x.data());
+
       // compute the Hessian-vector product
       fint error_flag = 0;
       (this->asl->p.Hvcompe)(this->asl.get(), result.data(), vector.data(), -1, this->weighted_objectives(objective_multiplier),
