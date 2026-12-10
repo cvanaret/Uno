@@ -56,7 +56,9 @@ jobs:
           - { os: ubuntu-latest, shell: bash, build: "*manylinux*" }
           - { os: ubuntu-22.04-arm, shell: bash, build: "*manylinux*" }
           - { os: macos-15, shell: bash, build: "*" }
-          - { os: macos-26-intel, shell: bash, build: "*" }
+          # Not macos-26-intel: its gfortran runtime (libgfortran, libquadmath) has a minimum target of
+          # macOS 26, which delocate would propagate to the wheel (most Intel Macs cannot run macOS 26).
+          - { os: macos-15-intel, shell: bash, build: "*" }
           - { os: windows-latest, shell: 'msys2 {0}', build: "*" }
     defaults:
       run:
