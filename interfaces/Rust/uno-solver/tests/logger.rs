@@ -177,9 +177,18 @@ fn output_of_the_solver_logger_closure_is_queued() {
             if first_call.replace(false) {
                 // invalid number of variables: "Please specify a positive number of variables."
                 // SAFETY: the C API checks its arguments; no model is created
-                let model = unsafe {
-                    uno_solver::ffi::uno_create_model(c"NLP".as_ptr(), 0, std::ptr::null(), std::ptr::null(), 0)
+                let mut model: *mut uno_solver::ffi::uno_model = std::ptr::null_mut();
+                let status = unsafe {
+                    uno_solver::ffi::uno_create_model(
+                        uno_solver::ffi::UNO_PROBLEM_NONLINEAR,
+                        0,
+                        std::ptr::null(),
+                        std::ptr::null(),
+                        uno_solver::ffi::UNO_ZERO_BASED_INDEXING,
+                        &mut model,
+                    )
                 };
+                assert_eq!(status, uno_solver::ffi::UNO_STATUS_INVALID_ARGUMENT);
                 assert!(model.is_null());
             }
         })

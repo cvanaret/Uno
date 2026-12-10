@@ -103,13 +103,28 @@ fn failed_optimization_is_not_reported_as_success() {
     assert_eq!(solver.solve(&mut problem), Err(UnoError::Optimize(OptimizeErrorKind::InvalidModel)));
 }
 
-// With an empty pattern, uno_set_lagrangian_hessian sets the problem type to LINEAR for good: a Hessian set
-// afterwards was silently ignored (zero Hessian). An empty pattern must be rejected.
+// With an empty pattern, uno_set_lagrangian_hessian used to set the problem type to LINEAR for good: a Hessian set
+// afterwards was silently ignored (zero Hessian), so an empty pattern was rejected. The C API no longer changes the
+// problem type: an empty pattern (the zero matrix) is accepted, and a Hessian set afterwards is used.
 #[test]
-fn empty_hessian_pattern_is_rejected() {
+fn hessian_set_after_an_empty_pattern_is_used() {
     let mut problem = Problem::unbounded(ProblemType::Nonlinear, 2).unwrap();
-    let result = problem.set_lagrangian_hessian(Triangle::Lower, &[], &[], |_x, _rho, _y, _h| {});
-    assert!(matches!(result, Err(UnoError::InvalidArgument(_))), "an empty Hessian pattern was accepted");
+    problem.set_objective(Sense::Minimize, rosenbrock_objective, rosenbrock_gradient).unwrap();
+    problem.set_lagrangian_hessian(Triangle::Lower, &[], &[], |_x, _rho, _y, _h| {}).unwrap();
+    problem
+        .set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], |x, rho, _y, h| {
+            h[0] = rho * (1200.0 * x[0] * x[0] - 400.0 * x[1] + 2.0);
+            h[1] = rho * (-400.0 * x[0]);
+            h[2] = rho * 200.0;
+        })
+        .unwrap();
+    problem.set_initial_primal_iterate(&[-1.2, 1.0]).unwrap();
+    let mut solver = quiet_solver();
+    solver.set_option("hessian_model", "exact").unwrap();
+    let solution = solver.solve(&mut problem).unwrap();
+    assert!(solution.is_optimal());
+    assert!(solution.hessian_evaluations > 0);
+    assert!((solution.primals[0] - 1.0).abs() < 1e-6 && (solution.primals[1] - 1.0).abs() < 1e-6);
 }
 
 // set_constraints called twice with a different number of constraints

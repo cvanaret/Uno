@@ -19,6 +19,7 @@ use uno_solver_sys::{self as ffi, uno_int};
 unsafe extern "C" fn objective_function(
     _n: uno_int,
     x: *const f64,
+    _new_x: bool,
     objective_value: *mut f64,
     _user_data: *mut c_void,
 ) -> uno_int {
@@ -30,6 +31,7 @@ unsafe extern "C" fn objective_function(
 unsafe extern "C" fn objective_gradient(
     _n: uno_int,
     x: *const f64,
+    _new_x: bool,
     gradient: *mut f64,
     _user_data: *mut c_void,
 ) -> uno_int {
@@ -44,6 +46,7 @@ unsafe extern "C" fn constraint_functions(
     _n: uno_int,
     _m: uno_int,
     x: *const f64,
+    _new_x: bool,
     constraint_values: *mut f64,
     _user_data: *mut c_void,
 ) -> uno_int {
@@ -55,10 +58,13 @@ unsafe extern "C" fn constraint_functions(
 }
 
 // COO pattern (rows, columns) = (0, 0), (1, 0), (0, 1), (1, 1)
+#[allow(clippy::too_many_arguments)]
 unsafe extern "C" fn jacobian(
     _n: uno_int,
+    _m: uno_int,
     _nnz: uno_int,
     x: *const f64,
+    _new_x: bool,
     jacobian_values: *mut f64,
     _user_data: *mut c_void,
 ) -> uno_int {
@@ -75,6 +81,7 @@ unsafe extern "C" fn lagrangian_hessian(
     _m: uno_int,
     _nnz: uno_int,
     x: *const f64,
+    _new_x: bool,
     rho: f64,
     multipliers: *const f64,
     hessian_values: *mut f64,
@@ -89,29 +96,30 @@ unsafe extern "C" fn lagrangian_hessian(
     0
 }
 
-fn check_result(status: uno_int, function: &str) {
-    assert_eq!(status, ffi::UNO_RESULT_SUCCESS, "{function} failed with status {status}");
+// all the functions of the C API (except the constructors and destructors) return a status code
+fn check(status: uno_int, function: &str) {
+    if status != ffi::UNO_STATUS_SUCCESS {
+        // SAFETY: uno_status_message returns a static C string
+        let message = unsafe { CStr::from_ptr(ffi::uno_status_message(status)) };
+        panic!("{function} failed with status {status}: {}", message.to_string_lossy());
+    }
 }
 
-fn check_option(status: uno_int, function: &str) {
-    assert_eq!(status, ffi::UNO_OPTIONS_SUCCESS, "{function} failed with status {status}");
-}
-
-unsafe fn method_description(solver: *mut c_void) -> String {
+unsafe fn method_description(solver: *const ffi::uno_solver) -> String {
     let mut description: *const c_char = std::ptr::null();
-    check_result(ffi::uno_get_method_description(solver, &mut description), "uno_get_method_description");
+    check(ffi::uno_get_method_description(solver, &mut description), "uno_get_method_description");
     CStr::from_ptr(description).to_string_lossy().into_owned()
 }
 
-unsafe fn check_solution(solver: *mut c_void) -> f64 {
+unsafe fn check_solution(solver: *const ffi::uno_solver) -> f64 {
     let mut optimization_status: uno_int = -1;
-    check_result(ffi::uno_get_optimization_status(solver, &mut optimization_status), "uno_get_optimization_status");
-    assert_eq!(optimization_status, ffi::UNO_SUCCESS);
+    check(ffi::uno_get_optimization_status(solver, &mut optimization_status), "uno_get_optimization_status");
+    assert_eq!(optimization_status, ffi::UNO_OPTIMIZATION_SUCCESS);
     let mut solution_status: uno_int = -1;
-    check_result(ffi::uno_get_solution_status(solver, &mut solution_status), "uno_get_solution_status");
-    assert_eq!(solution_status, ffi::UNO_FEASIBLE_KKT_POINT);
+    check(ffi::uno_get_solution_status(solver, &mut solution_status), "uno_get_solution_status");
+    assert_eq!(solution_status, ffi::UNO_SOLUTION_FEASIBLE_KKT_POINT);
     let mut objective = 0.0;
-    check_result(ffi::uno_get_solution_objective(solver, &mut objective), "uno_get_solution_objective");
+    check(ffi::uno_get_solution_objective(solver, &mut objective), "uno_get_solution_objective");
     objective
 }
 
@@ -133,43 +141,50 @@ fn main() {
 
     // SAFETY: the arrays have the sizes given to Uno (which copies them); the callbacks match their types
     unsafe {
-        let model = ffi::uno_create_model(
-            ffi::UNO_PROBLEM_NONLINEAR.as_ptr(),
-            2,
-            variables_lower_bounds.as_ptr(),
-            variables_upper_bounds.as_ptr(),
-            ffi::UNO_ZERO_BASED_INDEXING,
+        let mut model: *mut ffi::uno_model = std::ptr::null_mut();
+        check(
+            ffi::uno_create_model(
+                ffi::UNO_PROBLEM_NONLINEAR,
+                2,
+                variables_lower_bounds.as_ptr(),
+                variables_upper_bounds.as_ptr(),
+                ffi::UNO_ZERO_BASED_INDEXING,
+                &mut model,
+            ),
+            "uno_create_model",
         );
-        assert!(!model.is_null());
-        assert!(ffi::uno_set_model_name(model, c"hs015".as_ptr()));
-        assert!(ffi::uno_set_objective(model, ffi::UNO_MINIMIZE, Some(objective_function), Some(objective_gradient)));
-        assert!(ffi::uno_set_constraints(
-            model,
-            2,
-            Some(constraint_functions),
-            constraints_lower_bounds.as_ptr(),
-            constraints_upper_bounds.as_ptr(),
-            4,
-            jacobian_rows.as_ptr(),
-            jacobian_columns.as_ptr(),
-            Some(jacobian),
-        ));
-        assert!(ffi::uno_set_initial_primal_iterate(model, x0.as_ptr()));
+        check(ffi::uno_set_model_name(model, c"hs015".as_ptr()), "uno_set_model_name");
+        check(
+            ffi::uno_set_objective(model, ffi::UNO_MINIMIZE, Some(objective_function), Some(objective_gradient)),
+            "uno_set_objective",
+        );
+        check(
+            ffi::uno_set_constraints(
+                model,
+                2,
+                Some(constraint_functions),
+                constraints_lower_bounds.as_ptr(),
+                constraints_upper_bounds.as_ptr(),
+                4,
+                jacobian_rows.as_ptr(),
+                jacobian_columns.as_ptr(),
+                Some(jacobian),
+            ),
+            "uno_set_constraints",
+        );
+        check(ffi::uno_set_initial_primal_iterate(model, x0.as_ptr()), "uno_set_initial_primal_iterate");
 
-        let solver = ffi::uno_create_solver();
-        assert!(!solver.is_null());
-        check_option(ffi::uno_set_solver_preset(solver, c"ipopt".as_ptr()), "uno_set_solver_preset");
-        check_option(
-            ffi::uno_set_solver_bool_option(solver, c"print_solution".as_ptr(), true),
-            "uno_set_solver_bool_option",
-        );
+        let mut solver: *mut ffi::uno_solver = std::ptr::null_mut();
+        check(ffi::uno_create_solver(&mut solver), "uno_create_solver");
+        check(ffi::uno_set_solver_preset(solver, c"ipopt".as_ptr()), "uno_set_solver_preset");
+        check(ffi::uno_set_solver_bool_option(solver, c"print_solution".as_ptr(), true), "uno_set_solver_bool_option");
 
         // run 1: no Hessian. Uno defaults to an L-BFGS Hessian for NLPs
-        assert_eq!(ffi::uno_optimize(solver, model), ffi::UNO_OPTIMIZE_SUCCESS);
+        check(ffi::uno_optimize(solver, model), "uno_optimize");
         println!("Method used: {}", method_description(solver));
         println!("Solution objective = {}", check_solution(solver));
         let mut hessian_model: *const c_char = std::ptr::null();
-        check_option(
+        check(
             ffi::uno_get_solver_string_option(solver, c"hessian_model".as_ptr(), &mut hessian_model),
             "uno_get_solver_string_option",
         );
@@ -178,27 +193,33 @@ fn main() {
         assert_eq!(hessian_model, "LBFGS");
 
         // run 2: exact Hessian
-        assert!(ffi::uno_set_lagrangian_hessian(
-            model,
-            3,
-            ffi::UNO_LOWER_TRIANGLE,
-            hessian_rows.as_ptr(),
-            hessian_columns.as_ptr(),
-            Some(lagrangian_hessian),
-        ));
-        assert!(ffi::uno_set_lagrangian_sign_convention(model, ffi::UNO_MULTIPLIER_NEGATIVE));
-        assert_eq!(ffi::uno_optimize(solver, model), ffi::UNO_OPTIMIZE_SUCCESS);
+        check(
+            ffi::uno_set_lagrangian_hessian(
+                model,
+                3,
+                ffi::UNO_LOWER_TRIANGLE,
+                hessian_rows.as_ptr(),
+                hessian_columns.as_ptr(),
+                Some(lagrangian_hessian),
+            ),
+            "uno_set_lagrangian_hessian",
+        );
+        check(
+            ffi::uno_set_lagrangian_sign_convention(model, ffi::UNO_MULTIPLIER_NEGATIVE),
+            "uno_set_lagrangian_sign_convention",
+        );
+        check(ffi::uno_optimize(solver, model), "uno_optimize");
         println!("\nMethod used: {}", method_description(solver));
         println!("Solution objective = {}", check_solution(solver));
         let mut primals = [0.0; 2];
-        check_result(ffi::uno_get_primal_solution(solver, primals.as_mut_ptr()), "uno_get_primal_solution");
+        check(ffi::uno_get_primal_solution(solver, primals.as_mut_ptr()), "uno_get_primal_solution");
         let mut constraint_duals = [0.0; 2];
-        check_result(
+        check(
             ffi::uno_get_constraint_dual_solution(solver, constraint_duals.as_mut_ptr()),
             "uno_get_constraint_dual_solution",
         );
         let mut iterations: uno_int = 0;
-        check_result(ffi::uno_get_number_iterations(solver, &mut iterations), "uno_get_number_iterations");
+        check(ffi::uno_get_number_iterations(solver, &mut iterations), "uno_get_number_iterations");
         println!("Primal solution: {primals:?}");
         println!("Constraint dual solution: {constraint_duals:?}");
         println!("Iterations: {iterations}");
