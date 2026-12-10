@@ -32,10 +32,10 @@ namespace uno {
          throw std::invalid_argument("Please specify a valid problem type: \"LP\", \"QP\" or \"NLP\".");
       }
 
-      // the number of variables cannot be negative (it is converted to an unsigned size)
+      // as in the C API, a model has at least one variable
       uno_int checked_number_variables(uno_int number_variables) {
-         if (number_variables < 0) {
-            throw std::invalid_argument("The number of variables cannot be negative.");
+         if (number_variables <= 0) {
+            throw std::invalid_argument("The number of variables must be positive.");
          }
          return number_variables;
       }
@@ -124,8 +124,9 @@ namespace uno {
             ArrayLike<double> constraints_lower_bounds, ArrayLike<double> constraints_upper_bounds,
             uno_int number_jacobian_nonzeros, ArrayLike<uno_int> jacobian_row_indices,
             ArrayLike<uno_int> jacobian_column_indices, Jacobian jacobian) {
-         if (number_constraints < 0) {
-            throw std::invalid_argument("The number of constraints cannot be negative.");
+         // as in the C API, set_constraints takes at least one constraint (a model without constraints does not call it)
+         if (number_constraints <= 0) {
+            throw std::invalid_argument("The number of constraints must be positive.");
          }
          if (number_jacobian_nonzeros < 0) {
             throw std::invalid_argument("The number of Jacobian nonzeros cannot be negative.");
