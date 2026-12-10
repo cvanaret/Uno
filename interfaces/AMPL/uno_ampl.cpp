@@ -101,15 +101,6 @@ int main(int argc, char* argv[]) {
       }
       catch (const std::exception& e) {
          std::cout << "uno_ampl failed with the following error: " << e.what() << '\n';
-         // AMPL expects a *.sol file
-         if (write_solution_to_file && model != nullptr) {
-            try {
-               model->write_failure_to_file(e.what());
-            }
-            catch (const std::exception& write_error) {
-               std::cout << "uno_ampl could not write the solution file: " << write_error.what() << '\n';
-            }
-         }
          return EXIT_FAILURE;
       }
    }
