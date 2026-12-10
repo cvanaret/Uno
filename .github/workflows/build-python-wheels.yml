@@ -56,7 +56,7 @@ jobs:
           - { os: ubuntu-latest, shell: bash, build: "*manylinux*" }
           - { os: ubuntu-22.04-arm, shell: bash, build: "*manylinux*" }
           - { os: macos-15, shell: bash, build: "*" }
-          - { os: macos-15-intel, shell: bash, build: "*" }
+          - { os: macos-26-intel, shell: bash, build: "*" }
           - { os: windows-latest, shell: 'msys2 {0}', build: "*" }
     defaults:
       run:
@@ -91,13 +91,24 @@ jobs:
           # absolute path: the MSYS2 login shell used by CIBW_BEFORE_ALL drops chocolatey from PATH
           "UNO_CCACHE=$((Get-Command ccache).Source -replace '\\','/')" >> $env:GITHUB_ENV
 
-      - name: Install libomp and ccache (macOS)
+      # Homebrew no longer builds bottles for macOS Intel: "brew install libomp ccache" would build
+      # them (and their dependencies) from source. Uno has no OpenMP code of its own and the prebuilt
+      # x86_64-apple-darwin dependencies do not need an OpenMP runtime, so the Intel wheels are built
+      # with USE_OPENMP=OFF and without ccache (UNO_CCACHE is empty: no compiler launcher).
+      - name: Set up toolchain (macOS)
         if: startsWith(matrix.sys.os, 'macos')
         run: |
-          brew install libomp ccache
           LIBGFORTRAN_FOLDER=$(dirname "$(gfortran-15 -print-file-name=libgfortran.dylib)")
           echo "LIBGFORTRAN_FOLDER=$LIBGFORTRAN_FOLDER" >> $GITHUB_ENV
-          echo "OPENMP_LIB=$(brew --prefix libomp)/lib/libomp.dylib" >> $GITHUB_ENV
+          if [[ "${{ matrix.sys.os }}" == *-intel ]]; then
+            echo "USE_OPENMP=OFF" >> $GITHUB_ENV
+            echo "UNO_CCACHE=" >> $GITHUB_ENV
+          else
+            brew install libomp ccache
+            echo "USE_OPENMP=ON" >> $GITHUB_ENV
+            echo "UNO_CCACHE=ccache" >> $GITHUB_ENV
+            echo "OPENMP_LIB=$(brew --prefix libomp)/lib/libomp.dylib" >> $GITHUB_ENV
+          fi
 
       - name: Build wheels (Linux)
         if: runner.os == 'Linux'
@@ -143,6 +154,7 @@ jobs:
             set(CMAKE_SHARED_LINKER_FLAGS "-L$LIBGFORTRAN_FOLDER -lgfortran -Wl,-rpath,$LIBGFORTRAN_FOLDER")
             EOF
             bash dependencies/scripts/download_dependencies.sh
+          CIBW_BEFORE_BUILD_MACOS: if command -v ccache >/dev/null; then ccache --show-stats; fi
           CIBW_ENVIRONMENT_MACOS: >
             CC=clang
             CXX=clang++
@@ -151,8 +163,9 @@ jobs:
             CMAKE_GENERATOR=Ninja
             CMAKE_BUILD_PARALLEL_LEVEL=$(sysctl -n hw.logicalcpu)
             SKBUILD_BUILD_DIR=build/{wheel_tag}
-            CMAKE_C_COMPILER_LAUNCHER=ccache
-            CMAKE_CXX_COMPILER_LAUNCHER=ccache
+            SKBUILD_CMAKE_DEFINE="USE_OPENMP=$USE_OPENMP"
+            CMAKE_C_COMPILER_LAUNCHER=$UNO_CCACHE
+            CMAKE_CXX_COMPILER_LAUNCHER=$UNO_CCACHE
             CCACHE_BASEDIR=${{ github.workspace }}
             CCACHE_NOHASHDIR=true
 
@@ -298,7 +311,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-26-intel, windows-latest]
         python-version: [ "3.12" ]
 
     steps:
@@ -324,7 +337,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-26-intel, windows-latest]
         python-version: ["3.12"]
 
     steps:

@@ -103,7 +103,7 @@ jobs:
             libuno-extension: dll.a
 
           - build: x86_64-apple-darwin-cxx11
-            os: macos-15-intel
+            os: macos-26-intel
             os-name: macOS
             arch: x86_64
             extension: tar.gz

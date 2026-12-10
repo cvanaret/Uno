@@ -92,12 +92,12 @@ jobs:
             build_type: Release
             shell: bash
 
-          - os: macos-15-intel
+          - os: macos-26-intel
             toolchain: gcc
             build_type: Debug
             shell: bash
 
-          - os: macos-15-intel
+          - os: macos-26-intel
             toolchain: gcc
             build_type: Release
             shell: bash
@@ -141,7 +141,7 @@ jobs:
         run: |
           LIBGFORTRAN_FOLDER=$(dirname "$(gfortran-15 -print-file-name=libgfortran.dylib)")
           echo "LIBGFORTRAN_FOLDER=$LIBGFORTRAN_FOLDER" >> $GITHUB_ENV
-          if [ "${{ matrix.os }}" = "macos-15-intel" ]; then
+          if [[ "${{ matrix.os }}" == *-intel ]]; then
             echo "USE_OPENMP=OFF" >> $GITHUB_ENV
           else
             brew install libomp
