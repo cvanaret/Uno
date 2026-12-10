@@ -11,7 +11,9 @@
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
+#include <iostream>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -20,6 +22,8 @@
 #include <dlfcn.h>
 #endif
 #include "CAPITestProblem.hpp"
+#include "Uno.hpp"
+#include "ingredients/inequality_handling_methods/InequalityHandlingMethodFactory.hpp"
 #include "ingredients/subproblem_solvers/DirectSymmetricIndefiniteLinearSolver.hpp"
 #include "ingredients/subproblem_solvers/HSL/HSLLoader.hpp"
 #include "ingredients/subproblem_solvers/MA27/MA27Solver.hpp"
@@ -335,6 +339,56 @@ TEST_F(HSLRuntimeLoading, AutoPresetRejectsLibhslPathThatCannotBeLoaded) {
    EXPECT_EQ(uno_optimize(solver, model), UNO_STATUS_INVALID_OPTIONS);
    uno_destroy_solver(solver);
    uno_destroy_model(model);
+}
+
+// the available linear solvers with the user options: the HSL solvers of libhsl_path come first, as when the default
+// linear solver is picked
+TEST_F(HSLRuntimeLoading, AvailableSolversHonorLibhslPath) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
+   EXPECT_FALSE(is_available("MA27")); // the default library cannot be loaded
+   Options user_options;
+   user_options.set_string("libhsl_path", stub_library);
+   const std::vector<std::string> solvers = SymmetricIndefiniteLinearSolverFactory::available_solvers(user_options);
+   ASSERT_FALSE(solvers.empty());
+   EXPECT_EQ(solvers.front(), "MA27");
+   EXPECT_EQ(SymmetricIndefiniteLinearSolverFactory::default_solver(user_options), std::optional<std::string>{"MA27"});
+}
+
+// a libhsl_path that cannot be loaded is an error, also when listing the available solvers and strategies
+TEST_F(HSLRuntimeLoading, AvailableSolversRejectLibhslPathThatCannotBeLoaded) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", stub_library);
+   Options user_options;
+   user_options.set_string("libhsl_path", missing_library);
+   EXPECT_THROW((void) SymmetricIndefiniteLinearSolverFactory::available_solvers(user_options), std::invalid_argument);
+   EXPECT_THROW((void) InequalityHandlingMethodFactory::available_strategies(user_options), std::invalid_argument);
+}
+
+// the interior-point method is available if a linear solver is available with the user options
+TEST_F(HSLRuntimeLoading, InteriorPointIsAvailableWithLibhslPath) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
+   const auto has_interior_point = [](const std::vector<std::string>& strategies) {
+      return std::find(strategies.begin(), strategies.end(), "interior_point") != strategies.end();
+   };
+   // without libhsl_path: only if the build has another linear solver (e.g. MUMPS)
+   const bool other_linear_solver = !SymmetricIndefiniteLinearSolverFactory::available_solvers().empty();
+   EXPECT_EQ(has_interior_point(InequalityHandlingMethodFactory::available_strategies(Options{})), other_linear_solver);
+   Options user_options;
+   user_options.set_string("libhsl_path", stub_library);
+   EXPECT_TRUE(has_interior_point(InequalityHandlingMethodFactory::available_strategies(user_options)));
+}
+
+// the list printed by uno_ampl --strategies (with the user options of the command line)
+TEST_F(HSLRuntimeLoading, PrintedStrategiesHonorLibhslPath) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
+   Options user_options;
+   user_options.set_string("libhsl_path", stub_library);
+   std::ostringstream output;
+   std::streambuf* const previous_buffer = std::cout.rdbuf(output.rdbuf());
+   Uno::print_available_strategies(user_options);
+   std::cout.rdbuf(previous_buffer);
+   const std::string text = output.str();
+   EXPECT_NE(text.find("interior_point"), std::string::npos) << text;
+   EXPECT_NE(text.find("- Linear solvers: MA27"), std::string::npos) << text;
 }
 
 // libhsl_path is never silently ignored or replaced by another library (e.g. the default library or UNO_HSL_LIBRARY)

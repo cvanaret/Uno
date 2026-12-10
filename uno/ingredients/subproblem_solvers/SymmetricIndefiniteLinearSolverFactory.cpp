@@ -221,14 +221,18 @@ namespace uno {
       return solvers;
    }
 
-   std::optional<std::string> SymmetricIndefiniteLinearSolverFactory::default_solver(const Options& options) {
+   std::vector<std::string> SymmetricIndefiniteLinearSolverFactory::available_solvers(const Options& user_options) {
 #ifdef HSL_RUNTIME_LOADING
       // load the HSL library of libhsl_path first: its HSL solvers are then advertised by available_solvers()
-      load_hsl_library(options.get_string_optional("libhsl_path").value_or(""));
+      load_hsl_library(user_options.get_string_optional("libhsl_path").value_or(""));
 #else
-      (void) options;
+      (void) user_options;
 #endif
-      const std::vector<std::string> solvers = SymmetricIndefiniteLinearSolverFactory::available_solvers();
+      return SymmetricIndefiniteLinearSolverFactory::available_solvers();
+   }
+
+   std::optional<std::string> SymmetricIndefiniteLinearSolverFactory::default_solver(const Options& user_options) {
+      const std::vector<std::string> solvers = SymmetricIndefiniteLinearSolverFactory::available_solvers(user_options);
       if (solvers.empty()) {
          return std::nullopt;
       }

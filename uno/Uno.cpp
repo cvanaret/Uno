@@ -349,17 +349,20 @@ namespace uno {
       return std::to_string(UNO_VERSION_MAJOR) + "." + std::to_string(UNO_VERSION_MINOR) + "." + std::to_string(UNO_VERSION_PATCH);
    }
    
-   void Uno::print_available_strategies() {
+   void Uno::print_available_strategies(const Options& user_options) {
+      // computed first: if libhsl_path cannot be loaded, nothing is printed
+      const std::vector<std::string> inequality_handling_methods = InequalityHandlingMethodFactory::available_strategies(user_options);
+      const std::vector<std::string> linear_solvers = SymmetricIndefiniteLinearSolverFactory::available_solvers(user_options);
       std::cout << "Available Uno strategies:\n";
       std::cout << "- Constraint relaxation strategies: " << join(ConstraintRelaxationStrategyFactory::available_strategies, ", ") << '\n';
       std::cout << "- Globalization mechanisms: " << join(GlobalizationMechanismFactory::available_strategies, ", ") << '\n';
       std::cout << "- Globalization strategies: " << join(GlobalizationStrategyFactory::available_strategies, ", ") << '\n';
-      std::cout << "- Inequality handling methods: " << join(InequalityHandlingMethodFactory::available_strategies(), ", ") << '\n';
+      std::cout << "- Inequality handling methods: " << join(inequality_handling_methods, ", ") << '\n';
       std::cout << "- Hessian models: " << join(HessianSubproblemSolverJointFactory::available_strategies, ", ") << '\n';
       std::cout << "- Inertia correction strategies: " << join(InertiaCorrectionStrategyFactory::available_strategies, ", ") << '\n';
       std::cout << "- QP solvers: " << join(QPSolverFactory::available_solvers, ", ") << '\n';
       std::cout << "- LP solvers: " << join(LPSolverFactory::available_solvers, ", ") << '\n';
-      std::cout << "- Linear solvers: " << join(SymmetricIndefiniteLinearSolverFactory::available_solvers(), ", ") << '\n';
+      std::cout << "- Linear solvers: " << join(linear_solvers, ", ") << '\n';
       std::cout << "- Presets: auto, filtersqp, filterslp, funnelsqp, ipopt\n";
    }
 

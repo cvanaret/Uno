@@ -158,7 +158,7 @@ TEST(Options, PossibleValuesContainTheFactoryStrategies) {
    expect_possible_values("globalization_strategy", GlobalizationStrategyFactory::available_strategies);
    expect_possible_values("hessian_model", HessianSubproblemSolverJointFactory::available_strategies);
    expect_possible_values("inertia_correction_strategy", InertiaCorrectionStrategyFactory::available_strategies);
-   expect_possible_values("inequality_handling_method", InequalityHandlingMethodFactory::available_strategies());
+   expect_possible_values("inequality_handling_method", InequalityHandlingMethodFactory::available_strategies(Options{}));
    expect_possible_values("QP_solver", QPSolverFactory::available_solvers);
    expect_possible_values("LP_solver", LPSolverFactory::available_solvers);
    expect_possible_values("linear_solver", SymmetricIndefiniteLinearSolverFactory::available_solvers());

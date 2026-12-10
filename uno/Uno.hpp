@@ -27,7 +27,10 @@ namespace uno {
       Result solve(const Model& model, const Options& options, UserCallbacks& user_callbacks);
 
       static std::string current_version();
-      static void print_available_strategies();
+      // prints the available strategies and subproblem solvers. The available linear solvers (and the inequality handling
+      // methods that need them) depend on the user options, e.g. the HSL solvers of libhsl_path. Throws (and prints
+      // nothing) if libhsl_path cannot be loaded
+      static void print_available_strategies(const Options& user_options);
       [[nodiscard]] const std::string& get_method_description() const;
 
    private:
