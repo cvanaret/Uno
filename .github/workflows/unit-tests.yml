@@ -133,13 +133,21 @@ jobs:
       # =========================================================
 
       # ----- macOS -----
-      - name: Install libomp (macOS)
+      # Homebrew no longer builds bottles for macOS Intel: "brew install libomp" would build libomp
+      # (and CMake) from source. Uno has no OpenMP code of its own and the prebuilt x86_64-apple-darwin
+      # dependencies do not need an OpenMP runtime, so the Intel jobs are built with USE_OPENMP=OFF.
+      - name: Set up toolchain (macOS)
         if: startsWith(matrix.os, 'macos')
         run: |
-          brew install libomp
           LIBGFORTRAN_FOLDER=$(dirname "$(gfortran-15 -print-file-name=libgfortran.dylib)")
           echo "LIBGFORTRAN_FOLDER=$LIBGFORTRAN_FOLDER" >> $GITHUB_ENV
-          echo "OPENMP_LIB=$(brew --prefix libomp)/lib/libomp.dylib" >> $GITHUB_ENV
+          if [ "${{ matrix.os }}" = "macos-15-intel" ]; then
+            echo "USE_OPENMP=OFF" >> $GITHUB_ENV
+          else
+            brew install libomp
+            echo "USE_OPENMP=ON" >> $GITHUB_ENV
+            echo "OPENMP_LIB=$(brew --prefix libomp)/lib/libomp.dylib" >> $GITHUB_ENV
+          fi
 
       # ----- Linux Clang -----
       - name: Install Clang toolchain (Linux)
@@ -258,6 +266,16 @@ jobs:
       - name: Configure (Mac)
         if: startsWith(matrix.os, 'macos')
         run: |
+          OPENMP_ARGS=("-DUSE_OPENMP=${USE_OPENMP}")
+          if [ "${USE_OPENMP}" = "ON" ]; then
+            OPENMP_ARGS+=(
+              "-DOpenMP_C_FLAGS=-Xpreprocessor -fopenmp"
+              "-DOpenMP_C_LIB_NAMES=omp"
+              "-DOpenMP_CXX_FLAGS=-Xpreprocessor -fopenmp"
+              "-DOpenMP_CXX_LIB_NAMES=omp"
+              "-DOpenMP_omp_LIBRARY=${OPENMP_LIB}"
+            )
+          fi
           cmake -B build \
             -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} \
             -DENABLE_TESTS=ON \
@@ -266,11 +284,7 @@ jobs:
             -DCMAKE_Fortran_COMPILER=gfortran-15 \
             -DCMAKE_EXE_LINKER_FLAGS="-L${{env.LIBGFORTRAN_FOLDER}}" \
             -DCMAKE_SHARED_LINKER_FLAGS="-L${{env.LIBGFORTRAN_FOLDER}}" \
-            -DOpenMP_C_FLAGS="-Xpreprocessor -fopenmp" \
-            -DOpenMP_C_LIB_NAMES="omp" \
-            -DOpenMP_CXX_FLAGS="-Xpreprocessor -fopenmp" \
-            -DOpenMP_CXX_LIB_NAMES="omp" \
-            -DOpenMP_omp_LIBRARY=${{ env.OPENMP_LIB }} \
+            "${OPENMP_ARGS[@]}" \
             -DMUMPS_INCLUDE_DIR=${{github.workspace}}/dependencies/include \
             -DMETIS_INCLUDE_DIR=${{github.workspace}}/dependencies/include \
             -DHIGHS_INCLUDE_DIR=${{github.workspace}}/dependencies/include/highs \
