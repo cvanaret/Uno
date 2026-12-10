@@ -11,7 +11,7 @@ Options can be set in three different ways (parsed in this order):
 - passing an option file (`option_file=file`) that contains an `option value` pair per line (the example file `uno_default.opt` in the root directory contains Uno's default options). The options are set in this particular order. A `#` at the start of a token starts a comment; a value that contains whitespace or starts with `#` is double-quoted.
 - setting a preset that mimics an existing solver (`preset=[filtersqp|ipopt]`).
 - setting individual options (see the [default options](https://github.com/cvanaret/Uno/blob/main/docs/options.md)).
-For an overview of the available strategies, type: ```./uno_ampl --strategies```.
+For an overview of the available strategies, type: ```./uno_ampl --strategies```. The available linear solvers depend on the options: with HSL runtime loading, ```./uno_ampl --strategies libhsl_path=/path/to/libhsl.so``` also lists the HSL solvers of that library (an option file can be given with ```option_file=...```).
 
 To list all the options with their types (`integer`, `double`, `bool` or `string`), sorted by name, type: ```./uno_ampl --list-options```.
 It includes the options without default value. To print the default options in the format of an option file, type: ```./uno_ampl --dump-options```.

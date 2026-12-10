@@ -91,14 +91,15 @@ extern "C" {
       UNO_STATUS_INVALID_FILE = 6, // the option file cannot be opened or is malformed
       UNO_STATUS_NOT_SET = 7, // the option has no value: no default value, and set neither by the user nor by the
       // preset. With the "auto" preset, the options set by the preset (e.g. globalization_mechanism) have no value until
-      // the solve: uno_optimize picks them depending on the model
+      // the solve: uno_optimize picks them depending on the model. Likewise, linear_solver has no value until the solve
+      // (unless it is set): uno_optimize picks it once all the options (e.g. libhsl_path) are known
       UNO_STATUS_NOT_AVAILABLE = 8, // no result: no optimization yet, or uno_optimize failed. This is not an error: no
       // message is printed, so this status can be used to check whether a result is available
       UNO_STATUS_INVALID_MODEL = 9, // the model is incomplete (no objective nor constraints, or a missing callback) or
       // invalid (a NaN bound, a lower bound greater than the upper bound, a lower bound of +inf, an upper bound of -inf,
       // or a component of the initial primal or dual point that is not finite)
       UNO_STATUS_INVALID_OPTIONS = 10, // the options cannot be resolved (e.g. the "auto" preset without any subproblem
-      // solver available)
+      // solver available, or with a libhsl_path that cannot be loaded)
       UNO_STATUS_BUSY = 11, // the solver is in use by an optimization in progress (e.g. called from one of its callbacks)
       UNO_STATUS_ERROR = 12, // any other error (e.g. out of memory)
    };

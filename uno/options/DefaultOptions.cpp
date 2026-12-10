@@ -4,7 +4,6 @@
 #include "DefaultOptions.hpp"
 #include "ingredients/subproblem_solvers/QPSolverFactory.hpp"
 #include "ingredients/subproblem_solvers/LPSolverFactory.hpp"
-#include "ingredients/subproblem_solvers/SymmetricIndefiniteLinearSolverFactory.hpp"
 #include "tools/Infinity.hpp"
 
 namespace uno {
@@ -286,13 +285,9 @@ namespace uno {
       if (0 < LPSolverFactory::available_solvers.size()) {
          options.set_string("LP_solver", *LPSolverFactory::available_solvers.begin());
       }
-      // linear solver
-      // HSL runtime loading: this runs before user options are parsed, so it can't see "libhsl_path" below.
-      // Set UNO_HSL_LIBRARY to auto-select MA27/MA57, or choose linear_solver explicitly.
-      const auto linear_solvers = SymmetricIndefiniteLinearSolverFactory::available_solvers();
-      if (!linear_solvers.empty()) {
-         options.set_string("linear_solver", linear_solvers[0]);
-      }
+      // linear solver: no default value. The default linear solver (SymmetricIndefiniteLinearSolverFactory::default_solver)
+      // is picked when the solve starts, once the user options are known: with HSL runtime loading, the HSL solvers of
+      // the library of libhsl_path then come first
       // path to the HSL shared library to dlopen for MA27/MA57 at runtime
       // (empty = platform default libhsl.{so,dylib,dll})
       // options.set_string("libhsl_path", "");

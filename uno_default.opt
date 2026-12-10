@@ -33,7 +33,8 @@
 # QP solver (BQPD|HiGHS)
 #LP_solver BQPD
 
-# linear solver (MA57|MA27|MA86|MUMPS|SSIDS|HIPO)
+# linear solver (MA57|MA27|MA86|MUMPS|SSIDS|HIPO). Default: the first available solver, picked when the solve starts
+# (the HSL solvers of libhsl_path first)
 #linear_solver MA57
 
 # path to the HSL shared library to dlopen for MA27/MA57/MA86 (empty = platform default libhsl.{so,dylib,dll}) (string)

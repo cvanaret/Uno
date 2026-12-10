@@ -220,7 +220,7 @@ status = uno_get_solver_bool_option(solver, "print_solution", &print_solution);
 const char* hessian_model;
 status = uno_get_solver_string_option(solver, "hessian_model", &hessian_model);
 ```
-The getters return `UNO_STATUS_SUCCESS` and write the value if the option has a value. They return `UNO_STATUS_NOT_SET` if the option exists but has no value: some options have no default value and are set by the preset (e.g. `globalization_mechanism`, `hessian_model`). With the `auto` preset, Uno picks them in `uno_optimize` depending on the model, so they have no value before the solve. Otherwise, they return `UNO_STATUS_INVALID_ARGUMENT`, `UNO_STATUS_NOT_FOUND`, `UNO_STATUS_WRONG_TYPE` or `UNO_STATUS_ERROR`. The value is written only if the status is `UNO_STATUS_SUCCESS`.
+The getters return `UNO_STATUS_SUCCESS` and write the value if the option has a value. They return `UNO_STATUS_NOT_SET` if the option exists but has no value: some options have no default value and are set by the preset (e.g. `globalization_mechanism`, `hessian_model`). With the `auto` preset, Uno picks them in `uno_optimize` depending on the model, so they have no value before the solve. Likewise, `linear_solver` has no default value: unless it is set, Uno picks the linear solver in `uno_optimize`, once all the options (e.g. `libhsl_path`) are known. Otherwise, they return `UNO_STATUS_INVALID_ARGUMENT`, `UNO_STATUS_NOT_FOUND`, `UNO_STATUS_WRONG_TYPE` or `UNO_STATUS_ERROR`. The value is written only if the status is `UNO_STATUS_SUCCESS`.
 
 The value is the one set by the user, otherwise by the preset, otherwise the default value. After a successful solve, and until the options are modified (or `uno_optimize` is called again), the getters return the values used by the solve: these include the values picked by the `auto` preset (e.g. `globalization_mechanism`) and the string options overridden by the solver (e.g., `hessian_model` may contain `LBFGS` if no Hessian is available).
 Note: the user-specified options are persistent between consecutive solves (the possibly overridden options are stored separately).
@@ -365,7 +365,7 @@ uno_int status = uno_optimize(solver, model);
 - `UNO_STATUS_SUCCESS`: the optimization was carried out and a result is available. Its outcome (success, iteration limit, evaluation error...) is described by the optimization status below;
 - `UNO_STATUS_INVALID_ARGUMENT`: the solver or the model is null;
 - `UNO_STATUS_INVALID_MODEL`: the model is incomplete (neither an objective nor constraints, or a missing callback) or invalid (a NaN bound, a lower bound greater than the upper bound, a lower bound of +inf, an upper bound of -inf, or a component of the initial point that is not finite);
-- `UNO_STATUS_INVALID_OPTIONS`: the options cannot be resolved (e.g. the `auto` preset without any subproblem solver available);
+- `UNO_STATUS_INVALID_OPTIONS`: the options cannot be resolved (e.g. the `auto` preset without any subproblem solver available, or with a `libhsl_path` that cannot be loaded);
 - `UNO_STATUS_BUSY`: the solver is already optimizing (e.g. `uno_optimize` called from one of its callbacks);
 - `UNO_STATUS_ERROR`: any other error (e.g. out of memory).
 

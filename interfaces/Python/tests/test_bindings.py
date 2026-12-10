@@ -226,6 +226,20 @@ def test_models_are_zero_based():
 		model.set_variable_lower_bound(2, 0.)
 
 
+def test_default_linear_solver_is_picked_at_the_solve(solver):
+	"""linear_solver has no value until the solve (unless it is set): Uno picks it once all the options are known"""
+	solver.set_preset("ipopt")
+	assert solver.get_option("linear_solver") is None
+	result = solver.optimize(hs015())
+	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
+	assert solver.get_option("linear_solver") in ("MA57", "MA27", "MA86", "MUMPS", "SSIDS", "HIPO")
+	# a value set by the user is kept
+	solver.set_option("linear_solver", "MUMPS")
+	assert solver.get_option("linear_solver") == "MUMPS"
+	solver.optimize(hs015())
+	assert solver.get_option("linear_solver") == "MUMPS"
+
+
 def test_negative_number_of_variables_is_rejected():
 	with pytest.raises(ValueError, match="number of variables"):
 		unopy.Model(unopy.PROBLEM_NONLINEAR, -1)

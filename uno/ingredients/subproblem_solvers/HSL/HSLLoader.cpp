@@ -87,8 +87,8 @@ namespace uno {
                throw std::invalid_argument("The HSL library '" + name + "' (libhsl_path) was requested, but the HSL library '" +
                   hsl_loaded_name + "' was already loaded with libhsl_path: only one HSL library can be used in a process");
             }
-            // the loaded library was not requested explicitly (e.g. the default library, loaded when the default options
-            // were set): switch to the requested one, unless an HSL solver is using it. A solver in use keeps calling the
+            // the loaded library was not requested explicitly (e.g. the default library, loaded when the available solvers
+            // were probed): switch to the requested one, unless an HSL solver is using it. A solver in use keeps calling the
             // function pointers of the library, which would be replaced (and, on Windows, unmapped by close_library)
             if (0 < hsl_number_users) {
                throw std::invalid_argument("The HSL library '" + name + "' (libhsl_path) was requested, but the HSL library '" +

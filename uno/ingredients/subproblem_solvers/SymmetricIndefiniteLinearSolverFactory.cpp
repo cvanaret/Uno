@@ -1,6 +1,7 @@
 // Copyright (c) 2018-2024 Charlie Vanaret
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include "SymmetricIndefiniteLinearSolverFactory.hpp"
@@ -78,11 +79,21 @@ namespace uno {
 
    namespace {
    std::unique_ptr<DirectSymmetricIndefiniteLinearSolver<double>> create_solver(const Options& options) {
-      const auto& linear_solver = options.get_string("linear_solver");
 #ifdef HSL_RUNTIME_LOADING
       // honor the requested HSL library name before the *_symbols_available() functions trigger the (cached) load
       load_hsl_library(options.get_string_optional("libhsl_path").value_or(""));
 #endif
+      // the linear solver set by the user (or the preset), otherwise the default linear solver
+      std::string linear_solver;
+      if (const std::optional<std::string> selected_solver = options.get_string_optional("linear_solver")) {
+         linear_solver = *selected_solver;
+      }
+      else if (const std::optional<std::string> default_solver = SymmetricIndefiniteLinearSolverFactory::default_solver(options)) {
+         linear_solver = *default_solver;
+      }
+      else {
+         throw std::invalid_argument("No linear solver is available in this build of Uno");
+      }
 #if defined(HAS_HSL) || defined(HAS_MA57)
       if (linear_solver == "MA57"
    #if defined(HSL_RUNTIME_LOADING)
@@ -208,5 +219,23 @@ namespace uno {
       solvers.emplace_back("HIPO");
 #endif
       return solvers;
+   }
+
+   std::vector<std::string> SymmetricIndefiniteLinearSolverFactory::available_solvers(const Options& user_options) {
+#ifdef HSL_RUNTIME_LOADING
+      // load the HSL library of libhsl_path first: its HSL solvers are then advertised by available_solvers()
+      load_hsl_library(user_options.get_string_optional("libhsl_path").value_or(""));
+#else
+      (void) user_options;
+#endif
+      return SymmetricIndefiniteLinearSolverFactory::available_solvers();
+   }
+
+   std::optional<std::string> SymmetricIndefiniteLinearSolverFactory::default_solver(const Options& user_options) {
+      const std::vector<std::string> solvers = SymmetricIndefiniteLinearSolverFactory::available_solvers(user_options);
+      if (solvers.empty()) {
+         return std::nullopt;
+      }
+      return solvers.front();
    }
 } // namespace

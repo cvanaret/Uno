@@ -12,6 +12,8 @@ The **default preset** `auto` decides between `filtersqp` and `ipopt`, depending
 - if $2000 \le n + m$ or $50000 \le nnz(\nabla c) + nnz(\nabla^2 \mathcal{L})$, pick the `ipopt` preset
 - otherwise, pick the `filtersqp` preset
 
+The preset must be supported by the available subproblem solvers: without a QP solver, `ipopt` is picked, and without a linear solver, `filtersqp` is picked. A linear solver is available if `linear_solver` is set, or if Uno can pick a default one with the user options: with HSL runtime loading, the library of `libhsl_path` is loaded first (a `libhsl_path` that cannot be loaded is an error).
+
 ## `filtersqp` preset
 
 | Option                                                 | Type   | Value                     |

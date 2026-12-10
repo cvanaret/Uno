@@ -11,7 +11,9 @@
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
+#include <iostream>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -20,6 +22,8 @@
 #include <dlfcn.h>
 #endif
 #include "CAPITestProblem.hpp"
+#include "Uno.hpp"
+#include "ingredients/inequality_handling_methods/InequalityHandlingMethodFactory.hpp"
 #include "ingredients/subproblem_solvers/DirectSymmetricIndefiniteLinearSolver.hpp"
 #include "ingredients/subproblem_solvers/HSL/HSLLoader.hpp"
 #include "ingredients/subproblem_solvers/MA27/MA27Solver.hpp"
@@ -224,6 +228,169 @@ TEST_F(HSLRuntimeLoading, LibhslPathOptionTakesPrecedence) {
    EXPECT_TRUE(ma27_symbols_available());
 }
 
+// without linear_solver, the default linear solver is picked once libhsl_path is loaded: the HSL solvers of libhsl_path
+// come first (the stub provides MA27 only)
+TEST_F(HSLRuntimeLoading, DefaultLinearSolverHonorsLibhslPath) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
+   Options options;
+   options.set_string("libhsl_path", stub_library);
+   const auto solver = SymmetricIndefiniteLinearSolverFactory::create(options);
+   ASSERT_NE(solver, nullptr);
+   EXPECT_NE(dynamic_cast<const MA27Solver*>(solver.get()), nullptr);
+}
+
+// same through the C API: libhsl_path is set after the creation of the solver, and linear_solver is not set. No
+// iteration is performed (the stub cannot factorize): the linear solver picked for the solve is MA27
+TEST_F(HSLRuntimeLoading, CAPIDefaultLinearSolverHonorsLibhslPath) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
+   uno_model* model = capi_test::create_hs015_model();
+   uno_solver* solver = capi_test::new_solver();
+   ASSERT_NE(model, nullptr);
+   ASSERT_NE(solver, nullptr);
+   ASSERT_EQ(uno_set_solver_string_option(solver, "logger", "SILENT"), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_preset(solver, "ipopt"), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_string_option(solver, "libhsl_path", stub_library.c_str()), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_integer_option(solver, "max_iterations", 0), UNO_STATUS_SUCCESS);
+   const char* value{nullptr};
+   EXPECT_EQ(uno_get_solver_string_option(solver, "linear_solver", &value), UNO_STATUS_NOT_SET);
+   ASSERT_EQ(uno_optimize(solver, model), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_get_solver_string_option(solver, "linear_solver", &value), UNO_STATUS_SUCCESS);
+   EXPECT_STREQ(value, "MA27");
+   uno_destroy_solver(solver);
+   uno_destroy_model(model);
+}
+
+namespace {
+   // a bound-constrained model large enough for the auto preset to pick the ipopt preset (if a linear solver is
+   // available): min sum_i (x_i - 1)^2 s.t. 0 <= x <= 0.5
+   constexpr uno_int large_number_variables = 2000;
+
+   uno_int large_objective(uno_int number_variables, const double* x, bool /*new_x*/, double* objective_value, void* /*user_data*/) {
+      *objective_value = 0.;
+      for (uno_int index = 0; index < number_variables; ++index) {
+         *objective_value += (x[index] - 1.) * (x[index] - 1.);
+      }
+      return 0;
+   }
+
+   uno_int large_gradient(uno_int number_variables, const double* x, bool /*new_x*/, double* gradient, void* /*user_data*/) {
+      for (uno_int index = 0; index < number_variables; ++index) {
+         gradient[index] = 2. * (x[index] - 1.);
+      }
+      return 0;
+   }
+
+   uno_int large_hessian(uno_int /*number_variables*/, uno_int /*number_constraints*/, uno_int number_hessian_nonzeros,
+         const double* /*x*/, bool /*new_x*/, double objective_multiplier, const double* /*multipliers*/,
+         double* hessian_values, void* /*user_data*/) {
+      for (uno_int index = 0; index < number_hessian_nonzeros; ++index) {
+         hessian_values[index] = 2. * objective_multiplier;
+      }
+      return 0;
+   }
+
+   uno_model* create_large_model() {
+      const std::vector<double> lower_bounds(large_number_variables, 0.);
+      const std::vector<double> upper_bounds(large_number_variables, 0.5);
+      uno_model* model = capi_test::new_model(UNO_PROBLEM_QUADRATIC, large_number_variables, lower_bounds.data(),
+         upper_bounds.data(), UNO_ZERO_BASED_INDEXING);
+      std::vector<uno_int> diagonal(large_number_variables);
+      for (uno_int index = 0; index < large_number_variables; ++index) {
+         diagonal[static_cast<size_t>(index)] = index;
+      }
+      EXPECT_EQ(uno_set_objective(model, UNO_MINIMIZE, large_objective, large_gradient), UNO_STATUS_SUCCESS);
+      EXPECT_EQ(uno_set_lagrangian_hessian(model, large_number_variables, UNO_LOWER_TRIANGLE, diagonal.data(),
+         diagonal.data(), large_hessian), UNO_STATUS_SUCCESS);
+      return model;
+   }
+} // namespace
+
+// the auto preset checks whether a linear solver is available with the library of libhsl_path: here, its MA27 is the only
+// linear solver of a build without MUMPS, SSIDS and HiPO, and the large model calls for the ipopt preset. No iteration is
+// performed (the stub cannot factorize)
+TEST_F(HSLRuntimeLoading, AutoPresetHonorsLibhslPath) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
+   uno_model* model = create_large_model();
+   uno_solver* solver = capi_test::new_solver();
+   ASSERT_NE(model, nullptr);
+   ASSERT_NE(solver, nullptr);
+   ASSERT_EQ(uno_set_solver_string_option(solver, "logger", "SILENT"), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_string_option(solver, "libhsl_path", stub_library.c_str()), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_integer_option(solver, "max_iterations", 0), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_optimize(solver, model), UNO_STATUS_SUCCESS);
+   const char* value{nullptr};
+   ASSERT_EQ(uno_get_solver_string_option(solver, "inequality_handling_method", &value), UNO_STATUS_SUCCESS);
+   EXPECT_STREQ(value, "interior_point");
+   ASSERT_EQ(uno_get_solver_string_option(solver, "linear_solver", &value), UNO_STATUS_SUCCESS);
+   EXPECT_STREQ(value, "MA27");
+   uno_destroy_solver(solver);
+   uno_destroy_model(model);
+}
+
+// libhsl_path is never silently ignored, also by the auto preset: if it cannot be loaded, the options cannot be resolved
+TEST_F(HSLRuntimeLoading, AutoPresetRejectsLibhslPathThatCannotBeLoaded) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", stub_library);
+   uno_model* model = capi_test::create_hs015_model();
+   uno_solver* solver = capi_test::new_solver();
+   ASSERT_NE(model, nullptr);
+   ASSERT_NE(solver, nullptr);
+   ASSERT_EQ(uno_set_solver_string_option(solver, "logger", "SILENT"), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_string_option(solver, "libhsl_path", missing_library.c_str()), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_optimize(solver, model), UNO_STATUS_INVALID_OPTIONS);
+   uno_destroy_solver(solver);
+   uno_destroy_model(model);
+}
+
+// the available linear solvers with the user options: the HSL solvers of libhsl_path come first, as when the default
+// linear solver is picked
+TEST_F(HSLRuntimeLoading, AvailableSolversHonorLibhslPath) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
+   EXPECT_FALSE(is_available("MA27")); // the default library cannot be loaded
+   Options user_options;
+   user_options.set_string("libhsl_path", stub_library);
+   const std::vector<std::string> solvers = SymmetricIndefiniteLinearSolverFactory::available_solvers(user_options);
+   ASSERT_FALSE(solvers.empty());
+   EXPECT_EQ(solvers.front(), "MA27");
+   EXPECT_EQ(SymmetricIndefiniteLinearSolverFactory::default_solver(user_options), std::optional<std::string>{"MA27"});
+}
+
+// a libhsl_path that cannot be loaded is an error, also when listing the available solvers and strategies
+TEST_F(HSLRuntimeLoading, AvailableSolversRejectLibhslPathThatCannotBeLoaded) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", stub_library);
+   Options user_options;
+   user_options.set_string("libhsl_path", missing_library);
+   EXPECT_THROW((void) SymmetricIndefiniteLinearSolverFactory::available_solvers(user_options), std::invalid_argument);
+   EXPECT_THROW((void) InequalityHandlingMethodFactory::available_strategies(user_options), std::invalid_argument);
+}
+
+// the interior-point method is available if a linear solver is available with the user options
+TEST_F(HSLRuntimeLoading, InteriorPointIsAvailableWithLibhslPath) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
+   const auto has_interior_point = [](const std::vector<std::string>& strategies) {
+      return std::find(strategies.begin(), strategies.end(), "interior_point") != strategies.end();
+   };
+   // without libhsl_path: only if the build has another linear solver (e.g. MUMPS)
+   const bool other_linear_solver = !SymmetricIndefiniteLinearSolverFactory::available_solvers().empty();
+   EXPECT_EQ(has_interior_point(InequalityHandlingMethodFactory::available_strategies(Options{})), other_linear_solver);
+   Options user_options;
+   user_options.set_string("libhsl_path", stub_library);
+   EXPECT_TRUE(has_interior_point(InequalityHandlingMethodFactory::available_strategies(user_options)));
+}
+
+// the list printed by uno_ampl --strategies (with the user options of the command line)
+TEST_F(HSLRuntimeLoading, PrintedStrategiesHonorLibhslPath) {
+   const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
+   Options user_options;
+   user_options.set_string("libhsl_path", stub_library);
+   std::ostringstream output;
+   std::streambuf* const previous_buffer = std::cout.rdbuf(output.rdbuf());
+   Uno::print_available_strategies(user_options);
+   std::cout.rdbuf(previous_buffer);
+   const std::string text = output.str();
+   EXPECT_NE(text.find("interior_point"), std::string::npos) << text;
+   EXPECT_NE(text.find("- Linear solvers: MA27"), std::string::npos) << text;
+}
+
 // libhsl_path is never silently ignored or replaced by another library (e.g. the default library or UNO_HSL_LIBRARY)
 
 TEST_F(HSLRuntimeLoading, SameExplicitLibraryCanBeRequestedAgain) {
@@ -245,7 +412,7 @@ TEST_F(HSLRuntimeLoading, ExplicitLibraryThatCannotBeLoadedIsAnError) {
    unload_hsl_library();
    // a library (UNO_HSL_LIBRARY) was loaded by a probe: no silent fallback to it
    const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", stub_library);
-   ASSERT_TRUE(is_available("MA27")); // the probe of available_solvers(), as when the default options are set
+   ASSERT_TRUE(is_available("MA27")); // the probe of available_solvers()
    EXPECT_THROW((void) load_hsl_library(missing_library), std::invalid_argument);
    expect_not_loadable(make_options("MA27", missing_library));
    // the probed library is still usable without libhsl_path
@@ -254,7 +421,7 @@ TEST_F(HSLRuntimeLoading, ExplicitLibraryThatCannotBeLoadedIsAnError) {
 
 TEST_F(HSLRuntimeLoading, ExplicitLibraryReplacesAProbedLibrary) {
    const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", stub_library);
-   // the probe of available_solvers() (as when the default options are set) loads UNO_HSL_LIBRARY
+   // the probe of available_solvers() loads UNO_HSL_LIBRARY
    ASSERT_TRUE(is_available("MA27"));
    // libhsl_path names another library: it replaces the probed one
    const std::string requested_library = alias_of(stub_library);
@@ -346,8 +513,8 @@ TEST_F(HSLRuntimeLoading, LibraryCanBeReloaded) {
 
 // End-to-end tests of the libhsl_path option with the real libhsl, through the C API (as the users set it). They run
 // when the environment variable UNO_TEST_LIBHSL contains the path of the real libhsl (self-hosted CI runner), and are
-// skipped otherwise. Creating a solver sets its default options, which probe the HSL library: libhsl_path, set
-// afterwards, must still be honored, and never be silently replaced by another library.
+// skipped otherwise. libhsl_path, set after the creation of the solver, must be honored, and never be silently replaced by
+// another library (e.g. one loaded by a probe of the available solvers).
 namespace {
    // the path of the real libhsl, or nullopt
    std::optional<std::string> real_library() {
@@ -368,7 +535,7 @@ namespace {
    SolveOutcome solve_hs015(const std::string& linear_solver, const std::optional<std::string>& libhsl_path) {
       SolveOutcome outcome{};
       uno_model* model = capi_test::create_hs015_model();
-      uno_solver* solver = capi_test::new_solver(); // sets the default options (probe of the HSL library)
+      uno_solver* solver = capi_test::new_solver();
       EXPECT_NE(model, nullptr);
       EXPECT_NE(solver, nullptr);
       EXPECT_EQ(uno_set_solver_string_option(solver, "logger", "SILENT"), UNO_STATUS_SUCCESS);
@@ -431,7 +598,7 @@ TEST_F(HSLLibraryPath, AllHSLSolversUseLibhslPath) {
    }
 }
 
-// another (default) HSL library was loaded by the probe when the solver was created: libhsl_path replaces it. The stub
+// another (default) HSL library was loaded by a probe of the available solvers: libhsl_path replaces it. The stub
 // (MA27 only) plays the role of the default library: MA57 is only available in the library of libhsl_path
 TEST_F(HSLLibraryPath, LibhslPathReplacesTheProbedDefaultLibrary) {
    const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", stub_library);
