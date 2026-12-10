@@ -252,6 +252,18 @@ namespace uno {
 
       // initialize the strategies and generate the initial iterate
       std::vector<OptionOverride> option_overrides;
+      // linear_solver has no default value: the default linear solver is picked now that all the options are known (e.g.
+      // libhsl_path). It is reported as an override, so that the interfaces return it after the solve
+      if (!options.contains("linear_solver")) {
+         try {
+            if (const std::optional<std::string> linear_solver = SymmetricIndefiniteLinearSolverFactory::default_solver(options)) {
+               option_overrides.emplace_back("linear_solver", std::nullopt, *linear_solver, "default linear solver");
+            }
+         }
+         catch (const std::exception&) {
+            // e.g. libhsl_path cannot be loaded: the error is raised if the ingredients create a linear solver
+         }
+      }
       const size_t max_iterations = options.get_unsigned_int("max_iterations"); // maximum number of iterations
       if (max_iterations == 0) {
          termination = true;

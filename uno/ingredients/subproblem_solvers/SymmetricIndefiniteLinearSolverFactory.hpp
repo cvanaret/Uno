@@ -5,6 +5,7 @@
 #define UNO_LINEARSOLVERFACTORY_H
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,11 @@ namespace uno {
 
       // return the list of available solvers
       static std::vector<std::string> available_solvers();
+
+      // the linear solver used when the option linear_solver is not set: the first available solver, once the HSL
+      // library of libhsl_path (if any) is loaded, so that its HSL solvers come first. nullopt if no linear solver is
+      // available. Throws if libhsl_path cannot be loaded
+      static std::optional<std::string> default_solver(const Options& options);
    };
 } // namespace
 

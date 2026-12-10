@@ -34,7 +34,7 @@ tolerances and `time_limit`).
 | `LP_solver`     | `BQPD`, `HIGHS` (if available)                          |
 | `linear_solver` | `MA57`, `MA27`, `MA86`, `MUMPS`, `SSIDS`, `HIPO` (if available) |
 
-If not provided, the solver is chosen automatically from the available solvers (if any).
+If not provided, the solver is chosen automatically from the available solvers (if any). The default `linear_solver` is picked when the solve starts, once all the options are known: with HSL runtime loading, the HSL solvers of the library of `libhsl_path` come first. Before the solve, `linear_solver` has no value (unless set by the user); after the solve, it is the linear solver picked by Uno.
 
 | Option         | Type   | Default | Description                                                                                                                                                                                                                                                                                                                                                      |
 |:---------------| :---   | :---    |:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|

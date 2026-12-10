@@ -401,8 +401,8 @@ TEST_F(CAPIOptionsTests, OptionsWithoutDefaultAreNotSet) {
 }
 
 // #925: listing the options and getting their values never throws. Exactly the options without a default value
-// are not set: the preset-dependent options, the options that are paths (option_file, libhsl_path, dump_kkt_path) and,
-// in a build without the corresponding solvers, QP_solver, LP_solver and linear_solver
+// are not set: the preset-dependent options, the options that are paths (option_file, libhsl_path, dump_kkt_path),
+// linear_solver (picked at the solve) and, in a build without the corresponding solvers, QP_solver and LP_solver
 TEST_F(CAPIOptionsTests, AllOptionsCanBeQueried) {
    Options default_options;
    DefaultOptions::load(default_options);
@@ -672,6 +672,40 @@ TEST(CAPIOptimize, UnavailableLinearSolverIsReportedByTheOptimizationStatus) {
    uno_int optimization_status{-1};
    EXPECT_EQ(uno_get_optimization_status(solver, &optimization_status), UNO_STATUS_SUCCESS);
    EXPECT_EQ(optimization_status, UNO_OPTIMIZATION_ALGORITHMIC_ERROR);
+   uno_destroy_model(model);
+   uno_destroy_solver(solver);
+}
+
+// the default linear solver is picked when the solve starts, once all the options (e.g. libhsl_path) are known: before
+// the solve, linear_solver has no value (unless the user sets it). After the solve, it is the solver picked by Uno
+TEST(CAPIOptimize, DefaultLinearSolverIsPickedAtTheSolve) {
+   const std::vector<std::string> available_solvers = SymmetricIndefiniteLinearSolverFactory::available_solvers();
+   if (available_solvers.empty()) {
+      GTEST_SKIP() << "no linear solver available for the ipopt preset";
+   }
+   uno_solver* solver = new_solver();
+   uno_model* model = create_hs015_model();
+   ASSERT_EQ(uno_set_solver_string_option(solver, "logger", "SILENT"), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_preset(solver, "ipopt"), UNO_STATUS_SUCCESS);
+   const char* value{nullptr};
+   EXPECT_EQ(uno_get_solver_string_option(solver, "linear_solver", &value), UNO_STATUS_NOT_SET);
+   EXPECT_EQ(value, nullptr);
+
+   ASSERT_EQ(uno_optimize(solver, model), UNO_STATUS_SUCCESS);
+   uno_int optimization_status{-1};
+   ASSERT_EQ(uno_get_optimization_status(solver, &optimization_status), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(optimization_status, UNO_OPTIMIZATION_SUCCESS);
+   ASSERT_EQ(uno_get_solver_string_option(solver, "linear_solver", &value), UNO_STATUS_SUCCESS);
+   EXPECT_STREQ(value, available_solvers.front().c_str());
+
+   // a value set by the user is kept
+   const std::string user_solver = available_solvers.back();
+   ASSERT_EQ(uno_set_solver_string_option(solver, "linear_solver", user_solver.c_str()), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_get_solver_string_option(solver, "linear_solver", &value), UNO_STATUS_SUCCESS);
+   EXPECT_STREQ(value, user_solver.c_str());
+   ASSERT_EQ(uno_optimize(solver, model), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_get_solver_string_option(solver, "linear_solver", &value), UNO_STATUS_SUCCESS);
+   EXPECT_STREQ(value, user_solver.c_str());
    uno_destroy_model(model);
    uno_destroy_solver(solver);
 }
