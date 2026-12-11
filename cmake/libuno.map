@@ -1,0 +1,9 @@
+/* Version script of the Uno shared library (ELF): the functions of the C API (uno_*) are the only exported symbols.
+   The other symbols, including the instantiations of the C++ standard library templates and the symbols of the static
+   libraries linked into libuno (e.g. HiGHS, MUMPS, BQPD, BLAS), are local */
+{
+   global:
+      uno_*;
+   local:
+      *;
+};

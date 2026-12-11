@@ -120,7 +120,7 @@ target_link_libraries(my_target PRIVATE Uno::uno)
 ```
 `Uno::uno` is the static library if it was built, the shared library otherwise; `Uno::uno_static` and `Uno::uno_shared` select one explicitly.
 The headers are included as `#include "uno/Uno_C_API.h"`.
-The shared library is self-contained. The static library also requires the libraries Uno was built with, which are referenced by their absolute paths at build time, and the C++ linker (enable `CXX` in your project).
+The shared library is self-contained, and exports only the functions of the C API (`uno_*`): the C++ internals are not part of its interface. The static library also requires the libraries Uno was built with, which are referenced by their absolute paths at build time, and the C++ linker (enable `CXX` in your project).
 
 With the shared library (`-DBUILD_SHARED_LIBS=ON`), the installation also includes a pkg-config file, `uno.pc` (set `PKG_CONFIG_PATH` to `<prefix>/lib/pkgconfig` if it is not a default location):
 ```console

@@ -2,7 +2,11 @@
 
 Uno's C interface allows you to solve an optimization model described by callback functions.
 The file `Uno_C_API.cpp` is compiled as part of `libuno` (static or shared) via `make`, and the header `Uno_C_API.h` is installed via `make install`.
-An example is available in the file [example_hs015.c](example/example_hs015.c).
+The functions of the C API (marked `UNO_API` in the header) are the only symbols exported by the shared library (`libuno.so`, `libuno.dylib`, `uno.dll`): a program that uses Uno has nothing to define, and links against `uno.lib` (MSVC) or `libuno.dll.a` (MinGW) on Windows.
+
+Two examples are available:
+- [example_hs015.c](example/example_hs015.c): the Hock-Schittkowski model hs015, solved with the `filtersqp` preset (requires the third-party QP solver BQPD), and also with HiGHS as LP solver if configured with `-DUNO_EXAMPLE_HIGHS=ON`;
+- [example_box_lp.c](example/example_box_lp.c): a box-constrained LP, solved by Uno's own box LP solver (requires no third-party solver).
 
 Start by including the Uno header:
 

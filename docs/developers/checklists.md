@@ -34,6 +34,14 @@ In preparation for an Uno release, use the following checklist. These steps can 
 - [ ] Write release notes once release and artifacts are available
 ````
 
+## Adding a function to the C API
+
+````
+- [ ] Declare it with `UNO_API` in `interfaces/C/Uno_C_API.h` (otherwise the shared library does not export it)
+- [ ] Document the status codes it can return
+- [ ] Regenerate the Julia and Fortran wrappers (`interfaces/Julia/gen/wrapper_julia.jl` and `wrapper_fortran.jl`)
+````
+
 ## Making a release of `UnoSolver.jl`
 
 In preparation for an `UnoSolver.jl` release, use the following checklist.

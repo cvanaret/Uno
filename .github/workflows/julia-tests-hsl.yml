@@ -89,8 +89,9 @@ jobs:
                                              -DBUILD_SHARED_LIBS=ON \
                                              -DBUILD_STATIC_LIBS=OFF
 
+    # uno_ampl links the object files of Uno, not libuno.so: build libuno.so (for Uno_jll) explicitly
     - name: Build -- Uno
-      run: cmake --build ${{github.workspace}}/build --target uno_ampl --config ${{env.BUILD_TYPE}}
+      run: cmake --build ${{github.workspace}}/build --target uno_ampl uno_shared --config ${{env.BUILD_TYPE}}
 
     - name: Stage Uno_jll.jl on shared NFS
       run: |
@@ -107,15 +108,20 @@ jobs:
         STAGING="${{env.STAGING_ROOT}}/${{github.run_id}}/Uno_jll.jl"
         rm -rf "$STAGING/override/bin/uno_ampl"
         cp -L ${{github.workspace}}/build/uno_ampl "$STAGING/override/bin/"
-        # libuno has a soname (libuno.so.<major>): uno_ampl loads it by that name, while Uno_jll loads it by the path
-        # lib/libuno.so. Install it like CMake does: the real file named after its soname, and libuno.so a symlink to it
+        # libuno has a soname (libuno.so.<major>), while Uno_jll loads it by the path lib/libuno.so. Install it like CMake
+        # does: the real file named after its soname, and libuno.so a symlink to it
         SONAME=$(${{env.VENV}}/bin/patchelf --print-soname ${{github.workspace}}/build/libuno.so)
         [ -n "$SONAME" ] || { echo "::error::libuno.so has no soname"; exit 1; }
         echo "libuno soname: $SONAME"
         rm -f "$STAGING"/override/lib/libuno.so*
         cp -L ${{github.workspace}}/build/libuno.so "$STAGING/override/lib/$SONAME"
         ln -s "$SONAME" "$STAGING/override/lib/libuno.so"
-        ${{env.VENV}}/bin/patchelf --set-rpath '$ORIGIN/../lib' "$STAGING/override/bin/uno_ampl"
+        # uno_ampl contains Uno's code and links libhsl, BLAS and LAPACK itself: keep its rpath to them, as a DT_RPATH
+        # (--force-rpath) like libuno's, because Uno_jll sets LD_LIBRARY_PATH (to the dummy libhsl of the JLLs), which
+        # takes precedence over a DT_RUNPATH but not over a DT_RPATH
+        AMPL_RPATH=$(${{env.VENV}}/bin/patchelf --print-rpath ${{github.workspace}}/build/uno_ampl)
+        ${{env.VENV}}/bin/patchelf --set-rpath "\$ORIGIN/../lib${AMPL_RPATH:+:$AMPL_RPATH}" --force-rpath \
+          "$STAGING/override/bin/uno_ampl"
         LIB="$STAGING/override/lib/$SONAME"
         RPATH=$(${{env.VENV}}/bin/patchelf --print-rpath "$LIB")
         echo "libuno rpath: $RPATH"

@@ -32,7 +32,9 @@ function main_julia()
                "uno_optimization_status", "uno_solution_status",
                "UNO_VERSION_MAJOR", "UNO_VERSION_MINOR", "UNO_VERSION_PATCH", "UNO_INFINITY"]
   # uno_string_limits: UNO_MAX_STRING_LENGTH is defined in the prologue (as a Cint, like the other constants)
-  options["general"]["output_ignorelist"] = [callbacks; handles; constants; "uno_int"; "uno_string_limits"]
+  # UNO_API and UNO_NOEXCEPT: the export and noexcept attributes of the functions
+  options["general"]["output_ignorelist"] = [callbacks; handles; constants; "uno_int"; "uno_string_limits"; "UNO_API";
+                                             "UNO_NOEXCEPT"]
 
   args = get_default_args()
   push!(args, "-I$include_dir")

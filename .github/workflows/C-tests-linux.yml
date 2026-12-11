@@ -65,6 +65,9 @@ jobs:
       - name: Install Uno
         run: sudo cmake --install ${{github.workspace}}/build
 
+      - name: Check the exported symbols
+        run: bash .github/scripts/check_exported_symbols.sh /usr/local/lib/libuno.so interfaces/C/Uno_C_API.h
+
       - name: Configure example CMake
         working-directory: ${{github.workspace}}/.github/C
         shell: bash

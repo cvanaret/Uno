@@ -16,6 +16,20 @@
 #define UNO_NOEXCEPT
 #endif
 
+// the functions of the C API are the only symbols exported by the Uno shared library (libuno.so, libuno.dylib, uno.dll).
+// UNO_BUILDING_LIBRARY is defined only when Uno itself is compiled: a program that uses Uno has nothing to define
+#if defined(_WIN32) || defined(__CYGWIN__)
+#if defined(UNO_BUILDING_LIBRARY)
+#define UNO_API __declspec(dllexport)
+#else
+#define UNO_API
+#endif
+#elif defined(__GNUC__) || defined(__clang__)
+#define UNO_API __attribute__((visibility("default")))
+#else
+#define UNO_API
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -241,11 +255,11 @@ extern "C" {
    typedef uno_int (*uno_logger_stream_callback)(const char* buffer, uno_int length, void* user_data);
 
    // get the current Uno version as v major.minor.patch
-   void uno_get_version(uno_int* major, uno_int* minor, uno_int* patch) UNO_NOEXCEPT;
+   UNO_API void uno_get_version(uno_int* major, uno_int* minor, uno_int* patch) UNO_NOEXCEPT;
 
    // returns a description of a status code (e.g. "the option does not exist" for UNO_STATUS_NOT_FOUND), or "unknown
    // status" if "status" is not a status code. The string is static: it remains valid for the lifetime of the program.
-   const char* uno_status_message(uno_int status) UNO_NOEXCEPT;
+   UNO_API const char* uno_status_message(uno_int status) UNO_NOEXCEPT;
 
    // creates an optimization model that can be solved by Uno.
    // initially, the model contains "number_variables" variables, no objective function, and no constraints.
@@ -257,7 +271,7 @@ extern "C" {
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT (null "model", or a
    // non-positive number of variables), UNO_STATUS_INVALID_VALUE (problem type or base indexing) or UNO_STATUS_ERROR.
    // If it failed, *model is set to NULL (if "model" is not null).
-   uno_int uno_create_model(uno_int problem_type, uno_int number_variables, const double* variables_lower_bounds,
+   UNO_API uno_int uno_create_model(uno_int problem_type, uno_int number_variables, const double* variables_lower_bounds,
       const double* variables_upper_bounds, uno_int base_indexing, uno_model** model) UNO_NOEXCEPT;
 
    // creates an unconstrained optimization model that can be solved by Uno.
@@ -265,7 +279,7 @@ extern "C" {
    // takes as inputs the type of problem (UNO_PROBLEM_LINEAR, UNO_PROBLEM_QUADRATIC, or UNO_PROBLEM_NONLINEAR), the
    // number of variables, and the vector indexing (0 for C-style indexing, 1 for Fortran-style indexing).
    // the new model is written into "model", and the status codes are those of uno_create_model.
-   uno_int uno_create_unconstrained_model(uno_int problem_type, uno_int number_variables, uno_int base_indexing,
+   UNO_API uno_int uno_create_unconstrained_model(uno_int problem_type, uno_int number_variables, uno_int base_indexing,
       uno_model** model) UNO_NOEXCEPT;
 
    // [optional]
@@ -273,31 +287,31 @@ extern "C" {
    // an empty name falls back to the interface default.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT,
    // UNO_STATUS_INVALID_VALUE or UNO_STATUS_ERROR.
-   uno_int uno_set_model_name(uno_model* model, const char* name) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_model_name(uno_model* model, const char* name) UNO_NOEXCEPT;
 
    // [optional]
    // sets the variables lower bounds of a given model.
    // takes as inputs an array of lower bounds of size "number_variables", different from NULL.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
-   uno_int uno_set_variables_lower_bounds(uno_model* model, const double* variables_lower_bounds) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_variables_lower_bounds(uno_model* model, const double* variables_lower_bounds) UNO_NOEXCEPT;
 
    // [optional]
    // sets the variables upper bounds of a given model.
    // takes as inputs an array of upper bounds of size "number_variables", different from NULL.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
-   uno_int uno_set_variables_upper_bounds(uno_model* model, const double* variables_upper_bounds) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_variables_upper_bounds(uno_model* model, const double* variables_upper_bounds) UNO_NOEXCEPT;
 
    // [optional]
    // sets the lower bound of a given variable.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_INDEX
    // or UNO_STATUS_ERROR.
-   uno_int uno_set_variable_lower_bound(uno_model* model, uno_int variable_index, double lower_bound) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_variable_lower_bound(uno_model* model, uno_int variable_index, double lower_bound) UNO_NOEXCEPT;
 
    // [optional]
    // sets the upper bound of a given variable.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_INDEX
    // or UNO_STATUS_ERROR.
-   uno_int uno_set_variable_upper_bound(uno_model* model, uno_int variable_index, double upper_bound) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_variable_upper_bound(uno_model* model, uno_int variable_index, double upper_bound) UNO_NOEXCEPT;
 
    // [optional]
    // sets the objective and objective gradient of a given model.
@@ -305,7 +319,7 @@ extern "C" {
    // function and a function pointer of its gradient function.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT,
    // UNO_STATUS_INVALID_VALUE or UNO_STATUS_ERROR.
-   uno_int uno_set_objective(uno_model* model, uno_int optimization_sense, uno_objective_callback objective_function,
+   UNO_API uno_int uno_set_objective(uno_model* model, uno_int optimization_sense, uno_objective_callback objective_function,
       uno_objective_gradient_callback objective_gradient) UNO_NOEXCEPT;
 
    // [optional]
@@ -316,7 +330,7 @@ extern "C" {
    // COOrdinate format, and a function pointer of the constraint Jacobian.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT,
    // UNO_STATUS_INVALID_INDEX (a Jacobian entry outside the matrix) or UNO_STATUS_ERROR.
-   uno_int uno_set_constraints(uno_model* model, uno_int number_constraints, uno_constraints_callback constraint_functions,
+   UNO_API uno_int uno_set_constraints(uno_model* model, uno_int number_constraints, uno_constraints_callback constraint_functions,
       const double* constraints_lower_bounds, const double* constraints_upper_bounds, uno_int number_jacobian_nonzeros,
       const uno_int* jacobian_row_indices, const uno_int* jacobian_column_indices, uno_constraints_jacobian_callback jacobian) UNO_NOEXCEPT;
 
@@ -324,35 +338,35 @@ extern "C" {
    // sets the constraints lower bounds of a given model.
    // takes as inputs an array of lower bounds of size "number_constraints", different from NULL.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
-   uno_int uno_set_constraints_lower_bounds(uno_model* model, const double* constraints_lower_bounds) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_constraints_lower_bounds(uno_model* model, const double* constraints_lower_bounds) UNO_NOEXCEPT;
 
    // [optional]
    // sets the constraints upper bounds of a given model.
    // takes as inputs an array of upper bounds of size "number_constraints", different from NULL.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
-   uno_int uno_set_constraints_upper_bounds(uno_model* model, const double* constraints_upper_bounds) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_constraints_upper_bounds(uno_model* model, const double* constraints_upper_bounds) UNO_NOEXCEPT;
 
    // [optional]
    // sets the lower bound of a given constraint.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_INDEX
    // or UNO_STATUS_ERROR.
-   uno_int uno_set_constraint_lower_bound(uno_model* model, uno_int constraint_index, double lower_bound) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_constraint_lower_bound(uno_model* model, uno_int constraint_index, double lower_bound) UNO_NOEXCEPT;
 
    // [optional]
    // sets the upper bound of a given constraint.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_INDEX
    // or UNO_STATUS_ERROR.
-   uno_int uno_set_constraint_upper_bound(uno_model* model, uno_int constraint_index, double upper_bound) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_constraint_upper_bound(uno_model* model, uno_int constraint_index, double upper_bound) UNO_NOEXCEPT;
 
    // [optional]
    // sets the Jacobian operator (computes Jacobian-vector products) of a given model.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
-   uno_int uno_set_jacobian_operator(uno_model* model, uno_constraints_jacobian_operator_callback jacobian_operator) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_jacobian_operator(uno_model* model, uno_constraints_jacobian_operator_callback jacobian_operator) UNO_NOEXCEPT;
 
    // [optional]
    // sets the Jacobian transposed operator (computes Jacobian^T-vector products) of a given model.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
-   uno_int uno_set_jacobian_transposed_operator(uno_model* model, uno_constraints_jacobian_transposed_operator_callback jacobian_transposed_operator) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_jacobian_transposed_operator(uno_model* model, uno_constraints_jacobian_transposed_operator_callback jacobian_transposed_operator) UNO_NOEXCEPT;
 
    // [optional]
    // sets the Lagrangian Hessian of a given model.
@@ -367,7 +381,7 @@ extern "C" {
    // Hessian (Uno then picks a quasi-Newton approximation).
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT,
    // UNO_STATUS_INVALID_INDEX (an entry outside the matrix), UNO_STATUS_INVALID_VALUE or UNO_STATUS_ERROR.
-   uno_int uno_set_lagrangian_hessian(uno_model* model, uno_int number_hessian_nonzeros, uno_int hessian_triangular_part,
+   UNO_API uno_int uno_set_lagrangian_hessian(uno_model* model, uno_int number_hessian_nonzeros, uno_int hessian_triangular_part,
       const uno_int* hessian_row_indices, const uno_int* hessian_column_indices, uno_lagrangian_hessian_callback lagrangian_hessian) UNO_NOEXCEPT;
 
    // [optional]
@@ -377,7 +391,7 @@ extern "C" {
    // number of Hessian nonzeros was declared with a NULL callback. The Jacobian has no such alternative: its operators
    // complement the Jacobian callback, they do not replace it.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
-   uno_int uno_set_lagrangian_hessian_operator(uno_model* model, uno_lagrangian_hessian_operator_callback lagrangian_hessian_operator) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_lagrangian_hessian_operator(uno_model* model, uno_lagrangian_hessian_operator_callback lagrangian_hessian_operator) UNO_NOEXCEPT;
 
    // [optional]
    // sets the sign convention of the Lagrangian of a given model:
@@ -386,40 +400,40 @@ extern "C" {
    // if not set, Uno defaults to UNO_MULTIPLIER_NEGATIVE.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT,
    // UNO_STATUS_INVALID_VALUE or UNO_STATUS_ERROR.
-   uno_int uno_set_lagrangian_sign_convention(uno_model* model, uno_int lagrangian_sign_convention) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_lagrangian_sign_convention(uno_model* model, uno_int lagrangian_sign_convention) UNO_NOEXCEPT;
 
    // [optional]
    // sets the user data of a given model.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
-   uno_int uno_set_user_data(uno_model* model, void* user_data) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_user_data(uno_model* model, void* user_data) UNO_NOEXCEPT;
 
    // [optional]
    // sets one component of the initial primal iterate for a given model.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_INDEX
    // or UNO_STATUS_ERROR.
-   uno_int uno_set_initial_primal_iterate_component(uno_model* model, uno_int index, double initial_primal_component) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_initial_primal_iterate_component(uno_model* model, uno_int index, double initial_primal_component) UNO_NOEXCEPT;
 
    // [optional]
    // sets one component of the initial dual iterate for a given model.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_INDEX
    // or UNO_STATUS_ERROR.
-   uno_int uno_set_initial_dual_iterate_component(uno_model* model, uno_int index, double initial_dual_component) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_initial_dual_iterate_component(uno_model* model, uno_int index, double initial_dual_component) UNO_NOEXCEPT;
 
    // [optional]
    // sets the initial primal iterate of a given model.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
-   uno_int uno_set_initial_primal_iterate(uno_model* model, const double* initial_primal_iterate) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_initial_primal_iterate(uno_model* model, const double* initial_primal_iterate) UNO_NOEXCEPT;
 
    // [optional]
    // sets the initial dual iterate of a given model.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
-   uno_int uno_set_initial_dual_iterate(uno_model* model, const double* initial_dual_iterate) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_initial_dual_iterate(uno_model* model, const double* initial_dual_iterate) UNO_NOEXCEPT;
 
    // creates the Uno solver.
    // the new solver is written into "solver", and must be destroyed with uno_destroy_solver.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT (null "solver") or
    // UNO_STATUS_ERROR (e.g. out of memory). If it failed, *solver is set to NULL (if "solver" is not null).
-   uno_int uno_create_solver(uno_solver** solver) UNO_NOEXCEPT;
+   UNO_API uno_int uno_create_solver(uno_solver** solver) UNO_NOEXCEPT;
 
    // sets a particular option in the Uno solver.
    // takes as inputs the name of the option and the value to which it should be set.
@@ -428,10 +442,10 @@ extern "C" {
    // UNO_MAX_STRING_LENGTH is invalid (UNO_STATUS_INVALID_VALUE), and so is an option name (UNO_STATUS_NOT_FOUND).
    // returns UNO_STATUS_SUCCESS if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_NOT_FOUND,
    // UNO_STATUS_WRONG_TYPE, UNO_STATUS_INVALID_VALUE or UNO_STATUS_ERROR. If it failed, the options are unchanged.
-   uno_int uno_set_solver_integer_option(uno_solver* solver, const char* option_name, uno_int option_value) UNO_NOEXCEPT;
-   uno_int uno_set_solver_double_option(uno_solver* solver, const char* option_name, double option_value) UNO_NOEXCEPT;
-   uno_int uno_set_solver_bool_option(uno_solver* solver, const char* option_name, bool option_value) UNO_NOEXCEPT;
-   uno_int uno_set_solver_string_option(uno_solver* solver, const char* option_name, const char* option_value) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_solver_integer_option(uno_solver* solver, const char* option_name, uno_int option_value) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_solver_double_option(uno_solver* solver, const char* option_name, double option_value) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_solver_bool_option(uno_solver* solver, const char* option_name, bool option_value) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_solver_string_option(uno_solver* solver, const char* option_name, const char* option_value) UNO_NOEXCEPT;
 
    // gets the type of an option (the option types do not depend on the solver).
    // takes as inputs the name of the option and a pointer to the type, into which UNO_OPTION_TYPE_INTEGER,
@@ -440,10 +454,10 @@ extern "C" {
    // UNO_STATUS_NOT_FOUND (no option has this name, e.g. a name longer than UNO_MAX_STRING_LENGTH) or
    // UNO_STATUS_ERROR. The type is written only if it succeeded. No message is printed: this function can be used to
    // check whether an option exists.
-   uno_int uno_get_option_type(const char* option_name, uno_int* option_type) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_option_type(const char* option_name, uno_int* option_type) UNO_NOEXCEPT;
 
    // gets the number of Uno options.
-   uno_int uno_get_number_options(void) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_number_options(void) UNO_NOEXCEPT;
 
    // gets the name and the type of the option with a given index, between 0 and uno_get_number_options() - 1 (0-based,
    // whatever the base indexing of the models). The options are sorted by name. The name (at most
@@ -452,26 +466,26 @@ extern "C" {
    // UNO_OPTION_TYPE_BOOL or UNO_OPTION_TYPE_STRING).
    // returns UNO_STATUS_SUCCESS if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT (null output),
    // UNO_STATUS_INVALID_INDEX or UNO_STATUS_ERROR. The outputs are written only if it succeeded.
-   uno_int uno_get_option(uno_int index, const char** option_name, uno_int* option_type) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_option(uno_int index, const char** option_name, uno_int* option_type) UNO_NOEXCEPT;
 
    // [optional] loads the options from a given option file.
    // takes as input the name of the option file. A name longer than UNO_MAX_STRING_LENGTH is invalid
    // (UNO_STATUS_INVALID_FILE).
    // returns UNO_STATUS_SUCCESS if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_FILE,
    // UNO_STATUS_NOT_FOUND, UNO_STATUS_INVALID_VALUE or UNO_STATUS_ERROR. If it failed, the options are unchanged.
-   uno_int uno_load_solver_option_file(uno_solver* solver, const char* file_name) UNO_NOEXCEPT;
+   UNO_API uno_int uno_load_solver_option_file(uno_solver* solver, const char* file_name) UNO_NOEXCEPT;
 
    // sets a particular preset in the Uno solver. A preset name longer than UNO_MAX_STRING_LENGTH is invalid
    // (UNO_STATUS_INVALID_VALUE).
    // returns UNO_STATUS_SUCCESS if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_VALUE
    // or UNO_STATUS_ERROR. If it failed, the options are unchanged.
-   uno_int uno_set_solver_preset(uno_solver* solver, const char* preset_name) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_solver_preset(uno_solver* solver, const char* preset_name) UNO_NOEXCEPT;
 
    // [optional]
    // sets the user callbacks for solver (a null callback is not called). "user_data" is passed to both callbacks.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_BUSY (called
    // during uno_optimize with this solver, e.g. from a callback) or UNO_STATUS_ERROR.
-   uno_int uno_set_solver_callbacks(uno_solver* solver, uno_notify_acceptable_iterate_callback notify_acceptable_iterate_callback,
+   UNO_API uno_int uno_set_solver_callbacks(uno_solver* solver, uno_notify_acceptable_iterate_callback notify_acceptable_iterate_callback,
       uno_termination_callback termination_callback, void* user_data) UNO_NOEXCEPT;
 
    // the following functions query the iterate passed to the solver callbacks (only during the call).
@@ -480,25 +494,25 @@ extern "C" {
    // only if it succeeded.
 
    // gets the number of variables and the number of constraints of the model
-   uno_int uno_iterate_get_number_variables(const uno_iterate* iterate, uno_int* number_variables) UNO_NOEXCEPT;
-   uno_int uno_iterate_get_number_constraints(const uno_iterate* iterate, uno_int* number_constraints) UNO_NOEXCEPT;
+   UNO_API uno_int uno_iterate_get_number_variables(const uno_iterate* iterate, uno_int* number_variables) UNO_NOEXCEPT;
+   UNO_API uno_int uno_iterate_get_number_constraints(const uno_iterate* iterate, uno_int* number_constraints) UNO_NOEXCEPT;
 
    // gets the primal iterate (array of size "number_variables")
-   uno_int uno_iterate_get_primals(const uno_iterate* iterate, double* primals) UNO_NOEXCEPT;
+   UNO_API uno_int uno_iterate_get_primals(const uno_iterate* iterate, double* primals) UNO_NOEXCEPT;
 
    // gets the multipliers of the constraints (array of size "number_constraints"), of the lower bounds and of the upper
    // bounds (arrays of size "number_variables")
-   uno_int uno_iterate_get_constraint_multipliers(const uno_iterate* iterate, double* constraint_multipliers) UNO_NOEXCEPT;
-   uno_int uno_iterate_get_lower_bound_multipliers(const uno_iterate* iterate, double* lower_bound_multipliers) UNO_NOEXCEPT;
-   uno_int uno_iterate_get_upper_bound_multipliers(const uno_iterate* iterate, double* upper_bound_multipliers) UNO_NOEXCEPT;
+   UNO_API uno_int uno_iterate_get_constraint_multipliers(const uno_iterate* iterate, double* constraint_multipliers) UNO_NOEXCEPT;
+   UNO_API uno_int uno_iterate_get_lower_bound_multipliers(const uno_iterate* iterate, double* lower_bound_multipliers) UNO_NOEXCEPT;
+   UNO_API uno_int uno_iterate_get_upper_bound_multipliers(const uno_iterate* iterate, double* upper_bound_multipliers) UNO_NOEXCEPT;
 
    // gets the objective multiplier
-   uno_int uno_iterate_get_objective_multiplier(const uno_iterate* iterate, double* objective_multiplier) UNO_NOEXCEPT;
+   UNO_API uno_int uno_iterate_get_objective_multiplier(const uno_iterate* iterate, double* objective_multiplier) UNO_NOEXCEPT;
 
    // gets the primal feasibility, stationarity and complementarity residuals of the iterate
-   uno_int uno_iterate_get_primal_feasibility(const uno_iterate* iterate, double* primal_feasibility) UNO_NOEXCEPT;
-   uno_int uno_iterate_get_stationarity(const uno_iterate* iterate, double* stationarity) UNO_NOEXCEPT;
-   uno_int uno_iterate_get_complementarity(const uno_iterate* iterate, double* complementarity) UNO_NOEXCEPT;
+   UNO_API uno_int uno_iterate_get_primal_feasibility(const uno_iterate* iterate, double* primal_feasibility) UNO_NOEXCEPT;
+   UNO_API uno_int uno_iterate_get_stationarity(const uno_iterate* iterate, double* stationarity) UNO_NOEXCEPT;
+   UNO_API uno_int uno_iterate_get_complementarity(const uno_iterate* iterate, double* complementarity) UNO_NOEXCEPT;
 
    // [optional]
    // sets the default logger stream callback, shared by all the solvers that have no logger stream of their own
@@ -506,12 +520,12 @@ extern "C" {
    // concurrently on different threads must have their own logger streams.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT (null callback)
    // or UNO_STATUS_ERROR.
-   uno_int uno_set_logger_stream_callback(uno_logger_stream_callback logger_stream_callback, void* user_data) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_logger_stream_callback(uno_logger_stream_callback logger_stream_callback, void* user_data) UNO_NOEXCEPT;
 
    // [optional]
    // resets the default logger stream to the standard output.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_ERROR.
-   uno_int uno_reset_logger_stream(void) UNO_NOEXCEPT;
+   UNO_API uno_int uno_reset_logger_stream(void) UNO_NOEXCEPT;
 
    // [optional]
    // sets the logger stream callback of the solver: the output of the functions that take this solver as argument
@@ -524,14 +538,14 @@ extern "C" {
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT (null solver or callback),
    // UNO_STATUS_BUSY (called during uno_optimize with this solver, e.g. from a callback: the stream in use would be
    // destroyed) or UNO_STATUS_ERROR.
-   uno_int uno_set_solver_logger_stream_callback(uno_solver* solver, uno_logger_stream_callback logger_stream_callback,
+   UNO_API uno_int uno_set_solver_logger_stream_callback(uno_solver* solver, uno_logger_stream_callback logger_stream_callback,
       void* user_data) UNO_NOEXCEPT;
 
    // [optional]
    // resets the logger stream of the solver: its output goes to the default logger stream.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT (null solver), UNO_STATUS_BUSY
    // (called during uno_optimize with this solver, e.g. from a callback) or UNO_STATUS_ERROR.
-   uno_int uno_reset_solver_logger_stream(uno_solver* solver) UNO_NOEXCEPT;
+   UNO_API uno_int uno_reset_solver_logger_stream(uno_solver* solver) UNO_NOEXCEPT;
 
    // optimizes a given model using the Uno solver and given options. The logger level (option "logger") and the logger
    // stream of the solver apply during the optimization only: the previous ones are restored afterwards.
@@ -543,7 +557,7 @@ extern "C" {
    // UNO_OPTIMIZATION_ALGORITHMIC_ERROR. The result of a previous optimization is discarded in all cases.
    // The optimization works on a copy of the model taken when it starts: the model may be modified or destroyed during
    // the optimization (e.g. from a callback), which affects only the next optimizations.
-   uno_int uno_optimize(uno_solver* solver, uno_model* model) UNO_NOEXCEPT;
+   UNO_API uno_int uno_optimize(uno_solver* solver, uno_model* model) UNO_NOEXCEPT;
 
    // gets the description of the optimization method used by Uno to solve the model
    // example: TR Fletcher-filter restoration inequality-constrained SQP method with exact Hessian and no inertia correction
@@ -551,7 +565,7 @@ extern "C" {
    // UNO_STATUS_NOT_AVAILABLE (no optimization yet, or uno_optimize failed). The string is owned by the solver:
    // it remains valid until the next uno_optimize or uno_destroy_solver. It has at most UNO_MAX_STRING_LENGTH
    // characters.
-   uno_int uno_get_method_description(const uno_solver* solver, const char** method_description) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_method_description(const uno_solver* solver, const char** method_description) UNO_NOEXCEPT;
 
    // gets the value of a particular option in the Uno solver.
    // takes as inputs the name of the option and a pointer to the value.
@@ -566,10 +580,10 @@ extern "C" {
    // written only if the status is UNO_STATUS_SUCCESS.
    // the string is owned by the solver: it remains valid until the options of the solver are modified, the next
    // uno_optimize, or uno_destroy_solver. It has at most UNO_MAX_STRING_LENGTH characters.
-   uno_int uno_get_solver_integer_option(const uno_solver* solver, const char* option_name, uno_int* option_value) UNO_NOEXCEPT;
-   uno_int uno_get_solver_double_option(const uno_solver* solver, const char* option_name, double* option_value) UNO_NOEXCEPT;
-   uno_int uno_get_solver_bool_option(const uno_solver* solver, const char* option_name, bool* option_value) UNO_NOEXCEPT;
-   uno_int uno_get_solver_string_option(const uno_solver* solver, const char* option_name, const char** option_value) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_solver_integer_option(const uno_solver* solver, const char* option_name, uno_int* option_value) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_solver_double_option(const uno_solver* solver, const char* option_name, double* option_value) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_solver_bool_option(const uno_solver* solver, const char* option_name, bool* option_value) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_solver_string_option(const uno_solver* solver, const char* option_name, const char** option_value) UNO_NOEXCEPT;
 
    // the following functions get the result of the last optimization (once the model was solved).
    // they write the value into their last argument and return UNO_STATUS_SUCCESS if it succeeded, otherwise
@@ -578,82 +592,82 @@ extern "C" {
    // UNO_STATUS_SUCCESS. The indices of the components follow the base indexing of the model.
 
    // gets the optimization status (UNO_OPTIMIZATION_SUCCESS, UNO_OPTIMIZATION_ITERATION_LIMIT, ...)
-   uno_int uno_get_optimization_status(const uno_solver* solver, uno_int* optimization_status) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_optimization_status(const uno_solver* solver, uno_int* optimization_status) UNO_NOEXCEPT;
 
    // gets the solution status (UNO_SOLUTION_FEASIBLE_KKT_POINT, ...)
-   uno_int uno_get_solution_status(const uno_solver* solver, uno_int* solution_status) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_solution_status(const uno_solver* solver, uno_int* solution_status) UNO_NOEXCEPT;
 
    // gets the objective value at the solution
-   uno_int uno_get_solution_objective(const uno_solver* solver, double* solution_objective) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_solution_objective(const uno_solver* solver, double* solution_objective) UNO_NOEXCEPT;
 
    // gets one component of the primal solution
-   uno_int uno_get_primal_solution_component(const uno_solver* solver, uno_int index, double* primal_component) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_primal_solution_component(const uno_solver* solver, uno_int index, double* primal_component) UNO_NOEXCEPT;
 
    // gets one component of the constraint dual solution
-   uno_int uno_get_constraint_dual_solution_component(const uno_solver* solver, uno_int index, double* constraint_dual_component) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_constraint_dual_solution_component(const uno_solver* solver, uno_int index, double* constraint_dual_component) UNO_NOEXCEPT;
 
    // gets one component of the lower bound dual solution
-   uno_int uno_get_lower_bound_dual_solution_component(const uno_solver* solver, uno_int index, double* lower_bound_dual_component) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_lower_bound_dual_solution_component(const uno_solver* solver, uno_int index, double* lower_bound_dual_component) UNO_NOEXCEPT;
 
    // gets one component of the upper bound dual solution
-   uno_int uno_get_upper_bound_dual_solution_component(const uno_solver* solver, uno_int index, double* upper_bound_dual_component) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_upper_bound_dual_solution_component(const uno_solver* solver, uno_int index, double* upper_bound_dual_component) UNO_NOEXCEPT;
 
    // gets the primal solution (array of size "number_variables")
-   uno_int uno_get_primal_solution(const uno_solver* solver, double* primal_solution) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_primal_solution(const uno_solver* solver, double* primal_solution) UNO_NOEXCEPT;
 
    // gets the dual solution associated with the constraints (array of size "number_constraints")
-   uno_int uno_get_constraint_dual_solution(const uno_solver* solver, double* constraint_dual_solution) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_constraint_dual_solution(const uno_solver* solver, double* constraint_dual_solution) UNO_NOEXCEPT;
 
    // gets the dual solution associated with the lower bounds (array of size "number_variables")
-   uno_int uno_get_lower_bound_dual_solution(const uno_solver* solver, double* lower_bound_dual_solution) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_lower_bound_dual_solution(const uno_solver* solver, double* lower_bound_dual_solution) UNO_NOEXCEPT;
 
    // gets the dual solution associated with the upper bounds (array of size "number_variables")
-   uno_int uno_get_upper_bound_dual_solution(const uno_solver* solver, double* upper_bound_dual_solution) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_upper_bound_dual_solution(const uno_solver* solver, double* upper_bound_dual_solution) UNO_NOEXCEPT;
 
    // gets the values of the constraints at the solution (array of size "number_constraints")
-   uno_int uno_get_solution_constraints(const uno_solver* solver, double* constraint_values) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_solution_constraints(const uno_solver* solver, double* constraint_values) UNO_NOEXCEPT;
 
    // gets the primal feasibility residual at the solution
-   uno_int uno_get_solution_primal_feasibility(const uno_solver* solver, double* primal_feasibility) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_solution_primal_feasibility(const uno_solver* solver, double* primal_feasibility) UNO_NOEXCEPT;
 
    // gets the stationarity residual at the solution
-   uno_int uno_get_solution_stationarity(const uno_solver* solver, double* stationarity) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_solution_stationarity(const uno_solver* solver, double* stationarity) UNO_NOEXCEPT;
 
    // gets the complementarity residual at the solution
-   uno_int uno_get_solution_complementarity(const uno_solver* solver, double* complementarity) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_solution_complementarity(const uno_solver* solver, double* complementarity) UNO_NOEXCEPT;
 
    // gets the number of outer iterations required by the solver
-   uno_int uno_get_number_iterations(const uno_solver* solver, uno_int* number_iterations) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_number_iterations(const uno_solver* solver, uno_int* number_iterations) UNO_NOEXCEPT;
 
    // gets the time (wall-clock, in seconds) of the optimization
-   uno_int uno_get_solve_time(const uno_solver* solver, double* solve_time) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_solve_time(const uno_solver* solver, double* solve_time) UNO_NOEXCEPT;
 
    // gets the number of objective evaluations required by the solver
-   uno_int uno_get_number_objective_evaluations(const uno_solver* solver, uno_int* number_evaluations) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_number_objective_evaluations(const uno_solver* solver, uno_int* number_evaluations) UNO_NOEXCEPT;
 
    // gets the number of constraint evaluations required by the solver
-   uno_int uno_get_number_constraint_evaluations(const uno_solver* solver, uno_int* number_evaluations) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_number_constraint_evaluations(const uno_solver* solver, uno_int* number_evaluations) UNO_NOEXCEPT;
 
    // gets the number of objective gradient evaluations required by the solver
-   uno_int uno_get_number_objective_gradient_evaluations(const uno_solver* solver, uno_int* number_evaluations) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_number_objective_gradient_evaluations(const uno_solver* solver, uno_int* number_evaluations) UNO_NOEXCEPT;
 
    // gets the number of constraint Jacobian evaluations required by the solver
-   uno_int uno_get_number_jacobian_evaluations(const uno_solver* solver, uno_int* number_evaluations) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_number_jacobian_evaluations(const uno_solver* solver, uno_int* number_evaluations) UNO_NOEXCEPT;
 
    // gets the number of Lagrangian Hessian evaluations required by the solver
-   uno_int uno_get_number_hessian_evaluations(const uno_solver* solver, uno_int* number_evaluations) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_number_hessian_evaluations(const uno_solver* solver, uno_int* number_evaluations) UNO_NOEXCEPT;
 
    // gets the number of subproblems solved by the solver
-   uno_int uno_get_number_subproblems_solved(const uno_solver* solver, uno_int* number_subproblems) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_number_subproblems_solved(const uno_solver* solver, uno_int* number_subproblems) UNO_NOEXCEPT;
 
    // destroys a given Uno model (nothing if "model" is NULL). Once destroyed, the model cannot be used anymore. A model
    // may be destroyed during its optimization (e.g. from a callback): the optimization works on a copy of the model.
-   void uno_destroy_model(uno_model* model) UNO_NOEXCEPT;
+   UNO_API void uno_destroy_model(uno_model* model) UNO_NOEXCEPT;
 
    // destroys a given Uno solver (nothing if "solver" is NULL). Once destroyed, the solver cannot be used anymore. If it
    // is destroyed during its optimization (e.g. from a callback), the optimization carries on, and the solver is
    // destroyed when uno_optimize returns (its result is then lost).
-   void uno_destroy_solver(uno_solver* solver) UNO_NOEXCEPT;
+   UNO_API void uno_destroy_solver(uno_solver* solver) UNO_NOEXCEPT;
 
 #ifdef __cplusplus
 }

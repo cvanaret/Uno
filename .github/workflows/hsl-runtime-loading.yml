@@ -126,8 +126,9 @@ jobs:
             -DBUILD_STATIC_LIBS=OFF \
             -DBUILD_SHARED_LIBS=ON
 
+      # run_unotest links the object files of Uno, not libuno.so: build libuno.so explicitly for the check below
       - name: Build
-        run: cmake --build build --target run_unotest --parallel
+        run: cmake --build build --target run_unotest uno_shared --parallel
 
       - name: Check that libuno does not link libhsl
         run: |
