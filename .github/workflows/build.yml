@@ -419,25 +419,51 @@ jobs:
         .\example-build\example_box_lp.exe
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    # the MinGW build has the third-party solvers: both C examples are linked against libuno.dll and run
+    # the MinGW build has the third-party solvers: both C examples are linked against libuno.dll and run. Like Uno, they
+    # are built with the C:/mingw64 toolchain, and run with its runtime DLLs (not those of MSYS2's /mingw64/bin)
     - name: Install Uno (MinGW)
       if: matrix.toolchain == 'mingw'
+      shell: cmd
       run: cmake --install build --prefix uno-install
 
     - name: Build the C examples against libuno.dll (MinGW)
       if: matrix.toolchain == 'mingw'
+      shell: cmd
       run: |
-        cmake -G "MinGW Makefiles" -S interfaces/C/example -B example-build \
-          -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} \
-          -DUNO:FILEPATH="$(pwd)/uno-install/lib/libuno.dll.a"
+        cmake -G "MinGW Makefiles" -S interfaces/C/example -B example-build ^
+          -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} ^
+          -DCMAKE_C_COMPILER=C:/mingw64/bin/gcc.exe ^
+          -DCMAKE_MAKE_PROGRAM=C:/mingw64/bin/mingw32-make.exe ^
+          -DUNO:FILEPATH=${{github.workspace}}/uno-install/lib/libuno.dll.a
         cmake --build example-build
 
     - name: Run the C examples (MinGW)
       if: matrix.toolchain == 'mingw'
+      shell: cmd
       run: |
-        export PATH="$(pwd)/uno-install/bin:$(cygpath -u "${{github.workspace}}")/dependencies/bin:${PATH}"
-        ./example-build/example_box_lp.exe
-        ./example-build/example_hs015.exe
+        set PATH=${{github.workspace}}\uno-install\bin;${{github.workspace}}\dependencies\bin;C:\mingw64\bin;%PATH%
+        example-build\example_box_lp.exe || exit /b 1
+        example-build\example_hs015.exe || exit /b 1
+
+    # a program that cannot be loaded (missing DLL) exits silently: list the DLLs that are not found
+    - name: List the DLLs of the C examples that are not found (MinGW)
+      if: failure() && matrix.toolchain == 'mingw'
+      run: |
+        workspace=$(cygpath -u "${{github.workspace}}")
+        search_path="${workspace}/uno-install/bin:${workspace}/dependencies/bin:/c/mingw64/bin:/c/Windows/System32"
+        for file in example-build/example_box_lp.exe example-build/example_hs015.exe uno-install/bin/libuno.dll \
+            dependencies/bin/libmetis.dll; do
+          echo "== ${file}"
+          [ -f "${file}" ] || { echo "   (file not found)"; continue; }
+          for dll in $(/c/mingw64/bin/objdump -p "${file}" | awk '/DLL Name:/ { print $3 }'); do
+            location=""
+            IFS=: read -ra directories <<< "${search_path}"
+            for directory in "${directories[@]}"; do
+              [ -f "${directory}/${dll}" ] && { location="${directory}/${dll}"; break; }
+            done
+            echo "   ${dll} -> ${location:-NOT FOUND}"
+          done
+        done
 
   # Fedora ships a recent GCC (>= 15) where -Wtemplate-body is enabled by default:
   # errors in uninstantiated template bodies are diagnosed.
