@@ -116,9 +116,12 @@ jobs:
         rm -f "$STAGING"/override/lib/libuno.so*
         cp -L ${{github.workspace}}/build/libuno.so "$STAGING/override/lib/$SONAME"
         ln -s "$SONAME" "$STAGING/override/lib/libuno.so"
-        # uno_ampl contains Uno's code and links libhsl, BLAS and LAPACK itself: keep its rpath to them
+        # uno_ampl contains Uno's code and links libhsl, BLAS and LAPACK itself: keep its rpath to them, as a DT_RPATH
+        # (--force-rpath) like libuno's, because Uno_jll sets LD_LIBRARY_PATH (to the dummy libhsl of the JLLs), which
+        # takes precedence over a DT_RUNPATH but not over a DT_RPATH
         AMPL_RPATH=$(${{env.VENV}}/bin/patchelf --print-rpath ${{github.workspace}}/build/uno_ampl)
-        ${{env.VENV}}/bin/patchelf --set-rpath "\$ORIGIN/../lib${AMPL_RPATH:+:$AMPL_RPATH}" "$STAGING/override/bin/uno_ampl"
+        ${{env.VENV}}/bin/patchelf --set-rpath "\$ORIGIN/../lib${AMPL_RPATH:+:$AMPL_RPATH}" --force-rpath \
+          "$STAGING/override/bin/uno_ampl"
         LIB="$STAGING/override/lib/$SONAME"
         RPATH=$(${{env.VENV}}/bin/patchelf --print-rpath "$LIB")
         echo "libuno rpath: $RPATH"

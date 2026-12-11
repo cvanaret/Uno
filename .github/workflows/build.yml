@@ -381,7 +381,10 @@ jobs:
     - name: Check the exported symbols (Linux + GCC, macOS)
       if: (startsWith(matrix.os, 'ubuntu') && matrix.toolchain == 'gcc') || startsWith(matrix.os, 'macos')
       run: |
-        library=$(ls build/libuno.so build/libuno.dylib 2>/dev/null | head -n 1)
+        # libuno.so (Linux) or libuno.dylib (macOS): ls would fail on the missing one (bash -e -o pipefail)
+        for library in build/libuno.so build/libuno.dylib; do
+          [ -e "${library}" ] && break
+        done
         bash .github/scripts/check_exported_symbols.sh "${library}" interfaces/C/Uno_C_API.h
 
     - name: Check the exported symbols (MinGW)
