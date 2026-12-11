@@ -16,6 +16,7 @@
 #include "options/Options.hpp"
 #include "tools/Logger.hpp"
 #include "tools/Statistics.hpp"
+#include "tools/Symbols.hpp"
 
 namespace uno {
    TrustRegionStrategy::TrustRegionStrategy(const Model& model, const Options& options, std::vector<OptionOverride>& option_overrides) :
@@ -29,7 +30,8 @@ namespace uno {
          radius_reset_threshold(options.get_double("TR_radius_reset_threshold")),
          h_type_step_factor(options.get_double("TR_h_type_step_factor")),
          h_type_step_exponent(options.get_double("TR_h_type_step_exponent")),
-         print_minor_iterations(options.get_bool("print_minor_iterations")) {
+         print_minor_iterations(options.get_bool("print_minor_iterations")),
+         use_second_order_corrections(options.get_bool("TR_second_order_corrections")) {
       if (!(0. < this->radius)) {
          throw std::runtime_error("The trust-region radius should be positive");
       }
@@ -149,9 +151,38 @@ namespace uno {
                evaluation_cache.trial_evaluations.reset();
                this->reset_active_trust_region_multipliers(model, direction, trial_iterate);
 
-               const Decision decision = this->is_iterate_acceptable(statistics, model, current_iterate, trial_iterate,
+               // if this trial iterate is rejected and may be corrected (second-order correction), the Hessian model is
+               // updated only once the correction is decided: the correction subproblem must have the Hessian (approximation) of the
+               // rejected step. Otherwise, a quasi-Newton model (e.g. L-SR1) would be updated with the rejected step
+               // before the correction is computed (an inconsistent warm start), and again with the corrected step
+               // (two almost collinear pairs from the same iterate)
+               const bool correction_possible = number_iterations == 1 && this->use_second_order_corrections &&
+                  !this->constraint_relaxation_strategy->solving_feasibility_problem() &&
+                  this->constraint_relaxation_strategy->has_second_order_corrections();
+               if (correction_possible) {
+                  this->constraint_relaxation_strategy->set_hessian_model_notifications(HessianModelNotification::REJECTED_TRIAL_DEFERRED);
+               }
+               Decision decision = this->is_iterate_acceptable(statistics, model, current_iterate, trial_iterate,
                   direction, evaluation_cache, warmstart_information, user_callbacks);
+               this->constraint_relaxation_strategy->set_hessian_model_notifications(HessianModelNotification::IMMEDIATE);
                is_acceptable = decision.accepted;
+               // second-order correction (Fletcher & Leyffer's filterSQP): the first trial step (full radius) was rejected
+               // and increased the infeasibility (Maratos effect). Solve the subproblem again with the constraints
+               // corrected by their curvature along the step and test the corrected trial iterate, with the predicted
+               // reductions of the original step. The infeasibility must strictly increase: without general constraints
+               // (unconstrained or bound-constrained problems), it is 0 at both iterates and the correction would solve the
+               // same subproblem again (with a quasi-Newton Hessian already updated with the rejected step, e.g. L-SR1)
+               if (!is_acceptable && correction_possible) {
+                  if (current_iterate.progress.infeasibility < trial_iterate.progress.infeasibility) {
+                     is_acceptable = this->try_second_order_correction(statistics, model, current_iterate, trial_iterate,
+                        direction, evaluation_cache, warmstart_information, user_callbacks);
+                  }
+                  else {
+                     // no correction: deferred update of the Hessian model with the rejected trial iterate
+                     this->constraint_relaxation_strategy->notify_hessian_model(statistics, current_iterate, trial_iterate,
+                        evaluation_cache.current_evaluations, evaluation_cache.trial_evaluations);
+                  }
+               }
                set_primal_statistics(statistics, model, trial_iterate, evaluation_cache.trial_evaluations);
                if (is_acceptable) {
                   // possibly increase the radius if trust region is active
@@ -184,6 +215,8 @@ namespace uno {
          }
          // if an evaluation error occurs, decrease the radius
          catch (const EvaluationError&) {
+            // the trial iterate could not be evaluated: no deferred update of the Hessian model
+            this->constraint_relaxation_strategy->set_hessian_model_notifications(HessianModelNotification::IMMEDIATE);
             statistics.set("Status", "eval. error");
             DEBUG << "A function could not be evaluated. The trust-region radius will be reduced\n";
             this->decrease_radius();
@@ -292,6 +325,51 @@ namespace uno {
       return this->constraint_relaxation_strategy->is_iterate_acceptable(statistics, model, current_iterate,
          trial_iterate, direction, 1., true, evaluation_cache.current_evaluations, evaluation_cache.trial_evaluations,
          predicted_reductions, warmstart_information, user_callbacks);
+   }
+
+   bool TrustRegionStrategy::try_second_order_correction(Statistics& statistics, const Model& model, Iterate& current_iterate,
+         Iterate& trial_iterate, const Direction& direction, EvaluationCache& evaluation_cache,
+         WarmstartInformation& warmstart_information, UserCallbacks& user_callbacks) {
+      DEBUG << "\nTrying a second-order correction\n";
+      try {
+         this->constraint_relaxation_strategy->initialize_second_order_corrections(current_iterate, trial_iterate,
+            evaluation_cache.current_evaluations, evaluation_cache.trial_evaluations);
+         const Direction& direction_SOC = this->constraint_relaxation_strategy->compute_second_order_correction(statistics,
+            current_iterate);
+         if (direction_SOC.status != SubproblemStatus::OPTIMAL || !direction_SOC.is_finite()) {
+            DEBUG << "The second-order correction could not be computed\n";
+            // deferred update of the Hessian model with the rejected (uncorrected) trial iterate
+            this->constraint_relaxation_strategy->notify_hessian_model(statistics, current_iterate, trial_iterate,
+               evaluation_cache.current_evaluations, evaluation_cache.trial_evaluations);
+            // the internal data of the subproblem solver may be inconsistent after a failure: a warm start from them may
+            // abort BQPD ('malfunction detected in eptsol', BRITGAS). The next subproblem is solved from scratch
+            warmstart_information.whole_problem_changed();
+            return false;
+         }
+         // deferred update of the Hessian model with the rejected (uncorrected) trial iterate, now that the correction
+         // has been computed with the Hessian of the rejected step. The corrected trial iterate does not update it
+         this->constraint_relaxation_strategy->notify_hessian_model(statistics, current_iterate, trial_iterate,
+            evaluation_cache.current_evaluations, evaluation_cache.trial_evaluations);
+         assemble_trial_iterate(current_iterate, trial_iterate, direction_SOC, direction_SOC.primal_dual_step_length,
+            direction_SOC.primal_dual_step_length, direction_SOC.bound_dual_step_length);
+         evaluation_cache.trial_evaluations.reset();
+         this->reset_active_trust_region_multipliers(model, direction_SOC, trial_iterate);
+         // predicted reductions of the original step (as in the line search, see the IPOPT paper)
+         this->constraint_relaxation_strategy->set_hessian_model_notifications(HessianModelNotification::SKIPPED);
+         const Decision decision = this->is_iterate_acceptable(statistics, model, current_iterate, trial_iterate, direction,
+            evaluation_cache, warmstart_information, user_callbacks);
+         this->constraint_relaxation_strategy->set_hessian_model_notifications(HessianModelNotification::IMMEDIATE);
+         if (decision.accepted) {
+            DEBUG << "The second-order correction was accepted\n";
+            statistics.set("Status", std::string(symbols::check) + " (SOC)");
+         }
+         return decision.accepted;
+      }
+      catch (const EvaluationError&) {
+         DEBUG << "An evaluation error occurred during the second-order correction\n";
+         this->constraint_relaxation_strategy->set_hessian_model_notifications(HessianModelNotification::IMMEDIATE);
+         return false;
+      }
    }
 
    // check whether the algorithm can terminate at an iterate (with computed residuals) after a rejected step with very

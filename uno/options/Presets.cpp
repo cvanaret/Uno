@@ -147,7 +147,11 @@ namespace uno {
          options.set_double("primal_tolerance", 1e-6);
          options.set_double("dual_tolerance", 1e-6);
          options.set_bool("switch_to_optimality_requires_linearized_feasibility", true);
-         options.set_bool("protect_actual_reduction_against_roundoff", false);
+         // near a solution, the actual reduction of a short step is dominated by roundoff and the step is rejected: the
+         // radius collapses and the iterates stall at an essentially optimal point (HYDROELS, DJTL, EXPQUAD)
+         options.set_bool("protect_actual_reduction_against_roundoff", true);
+         // second-order correction of the first rejected trial step (Maratos effect), as in filterSQP
+         options.set_bool("TR_second_order_corrections", true);
       }
       else if (preset == Preset::FUNNELSQP) {
          options.set_string("constraint_relaxation_strategy", "feasibility_restoration");

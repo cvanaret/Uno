@@ -170,6 +170,29 @@ namespace uno {
          // if backtracking failed, switch to the feasibility problem from the watchdog iterate (below)
       }
 
+      // the line search failed along a direction computed with a quasi-Newton approximation: the approximation may be poor
+      // (e.g. built from pairs collected far away, or ill-conditioned). If the iterate is (almost) feasible, the
+      // feasibility problem cannot help (the algorithm would fail): discard the memory and compute a new direction from
+      // the same iterate (once per iteration). At an infeasible iterate, the soft restoration and the feasibility problem
+      // are tried as usual
+      const bool feasibility_problem_cannot_help = (model.number_constraints == 0) ||
+         current_iterate.scaled_residuals.primal_infeasibility <= this->primal_tolerance;
+      if (failed_direction != nullptr && !this->in_watchdog && !this->hessian_reset_attempted &&
+            feasibility_problem_cannot_help && this->constraint_relaxation_strategy->reset_hessian_approximation()) {
+         DEBUG << "The line search failed: the Hessian approximation was reset, computing a new direction\n";
+         statistics.set("Status", "Hessian reset");
+         if (Logger::level() == INFO) {
+            statistics.print_current_line();
+            statistics.start_new_line();
+         }
+         this->hessian_reset_attempted = true;
+         warmstart_information.whole_problem_changed();
+         this->compute_next_iterate(statistics, model, current_iterate, trial_iterate, evaluation_cache, warmstart_information,
+            user_callbacks);
+         this->hessian_reset_attempted = false;
+         return;
+      }
+
       // the line search failed: try the soft restoration phase first (IPOPT)
       if (failed_direction != nullptr && this->soft_restoration && !this->in_soft_restoration &&
             this->constraint_relaxation_strategy->supports_soft_restoration()) {

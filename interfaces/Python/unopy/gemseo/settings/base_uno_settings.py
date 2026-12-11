@@ -125,6 +125,7 @@ class BaseUnoSettings(BaseOptimizerSettings, BaseGradientBasedAlgorithmSettings)
     iterative_refinement_improvement_factor: float | None = None
     TR_radius: float | None = None
     TR_increase_factor: float | None = None
+    TR_second_order_corrections: bool | None = None
     TR_decrease_factor: float | None = None
     TR_aggressive_decrease_factor: float | None = None
     TR_activity_tolerance: float | None = None
@@ -155,6 +156,7 @@ class BaseUnoSettings(BaseOptimizerSettings, BaseGradientBasedAlgorithmSettings)
     constraint_violation_tolerance: float | None = None
     bound_relaxation_factor: float | None = None
     BQPD_kmax_heuristic: str | None = None
+    BQPD_tolerance: float | None = None
     HiGHS_feasibility_tolerance: float | None = None
     HiGHS_warm_start: bool | None = None
     QP_solver: str | None = None

@@ -11,8 +11,20 @@
 #include "options/Options.hpp"
 #include "symbolic/Range.hpp"
 #include "symbolic/Subtraction.hpp"
+#include "tools/Logger.hpp"
 
 namespace uno {
+   bool QuasiNewtonHessian::reset_approximation() {
+      if (this->number_entries_in_memory == 0) {
+         return false;
+      }
+      DEBUG << "Resetting the limited memory of the quasi-Newton approximation\n";
+      this->number_entries_in_memory = 0;
+      // nothing to recompute: an empty memory yields Bk = δ I
+      this->hessian_recomputation_required = false;
+      return true;
+   }
+
    QuasiNewtonHessian::QuasiNewtonHessian(std::string_view name, const Model& model, double objective_multiplier,
       const Options& options):
          HessianModel(name),

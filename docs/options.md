@@ -240,6 +240,7 @@ See [Linear system scaling](methods.md#linear-system-scaling) for how and when t
 | `TR_radius_reset_threshold`     | double | 1e-4    | Smallest value to which the radius is reset at the beginning of an iteration |
 | `TR_h_type_step_factor` | double | 100 | If the infeasibility is at most the small-infeasibility threshold (`barrier_small_infeasibility_factor`, which must be positive with a trust region), an h-type iterate is accepted only if the step norm is at most factor * tau^exponent, tau being the smallest infeasibility of the filter (width of the funnel) |
 | `TR_h_type_step_exponent` | double | 0.75 | Exponent of the h-type step bound, in (1/2, 1) |
+| `TR_second_order_corrections` | bool | `false` | Whether a second-order correction is computed for the first rejected trial step (QP subproblems with the constraint bounds shifted by the linearization error, as in filterSQP) |
 
 ## Feasibility restoration options
 
@@ -285,6 +286,10 @@ See [Linear system scaling](methods.md#linear-system-scaling) for how and when t
 | Option                | Possible values         | Default     | Description                                                   |
 | :---                  | :---                    | :---        |:--------------------------------------------------------------|
 | `BQPD_kmax_heuristic` | `filtersqp`, `minotaur` | `filtersqp` | Heuristic used to pick upper bound on nullspace size (`kmax`) |
+
+| Option                   | Type   | Default | Description |
+| :---                     | :---   | :---    | :---        |
+| `BQPD_tolerance`         | double | 1e-12   | BQPD's tolerance (common block `epsc`): residuals below it are considered zero (BQPD's default: 1e-12). Loosened automatically (up to 1e-8) after a numerically infeasible subproblem |
 
 ## HiGHS options
 

@@ -5,6 +5,7 @@
 #define UNO_QUADRATICPROGRAM_H
 
 #include <cstddef>
+#include <stdexcept>
 #include <vector>
 #include "../interfaces/C/uno_int.h"
 
@@ -48,6 +49,14 @@ namespace uno {
       // populate from a Subproblem at the current iterate (storage allocated by initialize_memory)
       virtual void fill(Statistics& statistics, const Subproblem& subproblem, const Iterate& current_iterate,
          double trust_region_radius, Evaluations& current_evaluations, const WarmstartInformation& warmstart_information) = 0;
+
+      // second-order corrections: the linearized constraints l <= c + J d <= u are shifted by s = c(x + d) - c(x) - J d
+      // (their bounds become l - c - s and u - c - s). restore_constraint_bounds() restores the bounds of the last fill()
+      [[nodiscard]] virtual bool supports_constraint_bound_shifts() const { return false; }
+      virtual void shift_constraint_bounds(const Vector<double>& /*shift*/) {
+         throw std::runtime_error("This QuadraticProgram does not support shifts of the constraint bounds");
+      }
+      virtual void restore_constraint_bounds() { }
 
       // populate directly from data: dense objective gradient, COO constraint Jacobian (row = constraint,
       // column = variable), COO Lagrangian Hessian (one triangle; empty for an LP), and concatenable

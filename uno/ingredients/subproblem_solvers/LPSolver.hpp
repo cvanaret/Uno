@@ -35,6 +35,8 @@ namespace uno {
 
       // the QuadraticProgram owned by this backend, populated by IQPSolver before each solve
       [[nodiscard]] virtual QuadraticProgram& get_quadratic_program() = 0;
+      // whether the subproblem can be solved again with shifted constraint bounds (second-order corrections)
+      [[nodiscard]] virtual bool supports_second_order_corrections() const { return false; }
 
       // solve the (already built) QuadraticProgram. Fills direction.primals, direction.multipliers
       // (raw subproblem multipliers, before dual-displacement mapping), direction.status and
