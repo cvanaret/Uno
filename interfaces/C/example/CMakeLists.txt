@@ -22,10 +22,19 @@ endif()
 find_library(UNO REQUIRED)
 add_executable(example_hs015 example_hs015.c)
 
-# link the math library and Uno
-target_link_libraries(example_hs015 PUBLIC m ${UNO})
+# box-constrained LP solved by Uno's own box LP solver: requires no third-party solver
+add_executable(example_box_lp example_box_lp.c)
+
+# link the math library (not on MSVC, where it is part of the C runtime) and Uno
 get_filename_component(UNO_DIRECTORY ${UNO} DIRECTORY)
-target_include_directories(example_hs015 SYSTEM PUBLIC ${UNO_DIRECTORY}/../include)
+foreach(example example_hs015 example_box_lp)
+   if(MSVC)
+      target_link_libraries(${example} PUBLIC ${UNO})
+   else()
+      target_link_libraries(${example} PUBLIC m ${UNO})
+   endif()
+   target_include_directories(${example} SYSTEM PUBLIC ${UNO_DIRECTORY}/../include)
+endforeach()
 # optional run with HiGHS as LP solver (requires Uno built with HiGHS)
 option(UNO_EXAMPLE_HIGHS "Run hs015 with HiGHS as LP solver" OFF)
 if(UNO_EXAMPLE_HIGHS)

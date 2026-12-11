@@ -373,6 +373,69 @@ jobs:
       if: matrix.toolchain == 'msvc'
       run: nmake
 
+    # =========================================================
+    # SHARED LIBRARY: EXPORTED SYMBOLS AND C EXAMPLES
+    # =========================================================
+
+    # the shared library exports exactly the functions of the C API
+    - name: Check the exported symbols (Linux + GCC, macOS)
+      if: (startsWith(matrix.os, 'ubuntu') && matrix.toolchain == 'gcc') || startsWith(matrix.os, 'macos')
+      run: |
+        library=$(ls build/libuno.so build/libuno.dylib 2>/dev/null | head -n 1)
+        bash .github/scripts/check_exported_symbols.sh "${library}" interfaces/C/Uno_C_API.h
+
+    - name: Check the exported symbols (MinGW)
+      if: matrix.toolchain == 'mingw'
+      run: bash .github/scripts/check_exported_symbols.sh build/libuno.dll interfaces/C/Uno_C_API.h
+
+    - name: Check the exported symbols (MSVC shared)
+      if: matrix.toolchain == 'msvc' && matrix.library == 'shared'
+      shell: bash
+      run: bash .github/scripts/check_exported_symbols.sh uno.dll interfaces/C/Uno_C_API.h
+
+    # a C program can be linked against uno.dll (import library uno.lib) and run. The MSVC build has no third-party
+    # subproblem solver: the box LP example is solved by Uno's own box LP solver
+    - name: Install Uno (MSVC shared)
+      if: matrix.toolchain == 'msvc' && matrix.library == 'shared'
+      run: cmake --install . --prefix ${{github.workspace}}\uno-install
+
+    - name: Build the C example against uno.dll (MSVC shared)
+      if: matrix.toolchain == 'msvc' && matrix.library == 'shared'
+      run: |
+        cmake -G "NMake Makefiles" -S interfaces\C\example -B example-build ^
+          -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} ^
+          -DCMAKE_C_COMPILER=cl ^
+          -DUNO=${{github.workspace}}\uno-install\lib\uno.lib
+        cmake --build example-build --target example_box_lp
+
+    - name: Run the C example (MSVC shared)
+      if: matrix.toolchain == 'msvc' && matrix.library == 'shared'
+      shell: pwsh
+      run: |
+        $env:PATH = "${{github.workspace}}\uno-install\bin;$env:PATH"
+        .\example-build\example_box_lp.exe
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    # the MinGW build has the third-party solvers: both C examples are linked against libuno.dll and run
+    - name: Install Uno (MinGW)
+      if: matrix.toolchain == 'mingw'
+      run: cmake --install build --prefix uno-install
+
+    - name: Build the C examples against libuno.dll (MinGW)
+      if: matrix.toolchain == 'mingw'
+      run: |
+        cmake -G "MinGW Makefiles" -S interfaces/C/example -B example-build \
+          -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} \
+          -DUNO:FILEPATH="$(pwd)/uno-install/lib/libuno.dll.a"
+        cmake --build example-build
+
+    - name: Run the C examples (MinGW)
+      if: matrix.toolchain == 'mingw'
+      run: |
+        export PATH="$(pwd)/uno-install/bin:$(cygpath -u "${{github.workspace}}")/dependencies/bin:${PATH}"
+        ./example-build/example_box_lp.exe
+        ./example-build/example_hs015.exe
+
   # Fedora ships a recent GCC (>= 15) where -Wtemplate-body is enabled by default:
   # errors in uninstantiated template bodies are diagnosed.
   fedora-gcc:
