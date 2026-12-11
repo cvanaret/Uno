@@ -18,8 +18,10 @@ expected=$(grep -oE 'UNO_API[^(]*\buno_[a-z_]+\(' "${header}" | grep -oE 'uno_[a
 case "${library}" in
    *.dll)
       if command -v dumpbin > /dev/null 2>&1; then
-         # the export table: "ordinal hint RVA name" lines
-         exported=$(dumpbin -nologo -exports "${library}" | awk '$1 ~ /^[0-9]+$/ && NF >= 4 { print $4 }')
+         # the rows of the export table: "ordinal hint RVA name" (decimal ordinal, hexadecimal hint and RVA). This
+         # excludes the summary lines "<n> number of functions" and "<n> number of names"
+         exported=$(dumpbin -nologo -exports "${library}" | \
+            awk '$1 ~ /^[0-9]+$/ && $2 ~ /^[0-9A-Fa-f]+$/ && $3 ~ /^[0-9A-Fa-f]+$/ && length($3) >= 8 { print $4 }')
       else
          exported=$(objdump -p "${library}" | awk '/\[Ordinal\/Name Pointer\] Table/ { table = 1; next }
             table && /^[ \t]*\[/ { print $NF; next } table && NF == 0 { table = 0 }')
