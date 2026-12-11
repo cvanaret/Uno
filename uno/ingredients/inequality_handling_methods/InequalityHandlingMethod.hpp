@@ -53,6 +53,12 @@ namespace uno {
       // upon a phase switch, the incoming iterate may lie outside the (dynamically relaxed) bounds of this phase:
       // methods that maintain internal bounds relax them to strictly contain the iterate. No-op by default
       virtual void relax_bounds_around(const Iterate& /*iterate*/) const { }
+      // the bound relaxations made while a trial iterate is tested are provisional: they are kept if the trial iterate is
+      // definitely accepted, and undone otherwise (see TrialBoundRelaxations). No-op by default
+      virtual void begin_trial_bound_relaxations() const { }
+      virtual void commit_trial_bound_relaxations() const { }
+      // returns true if relaxed bounds were restored
+      virtual bool discard_trial_bound_relaxations() const { return false; }
       virtual void set_elastic_variable_values(const l1RelaxedProblem& problem, Iterate& current_iterate, Evaluations& evaluations) = 0;
       [[nodiscard]] virtual double proximal_coefficient() const = 0;
 

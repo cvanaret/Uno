@@ -73,8 +73,8 @@ namespace {
    }
 } // namespace
 
-// the h-type acceptance test of the regular line search adds the current iterate to the filter; the acceptance test
-// of the soft restoration phase leaves the filter untouched
+// the acceptance test of the soft restoration phase leaves the filter untouched. In the regular line search, the current
+// iterate is added to the filter once an h-type trial iterate is definitely accepted (register_accepted_iterate)
 TEST(SoftRestoration, AcceptanceTestDoesNotModifyTheFilter) {
    const Options options = ipopt_options();
    Statistics statistics{};
@@ -89,8 +89,12 @@ TEST(SoftRestoration, AcceptanceTestDoesNotModifyTheFilter) {
    // (1, 0) is not in the filter: from (0.6, 1), the trial iterate (1, 0) reduces the merit and is acceptable
    EXPECT_TRUE(method.is_acceptable_without_predicted_reduction(progress(0.6, 1.), progress(1., 0.)));
 
-   // the regular (h-type) acceptance test adds the current iterate (1, 0) to the filter
-   EXPECT_TRUE(method.is_iterate_acceptable(statistics, progress(1., 0.), progress(0.5, 0.), progress(0., 0.), 1.).accepted);
+   // the regular (h-type) acceptance test does not modify the filter
+   const Decision decision = method.is_iterate_acceptable(statistics, progress(1., 0.), progress(0.5, 0.), progress(0., 0.), 1.);
+   EXPECT_TRUE(decision.accepted);
+   EXPECT_TRUE(method.is_acceptable_without_predicted_reduction(progress(0.6, 1.), progress(1., 0.)));
+   // once the h-type trial iterate is definitely accepted, the current iterate (1, 0) is added to the filter
+   method.register_accepted_iterate(statistics, progress(1., 0.), progress(0.5, 0.), progress(0., 0.), 1., decision);
    EXPECT_FALSE(method.is_acceptable_without_predicted_reduction(progress(0.6, 1.), progress(1., 0.)));
 }
 
