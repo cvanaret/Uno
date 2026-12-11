@@ -722,9 +722,18 @@ namespace {
       for (size_t i: Range(number_kept)) {
          for (size_t j: Range(number_kept)) completed[i] += K[kept_indices[i]][kept_indices[j]] * x_layout[j];
       }
+      auto compensated_product = completed;
+      std::vector<double> compensation(dimension, std::numeric_limits<double>::quiet_NaN());
+      for (size_t i: Range(number_kept)) compensation[i] = 0.125;
       condensation.complete_uncondensed_product(View<const double>(x_layout.data(), dimension), View<double>(completed.data(), dimension));
       const std::vector<double> Kx_layout = to_layout(Kx);
       for (size_t i: Range(dimension)) expect_near(completed[i], Kx_layout[i], "uncondensed product", i);
+      condensation.complete_uncondensed_product(View<const double>(x_layout.data(), dimension),
+         View<double>(compensated_product.data(), dimension), View<double>(compensation.data(), dimension));
+      for (size_t i: Range(dimension)) {
+         expect_near(compensated_product[i] + compensation[i], Kx_layout[i] + (i < number_kept ? 0.125 : 0.),
+            "compensated uncondensed product", i);
+      }
       // condense -> solve -> expand solves the uncondensed system for an arbitrary right-hand side ρ
       std::vector<double> rho(dimension);
       for (size_t i: Range(dimension)) rho[i] = 1. + 0.5 * static_cast<double>(i % 3) - static_cast<double>(i % 2);

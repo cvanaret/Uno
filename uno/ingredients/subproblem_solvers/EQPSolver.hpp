@@ -19,6 +19,7 @@ namespace uno {
    class NewtonSystem;
    class Options;
    class Statistics;
+   struct BlockAugmentedMatrix;
 
    // iterative refinement on the uncondensed Newton system (PDFullSpaceSolver::Solve in IPOPT)
    struct IterativeRefinementParameters {
@@ -89,9 +90,9 @@ namespace uno {
       Vector<double> uncondensed_rhs{};
       Vector<double> uncondensed_solution{};
       Vector<double> uncondensed_residual{};
+      Vector<double> residual_compensation{};
       Vector<double> uncondensed_correction{};
       Vector<double> condensed_rhs_buffer{};
-      Vector<double> condensed_solution_buffer{};
       // whether the pivoting tolerance was increased for the current matrix (IPOPT's augsys_improved_). The tolerance
       // itself is never decreased
       bool pivoting_tolerance_increased_for_current_matrix{false};
@@ -102,6 +103,8 @@ namespace uno {
       // increased, sing: matrix deemed singular, inac: inaccurate solution accepted). Shown in the extended "IR" column
       size_t iteration_refinement_steps{0};
       std::vector<std::string_view> iteration_refinement_flags{};
+
+      [[nodiscard]] BlockAugmentedMatrix get_block_augmented_matrix();
 
       void solve_with_iterative_refinement(Statistics& statistics, const Subproblem& subproblem,
          bool allow_refactorization);

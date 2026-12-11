@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 #include "NewtonSystemSymbols.hpp"
+#include "linear_algebra/CompensatedSum.hpp"
 
 namespace uno {
    // block (Row, Column) of a block matrix
@@ -629,17 +630,33 @@ namespace uno {
       // product with the uncondensed matrix. On entry, the kept entries of product contain the product of the kept block
       // (as factorized, without the Schur complement) with the kept unknowns. On exit, product contains the uncondensed
       // product: kept rows + b_j u_j, eliminated rows c_j u_k + d_j u_j
-      void complete_uncondensed_product(View<const double> vector, View<double> product) const {
+      void complete_uncondensed_product(View<const double> vector, View<double> product, View<double> compensation = {}) const {
          this->require(Stage::matrix_evaluated, "complete_uncondensed_product");
          const size_t number_kept = this->number_kept_unknowns;
+         assert(compensation.empty() || number_kept + this->number_eliminated_unknowns <= compensation.size());
          for (size_t eliminated_index: Range(this->number_eliminated_unknowns)) {
             const size_t kept_index = this->kept_unknown[eliminated_index];
             const double eliminated_value = vector[number_kept + eliminated_index];
             double& eliminated_row = product[number_kept + eliminated_index];
-            eliminated_row = this->pivots[eliminated_index] * eliminated_value;
+            if (compensation.empty()) {
+               eliminated_row = this->pivots[eliminated_index] * eliminated_value;
+            }
+            else {
+               eliminated_row = compensation[number_kept + eliminated_index] = 0.;
+               compensated_add_product(eliminated_row, compensation[number_kept + eliminated_index],
+                  this->pivots[eliminated_index], eliminated_value);
+            }
             if (kept_index != none) {
-               product[kept_index] += this->kept_coefficients[eliminated_index] * eliminated_value;
-               eliminated_row += this->own_coefficients[eliminated_index] * vector[kept_index];
+               if (compensation.empty()) {
+                  product[kept_index] += this->kept_coefficients[eliminated_index] * eliminated_value;
+                  eliminated_row += this->own_coefficients[eliminated_index] * vector[kept_index];
+               }
+               else {
+                  compensated_add_product(product[kept_index], compensation[kept_index],
+                     this->kept_coefficients[eliminated_index], eliminated_value);
+                  compensated_add_product(eliminated_row, compensation[number_kept + eliminated_index],
+                     this->own_coefficients[eliminated_index], vector[kept_index]);
+               }
             }
          }
       }

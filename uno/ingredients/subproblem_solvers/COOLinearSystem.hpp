@@ -20,6 +20,9 @@ namespace uno {
       using LinearSystem::compute_matrix_vector_product;
       void compute_matrix_vector_product(const double* vector, double* result, size_t excluded_begin,
          size_t excluded_end) const override;
+      // Optional compensation has at least dimension entries; callers finalize result + compensation after all blocks.
+      void compute_matrix_vector_product(const double* vector, double* result, size_t excluded_begin,
+         size_t excluded_end, View<double> compensation) const;
 
       [[nodiscard]] double compute_hessian_quadratic_form(const Subproblem& subproblem, const Iterate& current_iterate,
          const Vector<double>& vector) const override;

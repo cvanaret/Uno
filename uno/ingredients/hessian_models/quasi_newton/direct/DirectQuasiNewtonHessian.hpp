@@ -28,6 +28,12 @@ namespace uno {
       // coefficient c_i of the rank-one term c_i u_i u_iᵀ of column u_i: the Hessian approximation is
       // B = δ I + sum_i c_i u_i u_iᵀ (WoodburyCorrection relies on this convention)
       [[nodiscard]] virtual double get_correction_column_scaling(size_t column_index) const = 0;
+
+      // Add E C Eᵀ vector using the current representation, without recomputing it or adding δ I.
+      // Only the original primal entries are read/written. The views may overlap; coefficients must not overlap
+      // either view and must hold at least get_correction_rank() entries. The caller owns the workspace.
+      virtual void add_correction_matrix_vector_product(View<const double> vector, View<double> result,
+         View<double> coefficients) const;
    };
 } // namespace
 
