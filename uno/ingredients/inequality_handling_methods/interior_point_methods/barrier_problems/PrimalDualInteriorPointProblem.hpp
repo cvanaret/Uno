@@ -84,6 +84,13 @@ namespace uno {
       // The primals are not modified. Returns the number of relaxed bounds
       size_t relax_bounds_around(const Iterate& iterate) const;
       [[nodiscard]] size_t get_number_bound_relaxations() const;
+      // bound relaxations made while a trial iterate is tested are provisional (IPOPT measures the trial iterate with
+      // adjusted slacks and relaxes the bounds in AcceptTrialPoint): they are recorded from
+      // begin_trial_bound_relaxations() on, and are either kept (commit) or undone (discard)
+      void begin_trial_bound_relaxations() const;
+      void commit_trial_bound_relaxations() const;
+      // returns true if relaxed bounds were restored
+      bool discard_trial_bound_relaxations() const;
       [[nodiscard]] const std::vector<double>& get_internal_variables_lower_bounds() const;
       [[nodiscard]] const std::vector<double>& get_internal_variables_upper_bounds() const;
       // (constraint index, slack index) of the slacked inequality constraints
@@ -131,6 +138,14 @@ namespace uno {
       mutable std::vector<double> variables_lower_bounds;
       mutable std::vector<double> variables_upper_bounds;
       mutable size_t number_bound_relaxations{0};
+      // provisional relaxations of the trial iterate being tested: (variable index, lower bound?, bound before relaxation)
+      struct RelaxedBound {
+         size_t variable_index;
+         bool is_lower_bound;
+         double original_bound;
+      };
+      mutable bool records_trial_bound_relaxations{false};
+      mutable std::vector<RelaxedBound> trial_bound_relaxations{};
 
       std::vector<size_t> bounded_variables; // variables with a finite (internal) lower and/or upper bound
       std::vector<size_t> lower_bounded_variables; // variables with a finite (internal) lower bound

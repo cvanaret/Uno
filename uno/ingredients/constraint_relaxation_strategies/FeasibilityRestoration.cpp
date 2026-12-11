@@ -5,6 +5,7 @@
 #include <functional>
 #include <utility>
 #include "FeasibilityRestoration.hpp"
+#include "TrialBoundRelaxations.hpp"
 #include "tools/Infinity.hpp"
 #include "tools/Symbols.hpp"
 #include "relaxed_problems/l1RelaxedProblem.hpp"
@@ -357,17 +358,32 @@ namespace uno {
       // determine acceptability, depending on the current phase
       this->trial_globalization_strategy = &current_ingredients.globalization_strategy;
       const auto& reformulated_problem = current_ingredients.inequality_handling_method.reformulated_problem();
+      // the bounds relaxed during the test (postprocessing of the trial iterate, test of the switch back to the optimality
+      // phase) are kept only if the trial iterate is definitely accepted
+      TrialBoundRelaxations trial_bound_relaxations(current_ingredients.inequality_handling_method,
+         *this->optimality.inequality_handling_method, reformulated_problem, current_iterate);
       // the progress measures of the trial iterate are evaluated after its postprocessing
       const Decision decision = is_iterate_acceptable(statistics, current_ingredients.globalization_strategy,
          reformulated_problem, current_iterate, trial_iterate, direction, trial_evaluations, predicted_reductions);
+      // the trial iterate may still be rejected: the test of the switch back to the optimality phase may evaluate the
+      // functions of the original problem for the first time (an exception is thrown upon evaluation failure)
+      const bool switch_to_optimality_phase = decision.accepted && this->switches_to_optimality_phase(model, trial_iterate,
+         direction, step_length, current_evaluations, trial_evaluations);
+
+      if (decision.accepted) {
+         // the trial iterate is definitely accepted: nothing below rejects it. Update the ingredients of the phase in
+         // which it was tested
+         trial_bound_relaxations.commit();
+         current_ingredients.globalization_strategy.register_accepted_iterate(statistics, current_iterate.progress,
+            trial_iterate.progress, predicted_reductions, reformulated_problem.get_objective_multiplier(), decision);
+      }
       if (uses_trust_region || decision.accepted) {
          current_ingredients.inequality_handling_method.notify_trial_iterate(statistics, current_iterate, trial_iterate,
             current_evaluations, trial_evaluations);
       }
-
       if (decision.accepted) {
-         this->finalize_accepted_iterate(model, trial_iterate, direction, step_length, current_evaluations, trial_evaluations,
-            warmstart_information, user_callbacks);
+         this->finalize_accepted_iterate(trial_iterate, switch_to_optimality_phase, trial_evaluations, warmstart_information,
+            user_callbacks);
       }
       else {
          warmstart_information.no_changes();
@@ -394,12 +410,19 @@ namespace uno {
             current_ingredients.globalization_strategy, current_iterate);
       }
       const auto& reformulated_problem = current_ingredients.inequality_handling_method.reformulated_problem();
+      // the trial iterate may still be rejected (evaluation failure, see is_iterate_acceptable)
+      TrialBoundRelaxations trial_bound_relaxations(current_ingredients.inequality_handling_method,
+         *this->optimality.inequality_handling_method, reformulated_problem, current_iterate);
       accept_iterate_unconditionally(reformulated_problem, trial_iterate, trial_evaluations);
       reformulated_problem.evaluate_progress_measures(trial_iterate, trial_evaluations, this->progress_norm);
+      const bool switch_to_optimality_phase = this->switches_to_optimality_phase(model, trial_iterate, direction, step_length,
+         current_evaluations, trial_evaluations);
+      // the trial iterate is definitely accepted
+      trial_bound_relaxations.commit();
       current_ingredients.inequality_handling_method.notify_trial_iterate(statistics, current_iterate, trial_iterate,
          current_evaluations, trial_evaluations);
-      this->finalize_accepted_iterate(model, trial_iterate, direction, step_length, current_evaluations, trial_evaluations,
-         warmstart_information, user_callbacks);
+      this->finalize_accepted_iterate(trial_iterate, switch_to_optimality_phase, trial_evaluations, warmstart_information,
+         user_callbacks);
       return parameterization_updated;
    }
 
@@ -468,7 +491,7 @@ namespace uno {
    // (without predicted reduction: h-type test), or if it sufficiently reduces the primal-dual error of the barrier
    // problem at the current barrier parameter: E_mu(trial) <= kappa_soft E_mu(current)
    SoftRestorationStep FeasibilityRestoration::take_soft_restoration_step(Statistics& statistics, const Model& model,
-         Iterate& current_iterate, Iterate& trial_iterate, const Direction& direction, double step_length,
+         Iterate& current_iterate, Iterate& trial_iterate, const Direction& /*direction*/, double /*step_length*/,
          Evaluations& current_evaluations, Evaluations& trial_evaluations, WarmstartInformation& warmstart_information,
          UserCallbacks& user_callbacks) {
       assert(this->current_phase == Phase::OPTIMALITY && "The soft restoration phase only exists in the optimality phase");
@@ -478,6 +501,8 @@ namespace uno {
       // primal-dual error is evaluated with the multipliers before their kappa_sigma correction (IPOPT corrects them
       // once the trial iterate is accepted)
       Multipliers uncorrected_multipliers = trial_iterate.multipliers;
+      // the bounds relaxed by the postprocessing are kept only if the trial iterate is accepted
+      TrialBoundRelaxations trial_bound_relaxations(inequality_handling_method, reformulated_problem, current_iterate);
       reformulated_problem.postprocess_iterate(trial_iterate, trial_evaluations);
       reformulated_problem.evaluate_progress_measures(trial_iterate, trial_evaluations, this->progress_norm);
       reformulated_problem.set_auxiliary_measure(current_iterate);
@@ -511,20 +536,29 @@ namespace uno {
          statistics.set("Status", std::string(symbols::check) + " (soft resto)");
          outcome = SoftRestorationStep::ACCEPTED;
       }
+      // the trial iterate is definitely accepted (optimality phase: no switch)
+      trial_bound_relaxations.commit();
       inequality_handling_method.notify_trial_iterate(statistics, current_iterate, trial_iterate, current_evaluations,
          trial_evaluations);
-      this->finalize_accepted_iterate(model, trial_iterate, direction, step_length, current_evaluations, trial_evaluations,
+      this->finalize_accepted_iterate(trial_iterate, /* switch_to_optimality_phase = */ false, trial_evaluations,
          warmstart_information, user_callbacks);
       return outcome;
    }
 
-   // possibly switch back to the optimality phase, then compute the residuals and check termination
-   void FeasibilityRestoration::finalize_accepted_iterate(const Model& model, Iterate& trial_iterate, const Direction& direction,
-         double step_length, Evaluations& current_evaluations, Evaluations& trial_evaluations,
-         WarmstartInformation& warmstart_information, UserCallbacks& user_callbacks) {
+   // whether the accepted trial iterate of the restoration phase is handed back to the optimality phase. May throw upon
+   // evaluation failure (the functions of the original problem are evaluated): the trial iterate is then rejected
+   bool FeasibilityRestoration::switches_to_optimality_phase(const Model& model, Iterate& trial_iterate,
+         const Direction& direction, double step_length, Evaluations& current_evaluations, Evaluations& trial_evaluations) {
+      return this->current_phase == Phase::FEASIBILITY_RESTORATION && this->can_switch_to_optimality_phase(model,
+         trial_iterate, direction, step_length, current_evaluations, trial_evaluations);
+   }
+
+   // possibly switch back to the optimality phase, then compute the residuals and check termination. Called once the
+   // trial iterate is definitely accepted: does not throw upon evaluation failure
+   void FeasibilityRestoration::finalize_accepted_iterate(Iterate& trial_iterate, bool switch_to_optimality_phase,
+         Evaluations& trial_evaluations, WarmstartInformation& warmstart_information, UserCallbacks& user_callbacks) {
       // possibly go from restoration phase to optimality phase
-      if (this->current_phase == Phase::FEASIBILITY_RESTORATION && this->can_switch_to_optimality_phase(model,
-            trial_iterate, direction, step_length, current_evaluations, trial_evaluations)) {
+      if (switch_to_optimality_phase) {
          this->switch_back_to_optimality_phase(trial_iterate, trial_evaluations);
          // set a cold start in the subproblem solver
          warmstart_information.whole_problem_changed();

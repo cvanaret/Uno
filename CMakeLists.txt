@@ -126,6 +126,7 @@ file(GLOB TESTS CONFIGURE_DEPENDS
    unotest/functional_tests/CAPIResultTests.cpp
    unotest/functional_tests/BoundRelaxationTests.cpp
    unotest/functional_tests/BoundRelaxationScalingTests.cpp
+   unotest/functional_tests/DerivativeFailureAfterAcceptanceTests.cpp
    unotest/functional_tests/FinalEvaluationTests.cpp
    unotest/functional_tests/InitialPointPerturbationTests.cpp
    unotest/functional_tests/HessianOperatorOnlyTests.cpp

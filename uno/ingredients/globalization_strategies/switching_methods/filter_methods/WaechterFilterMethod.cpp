@@ -125,6 +125,17 @@ namespace uno {
          return Decision::reject(RejectionReason::H_TYPE_STEP_TOO_LONG);
       }
 
+      // the filter is augmented unless the switching and Armijo conditions hold (Wächter & Biegler, eq. (19) and (20)),
+      // even when the infeasibility is not small (the trial iterate was then tested as an h-type iterate)
+      return Decision::accept((switching && sufficient_decrease) ? AcceptanceType::F_TYPE : AcceptanceType::H_TYPE);
+   }
+
+   void WaechterFilterMethod::register_accepted_iterate(Statistics& /*statistics*/, const ProgressMeasures& current_progress,
+         const ProgressMeasures& /*trial_progress*/, const ProgressMeasures& /*predicted_reductions*/,
+         double /*objective_multiplier*/, const Decision& decision) {
+      if (decision.type == AcceptanceType::NONE) {
+         return;
+      }
       // filter reset heuristic
       if (this->number_filter_resets < this->max_number_filter_resets) {
          if (this->last_rejection_due_to_filter) {
@@ -146,16 +157,15 @@ namespace uno {
       this->last_rejection_due_to_filter = false;
 
       // possibly augment the filter
-      if (!switching || !sufficient_decrease) {
+      if (decision.type == AcceptanceType::H_TYPE) {
          DEBUG << "Adding current iterate to the filter\n";
-         this->filter.add(current_progress.infeasibility, current_merit);
+         this->filter.add(current_progress.infeasibility, unconstrained_merit_function(current_progress));
       }
-      return Decision::accept();
    }
 
    // IPOPT (FilterLSAcceptor::CheckAcceptabilityOfTrialPoint with alpha_primal_test = 0): with zero predicted reduction,
-   // the switching condition does not hold and the h-type tests apply. Unlike is_iterate_acceptable, the filter and the
-   // reset heuristic are left untouched
+   // the switching condition does not hold and the h-type tests apply. The filter and the reset heuristic are left
+   // untouched (no rejection bookkeeping either, unlike is_iterate_acceptable)
    bool WaechterFilterMethod::is_acceptable_without_predicted_reduction(const ProgressMeasures& current_progress,
          const ProgressMeasures& trial_progress) const {
       // as in the regular test, no h-type iterate at a feasible current iterate (the merit must decrease sufficiently)

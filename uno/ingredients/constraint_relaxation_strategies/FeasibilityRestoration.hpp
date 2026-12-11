@@ -121,9 +121,10 @@ namespace uno {
       void switch_back_to_optimality_phase(Iterate& trial_iterate, Evaluations& trial_evaluations);
       void refresh_after_parameterization_update(const InequalityHandlingMethod& inequality_handling_method,
          GlobalizationStrategy& globalization_strategy, Iterate& current_iterate);
-      void finalize_accepted_iterate(const Model& model, Iterate& trial_iterate, const Direction& direction, double step_length,
-         Evaluations& current_evaluations, Evaluations& trial_evaluations, WarmstartInformation& warmstart_information,
-         UserCallbacks& user_callbacks);
+      [[nodiscard]] bool switches_to_optimality_phase(const Model& model, Iterate& trial_iterate, const Direction& direction,
+         double step_length, Evaluations& current_evaluations, Evaluations& trial_evaluations);
+      void finalize_accepted_iterate(Iterate& trial_iterate, bool switch_to_optimality_phase, Evaluations& trial_evaluations,
+         WarmstartInformation& warmstart_information, UserCallbacks& user_callbacks);
    };
 } // namespace
 

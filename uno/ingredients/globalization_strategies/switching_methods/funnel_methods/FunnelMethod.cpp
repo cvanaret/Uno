@@ -57,7 +57,7 @@ namespace uno {
                DEBUG << "Unconstrained actual reduction = " << objective_actual_reduction << '\n';
                if (this->armijo_sufficient_decrease(merit_predicted_reduction, objective_actual_reduction)) {
                   DEBUG << "Trial iterate (f-type) was ACCEPTED by satisfying Armijo condition\n";
-                  decision = Decision::accept();
+                  decision = Decision::accept(AcceptanceType::F_TYPE);
                }
                else { // switching condition holds, but not Armijo condition
                   DEBUG << "Trial iterate (f-type) was REJECTED by violating the Armijo condition\n";
@@ -81,11 +81,7 @@ namespace uno {
                }
                else {
                   DEBUG << "\t\tTrial iterate  (h-type) ACCEPTED by violating the switching condition ...\n";
-                  decision = Decision::accept();
-
-                  DEBUG << "\t\tEntering funnel reduction mechanism\n";
-                  this->funnel.update(current_progress.infeasibility, trial_progress.infeasibility);
-                  statistics.set("Funnel", this->funnel.current_width());
+                  decision = Decision::accept(AcceptanceType::H_TYPE);
                   scenario = "h-type";
                }
             }
@@ -108,10 +104,21 @@ namespace uno {
       }
 
       statistics.set("Status", std::string(decision.accepted ? symbols::check : symbols::fail) + " (" + scenario + ")");
-      if (decision.accepted) {
-         this->funnel.print();
-      }
       return decision;
+   }
+
+   void FunnelMethod::register_accepted_iterate(Statistics& statistics, const ProgressMeasures& current_progress,
+         const ProgressMeasures& trial_progress, const ProgressMeasures& /*predicted_reductions*/,
+         double /*objective_multiplier*/, const Decision& decision) {
+      if (decision.type == AcceptanceType::NONE) {
+         return;
+      }
+      if (decision.type == AcceptanceType::H_TYPE) {
+         DEBUG << "\t\tEntering funnel reduction mechanism\n";
+         this->funnel.update(current_progress.infeasibility, trial_progress.infeasibility);
+         statistics.set("Funnel", this->funnel.current_width());
+      }
+      this->funnel.print();
    }
 
    bool FunnelMethod::is_infeasibility_sufficiently_reduced(const Iterate& trial_iterate, double reference_infeasibility) const {

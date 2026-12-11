@@ -568,6 +568,9 @@ namespace uno {
                if (relaxed_bound < lower_bound) {
                   DEBUG << "Slack too small: lower bound of variable " << variable_index << " relaxed from " << lower_bound <<
                      " to " << relaxed_bound << '\n';
+                  if (this->records_trial_bound_relaxations) {
+                     this->trial_bound_relaxations.push_back({variable_index, true, lower_bound});
+                  }
                   lower_bound = relaxed_bound;
                   ++number_relaxed_bounds;
                }
@@ -583,6 +586,9 @@ namespace uno {
                if (upper_bound < relaxed_bound) {
                   DEBUG << "Slack too small: upper bound of variable " << variable_index << " relaxed from " << upper_bound <<
                      " to " << relaxed_bound << '\n';
+                  if (this->records_trial_bound_relaxations) {
+                     this->trial_bound_relaxations.push_back({variable_index, false, upper_bound});
+                  }
                   upper_bound = relaxed_bound;
                   ++number_relaxed_bounds;
                }
@@ -595,6 +601,33 @@ namespace uno {
 
    size_t PrimalDualInteriorPointProblem::get_number_bound_relaxations() const {
       return this->number_bound_relaxations;
+   }
+
+   void PrimalDualInteriorPointProblem::begin_trial_bound_relaxations() const {
+      assert(!this->records_trial_bound_relaxations && "Trial bound relaxations are already recorded");
+      this->trial_bound_relaxations.clear();
+      this->records_trial_bound_relaxations = true;
+   }
+
+   void PrimalDualInteriorPointProblem::commit_trial_bound_relaxations() const {
+      this->trial_bound_relaxations.clear();
+      this->records_trial_bound_relaxations = false;
+   }
+
+   bool PrimalDualInteriorPointProblem::discard_trial_bound_relaxations() const {
+      const bool bounds_restored = !this->trial_bound_relaxations.empty();
+      // in reverse order: a bound relaxed twice recovers its original value
+      for (auto relaxation = this->trial_bound_relaxations.rbegin(); relaxation != this->trial_bound_relaxations.rend(); ++relaxation) {
+         auto& bounds = relaxation->is_lower_bound ? this->variables_lower_bounds : this->variables_upper_bounds;
+         DEBUG << "Trial iterate rejected: " << (relaxation->is_lower_bound ? "lower" : "upper") << " bound of variable " <<
+            relaxation->variable_index << " restored from " << bounds[relaxation->variable_index] << " to " <<
+            relaxation->original_bound << '\n';
+         bounds[relaxation->variable_index] = relaxation->original_bound;
+      }
+      this->number_bound_relaxations -= this->trial_bound_relaxations.size();
+      this->trial_bound_relaxations.clear();
+      this->records_trial_bound_relaxations = false;
+      return bounds_restored;
    }
 
    const std::vector<double>& PrimalDualInteriorPointProblem::get_internal_variables_lower_bounds() const {

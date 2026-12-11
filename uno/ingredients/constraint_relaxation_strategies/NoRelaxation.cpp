@@ -3,6 +3,7 @@
 
 #include <memory>
 #include "NoRelaxation.hpp"
+#include "TrialBoundRelaxations.hpp"
 #include "ingredients/hessian_models/HessianModel.hpp"
 #include "ingredients/inequality_handling_methods/InequalityHandlingMethod.hpp"
 #include "ingredients/inequality_handling_methods/InequalityHandlingMethodFactory.hpp"
@@ -112,10 +113,16 @@ namespace uno {
          Evaluations& trial_evaluations, const ProgressMeasures& predicted_reductions, WarmstartInformation& warmstart_information,
          UserCallbacks& user_callbacks) {
       const auto& reformulated_problem = this->inequality_handling_method->reformulated_problem();
+      // the bounds relaxed by the postprocessing of the trial iterate are kept only if it is definitely accepted
+      TrialBoundRelaxations trial_bound_relaxations(*this->inequality_handling_method, reformulated_problem, current_iterate);
       // the progress measures of the trial iterate are evaluated after its postprocessing
       const Decision decision = is_iterate_acceptable(statistics, this->globalization_strategy, reformulated_problem,
          current_iterate, trial_iterate, direction, trial_evaluations, predicted_reductions);
       if (decision.accepted) {
+         // the trial iterate is definitely accepted: nothing below rejects it
+         trial_bound_relaxations.commit();
+         this->globalization_strategy.register_accepted_iterate(statistics, current_iterate.progress, trial_iterate.progress,
+            predicted_reductions, reformulated_problem.get_objective_multiplier(), decision);
          compute_residuals(reformulated_problem, trial_iterate, trial_evaluations);
          trial_iterate.status = this->check_termination(this->original_problem, trial_iterate, trial_evaluations);
          user_callbacks.notify_acceptable_iterate(trial_iterate.primals, trial_iterate.multipliers,
@@ -147,7 +154,11 @@ namespace uno {
          this->globalization_strategy.reset();
          reformulated_problem.set_auxiliary_measure(current_iterate);
       }
+      // the trial iterate may still be rejected (evaluation failure)
+      TrialBoundRelaxations trial_bound_relaxations(*this->inequality_handling_method, reformulated_problem, current_iterate);
       accept_iterate_unconditionally(reformulated_problem, trial_iterate, trial_evaluations);
+      // the trial iterate is definitely accepted
+      trial_bound_relaxations.commit();
       reformulated_problem.evaluate_progress_measures(trial_iterate, trial_evaluations, this->progress_norm);
       compute_residuals(reformulated_problem, trial_iterate, trial_evaluations);
       trial_iterate.status = this->check_termination(this->original_problem, trial_iterate, trial_evaluations);

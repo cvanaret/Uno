@@ -9,6 +9,7 @@
 #include "ConstraintRelaxationStrategy.hpp"
 #include "ingredients/globalization_strategies/GlobalizationStrategy.hpp"
 #include "optimization/Direction.hpp"
+#include "optimization/EvaluationErrors.hpp"
 #include "optimization/Evaluations.hpp"
 #include "optimization/OptimizationProblem.hpp"
 #include "options/Options.hpp"
@@ -82,7 +83,7 @@ namespace uno {
          DEBUG << "Zero step acceptable\n";
          trial_evaluations.evaluate_objective(problem.model, trial_iterate.primals);
          statistics.set("Status", "0 primal step");
-         return Decision::accept();
+         return Decision::accept(AcceptanceType::NONE);
       }
       if (is_infinite(trial_iterate.progress.auxiliary)) {
          DEBUG << "The auxiliary measure is infinite (iterate too close to the bounds), rejecting the trial iterate\n";
@@ -98,10 +99,13 @@ namespace uno {
                predicted_reductions)) {
          DEBUG << "Trial iterate accepted: feasible up to roundoff and the merit does not increase\n";
          statistics.set("Status", std::string(symbols::check) + " (feasible)");
-         decision = Decision::accept();
+         // accepted without the globalization strategy, which is not updated
+         decision = Decision::accept(AcceptanceType::NONE);
       }
       if (decision.accepted) {
-         // check that the derivatives exist at the accepted trial iterate (an exception is thrown upon evaluation failure)
+         // check that the derivatives exist at the accepted trial iterate (an exception is thrown upon evaluation failure).
+         // The globalization strategy was not updated yet: the caller registers the trial iterate once it is definitely
+         // accepted
          trial_evaluations.evaluate_objective_gradient(problem.model, trial_iterate.primals);
          trial_evaluations.evaluate_jacobian(problem.model, trial_iterate.primals);
       }
@@ -166,8 +170,18 @@ namespace uno {
       const double unscaled_primal_infeasibility = problem.model.unscaled_primal_infeasibility(iterate.scaled_residuals.primal_infeasibility,
          evaluations.constraints, this->residual_norm);
       if (unscaled_primal_infeasibility <= this->tight_unscaled_primal_infeasibility_tolerance) {
-         evaluations.evaluate_objective(problem.model, iterate.primals);
-         if (this->unbounded_objective_detector.is_unbounded(problem.model.unscaled_objective(evaluations.objective))) {
+         // the iterate is accepted: the termination test must not reject it. In the restoration phase, the objective
+         // may not have been evaluated yet, and may not be defined: the unboundedness test is then skipped
+         bool objective_evaluated = true;
+         try {
+            evaluations.evaluate_objective(problem.model, iterate.primals);
+         }
+         catch (const FunctionEvaluationError&) {
+            DEBUG << "The objective cannot be evaluated: the unboundedness test is skipped\n";
+            objective_evaluated = false;
+         }
+         if (objective_evaluated &&
+               this->unbounded_objective_detector.is_unbounded(problem.model.unscaled_objective(evaluations.objective))) {
             return SolutionStatus::UNBOUNDED_OBJECTIVE;
          }
       }
