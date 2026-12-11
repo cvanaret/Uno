@@ -70,9 +70,12 @@ struct uno_model: CUserModel {
    using CUserModel::CUserModel;
 };
 
+// the implementation details have internal linkage: the functions of the C API are the only symbols exported by the
+// library
+namespace {
 // UnoModel contains an instance of UserModel and complies with the Model interface
 // a negative return code of an evaluation callback is a user termination request (a positive code is an evaluation error)
-static void throw_if_user_termination(uno_int return_code) {
+void throw_if_user_termination(uno_int return_code) {
    if (return_code < 0) {
       throw UserTermination();
    }
@@ -404,6 +407,7 @@ protected:
    const std::vector<double> constraints_lower_bounds;
    const std::vector<double> constraints_upper_bounds;
 };
+} // namespace
 
 // the opaque iterate handle of the C API: a view of the iterate passed to the solver callbacks, valid during the call
 struct uno_iterate {
@@ -415,6 +419,7 @@ struct uno_iterate {
    const double complementarity;
 };
 
+namespace {
 class CUserCallbacks: public UserCallbacks {
 public:
    CUserCallbacks(uno_notify_acceptable_iterate_callback notify_acceptable_iterate_callback,
@@ -544,7 +549,9 @@ private:
    CStreamBuffer buffer;
 };
 
+// the default logger stream set by uno_set_logger_stream_callback (if any)
 COStream* c_ostream = nullptr;
+} // namespace
 
 // the opaque solver handle of the C API
 struct uno_solver {

@@ -53,6 +53,12 @@ set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${CMAKE_CURRENT_SOURCE_DIR}/cmake ${C
 # compile the Uno source files once, whatever the compilation type is (static or shared)
 add_library(compiled_uno_files OBJECT)
 set_property(TARGET compiled_uno_files PROPERTY POSITION_INDEPENDENT_CODE ON)
+# the functions of the C API (marked UNO_API in Uno_C_API.h) are the only symbols exported by the shared library: the
+# C++ internals are hidden (ELF/Mach-O), and only the C API is exported from uno.dll (Windows).
+# The in-tree executables that use the C++ internals (run_unotest, uno_ampl) link the object files, not the library
+set_target_properties(compiled_uno_files PROPERTIES C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden
+   VISIBILITY_INLINES_HIDDEN ON)
+target_compile_definitions(compiled_uno_files PRIVATE UNO_BUILDING_LIBRARY)
 if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
    target_compile_definitions(compiled_uno_files PUBLIC _GLIBCXX_USE_CXX11_ABI=1) # C++ ABI
 endif()
@@ -500,6 +506,19 @@ if(BUILD_SHARED_LIBS)
    # and libuno.so is the symlink used at link time
    set_target_properties(uno_shared PROPERTIES VERSION ${PROJECT_VERSION} SOVERSION ${PROJECT_VERSION_MAJOR})
    set_target_properties(uno_shared PROPERTIES PUBLIC_HEADER "${UNO_PUBLIC_HEADERS}")
+   # only the functions of the C API (uno_*) are exported: the hidden visibility does not apply to the instantiations of
+   # the C++ standard library templates nor to the symbols of the static libraries linked into libuno (e.g. HiGHS,
+   # MUMPS, BQPD, BLAS), which would clash with other copies of these libraries in the program
+   if(APPLE)
+      set(UNO_EXPORTED_SYMBOLS_FILE ${CMAKE_CURRENT_SOURCE_DIR}/cmake/libuno.exported_symbols)
+      set_property(TARGET uno_shared APPEND_STRING PROPERTY LINK_FLAGS
+         " -Wl,-exported_symbols_list,${UNO_EXPORTED_SYMBOLS_FILE}")
+      set_property(TARGET uno_shared APPEND PROPERTY LINK_DEPENDS ${UNO_EXPORTED_SYMBOLS_FILE})
+   elseif(NOT WIN32)
+      set(UNO_VERSION_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/cmake/libuno.map)
+      set_property(TARGET uno_shared APPEND_STRING PROPERTY LINK_FLAGS " -Wl,--version-script=${UNO_VERSION_SCRIPT}")
+      set_property(TARGET uno_shared APPEND PROPERTY LINK_DEPENDS ${UNO_VERSION_SCRIPT})
+   endif()
    if (MSVC)
       set_target_properties(uno_shared PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
    endif()
@@ -520,7 +539,8 @@ if(AMPLSOLVER)
    message(STATUS "Found amplsolver")
 
    add_executable(uno_ampl EXCLUDE_FROM_ALL interfaces/AMPL/AMPLModel.cpp interfaces/AMPL/uno_ampl.cpp)
-   target_link_libraries(uno_ampl PRIVATE ${DEFAULT_UNO_LIB} ${AMPLSOLVER} uno_dependencies ${CMAKE_DL_LIBS})
+   # the object files: uno_ampl uses the C++ internals, which the Uno libraries do not export
+   target_link_libraries(uno_ampl PRIVATE compiled_uno_files ${AMPLSOLVER} uno_dependencies ${CMAKE_DL_LIBS})
    target_compile_definitions(uno_ampl PRIVATE HAS_AMPLSOLVER)
 
    # include the corresponding directory
@@ -611,7 +631,8 @@ if(ENABLE_TESTS)
 
    enable_testing()
 
-   target_link_libraries(run_unotest PUBLIC GTest::gtest ${DEFAULT_UNO_LIB} uno_dependencies ${CMAKE_DL_LIBS})
+   # the object files: the tests use the C++ internals, which the Uno libraries do not export
+   target_link_libraries(run_unotest PUBLIC GTest::gtest compiled_uno_files uno_dependencies ${CMAKE_DL_LIBS})
    if (MSVC)
       set_target_properties(run_unotest PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
    endif()
