@@ -247,6 +247,25 @@ def test_negative_number_of_variables_is_rejected():
 		unopy.Model(unopy.PROBLEM_NONLINEAR, -1, [], [])
 
 
+def test_zero_variables_are_rejected():
+	"""as in the C API, a model has at least one variable"""
+	with pytest.raises(ValueError, match="number of variables"):
+		unopy.Model(unopy.PROBLEM_NONLINEAR, 0)
+	with pytest.raises(ValueError, match="number of variables"):
+		unopy.Model(unopy.PROBLEM_NONLINEAR, 0, [], [])
+
+
+@pytest.mark.parametrize("number_constraints", [0, -1])
+def test_nonpositive_number_of_constraints_is_rejected(number_constraints):
+	"""as in the C API, set_constraints takes at least one constraint. The model is left untouched"""
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
+	model.set_objective(unopy.MINIMIZE, lambda x: x[0]**2 + x[1]**2, lambda x, g: g.__setitem__(slice(None), 2.*x))
+	with pytest.raises(ValueError, match="number of constraints"):
+		model.set_constraints(number_constraints, lambda x, c: None, [], [], 0, [], [], lambda x, j: None)
+	with pytest.raises(ValueError):
+		model.set_constraint_lower_bound(0, 0.)
+
+
 @pytest.mark.parametrize("value", [np.zeros((1, 2)), [[0., 0.]], "ab", [0., None]],
 	ids=["2D array", "nested list", "string", "None entry"])
 def test_setters_reject_non_vectors(value):
