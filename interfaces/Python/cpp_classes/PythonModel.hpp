@@ -20,6 +20,8 @@ namespace uno {
       ~PythonModel() override = default;
 
       [[nodiscard]] ProblemType get_problem_type() const override;
+      // the contexts passed to the Python callbacks, to which they attach their workspaces
+      [[nodiscard]] std::unique_ptr<EvaluationContext> create_evaluation_context() const override;
 
       // availability of linear operators
       [[nodiscard]] bool has_jacobian_operator() const override;

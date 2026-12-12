@@ -15,16 +15,16 @@ def hs015_positive_convention(hessian, fail_at=None):
 	fail_at-th call (1-based). Returns the model and the list of (x, multipliers) received by the Hessian callback."""
 	calls = []
 
-	def objective(x):
+	def objective(x, context):
 		return 100.*(x[1] - x[0]**2)**2 + (1. - x[0])**2
 
-	def objective_gradient(x, gradient):
+	def objective_gradient(x, context, gradient):
 		gradient[:] = [400.*x[0]**3 - 400.*x[0]*x[1] + 2.*x[0] - 2., 200.*(x[1] - x[0]**2)]
 
-	def constraints(x, constraint_values):
+	def constraints(x, context, constraint_values):
 		constraint_values[:] = [x[0]*x[1], x[0] + x[1]**2]
 
-	def jacobian(x, jacobian_values):
+	def jacobian(x, context, jacobian_values):
 		jacobian_values[:] = [x[1], 1., x[0], 2.*x[1]]
 
 	def hessian_entries(x, objective_multiplier, multipliers):  # lower triangle: (0, 0), (1, 0), (1, 1)
@@ -37,11 +37,11 @@ def hs015_positive_convention(hessian, fail_at=None):
 		if len(calls) == fail_at:
 			raise unopy.EvaluationError("injected Hessian evaluation failure")
 
-	def lagrangian_hessian(x, objective_multiplier, multipliers, hessian_values):
+	def lagrangian_hessian(x, context, objective_multiplier, multipliers, hessian_values):
 		record_call(x, multipliers)
 		hessian_values[:] = hessian_entries(x, objective_multiplier, multipliers)
 
-	def lagrangian_hessian_operator(x, new_x, objective_multiplier, multipliers, vector, result):
+	def lagrangian_hessian_operator(x, context, objective_multiplier, multipliers, vector, result):
 		record_call(x, multipliers)
 		h00, h10, h11 = hessian_entries(x, objective_multiplier, multipliers)
 		result[:] = [h00*vector[0] + h10*vector[1], h10*vector[0] + h11*vector[1]]

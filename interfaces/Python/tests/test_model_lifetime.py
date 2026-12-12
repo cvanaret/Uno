@@ -23,12 +23,12 @@ def make_solver():
 
 def grow(model):
 	"""Replaces the 2 constraints of hs015 with 50 (free) constraints and 100 Jacobian nonzeros"""
-	def constraints(x, constraint_values):
+	def constraints(x, context, constraint_values):
 		constraint_values[:] = 0.
 		constraint_values[0] = x[0]*x[1]
 		constraint_values[1] = x[0] + x[1]**2
 
-	def jacobian(x, jacobian_values):
+	def jacobian(x, context, jacobian_values):
 		jacobian_values[:] = 0.
 		jacobian_values[:4] = [x[1], 1., x[0], 2.*x[1]]
 
@@ -52,11 +52,11 @@ def test_model_modified_during_its_optimization(callback):
 			grow(model)
 
 	if callback == "objective":
-		def objective(x):
+		def objective(x, context):
 			grow_once()
 			return 100.*(x[1] - x[0]**2)**2 + (1. - x[0])**2
 
-		def objective_gradient(x, gradient):
+		def objective_gradient(x, context, gradient):
 			gradient[:] = [400.*x[0]**3 - 400.*x[0]*x[1] + 2.*x[0] - 2., 200.*(x[1] - x[0]**2)]
 
 		model.set_objective(unopy.MINIMIZE, objective, objective_gradient)

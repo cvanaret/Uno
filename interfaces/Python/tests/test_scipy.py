@@ -618,10 +618,10 @@ def test_guard_returns_zeros_after_failure():
 
     objective = guard.wrap_objective(failing)
     inplace = guard.wrap_inplace(failing)
-    assert objective(np.ones(2)) == 0.0
+    assert objective(np.ones(2), None) == 0.0
     assert guard.terminate()
     output = np.ones(3)
-    inplace(np.ones(2), output)
+    inplace(np.ones(2), None, output)
     assert np.array_equal(output, np.zeros(3))
     # The user function is no longer called after the first failure.
     assert len(calls) == 1
@@ -644,9 +644,9 @@ def _spy_set_constraints(monkeypatch):
         numbers_of_nonzeros.append(arguments[4])
         jacobian = arguments[7]
 
-        def counted_jacobian(x, values):
+        def counted_jacobian(x, context, values):
             uno_jacobian_calls.append(np.array(x))
-            jacobian(x, values)
+            jacobian(x, context, values)
 
         set_constraints(model, *arguments[:7], counted_jacobian)
 
@@ -977,7 +977,7 @@ def test_lagrangian_hessian_operator_terms():
 
     def product(x, obj_mult, multipliers, vector):
         result = np.empty(2)
-        operator(x, True, obj_mult, np.array(multipliers), np.array(vector), result)
+        operator(x, obj_mult, np.array(multipliers), np.array(vector), result)
         return result
 
     def expected(obj_mult, multipliers, vector):
@@ -1763,9 +1763,9 @@ def test_lagrangian_hessian_operator_same_point():
 
     operator = _LagrangianHessianOperator(hess, (), [])
     result = np.empty(2)
-    operator(np.array([1.0, 2.0]), True, 1.0, np.empty(0), np.ones(2), result)
+    operator(np.array([1.0, 2.0]), 1.0, np.empty(0), np.ones(2), result)
     assert result.tolist() == [1.0, 2.0]
-    operator(np.array([1.0, 2.0]), False, 2.0, np.empty(0), np.ones(2), result)
+    operator(np.array([1.0, 2.0]), 2.0, np.empty(0), np.ones(2), result)
     assert result.tolist() == [2.0, 4.0]
     assert len(calls) == 1
 
@@ -1773,7 +1773,7 @@ def test_lagrangian_hessian_operator_same_point():
 def test_lagrangian_hessian_operator_same_point_new_multipliers():
     """Check that a constraint term is recomputed when only the multipliers change.
 
-    Uno may keep the point (``new_x=False``) and change the multipliers:
+    Uno may keep the point and change the multipliers:
     the objective term is reused but not the constraint term.
     """
     x0 = np.array([1.0, 2.0])
@@ -1801,14 +1801,14 @@ def test_lagrangian_hessian_operator_same_point_new_multipliers():
     )
     operator = _LagrangianHessianOperator(hess, (), constraints)
     result = np.empty(2)
-    operator(x0, True, 1.0, np.array([1.0]), np.ones(2), result)
+    operator(x0, 1.0, np.array([1.0]), np.ones(2), result)
     assert result.tolist() == [2.0, 2.0]
     # Same point and multipliers: both terms are reused.
-    operator(x0, False, 1.0, np.array([1.0]), np.ones(2), result)
+    operator(x0, 1.0, np.array([1.0]), np.ones(2), result)
     assert result.tolist() == [2.0, 2.0]
     assert len(objective_calls) == len(constraint_calls) == 1
     # Same point, new multipliers: only the constraint term is recomputed.
-    operator(x0, False, 1.0, np.array([3.0]), np.ones(2), result)
+    operator(x0, 1.0, np.array([3.0]), np.ones(2), result)
     assert result.tolist() == [6.0, 6.0]
     assert len(objective_calls) == 1
     assert len(constraint_calls) == 2
@@ -1940,12 +1940,12 @@ def test_lagrangian_hessian_operator_zero_multipliers():
     operator = _LagrangianHessianOperator(hess, (), constraints)
     result = np.empty(2)
     # E.g. the feasibility restoration phase: the objective multiplier is zero.
-    operator(x0, True, 0.0, np.array([2.0]), np.ones(2), result)
+    operator(x0, 0.0, np.array([2.0]), np.ones(2), result)
     assert result.tolist() == [2.0, 2.0]
     assert not objective_calls
     assert len(constraint_calls) == 1
     # An inactive constraint: its multipliers are zero.
-    operator(x0, True, 1.0, np.array([0.0]), np.ones(2), result)
+    operator(x0, 1.0, np.array([0.0]), np.ones(2), result)
     assert result.tolist() == [1.0, 1.0]
     assert len(objective_calls) == 1
     assert len(constraint_calls) == 1
