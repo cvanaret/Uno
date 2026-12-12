@@ -32,6 +32,8 @@ namespace uno {
    };
    using ASLPointer = std::unique_ptr<ASL, ASLDeleter>;
 
+   // AMPL model evaluated with the classic ASL. The ASL object is a single evaluation workspace, shared by the evaluation
+   // contexts (which have no state of their own): each evaluation makes the ASL hold the evaluated point (see AMPLModel.cpp)
    class AMPLModel: public Model {
    public:
       explicit AMPLModel(const std::string& file_name);

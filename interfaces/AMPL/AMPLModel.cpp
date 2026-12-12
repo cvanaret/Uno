@@ -20,12 +20,21 @@ extern "C" void hvpcompe_ASL(ASL* asl, real* hv, const real* p, int nobj, const 
 
 namespace uno {
    namespace {
-      // The second-order routines of the classic ASL ("solvers": sphes, hvcomp) work at the most recently evaluated point
-      // (Lastx), not at a point passed as argument: after an evaluation at a trial iterate, they would silently work at the
-      // trial iterate. This guard registers x as the current point of the ASL for its lifetime (xknown). Function values and
-      // partials that are stale for x are then recomputed lazily by ASL (nxval stamps); nothing is recomputed if x is
-      // already the last point. Leaving the known-point mode (xunknown) is required: while x_known is set, ASL skips its
-      // checks of the point, and a later evaluation at another point would silently be performed at x.
+      // Evaluation contexts and the classic ASL ("solvers")
+      // The ASL object is a single evaluation workspace: it holds one point at a time (Lastx), with the function values and
+      // partials computed there. An evaluation in a context makes the ASL hold the evaluated point (the context owns the
+      // workspace during the evaluation), so that every routine works at the requested point. This matters for the
+      // second-order routines (sphes, hvcomp): they work at the last point, not at a point passed as argument, e.g. at the
+      // trial iterate when the Hessian is requested at the current iterate after the evaluation of a trial iterate.
+      // The contexts of the AMPL model have no state of their own: the only state of a point, the point held by the ASL,
+      // is tracked by the ASL itself. When the workspace switches to another point, the stale values and partials are
+      // recomputed lazily by the ASL (nxval stamps); nothing is recomputed when the point is unchanged.
+
+      // registers x as the point of the ASL for its lifetime (xknown). Leaving the known-point mode (xunknown) is required:
+      // while x_known is set, the ASL skips its checks of the point, and a later evaluation at another point would silently
+      // be performed at x. A failure (e.g. a defined variable that cannot be evaluated at x) throws the evaluation error of
+      // the evaluated quantity
+      template <typename EvaluationErrorType>
       class KnownPointGuard {
       public:
          KnownPointGuard(ASL* asl, const double* x): asl(asl) {
@@ -34,7 +43,7 @@ namespace uno {
             if (0 < error_flag) {
                // the destructor is not called if the constructor throws
                this->asl->i.x_known = 0;
-               throw HessianEvaluationError();
+               throw EvaluationErrorType();
             }
          }
 
@@ -154,10 +163,10 @@ namespace uno {
    }
 
    bool AMPLModel::has_hessian_operator() const {
-      // The classic ASL ("solvers") has a single evaluation workspace: the Hessian-vector products are computed at the
-      // correct point (see KnownPointGuard), but after each evaluation at a trial iterate, the first product at the current
-      // iterate recomputes the function values and partials there. Until this cost is benchmarked, we form the explicit
-      // Hessian. The variant "solvers2" (one EvalWorkspace per point) should address the issue.
+      // The classic ASL ("solvers") has a single evaluation workspace, shared by the evaluation contexts: the Hessian-vector
+      // products are computed at the correct point, but after each evaluation at a trial iterate, the first product at the
+      // current iterate recomputes the function values and partials there. Until this cost is benchmarked, we form the
+      // explicit Hessian. The variant "solvers2" (one EvalWorkspace per context) would avoid the recomputations.
       return false;
    }
 
@@ -172,6 +181,7 @@ namespace uno {
          ++this->number_model_evaluations.objective;
          return 0.;
       }
+      const KnownPointGuard<FunctionEvaluationError> known_point_guard(this->asl.get(), x.data());
       const double result = this->optimization_sense * this->asl->p.Objval(this->asl.get(), 0, x.data(), &error_flag);
       if (0 < error_flag) {
          throw FunctionEvaluationError();
@@ -181,6 +191,7 @@ namespace uno {
    }
 
    void AMPLModel::evaluate_constraints(EvaluationContext& /*context*/, const Vector<double>& x, Vector<double>& constraints) const {
+      const KnownPointGuard<FunctionEvaluationError> known_point_guard(this->asl.get(), x.data());
       fint error_flag = 0;
       this->asl->p.Conval(this->asl.get(), x.data(), constraints.data(), &error_flag);
       if (0 < error_flag) {
@@ -197,6 +208,7 @@ namespace uno {
          ++this->number_model_evaluations.objective_gradient;
          return;
       }
+      const KnownPointGuard<GradientEvaluationError> known_point_guard(this->asl.get(), x.data());
       fint error_flag = 0;
       this->asl->p.Objgrd(this->asl.get(), 0, x.data(), gradient.data(), &error_flag);
       if (0 < error_flag) {
@@ -231,6 +243,7 @@ namespace uno {
    }
 
    void AMPLModel::evaluate_jacobian(EvaluationContext& /*context*/, const Vector<double>& x, double* jacobian_values) const {
+      const KnownPointGuard<JacobianEvaluationError> known_point_guard(this->asl.get(), x.data());
       fint error_flag = 0;
       this->asl->p.Jacval(this->asl.get(), x.data(), jacobian_values, &error_flag);
       if (0 < error_flag) {
@@ -241,8 +254,7 @@ namespace uno {
 
    void AMPLModel::evaluate_lagrangian_hessian(EvaluationContext& /*context*/, const Vector<double>& x, double objective_multiplier,
          const Vector<double>& multipliers, View<double> hessian_values) const {
-      // sphes works at the last evaluated point: make it x
-      const KnownPointGuard known_point_guard(this->asl.get(), x.data());
+      const KnownPointGuard<HessianEvaluationError> known_point_guard(this->asl.get(), x.data());
       fint error_flag = 0;
       this->asl->p.Sphese(this->asl.get(), nullptr, hessian_values.data(), -1,
          this->weighted_objectives(objective_multiplier), multipliers.data(), &error_flag);
@@ -264,8 +276,7 @@ namespace uno {
 
    void AMPLModel::compute_hessian_vector_product(EvaluationContext& /*context*/, View<const double> x, View<const double> vector,
          double objective_multiplier, const Vector<double>& multipliers, View<double> result) const {
-      // hvcomp works at the last evaluated point: make it x
-      const KnownPointGuard known_point_guard(this->asl.get(), x.data());
+      const KnownPointGuard<HessianEvaluationError> known_point_guard(this->asl.get(), x.data());
 
       // compute the Hessian-vector product
       fint error_flag = 0;
