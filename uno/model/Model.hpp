@@ -4,8 +4,10 @@
 #ifndef UNO_MODEL_H
 #define UNO_MODEL_H
 
+#include <memory>
 #include <string>
 #include <vector>
+#include "EvaluationContext.hpp"
 #include "linear_algebra/Norm.hpp"
 #include "linear_algebra/Vector.hpp"
 #include "linear_algebra/View.hpp"
@@ -56,12 +58,16 @@ namespace uno {
       [[nodiscard]] virtual bool has_hessian_operator() const = 0;
       [[nodiscard]] virtual bool has_hessian_matrix() const = 0;
 
+      // evaluation context of a point (see EvaluationContext): the evaluations at a point are performed in its context.
+      // The default context has no state
+      [[nodiscard]] virtual std::unique_ptr<EvaluationContext> create_evaluation_context() const;
+
       // function evaluations
-      [[nodiscard]] virtual double evaluate_objective(const Vector<double>& x) const = 0;
-      virtual void evaluate_constraints(const Vector<double>& x, Vector<double>& constraints) const = 0;
+      [[nodiscard]] virtual double evaluate_objective(EvaluationContext& context, const Vector<double>& x) const = 0;
+      virtual void evaluate_constraints(EvaluationContext& context, const Vector<double>& x, Vector<double>& constraints) const = 0;
 
       // dense objective gradient
-      virtual void evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient) const = 0;
+      virtual void evaluate_objective_gradient(EvaluationContext& context, const Vector<double>& x, Vector<double>& gradient) const = 0;
 
       // sparsity patterns of Jacobian and Hessian
       [[nodiscard]] virtual View<const uno_int> get_jacobian_row_indices() const = 0;
@@ -69,21 +75,23 @@ namespace uno {
       virtual void compute_hessian_sparsity(View<uno_int> row_indices, View<uno_int> column_indices, uno_int solver_indexing) const = 0;
 
       // numerical evaluations of Jacobian
-      virtual void evaluate_jacobian(const Vector<double>& x, double* jacobian_values) const = 0;
+      virtual void evaluate_jacobian(EvaluationContext& context, const Vector<double>& x, double* jacobian_values) const = 0;
 
       // numerical evaluations of Lagrangian gradient and Hessian
       void evaluate_lagrangian_gradient(const Vector<double>& primals, const Vector<double>& constraint_multipliers,
          const Vector<double>& lower_bound_multipliers, const Vector<double>& upper_bound_multipliers, double objective_multiplier,
          Evaluations& evaluations, View<double> lagrangian_gradient) const;
-      virtual void evaluate_lagrangian_hessian(const Vector<double>& x, double objective_multiplier, const Vector<double>& multipliers,
-         View<double> hessian_values) const = 0;
+      virtual void evaluate_lagrangian_hessian(EvaluationContext& context, const Vector<double>& x, double objective_multiplier,
+         const Vector<double>& multipliers, View<double> hessian_values) const = 0;
 
       // linear operators for Jacobian-, Jacobian^T-, and Hessian-vector products
       // here we use pointers, since the vector and the result may be provided by a low-level subproblem solver
-      virtual void compute_jacobian_vector_product(const double* x, const double* vector, double* result) const = 0;
-      virtual void compute_jacobian_transposed_vector_product(const double* x, const double* vector, double* result) const = 0;
-      virtual void compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
-         const Vector<double>& multipliers, View<double> result) const = 0;
+      virtual void compute_jacobian_vector_product(EvaluationContext& context, const double* x, const double* vector,
+         double* result) const = 0;
+      virtual void compute_jacobian_transposed_vector_product(EvaluationContext& context, const double* x, const double* vector,
+         double* result) const = 0;
+      virtual void compute_hessian_vector_product(EvaluationContext& context, View<const double> x, View<const double> vector,
+         double objective_multiplier, const Vector<double>& multipliers, View<double> result) const = 0;
 
       // purely virtual functions
       [[nodiscard]] virtual const std::vector<double>& get_variables_lower_bounds() const = 0;

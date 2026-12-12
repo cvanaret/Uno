@@ -8,6 +8,7 @@
 #include "ingredients/inertia_correction_strategies/PrimalInertiaCorrection.hpp"
 #include "ingredients/subproblem/Subproblem.hpp"
 #include "ingredients/subproblem_solvers/SymmetricIndefiniteLinearSolverFactory.hpp"
+#include "optimization/Evaluations.hpp"
 #include "optimization/Iterate.hpp"
 #include "options/DefaultOptions.hpp"
 #include "options/Options.hpp"
@@ -51,14 +52,15 @@ TEST(Subproblem, HessianVectorProductRegularizesTheSameVariablesAsTheMatrix) {
    Statistics statistics;
    inertia_correction_strategy.initialize_statistics(statistics);
    Vector<double> hessian_values(subproblem.number_regularized_hessian_nonzeros());
-   subproblem.evaluate_lagrangian_hessian(statistics, iterate, hessian_values.view());
+   Evaluations evaluations(model);
+   subproblem.evaluate_lagrangian_hessian(statistics, iterate, hessian_values.view(), evaluations);
    subproblem.regularize_lagrangian_hessian(statistics, hessian_values.view());
    const double regularization_factor = inertia_correction_strategy.get_primal_regularization_factor();
    ASSERT_GT(regularization_factor, 0.);
 
    const Vector<double> vector{1., 1., 1.};
    Vector<double> result(subproblem.number_variables);
-   subproblem.compute_hessian_vector_product(iterate, iterate.primals.view(), vector.view(), result.view());
+   subproblem.compute_hessian_vector_product(iterate, iterate.primals.view(), vector.view(), result.view(), evaluations);
    EXPECT_DOUBLE_EQ(result[0], regularization_factor);
    EXPECT_DOUBLE_EQ(result[1], regularization_factor);
    EXPECT_DOUBLE_EQ(result[2], 0.); // elastic variable: no curvature, no regularization

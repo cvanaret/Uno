@@ -6,6 +6,7 @@
 #include <cmath>
 #include "ExactHessian.hpp"
 #include "model/Model.hpp"
+#include "optimization/Evaluations.hpp"
 #include "optimization/EvaluationErrors.hpp"
 #include "tools/Logger.hpp"
 
@@ -16,12 +17,13 @@ namespace uno {
    }
 
    void HessianBuffer::evaluate_hessian(const Model& model, const Vector<double>& primal_variables, double objective_multiplier,
-         const Vector<double>& constraint_multipliers, View<double> hessian_values) {
+         const Vector<double>& constraint_multipliers, View<double> hessian_values, Evaluations& evaluations) {
       assert(hessian_values.size() >= this->hessian_buffer.size());
 
       // try to evaluate the Hessian. Upon failure, keep the previous one
       try {
-         model.evaluate_lagrangian_hessian(primal_variables, objective_multiplier, constraint_multipliers, this->hessian_buffer.view());
+         model.evaluate_lagrangian_hessian(evaluations.get_context(model), primal_variables, objective_multiplier, constraint_multipliers,
+            this->hessian_buffer.view());
          // a non-finite Hessian (e.g. a second derivative that does not exist at the current point) would corrupt the
          // factorization of the KKT matrix: handle it like an evaluation failure
          if (!std::all_of(this->hessian_buffer.begin(), this->hessian_buffer.end(), [](double value) { return std::isfinite(value); })) {
@@ -80,17 +82,18 @@ namespace uno {
          const Iterate& /*trial_iterate*/, Evaluations& /*current_evaluations*/, Evaluations& /*trial_evaluations*/) {
    }
 
-   void ExactHessian::evaluate_hessian(Statistics& /*statistics*/, const Vector<double>& primal_variables,
-         double objective_multiplier, const Vector<double>& constraint_multipliers, View<double> hessian_values) {
+   void ExactHessian::evaluate_hessian(Statistics& /*statistics*/, const Vector<double>& primal_variables, double objective_multiplier,
+         const Vector<double>& constraint_multipliers, View<double> hessian_values, Evaluations& evaluations) {
       // try to evaluate the Hessian. Upon failure, keep the previous one
-      this->hessian_buffer.evaluate_hessian(this->model, primal_variables, objective_multiplier, constraint_multipliers,
-         hessian_values);
+      this->hessian_buffer.evaluate_hessian(this->model, primal_variables, objective_multiplier, constraint_multipliers, hessian_values,
+         evaluations);
       ++this->evaluation_count;
    }
 
    void ExactHessian::compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
-         const Vector<double>& constraint_multipliers, View<double> result) {
-      this->model.compute_hessian_vector_product(x, vector, objective_multiplier, constraint_multipliers, result);
+         const Vector<double>& constraint_multipliers, View<double> result, Evaluations& evaluations) {
+      this->model.compute_hessian_vector_product(evaluations.get_context(this->model), x, vector, objective_multiplier,
+         constraint_multipliers, result);
       ++this->evaluation_count;
    }
 } // namespace

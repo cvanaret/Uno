@@ -120,7 +120,7 @@ public:
    }
 
    // function evaluations
-   [[nodiscard]] double evaluate_objective(const Vector<double>& x) const override {
+   [[nodiscard]] double evaluate_objective(EvaluationContext& /*context*/, const Vector<double>& x) const override {
       double objective_value{0.};
       if (this->user_model.objective_function != nullptr) {
          const uno_int return_code = this->user_model.objective_function(this->user_model.number_variables, x.data(),
@@ -135,7 +135,7 @@ public:
       return objective_value;
    }
 
-   void evaluate_constraints(const Vector<double>& x, Vector<double>& constraints) const override {
+   void evaluate_constraints(EvaluationContext& /*context*/, const Vector<double>& x, Vector<double>& constraints) const override {
       if (this->user_model.constraint_functions != nullptr) {
          const uno_int return_code = this->user_model.constraint_functions(this->user_model.number_variables,
             this->user_model.number_constraints, x.data(), this->is_new_point(x.data()), constraints.data(),
@@ -149,7 +149,7 @@ public:
    }
 
    // dense objective gradient
-   void evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient) const override {
+   void evaluate_objective_gradient(EvaluationContext& /*context*/, const Vector<double>& x, Vector<double>& gradient) const override {
       if (this->user_model.objective_gradient != nullptr) {
          const uno_int return_code = this->user_model.objective_gradient(this->user_model.number_variables, x.data(),
             this->is_new_point(x.data()), gradient.data(), this->user_model.user_data);
@@ -193,7 +193,7 @@ public:
    }
 
    // numerical evaluations of Jacobian and Hessian
-   void evaluate_jacobian(const Vector<double>& x, double* jacobian_values) const override {
+   void evaluate_jacobian(EvaluationContext& /*context*/, const Vector<double>& x, double* jacobian_values) const override {
       if (this->user_model.jacobian != nullptr) {
          // the user callback fills one value per declared entry (duplicates included)
          const bool has_duplicates = this->jacobian_sparsity.has_duplicates();
@@ -213,8 +213,8 @@ public:
       }
    }
 
-   void evaluate_lagrangian_hessian(const Vector<double>& x, double objective_multiplier, const Vector<double>& multipliers,
-         View<double> hessian_values) const override {
+   void evaluate_lagrangian_hessian(EvaluationContext& /*context*/, const Vector<double>& x, double objective_multiplier,
+         const Vector<double>& multipliers, View<double> hessian_values) const override {
       if (this->user_model.lagrangian_hessian != nullptr) {
          objective_multiplier *= this->optimization_sense;
          // if the model has a different sign convention for the Lagrangian than Uno, flip the signs of the multipliers
@@ -241,7 +241,8 @@ public:
       }
    }
 
-   void compute_jacobian_vector_product(const double* x, const double* vector, double* result) const override {
+   void compute_jacobian_vector_product(EvaluationContext& /*context*/, const double* x, const double* vector,
+         double* result) const override {
       if (this->user_model.jacobian_operator != nullptr) {
          const uno_int return_code = this->user_model.jacobian_operator(this->user_model.number_variables,
             this->user_model.number_constraints, x, this->is_new_point(x), vector, result, this->user_model.user_data);
@@ -255,7 +256,8 @@ public:
       }
    }
 
-   void compute_jacobian_transposed_vector_product(const double* x, const double* vector, double* result) const override {
+   void compute_jacobian_transposed_vector_product(EvaluationContext& /*context*/, const double* x, const double* vector,
+         double* result) const override {
       if (this->user_model.jacobian_transposed_operator != nullptr) {
          const uno_int return_code = this->user_model.jacobian_transposed_operator(this->user_model.number_variables,
             this->user_model.number_constraints, x, this->is_new_point(x), vector, result, this->user_model.user_data);
@@ -269,8 +271,8 @@ public:
       }
    }
 
-   void compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
-         const Vector<double>& multipliers, View<double> result) const override {
+   void compute_hessian_vector_product(EvaluationContext& /*context*/, View<const double> x, View<const double> vector,
+         double objective_multiplier, const Vector<double>& multipliers, View<double> result) const override {
       if (this->user_model.lagrangian_hessian_operator != nullptr) {
          objective_multiplier *= this->optimization_sense;
          // if the model has a different sign convention for the Lagrangian than Uno, flip the signs of the multipliers

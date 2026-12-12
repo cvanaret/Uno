@@ -23,6 +23,10 @@ namespace uno {
          base_indexing(base_indexing) {
    }
 
+   std::unique_ptr<EvaluationContext> Model::create_evaluation_context() const {
+      return std::make_unique<EvaluationContext>();
+   }
+
    bool Model::has_inequality_constraints() const {
       const auto& constraints_lower_bounds = this->get_constraints_lower_bounds();
       const auto& constraints_upper_bounds = this->get_constraints_upper_bounds();

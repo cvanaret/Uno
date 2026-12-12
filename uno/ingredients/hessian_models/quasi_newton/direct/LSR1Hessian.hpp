@@ -25,7 +25,7 @@ namespace uno {
          Evaluations& current_evaluations, Evaluations& trial_evaluations) override;
 
       void compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
-         const Vector<double>& constraint_multipliers, View<double> result) override;
+         const Vector<double>& constraint_multipliers, View<double> result, Evaluations& evaluations) override;
 
       // functions that can be called by WoodburyCorrection
       [[nodiscard]] size_t get_correction_rank() const override;

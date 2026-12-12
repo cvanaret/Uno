@@ -38,7 +38,8 @@ namespace {
       }
 
       [[nodiscard]] bool has_hessian_matrix() const override { return false; }
-      void evaluate_lagrangian_hessian(const Vector<double>&, double, const Vector<double>&, View<double>) const override {
+      void evaluate_lagrangian_hessian(EvaluationContext& /*context*/, const Vector<double>&, double, const Vector<double>&,
+            View<double>) const override {
          ADD_FAILURE() << "the explicit Hessian matrix was evaluated";
       }
    };

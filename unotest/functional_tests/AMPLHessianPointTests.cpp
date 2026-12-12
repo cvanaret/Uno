@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cmath>
+#include <memory>
 #include <string>
 #include <vector>
 #include <gtest/gtest.h>
@@ -66,20 +67,20 @@ namespace {
 
       // what Uno evaluates at a trial iterate: the functions only
       void evaluate_functions(const Vector<double>& x) {
-         [[maybe_unused]] const double objective = this->model.evaluate_objective(x);
-         this->model.evaluate_constraints(x, this->constraints);
+         [[maybe_unused]] const double objective = this->model.evaluate_objective(*this->context, x);
+         this->model.evaluate_constraints(*this->context, x, this->constraints);
       }
 
       // what Uno evaluates at an iterate it accepts: the functions and their first derivatives
       void evaluate_functions_and_first_derivatives(const Vector<double>& x) {
          this->evaluate_functions(x);
-         this->model.evaluate_objective_gradient(x, this->gradient);
-         this->model.evaluate_jacobian(x, this->jacobian.data());
+         this->model.evaluate_objective_gradient(*this->context, x, this->gradient);
+         this->model.evaluate_jacobian(*this->context, x, this->jacobian.data());
       }
 
       // the Lagrangian Hessian of the model at x, as a dense symmetric matrix
       DenseMatrix model_lagrangian_hessian(const Vector<double>& x) {
-         this->model.evaluate_lagrangian_hessian(x, this->sigma, this->y, this->hessian_values.view());
+         this->model.evaluate_lagrangian_hessian(*this->context, x, this->sigma, this->y, this->hessian_values.view());
          DenseMatrix hessian{};
          for (size_t nonzero_index = 0; nonzero_index < this->hessian_values.size(); ++nonzero_index) {
             const auto row = static_cast<size_t>(this->hessian_row_indices[nonzero_index]);
@@ -95,7 +96,7 @@ namespace {
       // the Hessian-vector product of the model at x
       Vector<double> model_hessian_vector_product(const Vector<double>& x) {
          Vector<double> result(this->model.number_variables);
-         this->model.compute_hessian_vector_product(x.view(), this->direction.view(), this->sigma, this->y, result.view());
+         this->model.compute_hessian_vector_product(*this->context, x.view(), this->direction.view(), this->sigma, this->y, result.view());
          return result;
       }
 
@@ -118,8 +119,8 @@ namespace {
       }
 
       void expect_functions(const Vector<double>& x, const std::string& message) {
-         expect_near_relative(this->model.evaluate_objective(x), hs015_objective(x), message + ", objective");
-         this->model.evaluate_constraints(x, this->constraints);
+         expect_near_relative(this->model.evaluate_objective(*this->context, x), hs015_objective(x), message + ", objective");
+         this->model.evaluate_constraints(*this->context, x, this->constraints);
          const std::array<double, 2> reference = hs015_constraints(x);
          for (size_t constraint_index = 0; constraint_index < 2; ++constraint_index) {
             expect_near_relative(this->constraints[constraint_index], reference[constraint_index],
@@ -128,6 +129,7 @@ namespace {
       }
 
       const AMPLModel model;
+      const std::unique_ptr<EvaluationContext> context{this->model.create_evaluation_context()};
       const Vector<double> current_point{-2., 1.}; // initial point of hs015.nl
       const Vector<double> trial_point{0.4, 2.5};
       const double sigma{0.7};

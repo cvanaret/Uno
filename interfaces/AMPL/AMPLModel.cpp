@@ -165,7 +165,7 @@ namespace uno {
       return true;
    }
 
-   double AMPLModel::evaluate_objective(const Vector<double>& x) const {
+   double AMPLModel::evaluate_objective(EvaluationContext& /*context*/, const Vector<double>& x) const {
       fint error_flag = 0;
       // feasibility problem: zero objective
       if (this->objective_weights.empty()) {
@@ -180,7 +180,7 @@ namespace uno {
       return result;
    }
 
-   void AMPLModel::evaluate_constraints(const Vector<double>& x, Vector<double>& constraints) const {
+   void AMPLModel::evaluate_constraints(EvaluationContext& /*context*/, const Vector<double>& x, Vector<double>& constraints) const {
       fint error_flag = 0;
       this->asl->p.Conval(this->asl.get(), x.data(), constraints.data(), &error_flag);
       if (0 < error_flag) {
@@ -190,7 +190,7 @@ namespace uno {
    }
 
    // dense gradient
-   void AMPLModel::evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient) const {
+   void AMPLModel::evaluate_objective_gradient(EvaluationContext& /*context*/, const Vector<double>& x, Vector<double>& gradient) const {
       // feasibility problem: zero objective
       if (this->objective_weights.empty()) {
          gradient.fill(0.);
@@ -230,7 +230,7 @@ namespace uno {
       }
    }
 
-   void AMPLModel::evaluate_jacobian(const Vector<double>& x, double* jacobian_values) const {
+   void AMPLModel::evaluate_jacobian(EvaluationContext& /*context*/, const Vector<double>& x, double* jacobian_values) const {
       fint error_flag = 0;
       this->asl->p.Jacval(this->asl.get(), x.data(), jacobian_values, &error_flag);
       if (0 < error_flag) {
@@ -239,8 +239,8 @@ namespace uno {
       ++this->number_model_evaluations.jacobian;
    }
 
-   void AMPLModel::evaluate_lagrangian_hessian(const Vector<double>& x, double objective_multiplier, const Vector<double>& multipliers,
-         View<double> hessian_values) const {
+   void AMPLModel::evaluate_lagrangian_hessian(EvaluationContext& /*context*/, const Vector<double>& x, double objective_multiplier,
+         const Vector<double>& multipliers, View<double> hessian_values) const {
       // sphes works at the last evaluated point: make it x
       const KnownPointGuard known_point_guard(this->asl.get(), x.data());
       fint error_flag = 0;
@@ -252,16 +252,18 @@ namespace uno {
       ++this->number_model_evaluations.hessian;
    }
 
-   void AMPLModel::compute_jacobian_vector_product(const double* /*x*/, const double* /*vector*/, double* /*result*/) const {
+   void AMPLModel::compute_jacobian_vector_product(EvaluationContext& /*context*/, const double* /*x*/, const double* /*vector*/,
+         double* /*result*/) const {
       throw std::runtime_error("AMPLModel::compute_jacobian_vector_product not implemented");
    }
 
-   void AMPLModel::compute_jacobian_transposed_vector_product(const double* /*x*/, const double* /*vector*/, double* /*result*/) const {
+   void AMPLModel::compute_jacobian_transposed_vector_product(EvaluationContext& /*context*/, const double* /*x*/,
+         const double* /*vector*/, double* /*result*/) const {
       throw std::runtime_error("AMPLModel::compute_jacobian_transposed_vector_product not implemented");
    }
 
-   void AMPLModel::compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
-         const Vector<double>& multipliers, View<double> result) const {
+   void AMPLModel::compute_hessian_vector_product(EvaluationContext& /*context*/, View<const double> x, View<const double> vector,
+         double objective_multiplier, const Vector<double>& multipliers, View<double> result) const {
       // hvcomp works at the last evaluated point: make it x
       const KnownPointGuard known_point_guard(this->asl.get(), x.data());
 

@@ -45,11 +45,11 @@ namespace {
       }
 
       // a user callback that throws a std::exception that is not an EvaluationError
-      void evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient) const override {
+      void evaluate_objective_gradient(EvaluationContext& context, const Vector<double>& x, Vector<double>& gradient) const override {
          if (this->failure == Failure::GRADIENT_RUNTIME_ERROR) {
             throw std::runtime_error("user callback failure");
          }
-         DenseTestModel::evaluate_objective_gradient(x, gradient);
+         DenseTestModel::evaluate_objective_gradient(context, x, gradient);
       }
 
    private:

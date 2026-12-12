@@ -76,12 +76,14 @@ namespace uno {
    }
 
    void InverseLBFGSHessian::evaluate_hessian(Statistics& /*statistics*/, const Vector<double>& /*primal_variables*/,
-         double /*objective_multiplier*/, const Vector<double>& /*constraint_multipliers*/, View<double> /*hessian_values*/) {
+         double /*objective_multiplier*/, const Vector<double>& /*constraint_multipliers*/, View<double> /*hessian_values*/,
+         Evaluations& /*evaluations*/) {
       throw std::runtime_error("InverseLBFGSHessian::evaluate_hessian should not be called.");
    }
 
    void InverseLBFGSHessian::compute_hessian_vector_product(View<const double> /*x*/, View<const double> /*vector*/,
-         double /*objective_multiplier*/, const Vector<double>& /*constraint_multipliers*/, View<double> /*result*/) {
+         double /*objective_multiplier*/, const Vector<double>& /*constraint_multipliers*/, View<double> /*result*/,
+         Evaluations& /*evaluations*/) {
       throw std::runtime_error("InverseLBFGSHessian::compute_hessian_vector_product should not be called.");
    }
 

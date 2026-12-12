@@ -46,7 +46,7 @@ namespace {
             {-Inf, -Inf}, {0.5, Inf}, {1., 0.}, {Inf, Inf}, {-2., 1.}) {
       }
 
-      [[nodiscard]] double evaluate_objective(const Vector<double>& x) const override {
+      [[nodiscard]] double evaluate_objective(EvaluationContext& context, const Vector<double>& x) const override {
          ++this->number_calls;
          if (0 < this->failing_call) {
             if (this->failure == Failure::USER_TERMINATION && this->failing_call <= this->number_calls) {
@@ -56,7 +56,7 @@ namespace {
                throw FunctionEvaluationError();
             }
          }
-         return DenseTestModel::evaluate_objective(x);
+         return DenseTestModel::evaluate_objective(context, x);
       }
 
       Failure failure{Failure::USER_TERMINATION};

@@ -38,17 +38,17 @@ namespace {
       bool has_hessian_operator() const override { return false; }
       bool has_hessian_matrix() const override { return true; }
 
-      double evaluate_objective(const Vector<double>& x) const override {
+      double evaluate_objective(EvaluationContext& /*context*/, const Vector<double>& x) const override {
          ++this->number_objective_evaluations;
          return 1000. * (std::pow(x[0] - 1., 2) + std::pow(x[1] - 2., 2) + x[0] * x[2] + x[1] * x[2]);
       }
 
-      void evaluate_constraints(const Vector<double>& x, Vector<double>& constraints) const override {
+      void evaluate_constraints(EvaluationContext& /*context*/, const Vector<double>& x, Vector<double>& constraints) const override {
          ++this->number_constraint_evaluations;
          constraints[0] = x[0] * x[0] + x[1] * x[1] + x[2];
       }
 
-      void evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient) const override {
+      void evaluate_objective_gradient(EvaluationContext& /*context*/, const Vector<double>& x, Vector<double>& gradient) const override {
          ++this->number_gradient_evaluations;
          gradient[0] = 1000. * (2. * (x[0] - 1.) + x[2]);
          gradient[1] = 1000. * (2. * (x[1] - 2.) + x[2]);
@@ -63,7 +63,7 @@ namespace {
          return view(this->jacobian_columns.data(), this->jacobian_columns.size());
       }
 
-      void evaluate_jacobian(const Vector<double>& x, double* jacobian_values) const override {
+      void evaluate_jacobian(EvaluationContext& /*context*/, const Vector<double>& x, double* jacobian_values) const override {
          ++this->number_jacobian_evaluations;
          jacobian_values[0] = 2. * x[0];
          jacobian_values[1] = 2. * x[1];
@@ -81,8 +81,8 @@ namespace {
       }
 
       // Lagrangian rho f(x) - y^T c(x)
-      void evaluate_lagrangian_hessian(const Vector<double>& /*x*/, double objective_multiplier, const Vector<double>& multipliers,
-            View<double> hessian_values) const override {
+      void evaluate_lagrangian_hessian(EvaluationContext& /*context*/, const Vector<double>& /*x*/, double objective_multiplier,
+            const Vector<double>& multipliers, View<double> hessian_values) const override {
          ++this->number_hessian_evaluations;
          hessian_values[0] = objective_multiplier * 2000. - multipliers[0] * 2.;
          hessian_values[1] = objective_multiplier * 2000. - multipliers[0] * 2.;
@@ -90,14 +90,15 @@ namespace {
          hessian_values[3] = objective_multiplier * 1000.;
       }
 
-      void compute_jacobian_vector_product(const double*, const double*, double*) const override {
+      void compute_jacobian_vector_product(EvaluationContext& /*context*/, const double*, const double*, double*) const override {
          throw std::runtime_error("not implemented");
       }
-      void compute_jacobian_transposed_vector_product(const double*, const double*, double*) const override {
+      void compute_jacobian_transposed_vector_product(EvaluationContext& /*context*/, const double*, const double*,
+            double*) const override {
          throw std::runtime_error("not implemented");
       }
-      void compute_hessian_vector_product(View<const double>, View<const double>, double, const Vector<double>&,
-            View<double>) const override {
+      void compute_hessian_vector_product(EvaluationContext& /*context*/, View<const double>, View<const double>, double,
+            const Vector<double>&, View<double>) const override {
          throw std::runtime_error("not implemented");
       }
 
@@ -166,11 +167,12 @@ TEST(ScaledObjectiveWithFixedVariable, ReportedObjectiveAndConstraintsAreUnscale
    EXPECT_EQ(result.primal_solution[2], 0.);
 
    // reported values must be those of the original model at the reported solution
-   const double objective = model.evaluate_objective(result.primal_solution);
+   const auto context = model.create_evaluation_context();
+   const double objective = model.evaluate_objective(*context, result.primal_solution);
    EXPECT_NEAR(result.solution_objective, objective, 1e-8 * std::max(1., std::abs(objective)));
 
    Vector<double> constraints(1);
-   model.evaluate_constraints(result.primal_solution, constraints);
+   model.evaluate_constraints(*context, result.primal_solution, constraints);
    EXPECT_NEAR(result.constraint_values[0], constraints[0], 1e-10);
 
    // sanity check against the analytical solution: x = 2 (1, 2)/sqrt(5), f = 1000 (sqrt(5) - 2)^2

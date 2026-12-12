@@ -36,7 +36,7 @@ namespace uno {
          const std::vector<double>& variables_lower_bounds, const std::vector<double>& variables_upper_bounds,
          const std::vector<double>& constraints_lower_bounds, const std::vector<double>& constraints_upper_bounds) override;
       [[nodiscard]] double compute_hessian_quadratic_form(const Subproblem& subproblem, const Iterate& current_iterate,
-         const Vector<double>& vector) const override;
+         const Vector<double>& vector, Evaluations& current_evaluations) const override;
 
       HighsModel model;
       Vector<double> constraints{};
