@@ -4,28 +4,29 @@ import UnoSolver
 import NLPModels
 import NLPModels: AbstractNLPModel
 
-function nlpmodels_objective(nlp::AbstractNLPModel{Float64, Vector{Float64}}, x::Vector{Float64})
+function nlpmodels_objective(nlp::AbstractNLPModel{Float64, Vector{Float64}}, x::Vector{Float64}, _context)
   f = NLPModels.obj(nlp, x)
   return f
 end
 
-function nlpmodels_constraints(nlp::AbstractNLPModel{Float64, Vector{Float64}}, c::Vector{Float64}, x::Vector{Float64})
+function nlpmodels_constraints(nlp::AbstractNLPModel{Float64, Vector{Float64}}, c::Vector{Float64}, x::Vector{Float64}, _context)
   NLPModels.cons!(nlp, x, c)
   return c
 end
 
-function nlpmodels_objective_gradient(nlp::AbstractNLPModel{Float64, Vector{Float64}}, g::Vector{Float64}, x::Vector{Float64})
+function nlpmodels_objective_gradient(nlp::AbstractNLPModel{Float64, Vector{Float64}}, g::Vector{Float64}, x::Vector{Float64},
+                                      _context)
   NLPModels.grad!(nlp, x, g)
   return g
 end
 
-function nlpmodels_jacobian(nlp::AbstractNLPModel{Float64, Vector{Float64}}, jvals::Vector{Float64}, x::Vector{Float64})
+function nlpmodels_jacobian(nlp::AbstractNLPModel{Float64, Vector{Float64}}, jvals::Vector{Float64}, x::Vector{Float64}, _context)
   NLPModels.jac_coord!(nlp, x, jvals)
   return jvals
 end
 
 function nlpmodels_lagrangian_hessian(nlp::AbstractNLPModel{Float64, Vector{Float64}}, hvals::Vector{Float64}, x::Vector{Float64},
-                                      multipliers::Vector{Float64}, objective_multiplier::Float64)
+                                      multipliers::Vector{Float64}, objective_multiplier::Float64, _context)
   if nlp.meta.ncon == 0
     NLPModels.hess_coord!(nlp, x, hvals; obj_weight=objective_multiplier)
   else
@@ -35,20 +36,20 @@ function nlpmodels_lagrangian_hessian(nlp::AbstractNLPModel{Float64, Vector{Floa
 end
 
 function nlpmodels_jacobian_operator(nlp::AbstractNLPModel{Float64, Vector{Float64}}, Jv::Vector{Float64}, x::Vector{Float64},
-                                     v::Vector{Float64}, new_x::Bool)
+                                     v::Vector{Float64}, _context)
   NLPModels.jprod!(nlp, x, v, Jv)
   return Jv
 end
 
 function nlpmodels_jacobian_transposed_operator(nlp::AbstractNLPModel{Float64, Vector{Float64}}, Jtv::Vector{Float64},
-                                                x::Vector{Float64}, v::Vector{Float64}, new_x::Bool)
+                                                x::Vector{Float64}, v::Vector{Float64}, _context)
   NLPModels.jtprod!(nlp, x, v, Jtv)
   return Jtv
 end
 
 function nlpmodels_lagrangian_hessian_operator(nlp::AbstractNLPModel{Float64, Vector{Float64}}, Hv::Vector{Float64},
                                                x::Vector{Float64}, objective_multiplier::Float64, multipliers::Vector{Float64},
-                                               v::Vector{Float64}, new_x::Bool)
+                                               v::Vector{Float64}, _context)
   if nlp.meta.ncon == 0
     NLPModels.hprod!(nlp, x, v, Hv; obj_weight=objective_multiplier)
   else

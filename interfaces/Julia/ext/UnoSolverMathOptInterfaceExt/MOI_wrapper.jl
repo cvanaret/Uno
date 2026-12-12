@@ -555,7 +555,12 @@ function _setup_model(model::Optimizer)
     end
 
     variables = MOI.Utilities.variable_bounds(model.model)
-    moi_hessian(d, H, x, μ, σ) = MOI.eval_hessian_lagrangian(d, H, x, σ, μ)
+    # the callbacks receive the evaluation context last (not used by the MOI evaluator)
+    moi_objective(d, x, _) = MOI.eval_objective(d, x)
+    moi_constraints(d, c, x, _) = MOI.eval_constraint(d, c, x)
+    moi_gradient(d, g, x, _) = MOI.eval_objective_gradient(d, g, x)
+    moi_jacobian(d, J, x, _) = MOI.eval_constraint_jacobian(d, J, x)
+    moi_hessian(d, H, x, μ, σ, _) = MOI.eval_hessian_lagrangian(d, H, x, σ, μ)
     moi_jprod(d, y, x, v, _) = MOI.eval_constraint_jacobian_product(d, y, x, v)
     moi_jtprod(d, y, x, v, _) = MOI.eval_constraint_jacobian_transpose_product(d, y, x, v)
     moi_hprod(d, y, x, σ, μ, v, _) = MOI.eval_hessian_lagrangian_product(d, y, x, v, σ, μ)
@@ -574,10 +579,10 @@ function _setup_model(model::Optimizer)
         Cint[i for (i, _) in hessian],
         Cint[j for (_, j) in hessian],
         length(hessian),
-        MOI.eval_objective,
-        MOI.eval_constraint,
-        MOI.eval_objective_gradient,
-        MOI.eval_constraint_jacobian,
+        moi_objective,
+        moi_constraints,
+        moi_gradient,
+        moi_jacobian,
         has_hessian ? moi_hessian : nothing,
         has_jacobian_operator ? moi_jprod : nothing,
         has_jacobian_operator ? moi_jtprod : nothing,

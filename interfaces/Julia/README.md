@@ -91,6 +91,15 @@ solver = uno_solver()
 stats = uno_statistics(solver, model)
 ```
 
+## Evaluation contexts
+
+The evaluation callbacks passed to `uno_model` receive the evaluation context of the evaluated point
+(`UnoSolver.EvaluationContext`) as their last argument, e.g. `eval_objective(user_model, x, context)` or
+`eval_gradient(user_model, g, x, context)`. Uno evaluates the current and trial iterates in different contexts: a
+callback can keep the quantities computed at a point (e.g. a simulation, or subexpressions shared by several functions)
+in `context.workspace` (`nothing` in a new context). A context may be reused for another point: the stored quantities
+are valid only if they were computed at `x`.
+
 ## Exceptions thrown by the callbacks
 
 An exception thrown by an evaluation callback (objective, constraints, derivatives) never unwinds through Uno:

@@ -184,6 +184,11 @@ function uno_set_user_data(model, user_data)
     @ccall libuno.uno_set_user_data(model::Ptr{Cvoid}, user_data::Ptr{Cvoid})::Int32
 end
 
+function uno_set_evaluation_workspace_destructor(model, workspace_destructor)
+    @ccall libuno.uno_set_evaluation_workspace_destructor(model::Ptr{Cvoid},
+                                                          workspace_destructor::Ptr{Cvoid})::Int32
+end
+
 function uno_set_initial_primal_iterate_component(model, index, initial_primal_component)
     @ccall libuno.uno_set_initial_primal_iterate_component(model::Ptr{Cvoid}, index::Int32,
                                                            initial_primal_component::Cdouble)::Int32
@@ -304,6 +309,16 @@ end
 function uno_iterate_get_complementarity(iterate, complementarity)
     @ccall libuno.uno_iterate_get_complementarity(iterate::Ptr{Cvoid},
                                                   complementarity::Ptr{Cdouble})::Int32
+end
+
+function uno_evaluation_context_get_workspace(context, workspace)
+    @ccall libuno.uno_evaluation_context_get_workspace(context::Ptr{Cvoid},
+                                                       workspace::Ptr{Ptr{Cvoid}})::Int32
+end
+
+function uno_evaluation_context_set_workspace(context, workspace)
+    @ccall libuno.uno_evaluation_context_set_workspace(context::Ptr{Cvoid},
+                                                       workspace::Ptr{Cvoid})::Int32
 end
 
 function uno_set_logger_stream_callback(logger_stream_callback, user_data)
