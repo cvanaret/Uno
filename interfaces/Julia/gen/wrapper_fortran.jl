@@ -16,6 +16,7 @@ const CALLBACKS = String[
   "uno_notify_acceptable_iterate_callback",
   "uno_termination_callback",
   "uno_logger_stream_callback",
+  "uno_evaluation_workspace_destructor",
 ]
 
 # ----------------------------------------------------------------

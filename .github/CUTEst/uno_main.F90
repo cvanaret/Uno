@@ -533,10 +533,10 @@
 
 !  objective
 
-    FUNCTION objective_cutest( n, X, new_x, f, user_data ) RESULT( res ) BIND( C )
+    FUNCTION objective_cutest( n, X, context, f, user_data ) RESULT( res ) BIND( C )
     INTEGER ( KIND = uno_int ), VALUE :: n
     REAL ( KIND = c_double) , INTENT( IN ), DIMENSION( * ) :: X
-    LOGICAL ( KIND = c_bool ), VALUE :: new_x
+    TYPE ( c_ptr ), VALUE :: context
     REAL ( KIND = c_double ), INTENT( OUT ) :: f
     TYPE( c_ptr ), VALUE :: user_data
     INTEGER ( KIND = uno_int ) :: res
@@ -547,10 +547,10 @@
 
 !  gradient
 
-    FUNCTION gradient_cutest( n, X, new_x, G, user_data ) RESULT( res ) BIND( C )
+    FUNCTION gradient_cutest( n, X, context, G, user_data ) RESULT( res ) BIND( C )
     INTEGER ( KIND = uno_int ), VALUE :: n
     REAL ( KIND = c_double ), INTENT( IN ), DIMENSION( * ) :: X
-    LOGICAL ( KIND = c_bool ), VALUE :: new_x
+    TYPE ( c_ptr ), VALUE :: context
     REAL ( KIND = c_double ), INTENT( OUT ), DIMENSION( * ) :: G
     TYPE( c_ptr ), VALUE :: user_data
     INTEGER ( KIND = uno_int ) :: res
@@ -561,10 +561,10 @@
 
 !  constraints
 
-    FUNCTION constraints_cutest( n, m, X, new_x, C, user_data ) RESULT( res ) BIND( C )
+    FUNCTION constraints_cutest( n, m, X, context, C, user_data ) RESULT( res ) BIND( C )
     INTEGER ( KIND = uno_int ), VALUE :: n, m
     REAL ( KIND = c_double ), INTENT( IN ) , DIMENSION( * ):: X
-    LOGICAL ( KIND = c_bool ), VALUE :: new_x
+    TYPE ( c_ptr ), VALUE :: context
     REAL ( KIND = c_double ), INTENT( OUT ), DIMENSION( * ) :: C
     TYPE( c_ptr ), VALUE :: user_data
     INTEGER ( KIND = uno_int ) :: res
@@ -575,11 +575,11 @@
 
 !  Jacobian
 
-    FUNCTION jacobian_cutest( n, m, nnz_j, X, new_x, J_val,                    &
+    FUNCTION jacobian_cutest( n, m, nnz_j, X, context, J_val,                    &
                               user_data ) RESULT( res ) BIND( C )
     INTEGER ( KIND = uno_int ), VALUE :: n, m, nnz_j
     REAL ( KIND = c_double ), INTENT( IN ), DIMENSION( * ) :: X
-    LOGICAL ( KIND = c_bool ), VALUE :: new_x
+    TYPE ( c_ptr ), VALUE :: context
     REAL ( KIND = c_double ), INTENT( OUT ), DIMENSION( * ) :: J_val
     TYPE( c_ptr ), VALUE :: user_data
     INTEGER ( KIND = uno_int ) :: res
@@ -593,11 +593,11 @@
 
 ! Jacobian operator
 
-    FUNCTION jacobian_operator_cutest( n, m, X, new_x, VECTOR, RESULT,         &
+    FUNCTION jacobian_operator_cutest( n, m, X, context, VECTOR, RESULT,         &
                                        user_data ) RESULT( res ) BIND( C )
     INTEGER ( KIND = uno_int ), VALUE :: n, m
     REAL ( KIND = c_double ), INTENT( IN ), DIMENSION( * ) :: X, VECTOR
-    LOGICAL ( KIND = c_bool ), VALUE :: new_x
+    TYPE ( c_ptr ), VALUE :: context
     REAL ( KIND = c_double ), INTENT( OUT ), DIMENSION( * ) :: RESULT
     TYPE( c_ptr ), VALUE :: user_data
     INTEGER ( KIND = uno_int ) :: res
@@ -610,11 +610,11 @@
 
 ! Jacobian transposed operator
 
-    FUNCTION jacobian_transposed_operator_cutest( n, m, X, new_x,              &
+    FUNCTION jacobian_transposed_operator_cutest( n, m, X, context,              &
                           VECTOR, RESULT, user_data ) RESULT( res ) BIND( C )
     INTEGER ( KIND = uno_int ), VALUE :: n, m
     REAL ( KIND = c_double ), INTENT( IN ), DIMENSION( * ) :: X, VECTOR
-    LOGICAL ( KIND = c_bool ), VALUE :: new_x
+    TYPE ( c_ptr ), VALUE :: context
     REAL ( KIND = c_double ), INTENT( OUT ), DIMENSION( * ) :: RESULT
     TYPE( c_ptr ), VALUE :: user_data
     INTEGER ( KIND = uno_int ) :: res
@@ -627,11 +627,11 @@
 
 !  Lagrangian Hessian
 
-    FUNCTION lagrangian_hessian_cutest( n, m, nnz_h, X, new_x, y0, Y, H_val,   &
+    FUNCTION lagrangian_hessian_cutest( n, m, nnz_h, X, context, y0, Y, H_val,   &
                                         user_data ) RESULT( res ) BIND( C )
     INTEGER ( KIND = uno_int ), VALUE :: n, m, nnz_h
     REAL ( KIND = c_double ), INTENT( IN ), DIMENSION( * ) :: X, Y
-    LOGICAL ( KIND = c_bool ), VALUE :: new_x
+    TYPE ( c_ptr ), VALUE :: context
     REAL ( KIND = c_double ), INTENT( OUT ), DIMENSION( * ) :: H_val
     REAL ( KIND = c_double ), VALUE :: y0
     TYPE( c_ptr ), VALUE :: user_data
@@ -655,11 +655,11 @@
 
 !  Lagrangian Hessian operator
 
-    FUNCTION lagrangian_hessian_operator_cutest( n, m, X, new_x, y0,           &
+    FUNCTION lagrangian_hessian_operator_cutest( n, m, X, context, y0,           &
                           Y, VECTOR, RESULT, user_data ) RESULT( res ) BIND( C )
     INTEGER ( KIND = uno_int ), VALUE :: n, m
     REAL ( KIND = c_double), INTENT( IN ), DIMENSION( * ) :: X, Y, VECTOR
-    LOGICAL ( KIND = c_bool ), VALUE :: new_x
+    TYPE ( c_ptr ), VALUE :: context
     REAL ( KIND = c_double ), VALUE :: y0
     REAL ( KIND = c_double ), INTENT( OUT ), DIMENSION( * ) :: RESULT
     TYPE( c_ptr ), VALUE :: user_data
