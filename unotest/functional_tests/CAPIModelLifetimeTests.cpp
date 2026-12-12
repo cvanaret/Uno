@@ -31,11 +31,11 @@ namespace {
 
    // the constraints of hs015, extended to the number of constraints passed by Uno (a model that grew during the
    // optimization would make this callback write beyond the buffer of the optimization in progress)
-   uno_int growing_constraints(uno_int number_variables, uno_int number_constraints, const double* x, bool new_x,
-         double* constraint_values, void* user_data);
+   uno_int growing_constraints(uno_int number_variables, uno_int number_constraints, const double* x, uno_evaluation_context* context,
+      double* constraint_values, void* user_data);
 
    uno_int growing_jacobian(uno_int /*number_variables*/, uno_int /*number_constraints*/, uno_int number_jacobian_nonzeros,
-         const double* x, bool /*new_x*/, double* jacobian_values, void* /*user_data*/) {
+         const double* x, uno_evaluation_context* /*context*/, double* jacobian_values, void* /*user_data*/) {
       for (uno_int nonzero_index = 0; nonzero_index < number_jacobian_nonzeros; ++nonzero_index) {
          jacobian_values[nonzero_index] = 0.;
       }
@@ -60,8 +60,8 @@ namespace {
          rows.data(), columns.data(), growing_jacobian), UNO_STATUS_SUCCESS);
    }
 
-   uno_int growing_constraints(uno_int /*number_variables*/, uno_int number_constraints, const double* x, bool /*new_x*/,
-         double* constraint_values, void* user_data) {
+   uno_int growing_constraints(uno_int /*number_variables*/, uno_int number_constraints, const double* x,
+         uno_evaluation_context* /*context*/, double* constraint_values, void* user_data) {
       for (uno_int constraint_index = 0; constraint_index < number_constraints; ++constraint_index) {
          constraint_values[constraint_index] = 0.;
       }
@@ -75,7 +75,7 @@ namespace {
       return 0;
    }
 
-   uno_int destroying_constraints(uno_int number_variables, uno_int number_constraints, const double* x, bool new_x,
+   uno_int destroying_constraints(uno_int number_variables, uno_int number_constraints, const double* x, uno_evaluation_context* context,
          double* constraint_values, void* user_data) {
       auto& data = *static_cast<LifetimeTestData*>(user_data);
       if (!data.modified) {
@@ -83,7 +83,7 @@ namespace {
          uno_destroy_model(data.model);
          data.model = nullptr;
       }
-      return constraint_functions(number_variables, number_constraints, x, new_x, constraint_values, nullptr);
+      return constraint_functions(number_variables, number_constraints, x, context, constraint_values, nullptr);
    }
 
    void destroy_solver(const uno_iterate* /*iterate*/, void* user_data) {

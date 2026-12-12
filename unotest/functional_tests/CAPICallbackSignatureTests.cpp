@@ -1,14 +1,16 @@
 // Copyright (c) 2026 Charlie Vanaret
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
-// Signatures of the evaluation callbacks of the C API:
+// Signatures of the evaluation callbacks of the C API and evaluation contexts:
 // - the callbacks that depend on the constraints all receive number_variables and number_constraints first;
-// - every callback receives a flag "new_x" right after "x" (as in IPOPT): true if x differs from the point of the
-// previous evaluation (of any function), false otherwise. The values that depend only on x can then be reused;
-// - the operator callbacks have no "new_x" flag (Uno always passed true)
+// - every callback receives the evaluation context of the evaluated point right after "x". A workspace can be attached
+// to a context: Uno evaluates the current and trial points in different contexts, so that the workspace of the current
+// point is preserved while trial points are evaluated, and destroys the contexts before uno_optimize returns.
 
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cmath>
+#include <set>
 #include <type_traits>
 #include <vector>
 #include "CAPITestProblem.hpp"
@@ -16,74 +18,118 @@
 using namespace uno;
 using namespace uno::capi_test;
 
-// (n, x, new_x, f, user_data)
-static_assert(std::is_same_v<uno_objective_callback, uno_int (*)(uno_int, const double*, bool, double*, void*)>);
-// (n, x, new_x, gradient, user_data)
-static_assert(std::is_same_v<uno_objective_gradient_callback, uno_int (*)(uno_int, const double*, bool, double*, void*)>);
-// (n, m, x, new_x, c, user_data)
+// (n, x, context, f, user_data)
+static_assert(std::is_same_v<uno_objective_callback,
+   uno_int (*)(uno_int, const double*, uno_evaluation_context*, double*, void*)>);
+// (n, x, context, gradient, user_data)
+static_assert(std::is_same_v<uno_objective_gradient_callback,
+   uno_int (*)(uno_int, const double*, uno_evaluation_context*, double*, void*)>);
+// (n, m, x, context, c, user_data)
 static_assert(std::is_same_v<uno_constraints_callback,
-   uno_int (*)(uno_int, uno_int, const double*, bool, double*, void*)>);
-// (n, m, nnz, x, new_x, values, user_data)
+   uno_int (*)(uno_int, uno_int, const double*, uno_evaluation_context*, double*, void*)>);
+// (n, m, nnz, x, context, values, user_data)
 static_assert(std::is_same_v<uno_constraints_jacobian_callback,
-   uno_int (*)(uno_int, uno_int, uno_int, const double*, bool, double*, void*)>);
-// (n, m, nnz, x, new_x, rho, y, values, user_data)
+   uno_int (*)(uno_int, uno_int, uno_int, const double*, uno_evaluation_context*, double*, void*)>);
+// (n, m, nnz, x, context, rho, y, values, user_data)
 static_assert(std::is_same_v<uno_lagrangian_hessian_callback,
-   uno_int (*)(uno_int, uno_int, uno_int, const double*, bool, double, const double*, double*, void*)>);
-// (n, m, x, new_x, vector, result, user_data)
+   uno_int (*)(uno_int, uno_int, uno_int, const double*, uno_evaluation_context*, double, const double*, double*, void*)>);
+// (n, m, x, context, vector, result, user_data)
 static_assert(std::is_same_v<uno_constraints_jacobian_operator_callback,
-   uno_int (*)(uno_int, uno_int, const double*, bool, const double*, double*, void*)>);
+   uno_int (*)(uno_int, uno_int, const double*, uno_evaluation_context*, const double*, double*, void*)>);
 static_assert(std::is_same_v<uno_constraints_jacobian_transposed_operator_callback,
-   uno_int (*)(uno_int, uno_int, const double*, bool, const double*, double*, void*)>);
-// (n, m, x, new_x, rho, y, vector, result, user_data)
+   uno_int (*)(uno_int, uno_int, const double*, uno_evaluation_context*, const double*, double*, void*)>);
+// (n, m, x, context, rho, y, vector, result, user_data)
 static_assert(std::is_same_v<uno_lagrangian_hessian_operator_callback,
-   uno_int (*)(uno_int, uno_int, const double*, bool, double, const double*, const double*, double*, void*)>);
+   uno_int (*)(uno_int, uno_int, const double*, uno_evaluation_context*, double, const double*, const double*, double*, void*)>);
+// (workspace, user_data)
+static_assert(std::is_same_v<uno_evaluation_workspace_destructor, void (*)(void*, void*)>);
 
 namespace {
-   // every evaluation: the point and the flag
-   struct Evaluation {
-      std::vector<double> x;
-      bool new_x;
+   // the workspace of a context: the last point evaluated in the context
+   struct Workspace {
+      std::vector<double> last_point{};
    };
 
-   struct EvaluationLog {
-      std::vector<Evaluation> evaluations;
+   // the user data: the workspaces created and destroyed, and the Hessian evaluations at the last point of their context
+   struct WorkspaceLog {
+      size_t number_evaluations{0};
+      size_t number_null_contexts{0};
+      std::set<Workspace*> created{};
+      std::set<Workspace*> destroyed{};
+      size_t number_hessian_evaluations{0};
+      size_t number_hessian_evaluations_at_last_point{0};
+   };
 
-      void record(const double* x, bool new_x) {
-         this->evaluations.push_back({{x, x + number_variables}, new_x});
+   WorkspaceLog& log_of(void* user_data) {
+      return *static_cast<WorkspaceLog*>(user_data);
+   }
+
+   // returns the workspace of the context (created upon the first evaluation in the context)
+   Workspace* workspace_of(uno_evaluation_context* context, WorkspaceLog& log) {
+      void* workspace = nullptr;
+      EXPECT_EQ(uno_evaluation_context_get_workspace(context, &workspace), UNO_STATUS_SUCCESS);
+      if (workspace == nullptr) {
+         auto* new_workspace = new Workspace;
+         log.created.insert(new_workspace);
+         EXPECT_EQ(uno_evaluation_context_set_workspace(context, new_workspace), UNO_STATUS_SUCCESS);
+         return new_workspace;
       }
-   };
-
-   EvaluationLog& log_of(void* user_data) {
-      return *static_cast<EvaluationLog*>(user_data);
+      return static_cast<Workspace*>(workspace);
    }
 
-   uno_int logged_objective(uno_int n, const double* x, bool new_x, double* objective_value, void* user_data) {
-      log_of(user_data).record(x, new_x);
-      return objective_function(n, x, new_x, objective_value, user_data);
+   // records an evaluation at x in the context
+   void record(const double* x, uno_evaluation_context* context, void* user_data, bool is_hessian = false) {
+      WorkspaceLog& log = log_of(user_data);
+      ++log.number_evaluations;
+      if (context == nullptr) {
+         ++log.number_null_contexts;
+         return;
+      }
+      Workspace* workspace = workspace_of(context, log);
+      const std::vector<double> point(x, x + number_variables);
+      if (is_hessian) {
+         ++log.number_hessian_evaluations;
+         if (workspace->last_point == point) {
+            ++log.number_hessian_evaluations_at_last_point;
+         }
+      }
+      workspace->last_point = point;
    }
 
-   uno_int logged_gradient(uno_int n, const double* x, bool new_x, double* gradient, void* user_data) {
-      log_of(user_data).record(x, new_x);
-      return objective_gradient(n, x, new_x, gradient, user_data);
+   void destroy_workspace(void* workspace, void* user_data) {
+      auto* user_workspace = static_cast<Workspace*>(workspace);
+      log_of(user_data).destroyed.insert(user_workspace);
+      delete user_workspace;
    }
 
-   uno_int logged_constraints(uno_int n, uno_int m, const double* x, bool new_x, double* values, void* user_data) {
-      log_of(user_data).record(x, new_x);
-      return constraint_functions(n, m, x, new_x, values, user_data);
+   uno_int logged_objective(uno_int n, const double* x, uno_evaluation_context* context, double* objective_value, void* user_data) {
+      record(x, context, user_data);
+      return objective_function(n, x, context, objective_value, user_data);
    }
 
-   uno_int logged_jacobian(uno_int n, uno_int m, uno_int nnz, const double* x, bool new_x, double* values, void* user_data) {
-      log_of(user_data).record(x, new_x);
-      return jacobian(n, m, nnz, x, new_x, values, user_data);
+   uno_int logged_gradient(uno_int n, const double* x, uno_evaluation_context* context, double* gradient, void* user_data) {
+      record(x, context, user_data);
+      return objective_gradient(n, x, context, gradient, user_data);
    }
 
-   uno_int logged_hessian(uno_int n, uno_int m, uno_int nnz, const double* x, bool new_x, double objective_multiplier,
-         const double* multipliers, double* values, void* user_data) {
-      log_of(user_data).record(x, new_x);
-      return lagrangian_hessian(n, m, nnz, x, new_x, objective_multiplier, multipliers, values, user_data);
+   uno_int logged_constraints(uno_int n, uno_int m, const double* x, uno_evaluation_context* context, double* values, void* user_data) {
+      record(x, context, user_data);
+      return constraint_functions(n, m, x, context, values, user_data);
    }
 
-   uno_model* create_logged_hs015_model(EvaluationLog& log) {
+   uno_int logged_jacobian(uno_int n, uno_int m, uno_int nnz, const double* x, uno_evaluation_context* context, double* values,
+         void* user_data) {
+      record(x, context, user_data);
+      return jacobian(n, m, nnz, x, context, values, user_data);
+   }
+
+   uno_int logged_hessian(uno_int n, uno_int m, uno_int nnz, const double* x, uno_evaluation_context* context,
+         double objective_multiplier, const double* multipliers, double* values, void* user_data) {
+      record(x, context, user_data, /* is_hessian = */ true);
+      return lagrangian_hessian(n, m, nnz, x, context, objective_multiplier, multipliers, values, user_data);
+   }
+
+   uno_model* create_logged_hs015_model(WorkspaceLog& log) {
       double variables_lower_bounds[] = {-Inf, -Inf};
       double variables_upper_bounds[] = {0.5, Inf};
       double constraints_lower_bounds[] = {1., 0.};
@@ -105,22 +151,7 @@ namespace {
       return model;
    }
 
-   // new_x is true exactly when x differs from the point of the previous evaluation (true at the first evaluation)
-   void expect_consistent_flags(const std::vector<Evaluation>& evaluations) {
-      ASSERT_FALSE(evaluations.empty());
-      EXPECT_TRUE(evaluations.front().new_x) << "the first evaluation of a solve is at a new point";
-      size_t number_new{0}, number_same{0};
-      for (size_t index = 1; index < evaluations.size(); ++index) {
-         const bool same_point = (evaluations[index].x == evaluations[index - 1].x);
-         EXPECT_EQ(evaluations[index].new_x, !same_point) << "at evaluation " << index;
-         (same_point ? number_same : number_new)++;
-      }
-      // the solve evaluates several functions at the same point, and visits several points
-      EXPECT_GT(number_same, 0);
-      EXPECT_GT(number_new, 0);
-   }
-
-   class CAPINewXTests: public ::testing::Test {
+   class CAPIEvaluationContextTests: public ::testing::Test {
    protected:
       void SetUp() override {
          if (available_preset() == nullptr) {
@@ -140,22 +171,67 @@ namespace {
    };
 } // namespace
 
-TEST_F(CAPINewXTests, NewXFlagsThePointChanges) {
-   EvaluationLog log;
+// the current and trial points are evaluated in different contexts, and the workspaces are destroyed (with the user
+// data) before uno_optimize returns
+TEST_F(CAPIEvaluationContextTests, WorkspacesAreAttachedToContextsAndDestroyed) {
+   WorkspaceLog log;
    uno_model* model = create_logged_hs015_model(log);
+   ASSERT_EQ(uno_set_evaluation_workspace_destructor(model, destroy_workspace), UNO_STATUS_SUCCESS);
    ASSERT_EQ(uno_optimize(this->solver, model), UNO_STATUS_SUCCESS);
+
+   EXPECT_GT(log.number_evaluations, 0u);
+   EXPECT_EQ(log.number_null_contexts, 0u);
+   // at least the contexts of the current and the trial iterates
+   EXPECT_GE(log.created.size(), 2u);
+   EXPECT_EQ(log.destroyed, log.created);
    uno_destroy_model(model);
-   expect_consistent_flags(log.evaluations);
 }
 
-// a new solve starts at a new point, even from the same starting point: the user cache may be stale
-TEST_F(CAPINewXTests, NewXIsTrueAtTheFirstEvaluationOfEachSolve) {
-   EvaluationLog log;
+// the Hessian is evaluated at the current iterate, in its context: the point of the previous evaluation in the context
+// is the same, even when trial iterates were evaluated in between (in another context)
+TEST_F(CAPIEvaluationContextTests, HessianIsEvaluatedInTheContextOfItsPoint) {
+   WorkspaceLog log;
    uno_model* model = create_logged_hs015_model(log);
-   ASSERT_EQ(uno_optimize(this->solver, model), UNO_STATUS_SUCCESS);
-   const size_t number_evaluations_first_solve = log.evaluations.size();
+   ASSERT_EQ(uno_set_evaluation_workspace_destructor(model, destroy_workspace), UNO_STATUS_SUCCESS);
    ASSERT_EQ(uno_optimize(this->solver, model), UNO_STATUS_SUCCESS);
    uno_destroy_model(model);
-   ASSERT_GT(log.evaluations.size(), number_evaluations_first_solve);
-   EXPECT_TRUE(log.evaluations[number_evaluations_first_solve].new_x);
+
+   if (log.number_hessian_evaluations == 0) {
+      GTEST_SKIP() << "the preset does not use the Lagrangian Hessian";
+   }
+   EXPECT_EQ(log.number_hessian_evaluations_at_last_point, log.number_hessian_evaluations);
+}
+
+// each solve has its own contexts: the workspaces of a solve are not seen by the next one
+TEST_F(CAPIEvaluationContextTests, EachSolveHasItsOwnContexts) {
+   WorkspaceLog log;
+   uno_model* model = create_logged_hs015_model(log);
+   ASSERT_EQ(uno_set_evaluation_workspace_destructor(model, destroy_workspace), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_optimize(this->solver, model), UNO_STATUS_SUCCESS);
+   const std::set<Workspace*> workspaces_first_solve = log.created;
+   ASSERT_EQ(log.destroyed, workspaces_first_solve);
+   ASSERT_EQ(uno_optimize(this->solver, model), UNO_STATUS_SUCCESS);
+   uno_destroy_model(model);
+   EXPECT_GT(log.created.size(), workspaces_first_solve.size());
+   EXPECT_EQ(log.destroyed, log.created);
+}
+
+// without a workspace destructor, Uno does not destroy the workspaces: the user does
+TEST_F(CAPIEvaluationContextTests, WorkspacesAreNotDestroyedWithoutDestructor) {
+   WorkspaceLog log;
+   uno_model* model = create_logged_hs015_model(log);
+   ASSERT_EQ(uno_optimize(this->solver, model), UNO_STATUS_SUCCESS);
+   uno_destroy_model(model);
+   EXPECT_FALSE(log.created.empty());
+   EXPECT_TRUE(log.destroyed.empty());
+   for (Workspace* workspace: log.created) {
+      delete workspace;
+   }
+}
+
+TEST(CAPIEvaluationContext, InvalidArguments) {
+   void* workspace = nullptr;
+   EXPECT_EQ(uno_evaluation_context_get_workspace(nullptr, &workspace), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_evaluation_context_set_workspace(nullptr, workspace), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_set_evaluation_workspace_destructor(nullptr, destroy_workspace), UNO_STATUS_INVALID_ARGUMENT);
 }

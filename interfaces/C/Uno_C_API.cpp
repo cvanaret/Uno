@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
 #include <algorithm>
+#include <cassert>
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -68,6 +69,28 @@ using CUserModel = UserModel<uno_objective_callback, uno_objective_gradient_call
 // the opaque model handle of the C API
 struct uno_model: CUserModel {
    using CUserModel::CUserModel;
+
+   // destructor of the workspaces attached to the evaluation contexts (optional)
+   uno_evaluation_workspace_destructor workspace_destructor{nullptr};
+};
+
+// the opaque evaluation context handle of the C API: an evaluation context of Uno, to which the user attaches a workspace
+struct uno_evaluation_context final: EvaluationContext {
+   uno_evaluation_context(uno_evaluation_workspace_destructor workspace_destructor, void* user_data):
+         workspace_destructor(workspace_destructor), user_data(user_data) {
+   }
+
+   ~uno_evaluation_context() override {
+      if (this->workspace != nullptr && this->workspace_destructor != nullptr) {
+         this->workspace_destructor(this->workspace, this->user_data);
+      }
+   }
+
+   void* workspace{nullptr};
+
+private:
+   const uno_evaluation_workspace_destructor workspace_destructor;
+   void* const user_data;
 };
 
 // UnoModel contains an instance of UserModel and complies with the Model interface
@@ -80,7 +103,7 @@ static void throw_if_user_termination(uno_int return_code) {
 
 class UnoModel: public Model {
 public:
-   explicit UnoModel(const CUserModel& user_model):
+   explicit UnoModel(const uno_model& user_model):
          Model(user_model.name.empty() ? "C model" : user_model.name,
             static_cast<size_t>(user_model.number_variables), static_cast<size_t>(user_model.number_constraints),
             static_cast<double>(user_model.optimization_sense), static_cast<double>(user_model.lagrangian_sign_convention),
@@ -90,6 +113,7 @@ public:
             static_cast<size_t>(this->user_model.number_jacobian_nonzeros)),
          user_jacobian_values(this->jacobian_sparsity.has_duplicates() ?
             static_cast<size_t>(this->user_model.number_jacobian_nonzeros) : 0),
+         workspace_destructor(user_model.workspace_destructor),
          nonlinear_constraints(this->number_constraints),
          variables_lower_bounds(normalize_infinite_bounds(user_model.variables_lower_bounds)),
          variables_upper_bounds(normalize_infinite_bounds(user_model.variables_upper_bounds)),
@@ -100,6 +124,11 @@ public:
 
    [[nodiscard]] ProblemType get_problem_type() const override {
       return this->user_model.problem_type;
+   }
+
+   // the contexts of the C API, to which the callbacks attach their workspaces
+   [[nodiscard]] std::unique_ptr<EvaluationContext> create_evaluation_context() const override {
+      return std::make_unique<uno_evaluation_context>(this->workspace_destructor, this->user_model.user_data);
    }
 
    // availability of linear operators
@@ -120,11 +149,11 @@ public:
    }
 
    // function evaluations
-   [[nodiscard]] double evaluate_objective(EvaluationContext& /*context*/, const Vector<double>& x) const override {
+   [[nodiscard]] double evaluate_objective(EvaluationContext& context, const Vector<double>& x) const override {
       double objective_value{0.};
       if (this->user_model.objective_function != nullptr) {
-         const uno_int return_code = this->user_model.objective_function(this->user_model.number_variables, x.data(),
-            this->is_new_point(x.data()), &objective_value, this->user_model.user_data);
+         const uno_int return_code = this->user_model.objective_function(this->user_model.number_variables, x.data(), c_context(context),
+            &objective_value, this->user_model.user_data);
          throw_if_user_termination(return_code);
          if (0 < return_code) {
             throw FunctionEvaluationError();
@@ -135,11 +164,10 @@ public:
       return objective_value;
    }
 
-   void evaluate_constraints(EvaluationContext& /*context*/, const Vector<double>& x, Vector<double>& constraints) const override {
+   void evaluate_constraints(EvaluationContext& context, const Vector<double>& x, Vector<double>& constraints) const override {
       if (this->user_model.constraint_functions != nullptr) {
          const uno_int return_code = this->user_model.constraint_functions(this->user_model.number_variables,
-            this->user_model.number_constraints, x.data(), this->is_new_point(x.data()), constraints.data(),
-            this->user_model.user_data);
+            this->user_model.number_constraints, x.data(), c_context(context), constraints.data(), this->user_model.user_data);
          throw_if_user_termination(return_code);
          if (0 < return_code) {
             throw FunctionEvaluationError();
@@ -149,10 +177,10 @@ public:
    }
 
    // dense objective gradient
-   void evaluate_objective_gradient(EvaluationContext& /*context*/, const Vector<double>& x, Vector<double>& gradient) const override {
+   void evaluate_objective_gradient(EvaluationContext& context, const Vector<double>& x, Vector<double>& gradient) const override {
       if (this->user_model.objective_gradient != nullptr) {
-         const uno_int return_code = this->user_model.objective_gradient(this->user_model.number_variables, x.data(),
-            this->is_new_point(x.data()), gradient.data(), this->user_model.user_data);
+         const uno_int return_code = this->user_model.objective_gradient(this->user_model.number_variables, x.data(), c_context(context),
+            gradient.data(), this->user_model.user_data);
          throw_if_user_termination(return_code);
          if (0 < return_code) {
             throw GradientEvaluationError();
@@ -193,15 +221,13 @@ public:
    }
 
    // numerical evaluations of Jacobian and Hessian
-   void evaluate_jacobian(EvaluationContext& /*context*/, const Vector<double>& x, double* jacobian_values) const override {
+   void evaluate_jacobian(EvaluationContext& context, const Vector<double>& x, double* jacobian_values) const override {
       if (this->user_model.jacobian != nullptr) {
          // the user callback fills one value per declared entry (duplicates included)
          const bool has_duplicates = this->jacobian_sparsity.has_duplicates();
          double* user_values = has_duplicates ? this->user_jacobian_values.data() : jacobian_values;
-         const uno_int return_code = this->user_model.jacobian(this->user_model.number_variables,
-            this->user_model.number_constraints, this->user_model.number_jacobian_nonzeros, x.data(),
-            this->is_new_point(x.data()), user_values,
-            this->user_model.user_data);
+         const uno_int return_code = this->user_model.jacobian(this->user_model.number_variables, this->user_model.number_constraints,
+            this->user_model.number_jacobian_nonzeros, x.data(), c_context(context), user_values, this->user_model.user_data);
          throw_if_user_termination(return_code);
          if (0 < return_code) {
             throw JacobianEvaluationError();
@@ -213,7 +239,7 @@ public:
       }
    }
 
-   void evaluate_lagrangian_hessian(EvaluationContext& /*context*/, const Vector<double>& x, double objective_multiplier,
+   void evaluate_lagrangian_hessian(EvaluationContext& context, const Vector<double>& x, double objective_multiplier,
          const Vector<double>& multipliers, View<double> hessian_values) const override {
       if (this->user_model.lagrangian_hessian != nullptr) {
          objective_multiplier *= this->optimization_sense;
@@ -223,8 +249,7 @@ public:
          }
          const uno_int number_hessian_nonzeros = static_cast<uno_int>(this->number_hessian_nonzeros());
          const uno_int return_code = this->user_model.lagrangian_hessian(this->user_model.number_variables,
-            this->user_model.number_constraints, number_hessian_nonzeros, x.data(), this->is_new_point(x.data()),
-            objective_multiplier,
+            this->user_model.number_constraints, number_hessian_nonzeros, x.data(), c_context(context), objective_multiplier,
             multipliers.data(), hessian_values.data(), this->user_model.user_data);
          // flip the signs of the multipliers back
          if (this->user_model.lagrangian_sign_convention == UNO_MULTIPLIER_POSITIVE) {
@@ -241,11 +266,10 @@ public:
       }
    }
 
-   void compute_jacobian_vector_product(EvaluationContext& /*context*/, const double* x, const double* vector,
-         double* result) const override {
+   void compute_jacobian_vector_product(EvaluationContext& context, const double* x, const double* vector, double* result) const override {
       if (this->user_model.jacobian_operator != nullptr) {
          const uno_int return_code = this->user_model.jacobian_operator(this->user_model.number_variables,
-            this->user_model.number_constraints, x, this->is_new_point(x), vector, result, this->user_model.user_data);
+            this->user_model.number_constraints, x, c_context(context), vector, result, this->user_model.user_data);
          throw_if_user_termination(return_code);
          if (0 < return_code) {
             throw JacobianEvaluationError();
@@ -256,11 +280,11 @@ public:
       }
    }
 
-   void compute_jacobian_transposed_vector_product(EvaluationContext& /*context*/, const double* x, const double* vector,
+   void compute_jacobian_transposed_vector_product(EvaluationContext& context, const double* x, const double* vector,
          double* result) const override {
       if (this->user_model.jacobian_transposed_operator != nullptr) {
          const uno_int return_code = this->user_model.jacobian_transposed_operator(this->user_model.number_variables,
-            this->user_model.number_constraints, x, this->is_new_point(x), vector, result, this->user_model.user_data);
+            this->user_model.number_constraints, x, c_context(context), vector, result, this->user_model.user_data);
          throw_if_user_termination(return_code);
          if (0 < return_code) {
             throw JacobianEvaluationError();
@@ -271,7 +295,7 @@ public:
       }
    }
 
-   void compute_hessian_vector_product(EvaluationContext& /*context*/, View<const double> x, View<const double> vector,
+   void compute_hessian_vector_product(EvaluationContext& context, View<const double> x, View<const double> vector,
          double objective_multiplier, const Vector<double>& multipliers, View<double> result) const override {
       if (this->user_model.lagrangian_hessian_operator != nullptr) {
          objective_multiplier *= this->optimization_sense;
@@ -280,8 +304,7 @@ public:
             const_cast<Vector<double>&>(multipliers).scale(-1.);
          }
          const uno_int return_code = this->user_model.lagrangian_hessian_operator(this->user_model.number_variables,
-            this->user_model.number_constraints, x.data(), this->is_new_point(x.data()), objective_multiplier,
-            multipliers.data(), vector.data(),
+            this->user_model.number_constraints, x.data(), c_context(context), objective_multiplier, multipliers.data(), vector.data(),
             result.data(), this->user_model.user_data);
          // flip the signs of the multipliers back
          if (this->user_model.lagrangian_sign_convention == UNO_MULTIPLIER_POSITIVE) {
@@ -397,17 +420,12 @@ protected:
    // the point of the previous evaluation, to compute the "new_x" flag of the callbacks
    mutable std::vector<double> previous_evaluation_point{};
    mutable bool has_previous_evaluation_point{false};
+   const uno_evaluation_workspace_destructor workspace_destructor;
 
-   // returns true if x differs from the point of the previous evaluation (of any function), and records x
-   [[nodiscard]] bool is_new_point(const double* x) const {
-      const size_t number_variables = static_cast<size_t>(this->user_model.number_variables);
-      if (this->has_previous_evaluation_point &&
-            std::equal(x, x + number_variables, this->previous_evaluation_point.begin())) {
-         return false;
-      }
-      this->previous_evaluation_point.assign(x, x + number_variables);
-      this->has_previous_evaluation_point = true;
-      return true;
+   // the model receives only the contexts it created
+   static uno_evaluation_context* c_context(EvaluationContext& context) {
+      assert(dynamic_cast<uno_evaluation_context*>(&context) != nullptr);
+      return static_cast<uno_evaluation_context*>(&context);
    }
    mutable NumberModelEvaluations number_model_evaluations{};
    const IntegerRange linear_constraints{0};
@@ -1114,6 +1132,17 @@ uno_int uno_set_user_data(uno_model* model, void* user_data) UNO_NOEXCEPT {
    });
 }
 
+uno_int uno_set_evaluation_workspace_destructor(uno_model* model, uno_evaluation_workspace_destructor workspace_destructor) UNO_NOEXCEPT {
+   return guard(UNO_STATUS_ERROR, [&]() -> uno_int {
+      if (model == nullptr) {
+         WARNING << "Please specify a valid model."  << std::endl;
+         return UNO_STATUS_INVALID_ARGUMENT;
+      }
+      model->workspace_destructor = workspace_destructor;
+      return UNO_STATUS_SUCCESS;
+   });
+}
+
 uno_int uno_set_initial_primal_iterate_component(uno_model* model, uno_int index, double initial_primal_component) UNO_NOEXCEPT {
    return guard(UNO_STATUS_ERROR, [&]() -> uno_int {
       if (model == nullptr) {
@@ -1475,6 +1504,24 @@ uno_int uno_iterate_get_complementarity(const uno_iterate* iterate, double* comp
    return get_iterate_value(iterate, complementarity, [](const uno_iterate& data) { return data.complementarity; });
 }
 
+uno_int uno_evaluation_context_get_workspace(const uno_evaluation_context* context, void** workspace) UNO_NOEXCEPT {
+   if (context == nullptr || workspace == nullptr) {
+      report_error("Please specify a valid evaluation context and a valid pointer to the workspace.");
+      return UNO_STATUS_INVALID_ARGUMENT;
+   }
+   *workspace = context->workspace;
+   return UNO_STATUS_SUCCESS;
+}
+
+uno_int uno_evaluation_context_set_workspace(uno_evaluation_context* context, void* workspace) UNO_NOEXCEPT {
+   if (context == nullptr) {
+      report_error("Please specify a valid evaluation context.");
+      return UNO_STATUS_INVALID_ARGUMENT;
+   }
+   context->workspace = workspace;
+   return UNO_STATUS_SUCCESS;
+}
+
 uno_int uno_set_logger_stream_callback(uno_logger_stream_callback logger_stream_callback, void* user_data) UNO_NOEXCEPT {
    if (logger_stream_callback == nullptr) {
       report_error("Please specify a valid logger stream callback.");
@@ -1610,7 +1657,7 @@ uno_int optimize(uno_solver* solver, uno_model* model) noexcept {
    uno_int failure_status = UNO_STATUS_ERROR;
    try {
       // create an instance of UnoModel, a subclass of Model
-      const UnoModel uno_model(*user_model);
+      const UnoModel uno_model(*model);
 
       // defaults -> preset -> user options
       failure_status = UNO_STATUS_INVALID_OPTIONS;
