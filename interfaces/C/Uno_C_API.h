@@ -402,7 +402,9 @@ extern "C" {
    uno_int uno_set_initial_primal_iterate_component(uno_model* model, uno_int index, double initial_primal_component) UNO_NOEXCEPT;
 
    // [optional]
-   // sets one component of the initial dual iterate for a given model.
+   // sets one component of the initial dual iterate for a given model. The initial multipliers follow the same
+   // conventions (optimization sense and Lagrangian sign convention) as the multipliers of the result: a multiplier of a
+   // result can be passed back as an initial multiplier.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_INDEX
    // or UNO_STATUS_ERROR.
    uno_int uno_set_initial_dual_iterate_component(uno_model* model, uno_int index, double initial_dual_component) UNO_NOEXCEPT;

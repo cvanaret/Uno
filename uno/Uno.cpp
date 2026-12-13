@@ -95,8 +95,7 @@ namespace uno {
                this->model.postprocess_solution(this->buffer, evaluations);
             }
             // same sign convention as in Uno::postprocess_multipliers_signs
-            if (!((this->user_model.optimization_sense == 1. && this->user_model.lagrangian_sign_convention == -1.) ||
-                  (this->user_model.optimization_sense == -1. && this->user_model.lagrangian_sign_convention == 1.))) {
+            if (this->user_model.has_opposite_multiplier_signs()) {
                this->buffer.multipliers.constraints.scale(-1.);
                this->buffer.multipliers.lower_bounds.scale(-1.);
                this->buffer.multipliers.upper_bounds.scale(-1.);
@@ -586,12 +585,7 @@ namespace uno {
    // flip the signs of the multipliers, depending on what the sign convention of the Lagrangian is, and whether
    // we maximize
    void Uno::postprocess_multipliers_signs(const Model& model, Result& result) {
-      if ((model.optimization_sense == 1. && model.lagrangian_sign_convention == -1.) ||
-            (model.optimization_sense == -1. && model.lagrangian_sign_convention == 1.)) {
-         // do nothing
-      }
-      else {
-         // change the signs of the multipliers
+      if (model.has_opposite_multiplier_signs()) {
          result.constraint_dual_solution.scale(-1.);
          result.lower_bound_dual_solution.scale(-1.);
          result.upper_bound_dual_solution.scale(-1.);

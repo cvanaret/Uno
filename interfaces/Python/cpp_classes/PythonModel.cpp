@@ -320,8 +320,9 @@ namespace uno {
    }
 
    void PythonModel::initial_dual_point(Vector<double>& multipliers) const {
+      // the initial dual point is given in the user's conventions (as the multipliers of the result)
       std::copy_n(this->user_model.initial_dual_iterate.begin(), this->user_model.number_constraints, multipliers.begin());
-      if (this->user_model.lagrangian_sign_convention == UNO_MULTIPLIER_POSITIVE) {
+      if (this->has_opposite_multiplier_signs()) {
          multipliers.scale(-1.);
       }
    }

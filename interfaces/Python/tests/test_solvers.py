@@ -149,3 +149,33 @@ def test_function_scaling_returns_original_values(solver, lower_bound):
 def test_invalid_function_scaling_parameters_are_rejected(solver, option, value):
 	with pytest.raises(ValueError, match=option):
 		solver.set_option(option, value)
+
+
+def _equality_model(sense, sign_convention, initial_dual=None):
+	"""optimize x s.t. x = 2, from x = 2"""
+	model = unopy.Model(unopy.PROBLEM_LINEAR, 1)
+	model.set_objective(sense, lambda x: x[0], lambda x, g: g.__setitem__(0, 1.))
+	model.set_constraints(1, lambda x, c: c.__setitem__(0, x[0]), [2.], [2.], 1, [0], [0],
+		lambda x, j: j.__setitem__(0, 1.))
+	model.set_lagrangian_sign_convention(sign_convention)
+	model.set_initial_primal_iterate([2.])
+	if initial_dual is not None:
+		model.set_initial_dual_iterate([initial_dual])
+	return model
+
+
+@pytest.mark.parametrize("sense", [unopy.MINIMIZE, unopy.MAXIMIZE])
+@pytest.mark.parametrize("sign_convention", [unopy.MULTIPLIER_NEGATIVE, unopy.MULTIPLIER_POSITIVE])
+def test_initial_dual_follows_the_result_conventions(sense, sign_convention):
+	"""A multiplier of a result passed back as initial multiplier is unchanged (review M2)."""
+	def solve(model, max_iterations):
+		solver = unopy.UnoSolver()
+		solver.set_option("logger", "SILENT")
+		solver.set_preset("filtersqp")
+		solver.set_option("max_iterations", max_iterations)
+		return solver.optimize(model)
+
+	assert solve(_equality_model(sense, sign_convention, 2.), 0).constraint_dual_solution[0] == 2.
+	multiplier = solve(_equality_model(sense, sign_convention), 1000).constraint_dual_solution[0]
+	assert multiplier != 0.
+	assert solve(_equality_model(sense, sign_convention, multiplier), 0).constraint_dual_solution[0] == multiplier

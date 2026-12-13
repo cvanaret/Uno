@@ -335,11 +335,11 @@ public:
    }
 
    void initial_dual_point(Vector<double>& multipliers) const override {
-      // copy the initial dual point
+      // copy the initial dual point, given in the user's conventions (as the multipliers of the result)
       for (size_t constraint_index: Range(static_cast<size_t>(this->user_model.number_constraints))) {
          multipliers[constraint_index] = this->user_model.initial_dual_iterate[constraint_index];
       }
-      if (this->user_model.lagrangian_sign_convention == UNO_MULTIPLIER_POSITIVE) {
+      if (this->has_opposite_multiplier_signs()) {
          multipliers.scale(-1.);
       }
    }
