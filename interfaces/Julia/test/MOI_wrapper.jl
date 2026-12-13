@@ -1394,13 +1394,18 @@ function test_constraint_bounds(; preset = "filtersqp")
     return
 end
 
+# the primal status after an iteration limit is evaluated with the effective primal_tolerance and acceptable_tolerance
+# (preset, then user options): x >= 1 violated by 5e-4 is nearly feasible with acceptable_tolerance = 1e-3 only
 function test_iteration_limit_primal_status(; preset = "filtersqp")
-    for (start, status) in (
-        (0.5, MOI.INFEASIBLE_POINT),
-        (1.0 - 5e-7, MOI.NEARLY_FEASIBLE_POINT),
-        (1.5, MOI.FEASIBLE_POINT),
+    for (start, acceptable_tolerance, status) in (
+        (0.5, 1e-3, MOI.INFEASIBLE_POINT),
+        (0.9995, 1e-3, MOI.NEARLY_FEASIBLE_POINT),
+        (0.9995, 1e-6, MOI.INFEASIBLE_POINT),
+        (1.0 - 5e-9, 1e-3, MOI.FEASIBLE_POINT),
+        (1.5, 1e-3, MOI.FEASIBLE_POINT),
     )
-        model = UnoSolver.Optimizer(preset = preset, max_iterations = 0)
+        model = UnoSolver.Optimizer(preset = preset, max_iterations = 0, primal_tolerance = 1e-8,
+                                    acceptable_tolerance = acceptable_tolerance)
         MOI.set(model, MOI.Silent(), true)
         x = MOI.add_variable(model)
         MOI.set(model, MOI.VariablePrimalStart(), x, start)
@@ -1423,6 +1428,16 @@ function test_iteration_limit_primal_status(; preset = "filtersqp")
         @test MOI.get(model, MOI.VariablePrimal(), x) == start
         @test MOI.get(model, MOI.PrimalStatus()) == status
     end
+    # without user tolerances, those of the preset are used: a violation of 5e-7 is within the primal tolerance of
+    # filtersqp (1e-6), but not of ipopt (1e-8, acceptable 1e-6)
+    model = UnoSolver.Optimizer(preset = preset, max_iterations = 0)
+    MOI.set(model, MOI.Silent(), true)
+    x = MOI.add_variable(model)
+    MOI.set(model, MOI.VariablePrimalStart(), x, 1.0 - 5e-7)
+    MOI.add_constraint(model, 1.0 * x, MOI.GreaterThan(1.0))
+    MOI.optimize!(model)
+    @test MOI.get(model, MOI.PrimalStatus()) ==
+          (preset == "ipopt" ? MOI.NEARLY_FEASIBLE_POINT : MOI.FEASIBLE_POINT)
     return
 end
 
