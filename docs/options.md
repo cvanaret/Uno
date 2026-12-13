@@ -60,7 +60,7 @@ If not provided, the solver is chosen automatically from the available solvers (
 | `roundoff_feasibility_factor`                        | double  | 0      | Optimality steps between two points with primal infeasibility below this factor times `primal_tolerance` are accepted if the merit does not increase (0: disabled; ipopt preset: 1e-2) |
 | `initial_point_perturbation_attempts`                | integer | 3      | Number of retries from a perturbed initial point when the functions cannot be evaluated at the initial point (0: disabled) |
 | `max_iterations`                      | integer | 2000     | Maximum number of outer iterations                                 |
-| `time_limit`                          | double  | infinity | Time limit                                                         |
+| `time_limit`                          | double  | infinity | Time limit (wall-clock, in seconds), also checked by the retry loops inside an iteration |
 | `print_solution`                      | bool    | false    | Whether the primal-dual solution is printed                        |
 | `handle_interrupts`                   | bool    | true     | Whether a Ctrl+C (SIGINT) interrupts the solve (optimization status `USER_INTERRUPTION`). Set to `false` if the host handles SIGINT itself: Uno then leaves the SIGINT handler unchanged (unless a concurrent solve with `handle_interrupts = true` installs Uno's handler). If `true`, the handler in place before the solve is restored at the end, unless the host installed its own handler during the solve (it is then kept). After a first Ctrl+C, a second one terminates the process |
 | `diverging_iterate_threshold`         | double  | 1e20     | Threshold on norm of primal variables to declare diverging iterate |

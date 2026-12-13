@@ -10,6 +10,7 @@
 #include "options/Options.hpp"
 #include "tools/Logger.hpp"
 #include "tools/Statistics.hpp"
+#include "tools/SolveDeadline.hpp"
 
 namespace uno {
    PrimalDualInertiaCorrection::PrimalDualInertiaCorrection(const Options& options):
@@ -67,6 +68,10 @@ namespace uno {
       size_t number_attempts = 0;
 
       while (true) {
+         // each new factorization: the time limit and the interruptions are checked
+         if (0 < number_attempts) {
+            SolveDeadline::check();
+         }
          primal_regularization_values.fill(this->primal_regularization);
          DEBUG << "Testing factorization with primal regularization factor " << this->primal_regularization << '\n';
          linear_solver.do_numerical_factorization(subproblem.is_hessian_positive_definite());
@@ -131,6 +136,10 @@ namespace uno {
       size_t number_attempts = 0;
 
       while (true) {
+         // each new factorization: the time limit and the interruptions are checked
+         if (0 < number_attempts) {
+            SolveDeadline::check();
+         }
          bool singular, missing_negative, missing_positive;
          if (assume_singular) {
             // the matrix was already factorized with the current factors: skip the factorization and treat it as singular

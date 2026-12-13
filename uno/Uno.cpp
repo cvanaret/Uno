@@ -7,6 +7,7 @@
 #include <utility>
 #include "Uno.hpp"
 #include "optimization/Multipliers.hpp"
+#include "tools/SolveDeadline.hpp"
 #include "ingredients/constraint_relaxation_strategies/ConstraintRelaxationStrategyFactory.hpp"
 #include "ingredients/globalization_mechanisms/GlobalizationMechanismFactory.hpp"
 #include "ingredients/globalization_strategies/GlobalizationStrategyFactory.hpp"
@@ -259,6 +260,8 @@ namespace uno {
       this->method_description = "strategy combination not initialized";
       Statistics statistics = create_statistics(model, options.get_bool("print_extended_statistics"));
       statistics.timers.solve.start();
+      // the retry loops inside an iteration check the time limit and the interruptions as well
+      const SolveDeadline deadline(statistics.timers.solve, options.get_double("time_limit"), handle_interrupts);
 
       // initialize initial primal and dual points
       Iterate current_iterate(model.number_variables, model.number_constraints);
@@ -337,6 +340,15 @@ namespace uno {
          if (Logger::level() == INFO) statistics.print_current_line();
          DEBUG << exception.what() << '\n';
          optimization_status = OptimizationStatus::USER_TERMINATION;
+      }
+      // the time limit was reached (or an interruption requested) inside an iteration: return the last accepted iterate
+      catch (const SolveInterruption& exception) {
+         statistics.start_new_line();
+         statistics.set("Status", (exception.status == OptimizationStatus::TIME_LIMIT) ? "time limit" : "interrupted");
+         statistics.set("Time", Timer::format_to_seconds(statistics.timers.solve.get_elapsed_time()));
+         if (Logger::level() == INFO) statistics.print_current_line();
+         DEBUG << exception.what() << '\n';
+         optimization_status = exception.status;
       }
       // catch errors during the optimization process
       catch (std::exception& exception) {
@@ -442,6 +454,12 @@ namespace uno {
          DISCRETE << e.what() << '\n';
          this->discard_ingredients(model, current_iterate, evaluation_cache);
          return OptimizationStatus::USER_TERMINATION;
+      }
+      // the time limit was reached (or an interruption requested) during the initialization
+      catch (const SolveInterruption& e) {
+         DISCRETE << e.what() << '\n';
+         this->discard_ingredients(model, current_iterate, evaluation_cache);
+         return e.status;
       }
       // the functions could not be evaluated at the initial iterate
       catch (const EvaluationError& e) {

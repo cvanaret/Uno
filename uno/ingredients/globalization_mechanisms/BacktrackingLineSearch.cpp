@@ -22,6 +22,7 @@
 #include "options/Options.hpp"
 #include "tools/Statistics.hpp"
 #include "tools/Symbols.hpp"
+#include "tools/SolveDeadline.hpp"
 
 namespace uno {
    BacktrackingLineSearch::BacktrackingLineSearch(const Model& model, const Options& options,
@@ -327,6 +328,10 @@ namespace uno {
       DEBUG << "\nLine search: minimum step length set to " << minimum_step_length << '\n';
 
       while (!termination) {
+         // a retry (after a rejected trial point): the time limit and the interruptions are checked
+         if (0 < number_iterations) {
+            SolveDeadline::check();
+         }
          ++number_iterations;
          DEBUG << "\n\tLine-search iteration " << number_iterations << ", step_length " << step_length << '\n';
          if (this->print_minor_iterations && 1 < number_iterations && Logger::level() == INFO) {
