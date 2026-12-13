@@ -250,6 +250,7 @@ namespace uno {
       constexpr Range open_unit_interval{0., false, 1., false};
       constexpr Range positive{0., false, Inf, true};
       constexpr Range positive_finite{0., false, Inf, false};
+      constexpr Range unit_interval_without_zero{0., false, 1., true};
       constexpr Range nonnegative{0., true, Inf, true};
       constexpr Range greater_than_one{1., false, Inf, true};
 
@@ -267,6 +268,8 @@ namespace uno {
             {"funnel_gamma", open_unit_interval},
             {"barrier_k_mu", open_unit_interval},
             {"barrier_tau_min", open_unit_interval},
+            // the scaling factors lie in (0, 1]: the function scaling only shrinks the functions
+            {"function_scaling_lower_bound", unit_interval_without_zero},
             // increase/decrease factors
             {"TR_increase_factor", greater_than_one},
             {"TR_decrease_factor", greater_than_one},
@@ -279,6 +282,7 @@ namespace uno {
             {"TR_radius", positive_finite},
             {"barrier_initial_parameter", positive_finite},
             {"primal_regularization_initial_factor", positive_finite},
+            {"function_scaling_threshold", positive_finite},
             {"quasi_newton_memory_size", Range{1., true, Inf, true}},
             // tolerances and limits
             {"primal_tolerance", nonnegative},

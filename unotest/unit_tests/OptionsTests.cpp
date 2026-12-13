@@ -403,6 +403,25 @@ TEST(Options, SquaredL2NormIsNotAResidualNorm) {
    EXPECT_NO_THROW(options.set_string("progress_norm", "L2_squared"));
 }
 
+// the function scaling factors are min(1, threshold / gradient norm), bounded below by function_scaling_lower_bound: a
+// lower bound above 1 produced factors above 1, flagged as "not scaled" and applied inconsistently (the objective and
+// the constraint bounds scaled, the gradient and the constraint values not) (review M1)
+TEST(Options, FunctionScalingParametersAreValidated) {
+   Options options;
+   const double inf = std::numeric_limits<double>::infinity();
+   EXPECT_THROW(options.set_double("function_scaling_lower_bound", 2.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("function_scaling_lower_bound", 0.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("function_scaling_lower_bound", -1e-8), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("function_scaling_threshold", 0.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("function_scaling_threshold", inf), InvalidOptionValue);
+   EXPECT_FALSE(options.contains("function_scaling_lower_bound"));
+   EXPECT_FALSE(options.contains("function_scaling_threshold"));
+   // limits of the valid ranges
+   options.set_double("function_scaling_lower_bound", 1.);
+   options.set_double("function_scaling_lower_bound", 1e-8);
+   options.set_double("function_scaling_threshold", 1e-5);
+}
+
 // the default and preset values are valid
 TEST(Options, DefaultAndPresetNumericalValuesAreValid) {
    Options options;

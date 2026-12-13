@@ -117,3 +117,35 @@ def test_unknown_preset_raises(solver, setter):
 			solver.set_option("preset", "not_a_preset")
 		else:
 			solver.set_preset("not_a_preset")
+
+
+def _scaled_equality_model():
+	"""min x^2 s.t. c(x) = x = 1, from x = 2"""
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 1)
+	model.set_objective(unopy.MINIMIZE, lambda x: x[0]**2, lambda x, g: g.__setitem__(0, 2.*x[0]))
+	model.set_constraints(1, lambda x, c: c.__setitem__(0, x[0]), [1.], [1.], 1, [0], [0],
+		lambda x, j: j.__setitem__(0, 1.))
+	model.set_initial_primal_iterate([2.])
+	return model
+
+
+@pytest.mark.parametrize("lower_bound", [1e-8, 0.5, 1.])
+def test_function_scaling_returns_original_values(solver, lower_bound):
+	"""The returned objective and constraints are those of the original model at the returned point (review M1)."""
+	solver.set_preset("filtersqp")
+	solver.set_option("hessian_model", "identity")
+	solver.set_option("use_function_scaling", True)
+	solver.set_option("function_scaling_threshold", 1e-3)
+	solver.set_option("function_scaling_lower_bound", lower_bound)
+	result = solver.optimize(_scaled_equality_model())
+	assert result.optimization_status == SUCCESS
+	assert result.primal_solution == pytest.approx([1.], abs=1e-6)
+	assert result.solution_constraints == pytest.approx([result.primal_solution[0]], abs=1e-12)
+	assert result.solution_objective == pytest.approx(result.primal_solution[0]**2, abs=1e-12)
+
+
+@pytest.mark.parametrize("option, value", [("function_scaling_lower_bound", 2.), ("function_scaling_lower_bound", 0.),
+	("function_scaling_threshold", 0.)])
+def test_invalid_function_scaling_parameters_are_rejected(solver, option, value):
+	with pytest.raises(ValueError, match=option):
+		solver.set_option(option, value)
