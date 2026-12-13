@@ -294,6 +294,9 @@ function MOI.set(
     set::MOI.Parameter{Float64},
 )
     MOI.set(model.model, attr, ci, set)
+    # the result was computed for another value of the parameter: it is invalidated. The C model (inner) is kept: the
+    # parameter values are read from model.model by the evaluator
+    model.solver = nothing
     return
 end
 

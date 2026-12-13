@@ -292,7 +292,12 @@ function test_parameter(; preset="filtersqp")
     @test_throws MOI.GetAttributeNotAllowed MOI.get(model, MOI.ConstraintDual(), ci)
     @test MOI.get(model, MOI.VariablePrimal(), x) ≈ 1
     MOI.set(model, MOI.ConstraintSet(), ci, MOI.Parameter(-2.5))
+    # the result of the previous solve is no longer available: it was computed for another value of the parameter
+    @test MOI.get(model, MOI.ResultCount()) == 0
+    @test MOI.get(model, MOI.TerminationStatus()) == MOI.OPTIMIZE_NOT_CALLED
+    @test MOI.get(model, MOI.PrimalStatus()) == MOI.NO_SOLUTION
     MOI.optimize!(model)
+    @test MOI.get(model, MOI.ResultCount()) == 1
     @test MOI.get(model, MOI.VariablePrimal(), p) ≈ -2.5
     @test MOI.get(model, MOI.ConstraintPrimal(), ci) ≈ -2.5
     @test MOI.get(model, MOI.VariablePrimal(), x) ≈ -2.5
