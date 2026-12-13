@@ -29,6 +29,15 @@ _RELATIVE_STEPS = {"2-point": _EPS**0.5, "3-point": _EPS ** (1 / 3), "cs": _EPS*
 """The relative steps of the finite-difference schemes."""
 
 
+def _copy_value(value: Any, dtype: type) -> np.ndarray:
+    """Return a flat copy of a function value.
+
+    The function may return the same array (e.g. a workspace) at every call:
+    a value kept while the function is called again must not be a view of it.
+    """
+    return np.array(value, dtype=dtype, copy=True).ravel()
+
+
 def _is_finite_difference_method(value: Any) -> bool:
     """Return whether a value is the name of a finite-difference scheme.
 
@@ -70,29 +79,24 @@ def _approximate_jacobian(
     if method == "2-point":
         if value is None:
             value = function(x.copy())
-        value = np.asarray(value, dtype=float).ravel()
+        value = _copy_value(value, float)
         for j in range(n):
             x_j = x.copy()
             x_j[j] += steps[j]
-            columns.append(
-                (np.asarray(function(x_j), dtype=float).ravel() - value) / steps[j]
-            )
+            columns.append((_copy_value(function(x_j), float) - value) / steps[j])
     elif method == "3-point":
         for j in range(n):
             x_forward = x.copy()
             x_forward[j] += steps[j]
             x_backward = x.copy()
             x_backward[j] -= steps[j]
-            columns.append(
-                (
-                    np.asarray(function(x_forward), dtype=float).ravel()
-                    - np.asarray(function(x_backward), dtype=float).ravel()
-                )
-                / (2 * steps[j])
-            )
+            # the forward value is copied before the backward evaluation, which may overwrite it
+            forward_value = _copy_value(function(x_forward), float)
+            backward_value = _copy_value(function(x_backward), float)
+            columns.append((forward_value - backward_value) / (2 * steps[j]))
     else:
         for j in range(n):
             x_j = x.astype(complex)
             x_j[j] += 1j * steps[j]
-            columns.append(np.asarray(function(x_j), dtype=complex).ravel().imag / steps[j])
+            columns.append(_copy_value(function(x_j), complex).imag / steps[j])
     return np.column_stack(columns) if columns else np.empty((0, 0))

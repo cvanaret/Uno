@@ -1029,6 +1029,47 @@ def test_finite_difference_2_point_reuses_value():
     assert sum(np.array_equal(x, np.zeros(2)) for x in calls) == 1
 
 
+def _workspace_function(dtype=float):
+    """Return a vector function x -> (x0 + x1, x0 x1) that returns the same array at every call (reused workspace)."""
+    buffer = np.empty(2, dtype=dtype)
+
+    def function(x):
+        buffer[0] = x[0] + x[1]
+        buffer[1] = x[0] * x[1]
+        return buffer
+
+    return function
+
+
+@pytest.mark.parametrize("method", ["2-point", "3-point", "cs"])
+def test_finite_differences_of_function_reusing_its_output(method):
+    """Check that the finite differences copy the values of a function that reuses its output array."""
+    function = _workspace_function(complex if method == "cs" else float)
+    x = np.array([2.0, 3.0])
+    jacobian = _approximate_jacobian(function, x, method)
+    assert np.allclose(jacobian, [[1.0, 1.0], [3.0, 2.0]], atol=1e-6)
+
+
+@pytest.mark.parametrize("jac", ["2-point", "3-point"])
+def test_finite_difference_constraint_reusing_its_output(jac):
+    """Check a constraint whose function returns the same array at every call (review H6)."""
+    buffer = np.empty(1)
+
+    def constraint(x):
+        buffer[0] = x[0]
+        return buffer
+
+    res = minimize(
+        lambda x: x[0] ** 2,
+        np.zeros(1),
+        jac=lambda x: 2.0 * x,
+        constraints=NonlinearConstraint(constraint, [1.0], [1.0], jac=jac),
+        method="filtersqp",
+    )
+    assert res.success
+    assert res.x == pytest.approx([1.0], abs=1e-6)
+
+
 def _finite_difference_blocks_constraints(method, kind):
     """Return the constraints of _blocks_constraints with finite-difference Jacobians."""
 
