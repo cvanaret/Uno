@@ -248,6 +248,7 @@ namespace uno {
 
       constexpr Range open_unit_interval{0., false, 1., false};
       constexpr Range positive{0., false, Inf, true};
+      constexpr Range positive_finite{0., false, Inf, false};
       constexpr Range nonnegative{0., true, Inf, true};
       constexpr Range greater_than_one{1., false, Inf, true};
 
@@ -264,6 +265,7 @@ namespace uno {
             {"funnel_beta", open_unit_interval},
             {"funnel_gamma", open_unit_interval},
             {"barrier_k_mu", open_unit_interval},
+            {"barrier_tau_min", open_unit_interval},
             // increase/decrease factors
             {"TR_increase_factor", greater_than_one},
             {"TR_decrease_factor", greater_than_one},
@@ -272,16 +274,26 @@ namespace uno {
             {"primal_regularization_fast_increase_factor", greater_than_one},
             {"primal_regularization_slow_increase_factor", greater_than_one},
             {"primal_regularization_decrease_factor", greater_than_one},
-            // sizes
-            {"TR_radius", positive},
-            {"barrier_initial_parameter", positive},
+            // sizes and initial values (finite: an infinite value is never updated to a finite one)
+            {"TR_radius", positive_finite},
+            {"barrier_initial_parameter", positive_finite},
+            {"primal_regularization_initial_factor", positive_finite},
             {"quasi_newton_memory_size", Range{1., true, Inf, true}},
             // tolerances and limits
             {"primal_tolerance", nonnegative},
             {"dual_tolerance", nonnegative},
             {"acceptable_tolerance", nonnegative},
             {"TR_min_radius", nonnegative},
+            {"TR_activity_tolerance", nonnegative},
+            {"dual_regularization_fraction", nonnegative},
             {"time_limit", nonnegative},
+            // thresholds and safeguards
+            {"quasi_newton_delta_lower_bound", positive},
+            {"quasi_newton_delta_upper_bound", positive},
+            {"regularization_failure_threshold", positive},
+            {"LS_min_step_length_safety_factor", positive},
+            {"least_squares_multipliers_max_norm", positive},
+            {"bound_multiplier_max_norm", positive},
          };
          return ranges;
       }
