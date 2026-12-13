@@ -59,7 +59,9 @@ end
 
 function UnoSolver.uno_model(nlp::AbstractNLPModel{Float64, Vector{Float64}})
   @assert nlp.meta.grad_available && (nlp.meta.ncon == 0 || nlp.meta.jac_available)
-  if nlp.meta.jac_available
+  # without constraints, the Jacobian is not needed (its structure may not be implemented)
+  jac_available = nlp.meta.jac_available && nlp.meta.ncon > 0
+  if jac_available
     jrows, jcols = NLPModels.jac_structure(nlp)
   end
   if nlp.meta.hess_available
@@ -76,16 +78,18 @@ function UnoSolver.uno_model(nlp::AbstractNLPModel{Float64, Vector{Float64}})
     nlp.meta.uvar,
     nlp.meta.lcon,
     nlp.meta.ucon,
-    nlp.meta.jac_available ? Cint.(jrows) : Cint[],
-    nlp.meta.jac_available ? Cint.(jcols) : Cint[],
-    nlp.meta.nnzj,
+    jac_available ? Cint.(jrows) : Cint[],
+    jac_available ? Cint.(jcols) : Cint[],
+    # the counts of the structures actually passed: the metadata keeps nominal counts (e.g. a dense lower triangle for
+    # nnzh) even when a matrix is not available
+    jac_available ? length(jrows) : 0,
     nlp.meta.hess_available ? Cint.(hrows) : Cint[],
     nlp.meta.hess_available ? Cint.(hcols) : Cint[],
-    nlp.meta.nnzh,
+    nlp.meta.hess_available ? length(hrows) : 0,
     nlpmodels_objective,
     nlp.meta.ncon > 0 ? nlpmodels_constraints : nothing,
     nlpmodels_objective_gradient,
-    nlp.meta.jac_available ? nlpmodels_jacobian : nothing,
+    jac_available ? nlpmodels_jacobian : nothing,
     nlp.meta.hess_available ? nlpmodels_lagrangian_hessian : nothing,
     nlp.meta.jprod_available ? nlpmodels_jacobian_operator : nothing,
     nlp.meta.jtprod_available ? nlpmodels_jacobian_transposed_operator : nothing,
