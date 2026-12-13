@@ -138,10 +138,21 @@ end
 
 Base.unsafe_convert(::Type{Ptr{Cvoid}}, model::Model) = model.c_model
 
+# number of native models created by uno_model and not destroyed yet (finalizers may run on any thread)
+const _uno_live_models = Threads.Atomic{Int}(0)
+
+"""
+    uno_number_live_models()
+
+Return the number of native Uno models created by `uno_model` and not destroyed yet.
+"""
+uno_number_live_models() = _uno_live_models[]
+
 function uno_destroy_model(model::Model)
   if model.c_model != C_NULL
     uno_destroy_model(model.c_model)
     model.c_model = C_NULL
+    Threads.atomic_sub!(_uno_live_models, 1)
   end
 end
 
@@ -310,9 +321,31 @@ function uno_model(
   status = uno_create_model(c_problem_type, Cint(nvar), lvar, uvar, base_indexing, c_model_ref)
   status == UNO_STATUS_SUCCESS || error("Failed to construct the Uno model ($(uno_status_string(status))).")
   c_model = c_model_ref[]
-  isempty(name) || uno_set_model_name(c_model, name)
+  Threads.atomic_add!(_uno_live_models, 1)
   model = Model(c_model, nvar, ncon, eval_objective, eval_constraints, eval_gradient,
                 eval_jacobian, eval_hessian, eval_Jv, eval_Jtv, eval_Hv, user_model, nothing)
+  # the Julia model owns the C model from now on: it is destroyed by the finalizer, or immediately if the construction
+  # fails below
+  finalizer(uno_destroy_model, model)
+  try
+    _uno_configure_model(model, c_model, name, optimization_sense, ncon, lcon, ucon, jrows, jcols, nnzj,
+                         hrows, hcols, nnzh, eval_constraints, eval_jacobian, eval_hessian, eval_Jv, eval_Jtv, eval_Hv,
+                         hessian_triangle, lagrangian_sign, x0, y0)
+  catch
+    uno_destroy_model(model)
+    rethrow()
+  end
+  return model
+end
+
+# sets the name, the callbacks, the derivatives, the sign convention and the initial point of a newly created C model
+function _uno_configure_model(model, c_model, name, optimization_sense, ncon, lcon, ucon, jrows, jcols, nnzj,
+                              hrows, hcols, nnzh, eval_constraints, eval_jacobian, eval_hessian, eval_Jv, eval_Jtv,
+                              eval_Hv, hessian_triangle, lagrangian_sign, x0, y0)
+  if !isempty(name)
+    flag = uno_set_model_name(c_model, name)
+    flag == UNO_STATUS_SUCCESS || error("Failed to set the model name via uno_set_model_name.")
+  end
 
   user_data = pointer_from_objref(model)::Ptr{Cvoid}
   flag = uno_set_user_data(c_model, user_data)
@@ -358,16 +391,17 @@ function uno_model(
     end
 
     if !isnothing(y0)
-      uno_set_initial_dual_iterate(c_model, y0)
+      flag = uno_set_initial_dual_iterate(c_model, y0)
+      flag == UNO_STATUS_SUCCESS || error("Failed to set the initial dual iterate via uno_set_initial_dual_iterate.")
     end
   end
 
   if !isnothing(x0)
-    uno_set_initial_primal_iterate(c_model, x0)
+    flag = uno_set_initial_primal_iterate(c_model, x0)
+    flag == UNO_STATUS_SUCCESS || error("Failed to set the initial primal iterate via uno_set_initial_primal_iterate.")
   end
 
-  finalizer(uno_destroy_model, model)
-  return model
+  return nothing
 end
 
 function uno_model(

@@ -858,6 +858,36 @@ end
   @test UnoSolver.uno_get_constraint_dual_solution(solver, Float64[]) == Float64[]
 end
 
+@testset "Model -- no native model leaked by a failed construction" begin
+  # the C model is created before the callbacks, the derivatives and the sign convention are set: a failure in between
+  # must destroy it
+  objective(userdata, x) = (x[1] - 1.0)^2
+  function gradient(userdata, g, x)
+    g[1] = 2.0 * (x[1] - 1.0)
+    return g
+  end
+  function hessian(userdata, hvals, x, multipliers, objective_multiplier)
+    hvals[1] = 2.0 * objective_multiplier
+    return hvals
+  end
+  GC.gc()
+  live_models = UnoSolver.uno_number_live_models()
+  for _ in 1:20
+    # invalid Lagrangian sign convention (rejected by uno_set_lagrangian_sign_convention)
+    @test_throws ErrorException uno_model("NLP", true, 1, [-Inf], [Inf], Cint[1], Cint[1], 1, objective, gradient,
+                                          hessian, nothing, nothing, 'L', 0)
+    # invalid Hessian triangle (rejected by uno_set_lagrangian_hessian)
+    @test_throws ErrorException uno_model("NLP", true, 1, [-Inf], [Inf], Cint[1], Cint[1], 1, objective, gradient,
+                                          hessian, nothing, nothing, 'X')
+  end
+  # the failed constructions destroyed their native models immediately (no finalizer needed)
+  @test UnoSolver.uno_number_live_models() == live_models
+  model = uno_model("NLP", true, 1, [-Inf], [Inf], Cint[1], Cint[1], 1, objective, gradient, hessian, nothing)
+  @test UnoSolver.uno_number_live_models() == live_models + 1
+  UnoSolver.uno_destroy_model(model)
+  @test UnoSolver.uno_number_live_models() == live_models
+end
+
 # the solver callbacks of the C API receive an opaque iterate that is queried with uno_iterate_get_*.
 # user_data is a vector of counters: [notify calls, termination calls, termination call at which to stop (0: never)]
 function _notify_iterate(iterate::Ptr{Cvoid}, user_data::Ptr{Cvoid})::Cvoid
