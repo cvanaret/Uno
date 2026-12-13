@@ -184,7 +184,8 @@ namespace uno {
          {"hessian_model", {"exact", "LBFGS", "LSR1", "identity", "zero"}},
          {"inertia_correction_strategy", {"primal", "primal_dual", "none"}},
          {"progress_norm", {"L1", "L2", "L2_squared", "INF"}},
-         {"residual_norm", {"L1", "L2", "L2_squared", "INF"}},
+         // the residuals are compared with tolerances expressed in a norm (not in a squared norm)
+         {"residual_norm", {"L1", "L2", "INF"}},
          {"barrier_function", {"log"}},
          {"funnel_update_strategy", {"standard", "relaxed", "margin"}},
          {"BQPD_kmax_heuristic", {"filtersqp", "minotaur"}},

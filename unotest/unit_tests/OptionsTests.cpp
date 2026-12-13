@@ -389,6 +389,20 @@ TEST(Options, ValuesThatPreventTerminationAreRejected) {
    options.set_double("time_limit", inf);
 }
 
+// the residuals are compared with tolerances expressed in a norm: the squared L2 norm is not a valid residual norm (its
+// unscaling by the objective scaling was also wrong: a squared residual scales with the square of the factor). It
+// remains a valid norm of the progress measures (review H5)
+TEST(Options, SquaredL2NormIsNotAResidualNorm) {
+   Options options;
+   EXPECT_THROW(options.set_string("residual_norm", "L2_squared"), InvalidOptionValue);
+   EXPECT_THROW(options.set("residual_norm", "L2_squared"), InvalidOptionValue);
+   EXPECT_FALSE(options.contains("residual_norm"));
+   for (const char* norm: {"L1", "L2", "INF"}) {
+      EXPECT_NO_THROW(options.set_string("residual_norm", norm)) << norm;
+   }
+   EXPECT_NO_THROW(options.set_string("progress_norm", "L2_squared"));
+}
+
 // the default and preset values are valid
 TEST(Options, DefaultAndPresetNumericalValuesAreValid) {
    Options options;
