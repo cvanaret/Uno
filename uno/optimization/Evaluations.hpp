@@ -23,6 +23,9 @@ namespace uno {
       bool are_constraints_computed{false};
       bool is_objective_gradient_computed{false};
       bool is_jacobian_computed{false};
+      // false after a termination request: the user functions must not be called again (e.g. by the postprocessing of
+      // the solution), only the cached values may be used
+      bool may_call_user_functions{true};
 
       explicit Evaluations(const Model& model);
       Evaluations(const Evaluations& other) = default;

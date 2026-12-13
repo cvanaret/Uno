@@ -506,7 +506,9 @@ namespace uno {
    bool Uno::postprocess_solution(const Model& user_model, const Model& model, Iterate& iterate, Evaluations& evaluations,
          bool call_user_functions) const {
       // 1. primal-dual postprocessing only (unscaling of the multipliers, removal of slacks, expansion of the reduced
-      // model, ...). Without ingredients (e.g. max_iterations = 0), the iterate lives in the space of the model
+      // model, ...). Without ingredients (e.g. max_iterations = 0), the iterate lives in the space of the model. After a
+      // termination request, the postprocessing must not call the user functions either
+      evaluations.may_call_user_functions = call_user_functions;
       if (this->globalization_mechanism != nullptr) {
          this->globalization_mechanism->postprocess_solution(iterate, evaluations);
       }
@@ -516,6 +518,8 @@ namespace uno {
       // 2. function values of the original model at the final primals. The postprocessing chain has either converted
       // the cached values to the units of the original model (ScaledModel) or invalidated them (e.g. snapped fixed
       // variables): only the invalidated values are evaluated, so that the user functions are not called again needlessly
+      // a termination request during the postprocessing
+      call_user_functions = call_user_functions && evaluations.may_call_user_functions;
       bool valid_evaluations = true;
       const auto invalidate_objective = [&]() {
          evaluations.objective = std::numeric_limits<double>::quiet_NaN();

@@ -8,6 +8,7 @@
 #include "ReducedModel.hpp"
 #include "optimization/Evaluations.hpp"
 #include "optimization/Iterate.hpp"
+#include "optimization/UserTermination.hpp"
 #include "symbolic/Range.hpp"
 #include "tools/Logger.hpp"
 
@@ -253,9 +254,11 @@ namespace uno {
       // the cached evaluations live in the reduced space; the objective value is unchanged
       const double objective = evaluations.objective;
       const bool is_objective_computed = evaluations.is_objective_computed;
+      const bool may_call_user_functions = evaluations.may_call_user_functions;
       evaluations = Evaluations(this->model);
       evaluations.objective = objective;
       evaluations.is_objective_computed = is_objective_computed;
+      evaluations.may_call_user_functions = may_call_user_functions;
 
       this->recover_multipliers(reduced_iterate, iterate, evaluations);
       this->model.postprocess_solution(iterate, evaluations);
@@ -305,6 +308,11 @@ namespace uno {
       scatter(reduced_iterate.multipliers.constraints, this->reduction.kept_constraints, multipliers.constraints);
       scatter(reduced_iterate.multipliers.lower_bounds, this->reduction.free_variables, multipliers.lower_bounds);
       scatter(reduced_iterate.multipliers.upper_bounds, this->reduction.free_variables, multipliers.upper_bounds);
+      // after a termination request, the Lagrangian gradient cannot be evaluated: the bound multipliers of the fixed
+      // variables are not recovered
+      if (this->reduction.fixed_variables.empty() || !evaluations.may_call_user_functions) {
+         return;
+      }
       try {
          // the bound multipliers of the fixed variables are still 0
          Vector<double> lagrangian_gradient(this->model.number_variables);
@@ -314,6 +322,11 @@ namespace uno {
             multipliers.lower_bounds[variable_index] = std::max(lagrangian_gradient[variable_index], 0.);
             multipliers.upper_bounds[variable_index] = std::min(lagrangian_gradient[variable_index], 0.);
          }
+      }
+      catch (const UserTermination& exception) {
+         // a termination request during the postprocessing: the user functions are not called again
+         evaluations.may_call_user_functions = false;
+         WARNING << "Preprocessing: the multipliers of the fixed variables could not be computed (" << exception.what() << ")\n";
       }
       catch (const std::exception& exception) {
          WARNING << "Preprocessing: the multipliers of the fixed variables could not be computed (" << exception.what() << ")\n";
