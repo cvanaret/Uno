@@ -56,7 +56,7 @@ namespace uno {
 
          void notify_acceptable_iterate(const Vector<double>& primals, const Multipliers& multipliers, double objective_multiplier,
                double primal_feasibility_residual, double stationarity_residual, double complementarity_residual) override {
-            if (!this->user_callbacks.is_active()) {
+            if (!this->user_callbacks.is_notification_active()) {
                return;
             }
             const Iterate& iterate = this->to_user_space(primals, multipliers, objective_multiplier);
@@ -66,7 +66,7 @@ namespace uno {
 
          bool termination(const Vector<double>& primals, const Multipliers& multipliers, double objective_multiplier,
                double primal_feasibility_residual, double stationarity_residual, double complementarity_residual) override {
-            if (!this->user_callbacks.is_active()) {
+            if (!this->user_callbacks.is_termination_active()) {
                return false;
             }
             const Iterate& iterate = this->to_user_space(primals, multipliers, objective_multiplier);
@@ -78,14 +78,36 @@ namespace uno {
             return this->user_callbacks.is_active();
          }
 
+         [[nodiscard]] bool is_notification_active() const override {
+            return this->user_callbacks.is_notification_active();
+         }
+
+         [[nodiscard]] bool is_termination_active() const override {
+            return this->user_callbacks.is_termination_active();
+         }
+
       private:
          UserCallbacks& user_callbacks;
          const Model& user_model;
          const Model& model;
          const std::unique_ptr<GlobalizationMechanism>& globalization_mechanism;
          Iterate buffer{};
+         // the last mapped iterate (the notification and the termination check of an iterate map it once)
+         Iterate last_mapped{};
+         bool has_last_mapped{false};
 
          const Iterate& to_user_space(const Vector<double>& primals, const Multipliers& multipliers, double objective_multiplier) {
+            const auto equal = [](const Vector<double>& first, const Vector<double>& second) {
+               return first.size() == second.size() && std::equal(first.begin(), first.end(), second.begin());
+            };
+            if (this->has_last_mapped && this->last_mapped.objective_multiplier == objective_multiplier &&
+                  equal(this->last_mapped.primals, primals) &&
+                  equal(this->last_mapped.multipliers.constraints, multipliers.constraints) &&
+                  equal(this->last_mapped.multipliers.lower_bounds, multipliers.lower_bounds) &&
+                  equal(this->last_mapped.multipliers.upper_bounds, multipliers.upper_bounds)) {
+               return this->buffer;
+            }
+            this->has_last_mapped = false;
             this->buffer.set_dimensions(primals.size(), multipliers.constraints.size());
             this->buffer.primals = primals;
             this->buffer.multipliers = multipliers;
@@ -104,6 +126,12 @@ namespace uno {
                this->buffer.multipliers.lower_bounds.scale(-1.);
                this->buffer.multipliers.upper_bounds.scale(-1.);
             }
+            // the mapping succeeded: remember the iterate
+            this->last_mapped.set_dimensions(primals.size(), multipliers.constraints.size());
+            this->last_mapped.primals = primals;
+            this->last_mapped.multipliers = multipliers;
+            this->last_mapped.objective_multiplier = objective_multiplier;
+            this->has_last_mapped = true;
             return this->buffer;
          }
       };

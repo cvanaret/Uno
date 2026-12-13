@@ -213,3 +213,53 @@ def test_explicit_incompatible_hessian_model_and_qp_solver_are_diagnosed(solver,
 	assert result.optimization_status == unopy.OptimizationStatus.ALGORITHMIC_ERROR
 	assert result.number_iterations == 0
 	assert "requires an explicit Hessian matrix" in capfd.readouterr().out
+
+
+def _counting_model(with_fixed_variable, counts):
+	"""min (z - 1)^2 / 8 from z = 0; optionally with an unused variable fixed to 3 (eliminated by the preprocessing)"""
+	n = 2 if with_fixed_variable else 1
+	z = n - 1
+
+	def objective(x):
+		counts["objective"] += 1
+		return (x[z] - 1.)**2 / 8.
+
+	def gradient(x, g):
+		counts["gradient"] += 1
+		g[:] = 0.
+		g[z] = (x[z] - 1.) / 4.
+
+	lower_bounds = [3., -4.] if with_fixed_variable else [-4.]
+	upper_bounds = [3., 2.] if with_fixed_variable else [2.]
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, n, lower_bounds, upper_bounds)
+	model.set_objective(unopy.MINIMIZE, objective, gradient)
+	model.set_initial_primal_iterate([3., 0.] if with_fixed_variable else [0.])
+	return model
+
+
+def _count_evaluations(with_fixed_variable, callbacks):
+	counts = {"objective": 0, "gradient": 0}
+	solver = unopy.UnoSolver()
+	solver.set_option("logger", "SILENT")
+	solver.set_preset("filtersqp")
+	solver.set_option("hessian_model", "identity")
+	solver.set_option("max_iterations", 8)
+	if "notify" in callbacks:
+		solver.set_notify_acceptable_iterate_callback(lambda *arguments: None)
+	if "termination" in callbacks:
+		solver.set_termination_callback(lambda *arguments: False)
+	result = solver.optimize(_counting_model(with_fixed_variable, counts))
+	return result, counts
+
+
+@pytest.mark.parametrize("callbacks", [(), ("notify",), ("termination",), ("notify", "termination")])
+def test_fixed_variable_and_callbacks_cost_no_extra_evaluations(callbacks):
+	"""The callbacks of the iterations (or their absence) cost no extra evaluation of the user functions, also with a
+	fixed variable, whose bound multipliers are recovered from the gradient (review M9)"""
+	free_result, free_counts = _count_evaluations(False, callbacks)
+	fixed_result, fixed_counts = _count_evaluations(True, callbacks)
+	assert fixed_result.primal_solution[1] == pytest.approx(free_result.primal_solution[0])
+	assert fixed_result.number_iterations == free_result.number_iterations
+	assert fixed_counts["objective"] == free_counts["objective"]
+	# the final recovery of the multipliers of the fixed variable may evaluate the gradient once
+	assert fixed_counts["gradient"] <= free_counts["gradient"] + 1, (free_counts, fixed_counts)

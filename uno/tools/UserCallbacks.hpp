@@ -21,6 +21,9 @@ namespace uno {
          double primal_feasibility_residual, double stationarity_residual, double complementarity_residual) = 0; // returns true for user termination
       // false if the callbacks do nothing: Uno then skips the mapping of the iterates to the space of the user model
       [[nodiscard]] virtual bool is_active() const { return true; }
+      // the same, for each callback separately (e.g. a notification callback without termination callback)
+      [[nodiscard]] virtual bool is_notification_active() const { return this->is_active(); }
+      [[nodiscard]] virtual bool is_termination_active() const { return this->is_active(); }
    };
 
    class NoUserCallbacks: public UserCallbacks {

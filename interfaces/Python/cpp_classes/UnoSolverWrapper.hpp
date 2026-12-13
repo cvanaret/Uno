@@ -27,6 +27,17 @@ namespace uno {
       bool termination(const Vector<double>& /*primals*/, const Multipliers& /*multipliers*/, double /*objective_multiplier*/,
             double /*primal_feasibility_residual*/, double /*stationarity_residual*/, double /*complementarity_residual*/) override;
 
+      // without Python callbacks, Uno does not map the iterates to the space of the model
+      [[nodiscard]] bool is_active() const override {
+         return this->is_notification_active() || this->is_termination_active();
+      }
+      [[nodiscard]] bool is_notification_active() const override {
+         return this->notify_acceptable_iterate_callback.has_value();
+      }
+      [[nodiscard]] bool is_termination_active() const override {
+         return this->termination_callback.has_value();
+      }
+
    protected:
       std::optional<NotifyAcceptableIterateCallback>& notify_acceptable_iterate_callback;
       std::optional<TerminationCallback>& termination_callback;

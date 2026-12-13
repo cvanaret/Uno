@@ -461,6 +461,14 @@ public:
       return (this->notify_acceptable_iterate_callback != nullptr || this->termination_callback != nullptr);
    }
 
+   [[nodiscard]] bool is_notification_active() const override {
+      return (this->notify_acceptable_iterate_callback != nullptr);
+   }
+
+   [[nodiscard]] bool is_termination_active() const override {
+      return (this->termination_callback != nullptr);
+   }
+
 private:
    const uno_notify_acceptable_iterate_callback notify_acceptable_iterate_callback;
    const uno_termination_callback termination_callback;
