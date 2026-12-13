@@ -82,6 +82,10 @@ class _LagrangianHessianOperator:
 
         Uno does not count the evaluations of a Hessian operator.
         """
+        self._is_dense_pattern = False
+        """Whether the sparsity pattern is the full lower triangle (a dense term)."""
+        self._hessian_keys = None
+        """The sorted linear indices of a sparse pattern."""
 
     @staticmethod
     def _is_cached(
@@ -246,6 +250,14 @@ class _LagrangianHessianOperator:
             return False
 
         n = len(x0)
+        if any(not sp.issparse(term) for term in terms):
+            # A dense term: the pattern is the full lower triangle, row by row,
+            # built directly (without gathering and deduplicating the entries).
+            self._is_dense_pattern = True
+            self._hessian_keys = None
+            self.hessian_rows, self.hessian_columns = np.tril_indices(n)
+            return True
+        self._is_dense_pattern = False
         keys = [
             self._get_lower_triangle(term, n, keep_zeros=True)[0] for term in terms
         ]
@@ -314,6 +326,11 @@ class _LagrangianHessianOperator:
             ValueError: If a term has a nonzero entry outside the sparsity pattern.
         """
         n = len(x)
+        if self._is_dense_pattern:
+            hessian_values[:] = self._evaluate_full_lower_triangle(
+                x, obj_mult, multipliers, n
+            )
+            return
         values = np.zeros(len(self._hessian_keys))
         for weight, term in self._iterate_terms(x, True, obj_mult, multipliers):
             keys, data = self._get_lower_triangle(term, n)
@@ -332,3 +349,36 @@ class _LagrangianHessianOperator:
                 )
             np.add.at(values, positions[in_pattern], weight * data[in_pattern])
         hessian_values[:] = values
+
+    def _evaluate_full_lower_triangle(
+        self, x: np.ndarray, obj_mult: float, multipliers: np.ndarray, n: int
+    ) -> np.ndarray:
+        """Compute the values of the Lagrangian Hessian in the full lower triangle.
+
+        The entry (row, column) of the lower triangle, row by row,
+        is at the position row (row + 1) / 2 + column.
+
+        Args:
+            x: The point.
+            obj_mult: The objective multiplier.
+            multipliers: The constraint multipliers.
+            n: The number of variables.
+
+        Returns:
+            The values of the lower triangle, in the order of the sparsity pattern.
+        """
+        values = np.zeros(n * (n + 1) // 2)
+        for weight, term in self._iterate_terms(x, True, obj_mult, multipliers):
+            if sp.issparse(term):
+                keys, data = self._get_lower_triangle(term, n)
+                rows, columns = np.divmod(keys, n)
+                np.add.at(values, rows * (rows + 1) // 2 + columns, weight * data)
+            else:
+                if term.shape != (n, n):
+                    raise ValueError(
+                        f"A Hessian must have the shape {(n, n)}, got {term.shape}."
+                    )
+                values += weight * np.asarray(term, dtype=float)[
+                    self.hessian_rows, self.hessian_columns
+                ]
+        return values

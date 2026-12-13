@@ -2067,6 +2067,40 @@ def test_lagrangian_hessian_matrix():
     assert hessian.evaluations == evaluations
 
 
+def test_dense_hessian_pattern_is_built_without_gathering_its_entries():
+    """A dense term makes the pattern the full lower triangle: it is built directly (review M10).
+
+    Gathering, concatenating, deduplicating and splitting the entries of a dense
+    Hessian of 2000 variables used about 78 MiB (Python allocations).
+    """
+    import tracemalloc
+
+    n = 2000
+    hess_matrix = np.eye(n)
+    hessian = _LagrangianHessianOperator(lambda x: hess_matrix, (), [])
+    x0 = np.zeros(n)
+    tracemalloc.start()
+    try:
+        assert hessian.create_sparsity_pattern(x0)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    number_entries = n * (n + 1) // 2
+    assert len(hessian.hessian_rows) == len(hessian.hessian_columns) == number_entries
+    # the row and column indices themselves (2 x 8 bytes per entry), and nothing of the same size besides
+    assert peak < 2.5 * 8 * number_entries, f"peak traced allocation {peak / 2**20:.1f} MiB"
+
+
+def test_dense_hessian_pattern_values():
+    """The values of a full lower-triangle pattern, with dense and sparse terms."""
+    x0 = np.ones(3)
+    hessian, is_matrix = _create_hessian_matrix(_bilinear_hess, x0)
+    assert is_matrix
+    values = np.empty(6)
+    hessian.evaluate_matrix(x0, 2.0, np.array([3.0, 4.0]), values)
+    assert values.tolist() == [2.0, 3.0, 4.0, 0.0, 4.0, 6.0]
+
+
 def test_lagrangian_hessian_matrix_cancelling_components():
     """Check that Hessians of components cancelling out with unit multipliers are kept.
 
