@@ -39,6 +39,7 @@ namespace uno {
          constraints_lower_bounds(this->number_constraints, 0.),
          constraints_upper_bounds(this->number_constraints, 0.),
          constraints_buffer(this->number_constraints),
+         lagrangian_gradient_buffer(this->number_variables),
          predicted_reduction_constraints(this->number_constraints),
          predicted_reduction_jacobian_direction(this->number_constraints) {
       // the fixed variables are eliminated by the preprocessing (ReducedModel): a barrier term cannot handle them
@@ -696,16 +697,15 @@ namespace uno {
    // where the variables include the slacks and S contains the distances to the (relaxed) bounds
    double PrimalDualInteriorPointProblem::primal_dual_system_error(const Iterate& iterate, Evaluations& evaluations) const {
       // dual infeasibility
-      Vector<double> lagrangian_gradient(this->number_variables);
       this->evaluate_lagrangian_gradient(iterate.primals, iterate.multipliers.constraints, iterate.multipliers.lower_bounds,
-         iterate.multipliers.upper_bounds, evaluations, lagrangian_gradient.view());
-      double error = (0 < this->number_variables) ? norm_1(lagrangian_gradient) / static_cast<double>(this->number_variables) : 0.;
+         iterate.multipliers.upper_bounds, evaluations, this->lagrangian_gradient_buffer.view());
+      double error = (0 < this->number_variables) ?
+         norm_1(this->lagrangian_gradient_buffer) / static_cast<double>(this->number_variables) : 0.;
 
       // primal infeasibility
       if (0 < this->number_constraints) {
-         Vector<double> constraints(this->number_constraints);
-         this->evaluate_constraints(iterate, constraints.view(), evaluations);
-         error += norm_1(constraints) / static_cast<double>(this->number_constraints);
+         this->evaluate_constraints(iterate, this->constraints_buffer.view(), evaluations);
+         error += norm_1(this->constraints_buffer) / static_cast<double>(this->number_constraints);
       }
 
       // mu-shifted complementarity
@@ -750,18 +750,10 @@ namespace uno {
       );
    }
 
+   // the numbers of finite bounds are those of the construction (a bound relaxation keeps a finite bound finite)
    double PrimalDualInteriorPointProblem::compute_stationarity_scaling(const Multipliers& multipliers) const {
-      size_t number_lower_bounded_variables = 0;
-      size_t number_upper_bounded_variables = 0;
-      for (size_t variable_index: Range(this->number_variables)) {
-         if (is_finite(this->variables_lower_bounds[variable_index])) {
-            ++number_lower_bounded_variables;
-         }
-         if (is_finite(this->variables_upper_bounds[variable_index])) {
-            ++number_upper_bounded_variables;
-         }
-      }
-      const size_t total_size = number_lower_bounded_variables + number_upper_bounded_variables + model.number_constraints;
+      const size_t total_size = this->lower_bounded_variables.size() + this->upper_bounded_variables.size() +
+         model.number_constraints;
       if (total_size == 0) {
          return 1.;
       }
@@ -771,17 +763,7 @@ namespace uno {
    }
 
    double PrimalDualInteriorPointProblem::compute_complementarity_scaling(const Multipliers& multipliers) const {
-      size_t number_lower_bounded_variables = 0;
-      size_t number_upper_bounded_variables = 0;
-      for (size_t variable_index: Range(this->number_variables)) {
-         if (is_finite(this->variables_lower_bounds[variable_index])) {
-            ++number_lower_bounded_variables;
-         }
-         if (is_finite(this->variables_upper_bounds[variable_index])) {
-            ++number_upper_bounded_variables;
-         }
-      }
-      const size_t total_size = number_lower_bounded_variables + number_upper_bounded_variables;
+      const size_t total_size = this->lower_bounded_variables.size() + this->upper_bounded_variables.size();
       if (total_size == 0) {
          return 1.;
       }
