@@ -9,10 +9,12 @@ from typing import Callable
 
 import numpy as np
 
+from unopy.scipy._checks import _check_size
 from unopy.scipy._finite_differences import FINITE_DIFFERENCE_METHODS
 from unopy.scipy._finite_differences import _approximate_jacobian
 from unopy.scipy._finite_differences import _is_finite_difference_method
 from unopy.scipy._last_value import _LastPointValue
+
 
 
 class _Objective(_LastPointValue):
@@ -138,11 +140,13 @@ class _Objective(_LastPointValue):
             gradient: The output vector of the gradient.
         """
         if callable(self._jac):
-            gradient[:] = np.asarray(self._jac(x, *self._args), dtype=float).ravel()
+            gradient[:] = _check_size(
+                np.asarray(self._jac(x, *self._args), dtype=float).ravel(), gradient.size, "gradient"
+            )
         elif self._jac is True:
             if not self._is_last_point(x):
                 self.evaluate(x)
-            gradient[:] = self._gradient
+            gradient[:] = _check_size(self._gradient, gradient.size, "gradient")
         else:
             value = self.value_at(x) if self._jac == "2-point" else None
             gradient[:] = _approximate_jacobian(

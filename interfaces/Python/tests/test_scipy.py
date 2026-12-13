@@ -1070,6 +1070,50 @@ def test_finite_difference_constraint_reusing_its_output(jac):
     assert res.x == pytest.approx([1.0], abs=1e-6)
 
 
+def _quadratic_with_offset(x):
+    return x[0] ** 2 + (x[1] - 1.0) ** 2
+
+
+@pytest.mark.parametrize("jac_kind", ["callable", "jac=True"])
+def test_gradient_of_wrong_size_is_rejected(jac_kind):
+    """A gradient with fewer components than variables is an error, not broadcast to every component (review M7)."""
+
+    def incomplete_gradient(x):
+        return np.array([2.0 * x[0]])
+
+    if jac_kind == "callable":
+        fun, jac = _quadratic_with_offset, incomplete_gradient
+    else:
+        fun, jac = (lambda x: (_quadratic_with_offset(x), incomplete_gradient(x))), True
+    with pytest.raises(ValueError, match=r"gradient.*1.*2"):
+        minimize(fun, np.zeros(2), jac=jac, method="filtersqp")
+
+
+def test_scalar_gradient_of_one_variable_is_accepted():
+    """A scalar gradient is valid for a single variable."""
+    res = minimize(lambda x: (x[0] - 1.0) ** 2, np.zeros(1), jac=lambda x: 2.0 * (x[0] - 1.0), method="filtersqp")
+    assert res.success
+    assert res.x == pytest.approx([1.0], abs=1e-6)
+
+
+def test_constraint_values_of_wrong_size_are_rejected():
+    """A constraint function whose output size differs from its registered size is an error."""
+    calls = []
+
+    def changing_constraint(x):
+        calls.append(None)
+        # 2 values at the registration, then a single value
+        return np.array([x[0], x[1]]) if len(calls) == 1 else np.array([x[0]])
+
+    with pytest.raises(ValueError, match=r"constraint.*1.*2"):
+        minimize(
+            _quadratic_with_offset,
+            np.zeros(2),
+            constraints=NonlinearConstraint(changing_constraint, [-1.0, -1.0], [1.0, 1.0], jac=lambda x: np.eye(2)),
+            method="filtersqp",
+        )
+
+
 def _finite_difference_blocks_constraints(method, kind):
     """Return the constraints of _blocks_constraints with finite-difference Jacobians."""
 

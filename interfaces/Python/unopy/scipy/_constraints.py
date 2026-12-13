@@ -14,6 +14,7 @@ import scipy.sparse as sp
 from scipy.optimize import LinearConstraint
 from scipy.optimize import NonlinearConstraint
 
+from unopy.scipy._checks import _check_size
 from unopy.scipy._finite_differences import FINITE_DIFFERENCE_METHODS
 from unopy.scipy._finite_differences import _approximate_jacobian
 from unopy.scipy._finite_differences import _is_finite_difference_method
@@ -579,9 +580,9 @@ class _MergedConstraints:
         """
         offset = 0
         for c_fun_i, _, _, _, _, m_i in self.constraints:
-            constraint_values[offset:offset + m_i] = np.asarray(
-                c_fun_i(x), dtype=float
-            ).ravel()
+            constraint_values[offset:offset + m_i] = _check_size(
+                np.asarray(c_fun_i(x), dtype=float).ravel(), m_i, "constraint function"
+            )
             offset += m_i
 
     def evaluate_jacobian(self, x: np.ndarray, jacobian_values: np.ndarray) -> None:
