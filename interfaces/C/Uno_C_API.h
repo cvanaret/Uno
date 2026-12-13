@@ -617,6 +617,10 @@ extern "C" {
    // gets the primal solution (array of size "number_variables")
    uno_int uno_get_primal_solution(const uno_solver* solver, uno_int size, double* primal_solution) UNO_NOEXCEPT;
 
+   // A multiplier that could not be computed is NaN (e.g. the bound multiplier of a variable fixed by the preprocessing,
+   // recovered from the derivatives at the solution, when a derivative cannot be evaluated or after a termination
+   // request): a solve that would otherwise succeed then returns UNO_OPTIMIZATION_EVALUATION_ERROR.
+
    // gets the dual solution associated with the constraints (array of size "number_constraints")
    uno_int uno_get_constraint_dual_solution(const uno_solver* solver, uno_int size, double* constraint_dual_solution) UNO_NOEXCEPT;
 

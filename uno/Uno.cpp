@@ -1,9 +1,12 @@
 // Copyright (c) 2018-2024 Charlie Vanaret
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
+#include <algorithm>
+#include <cmath>
 #include <limits>
 #include <utility>
 #include "Uno.hpp"
+#include "optimization/Multipliers.hpp"
 #include "ingredients/constraint_relaxation_strategies/ConstraintRelaxationStrategyFactory.hpp"
 #include "ingredients/globalization_mechanisms/GlobalizationMechanismFactory.hpp"
 #include "ingredients/globalization_strategies/GlobalizationStrategyFactory.hpp"
@@ -174,6 +177,15 @@ namespace uno {
       return uno_solve(user_model, scaled_model, options, user_callbacks);
    }
 
+   // whether all the multipliers are available
+   bool Uno::are_multipliers_finite(const Multipliers& multipliers) {
+      const auto is_finite_vector = [](const Vector<double>& vector) {
+         return std::all_of(vector.begin(), vector.end(), [](double value) { return std::isfinite(value); });
+      };
+      return is_finite_vector(multipliers.constraints) && is_finite_vector(multipliers.lower_bounds) &&
+         is_finite_vector(multipliers.upper_bounds);
+   }
+
    // all the variables were eliminated: the only point is a KKT point iff the remaining constraints are satisfied (their
    // multipliers are 0, and the bound multipliers of the fixed variables absorb the stationarity)
    Result Uno::evaluate_single_point(const Model& user_model, const Model& model, const Options& options) {
@@ -199,8 +211,14 @@ namespace uno {
          DISCRETE << error.what() << '\n';
          optimization_status = OptimizationStatus::EVALUATION_ERROR;
       }
-      if (!this->postprocess_solution(user_model, model, iterate, evaluations) && optimization_status == OptimizationStatus::SUCCESS) {
-         optimization_status = OptimizationStatus::EVALUATION_ERROR;
+      if (!this->postprocess_solution(user_model, model, iterate, evaluations)) {
+         if (optimization_status == OptimizationStatus::SUCCESS) {
+            optimization_status = OptimizationStatus::EVALUATION_ERROR;
+         }
+         // the stationarity relies on the recovered multipliers of the fixed variables
+         if (!are_multipliers_finite(iterate.multipliers)) {
+            iterate.scaled_residuals.stationarity = std::numeric_limits<double>::quiet_NaN();
+         }
       }
       timers.solve.stop();
       Result result = this->create_result(user_model, optimization_status, std::move(iterate), std::move(evaluations), 0,
@@ -519,7 +537,9 @@ namespace uno {
       // variables): only the invalidated values are evaluated, so that the user functions are not called again needlessly
       // a termination request during the postprocessing
       call_user_functions = call_user_functions && evaluations.may_call_user_functions;
-      bool valid_evaluations = true;
+      // multipliers that could not be recovered (e.g. those of the fixed variables) are unavailable (NaN): the solution
+      // cannot be certified
+      bool valid_evaluations = are_multipliers_finite(iterate.multipliers);
       const auto invalidate_objective = [&]() {
          evaluations.objective = std::numeric_limits<double>::quiet_NaN();
          evaluations.is_objective_computed = false;

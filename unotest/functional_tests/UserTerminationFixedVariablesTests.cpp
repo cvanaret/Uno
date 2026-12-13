@@ -92,4 +92,7 @@ TEST(UserTerminationFixedVariables, LastAcceptedIterateIsReturned) {
    EXPECT_EQ(result.number_iterations, size_t{2});
    // the objective of the accepted iterate is known
    EXPECT_NEAR(result.solution_objective, 3. + 0.75*0.75/8., 1e-12);
+   // the bound multipliers of the fixed variable cannot be recovered without the gradient: they are unavailable
+   EXPECT_TRUE(std::isnan(result.lower_bound_dual_solution[0]));
+   EXPECT_TRUE(std::isnan(result.upper_bound_dual_solution[0]));
 }

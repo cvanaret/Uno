@@ -308,9 +308,19 @@ namespace uno {
       scatter(reduced_iterate.multipliers.constraints, this->reduction.kept_constraints, multipliers.constraints);
       scatter(reduced_iterate.multipliers.lower_bounds, this->reduction.free_variables, multipliers.lower_bounds);
       scatter(reduced_iterate.multipliers.upper_bounds, this->reduction.free_variables, multipliers.upper_bounds);
-      // after a termination request, the Lagrangian gradient cannot be evaluated: the bound multipliers of the fixed
-      // variables are not recovered
-      if (this->reduction.fixed_variables.empty() || !evaluations.may_call_user_functions) {
+      if (this->reduction.fixed_variables.empty()) {
+         return;
+      }
+      // the bound multipliers of the fixed variables cannot be recovered (e.g. after a termination request, the
+      // Lagrangian gradient cannot be evaluated): they are unavailable (NaN)
+      const auto mark_unavailable = [&]() {
+         for (size_t variable_index: this->reduction.fixed_variables) {
+            multipliers.lower_bounds[variable_index] = std::numeric_limits<double>::quiet_NaN();
+            multipliers.upper_bounds[variable_index] = std::numeric_limits<double>::quiet_NaN();
+         }
+      };
+      if (!evaluations.may_call_user_functions) {
+         mark_unavailable();
          return;
       }
       try {
@@ -327,9 +337,11 @@ namespace uno {
          // a termination request during the postprocessing: the user functions are not called again
          evaluations.may_call_user_functions = false;
          WARNING << "Preprocessing: the multipliers of the fixed variables could not be computed (" << exception.what() << ")\n";
+         mark_unavailable();
       }
       catch (const std::exception& exception) {
          WARNING << "Preprocessing: the multipliers of the fixed variables could not be computed (" << exception.what() << ")\n";
+         mark_unavailable();
       }
    }
 } // namespace
