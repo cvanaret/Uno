@@ -1,6 +1,7 @@
 // Copyright (c) 2018-2026 Charlie Vanaret
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
+#include <algorithm>
 #include <utility>
 #include <stdexcept>
 #include <string>
@@ -14,12 +15,55 @@
 #include "ZeroHessian.hpp"
 #include "ingredients/inertia_correction_strategies/InertiaCorrectionStrategy.hpp"
 #include "ingredients/inertia_correction_strategies/InertiaCorrectionStrategyFactory.hpp"
+#include "ingredients/subproblem_solvers/IQPSolver.hpp"
+#include "ingredients/subproblem_solvers/QPSolverFactory.hpp"
 #include "ingredients/subproblem_solvers/SubproblemSolverFactory.hpp"
 #include "model/Model.hpp"
 #include "options/Options.hpp"
 #include "tools/Logger.hpp"
 
 namespace uno {
+   namespace {
+      // creates the subproblem solver, and checks that it can use the Hessian representation: a solver that requires an
+      // explicit Hessian matrix (e.g. HiGHS) cannot use a Hessian model without one (e.g. the direct quasi-Newton models).
+      // If the Hessian model was picked automatically (no Hessian provided), another QP solver that does not need the
+      // matrix (BQPD) is used if available, and reported as an override; otherwise, the combination is rejected before the
+      // first iteration
+      // (templated on the Hessian model: the factory picks the subproblem solver from its concrete type, e.g. a low-rank
+      // correction for the quasi-Newton models)
+      template <typename ConcreteHessianModel>
+      std::unique_ptr<SubproblemSolver> create_compatible_subproblem_solver(const ConcreteHessianModel& hessian_model,
+            const Subproblem& subproblem, bool uses_trust_region, const Options& options, bool automatic_hessian_model,
+            std::vector<OptionOverride>& option_overrides) {
+         auto subproblem_solver = SubproblemSolverFactory::create(hessian_model, subproblem, uses_trust_region, options);
+         // only the QP solvers are concerned: the linear solvers of the equality-constrained subproblems handle the
+         // quasi-Newton models with a low-rank correction
+         const bool is_qp_solver = (dynamic_cast<const IQPSolver*>(subproblem_solver.get()) != nullptr);
+         if (!is_qp_solver || hessian_model.has_hessian_matrix() || !subproblem_solver->requires_hessian_matrix(subproblem)) {
+            return subproblem_solver;
+         }
+         const std::string QP_solver = options.get_string("QP_solver");
+         const bool is_bqpd_available = std::any_of(QPSolverFactory::available_solvers.begin(),
+            QPSolverFactory::available_solvers.end(), [](const char* solver) { return std::string(solver) == "BQPD"; });
+         if (automatic_hessian_model && is_bqpd_available && QP_solver != "BQPD") {
+            Options compatible_options = options;
+            compatible_options.set_string("QP_solver", "BQPD");
+            subproblem_solver = SubproblemSolverFactory::create(hessian_model, subproblem, uses_trust_region,
+               compatible_options);
+            if (!subproblem_solver->requires_hessian_matrix(subproblem)) {
+               WARNING << "The QP solver " << QP_solver << " requires an explicit Hessian matrix, which the " <<
+                  hessian_model.name << " does not provide: using BQPD instead\n";
+               option_overrides.emplace_back("QP_solver", QP_solver, "BQPD",
+                  "explicit Hessian matrix required by " + QP_solver);
+               return subproblem_solver;
+            }
+         }
+         throw std::invalid_argument("The subproblem solver (QP_solver = " + QP_solver + ") requires an explicit Hessian "
+            "matrix, which the " + hessian_model.name + " does not provide. Provide the Lagrangian Hessian, or use a QP "
+            "solver that only needs Hessian-vector products (QP_solver = BQPD)");
+      }
+   } // namespace
+
    Ingredients HessianSubproblemSolverJointFactory::create(const OptimizationProblem& problem, bool uses_trust_region,
          double objective_multiplier, const Options& options, std::vector<OptionOverride>& option_overrides) {
       const Model& model = problem.model;
@@ -69,7 +113,8 @@ namespace uno {
          if (0 < model.number_constraints || model.has_bound_constraints() || uses_trust_region) { // constrained
             auto hessian_model = std::make_unique<LBFGSHessian>(model, objective_multiplier, options);
             Subproblem subproblem{problem, *hessian_model, *inertia_correction_strategy};
-            auto subproblem_solver = SubproblemSolverFactory::create(*hessian_model, subproblem, uses_trust_region, options);
+            auto subproblem_solver = create_compatible_subproblem_solver(*hessian_model, subproblem, uses_trust_region,
+               options, default_to_lbfgs, option_overrides);
             return {std::move(inertia_correction_strategy), std::move(hessian_model), std::move(subproblem_solver)};
          }
          else { // unconstrained
@@ -82,7 +127,8 @@ namespace uno {
       else if (hessian_model_type == "LSR1") {
          auto hessian_model = std::make_unique<LSR1Hessian>(model, objective_multiplier, options);
          Subproblem subproblem{problem, *hessian_model, *inertia_correction_strategy};
-         auto subproblem_solver = SubproblemSolverFactory::create(*hessian_model, subproblem, uses_trust_region, options);
+         auto subproblem_solver = create_compatible_subproblem_solver(*hessian_model, subproblem, uses_trust_region,
+            options, false, option_overrides);
          return {std::move(inertia_correction_strategy), std::move(hessian_model), std::move(subproblem_solver)};
       }
       else if (hessian_model_type == "identity") {

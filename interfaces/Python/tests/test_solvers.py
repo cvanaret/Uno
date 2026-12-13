@@ -179,3 +179,37 @@ def test_initial_dual_follows_the_result_conventions(sense, sign_convention):
 	multiplier = solve(_equality_model(sense, sign_convention), 1000).constraint_dual_solution[0]
 	assert multiplier != 0.
 	assert solve(_equality_model(sense, sign_convention, multiplier), 0).constraint_dual_solution[0] == multiplier
+
+
+def _model_without_hessian():
+	"""min (x - 1)^2 s.t. -2 <= x <= 0.5 (general constraint), -4 <= x <= 4, from x = 0, without Hessian"""
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 1, [-4.], [4.])
+	model.set_objective(unopy.MINIMIZE, lambda x: (x[0] - 1.)**2, lambda x, g: g.__setitem__(0, 2.*(x[0] - 1.)))
+	model.set_constraints(1, lambda x, c: c.__setitem__(0, x[0]), [-2.], [0.5], 1, [0], [0],
+		lambda x, j: j.__setitem__(0, 1.))
+	model.set_initial_primal_iterate([0.])
+	return model
+
+
+def test_automatic_hessian_fallback_uses_a_compatible_qp_solver(solver):
+	"""Without Hessian, Uno falls back to L-BFGS, which HiGHS cannot use (no explicit matrix): the QP solver of the
+	automatic fallback is a compatible one (review M6)"""
+	solver.set_preset("filtersqp")
+	solver.set_option("QP_solver", "HIGHS")
+	result = solver.optimize(_model_without_hessian())
+	assert result.optimization_status == SUCCESS
+	assert result.primal_solution == pytest.approx([0.5], abs=1e-6)
+	assert solver.get_option("hessian_model") == "LBFGS"
+	assert solver.get_option("QP_solver") == "BQPD"
+
+
+def test_explicit_incompatible_hessian_model_and_qp_solver_are_diagnosed(solver, capfd):
+	"""An explicit L-BFGS Hessian with HiGHS is diagnosed before the first iteration, with the required derivative"""
+	solver.set_option("logger", "DISCRETE")
+	solver.set_preset("filtersqp")
+	solver.set_option("QP_solver", "HIGHS")
+	solver.set_option("hessian_model", "LBFGS")
+	result = solver.optimize(_model_without_hessian())
+	assert result.optimization_status == unopy.OptimizationStatus.ALGORITHMIC_ERROR
+	assert result.number_iterations == 0
+	assert "requires an explicit Hessian matrix" in capfd.readouterr().out
