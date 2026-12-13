@@ -187,8 +187,11 @@ namespace uno {
       OptimizationStatus optimization_status = OptimizationStatus::SUCCESS;
       try {
          evaluations.evaluate_constraints(model, iterate.primals);
-         iterate.scaled_residuals.primal_infeasibility = model.constraint_violation(evaluations.constraints,
-            norm_from_string(options.get_string("residual_norm")));
+         // the removed constraints count as well: their violations may add up in the residual norm
+         const Norm residual_norm = norm_from_string(options.get_string("residual_norm"));
+         iterate.scaled_residuals.primal_infeasibility = norm_of_concatenation(residual_norm,
+            model.constraint_violation(evaluations.constraints, residual_norm),
+            model.removed_constraints_violation(residual_norm));
          iterate.scaled_residuals.stationarity = iterate.scaled_residuals.complementarity = 0.;
          iterate.status = (iterate.scaled_residuals.primal_infeasibility <= options.get_double("primal_tolerance")) ?
             SolutionStatus::FEASIBLE_KKT_POINT : SolutionStatus::INFEASIBLE_STATIONARY_POINT;

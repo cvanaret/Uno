@@ -24,6 +24,7 @@ namespace uno {
       std::vector<size_t> free_variables{}; // reduced index -> original index
       std::vector<size_t> kept_constraints{}; // reduced index -> original index
       std::vector<size_t> removed_constraints{}; // satisfied constraints of fixed variables only
+      std::vector<double> removed_constraint_violations{}; // their (constant) violations, possibly nonzero up to roundoff
 
       [[nodiscard]] bool is_trivial() const;
    };

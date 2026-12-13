@@ -52,6 +52,7 @@ namespace uno {
 
       // the constraints of fixed variables only are evaluated at the initial point, with the fixed variables at their values
       std::vector<bool> is_removed(model.number_constraints, false);
+      Vector<double> constant_values(model.number_constraints);
       const std::vector<size_t> constant_constraints = reduction.fixed_variables.empty() ? std::vector<size_t>{} :
          constraints_of_fixed_variables(model, is_fixed);
       if (!constant_constraints.empty()) {
@@ -66,6 +67,7 @@ namespace uno {
             const auto& constraints_lower_bounds = model.get_constraints_lower_bounds();
             const auto& constraints_upper_bounds = model.get_constraints_upper_bounds();
             for (size_t constraint_index: constant_constraints) {
+               constant_values[constraint_index] = constraints[constraint_index];
                is_removed[constraint_index] = is_satisfied(constraints[constraint_index], constraints_lower_bounds[constraint_index],
                   constraints_upper_bounds[constraint_index], feasibility_tolerance);
             }
@@ -76,6 +78,12 @@ namespace uno {
       }
       for (size_t constraint_index: Range(model.number_constraints)) {
          (is_removed[constraint_index] ? reduction.removed_constraints : reduction.kept_constraints).push_back(constraint_index);
+      }
+      // the removed constraints are satisfied up to roundoff: their violations still count in the primal infeasibility (in
+      // the L1 or L2 norm, many small violations can add up to a violation above the tolerance)
+      for (size_t constraint_index: reduction.removed_constraints) {
+         reduction.removed_constraint_violations.push_back(model.constraint_violation(constant_values[constraint_index],
+            model.get_constraints_lower_bounds()[constraint_index], model.get_constraints_upper_bounds()[constraint_index]));
       }
       return reduction;
    }

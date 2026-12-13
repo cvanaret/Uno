@@ -261,6 +261,10 @@ namespace uno {
       this->model.postprocess_solution(iterate, evaluations);
    }
 
+   double ReducedModel::removed_constraints_violation(Norm residual_norm) const {
+      return norm(residual_norm, this->reduction.removed_constraint_violations);
+   }
+
    size_t ReducedModel::number_jacobian_nonzeros() const {
       return this->jacobian_nonzeros.size();
    }

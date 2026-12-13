@@ -114,6 +114,10 @@ namespace uno {
       template <typename Array>
       double constraint_violation(const Array& constraints, Norm residual_norm) const;
 
+      // violation of the constraints removed by a reduction of the model (e.g. the constraints of fixed variables only).
+      // It is constant and is part of the primal infeasibility of the model
+      [[nodiscard]] virtual double removed_constraints_violation(Norm residual_norm) const;
+
       [[nodiscard]] double complementarity_error(const Vector<double>& primals, const Vector<double>& constraints,
          const Multipliers& multipliers, Norm residual_norm) const;
 

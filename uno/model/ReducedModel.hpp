@@ -72,6 +72,8 @@ namespace uno {
       [[nodiscard]] size_t number_model_hessian_evaluations() const override;
       void reset_number_evaluations() const override;
 
+      [[nodiscard]] double removed_constraints_violation(Norm residual_norm) const override;
+
    private:
       const Model& model;
       const ModelReduction reduction;
