@@ -161,29 +161,41 @@ namespace uno {
       hsl_mc68_order = nullptr;
    }
 
-   bool ma57_symbols_available() {
+   namespace {
+      // precondition: hsl_mutex is locked. The function pointers are read under the lock: another thread may be
+      // switching libraries (with no solver alive)
+      HSLAvailability inspect_symbols_locked() {
+         HSLAvailability availability;
+         availability.ma57 = hsl_ma57id && hsl_ma57ad && hsl_ma57bd && hsl_ma57cd && hsl_ma57dd && hsl_ma57ed;
+         availability.ma27 = hsl_ma27id && hsl_ma27ad && hsl_ma27bd && hsl_ma27cd;
+         availability.ma86 = hsl_ma86_default_control && hsl_ma86_analyse && hsl_ma86_factor && hsl_ma86_solve &&
+            hsl_ma86_finalise && hsl_mc68_default_control && hsl_mc68_order;
+         return availability;
+      }
+   } // namespace
+
+   HSLAvailability hsl_availability(const std::string& user_library_name) {
       const std::lock_guard<std::mutex> lock(hsl_mutex);
-      (void) load_hsl_library_locked("");
-      return hsl_ma57id && hsl_ma57ad && hsl_ma57bd && hsl_ma57cd && hsl_ma57dd && hsl_ma57ed;
+      (void) load_hsl_library_locked(user_library_name);
+      return inspect_symbols_locked();
+   }
+
+   bool ma57_symbols_available() {
+      return hsl_availability().ma57;
    }
 
    bool ma27_symbols_available() {
-      const std::lock_guard<std::mutex> lock(hsl_mutex);
-      (void) load_hsl_library_locked("");
-      return hsl_ma27id && hsl_ma27ad && hsl_ma27bd && hsl_ma27cd;
+      return hsl_availability().ma27;
    }
 
-   // the function pointers are read under the lock: another thread may be switching libraries (with no solver alive)
    bool ma86_symbols_available() {
-      const std::lock_guard<std::mutex> lock(hsl_mutex);
-      (void) load_hsl_library_locked("");
-      return hsl_ma86_default_control && hsl_ma86_analyse && hsl_ma86_factor && hsl_ma86_solve && hsl_ma86_finalise &&
-         hsl_mc68_default_control && hsl_mc68_order;
+      return hsl_availability().ma86;
    }
 
    // counterpart of LIBHSL_isfunctional of libhsl. It is not exported under that name: the symbol would clash with
    // that of the real libhsl when another HSL user (e.g. Ipopt) is in the same process
    bool hsl_library_is_functional() {
-      return ma57_symbols_available() || ma27_symbols_available();
+      const HSLAvailability availability = hsl_availability();
+      return availability.ma57 || availability.ma27;
    }
 } // namespace

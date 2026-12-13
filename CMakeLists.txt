@@ -203,7 +203,8 @@ if(HSL_RUNTIME_LOADING)
       # stub HSL library (MA27 only) to test the runtime loading without the real libhsl
       add_library(uno_hsl_stub SHARED EXCLUDE_FROM_ALL unotest/hsl_stub/hsl_stub.c)
       add_dependencies(run_unotest uno_hsl_stub)
-      target_sources(run_unotest PRIVATE unotest/functional_tests/HSLRuntimeLoadingTests.cpp)
+      target_sources(run_unotest PRIVATE unotest/functional_tests/HSLRuntimeLoadingTests.cpp
+         unotest/functional_tests/HSLLoadAttemptsTests.cpp)
       target_compile_definitions(run_unotest PRIVATE UNO_TEST_HSL_STUB_PATH="$<TARGET_FILE:uno_hsl_stub>")
    endif()
 else()
