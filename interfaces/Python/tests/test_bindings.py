@@ -640,3 +640,42 @@ def test_get_option_after_options_set_during_the_optimization(ipopt):
 	ipopt.set_termination_callback(lambda *arguments: False)
 	ipopt.optimize(hs001())
 	assert ipopt.get_option("constraint_relaxation_strategy") == "no_relaxation"
+
+
+# indices that do not fit in uno_int must not be narrowed (wrapped) before the range checks: 2**32 would become 0, a
+# valid index (review M8)
+LARGE_INDICES = [
+	pytest.param(lambda: np.array([2**32], dtype=np.int64), id="int64-2**32"),
+	pytest.param(lambda: np.array([2**32], dtype=np.uint64), id="uint64-2**32"),
+	pytest.param(lambda: np.array([-2**32], dtype=np.int64), id="int64--2**32"),
+	pytest.param(lambda: np.array([2**63 - 1], dtype=np.int64), id="int64-max"),
+	pytest.param(lambda: np.array([2**33, 2**33], dtype=np.int64)[::2], id="int64-noncontiguous"),
+]
+
+
+@pytest.mark.parametrize("make_indices", LARGE_INDICES)
+def test_large_numpy_jacobian_indices_are_rejected(make_indices):
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 1)
+	with pytest.raises((IndexError, TypeError, ValueError, OverflowError)):
+		model.set_constraints(1, lambda x, c: None, [0.], [1.], 1, make_indices(), np.array([0]), lambda x, j: None)
+	with pytest.raises((IndexError, TypeError, ValueError, OverflowError)):
+		model.set_constraints(1, lambda x, c: None, [0.], [1.], 1, np.array([0]), make_indices(), lambda x, j: None)
+
+
+@pytest.mark.parametrize("make_indices", LARGE_INDICES)
+def test_large_numpy_hessian_indices_are_rejected(make_indices):
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 1)
+	with pytest.raises((IndexError, TypeError, ValueError, OverflowError)):
+		model.set_lagrangian_hessian(1, unopy.LOWER_TRIANGLE, make_indices(), np.array([0]), lambda x, rho, y, h: None)
+
+
+@pytest.mark.parametrize("dtype", [np.int32, np.int64, np.uint32, np.uint64])
+def test_numpy_indices_that_fit_are_accepted(dtype):
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
+	model.set_constraints(1, lambda x, c: None, [0.], [1.], 2, np.array([0, 0], dtype=dtype),
+		np.array([0, 1], dtype=dtype), lambda x, j: None)
+	model.set_lagrangian_hessian(2, unopy.LOWER_TRIANGLE, np.array([0, 1], dtype=dtype),
+		np.array([0, 1], dtype=dtype), lambda x, rho, y, h: None)
+	# empty arrays
+	model.set_lagrangian_hessian(0, unopy.LOWER_TRIANGLE, np.array([], dtype=dtype), np.array([], dtype=dtype),
+		lambda x, rho, y, h: None)
