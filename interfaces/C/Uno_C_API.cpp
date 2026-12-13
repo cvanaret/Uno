@@ -1785,16 +1785,23 @@ namespace {
       });
    }
 
-   // copies a vector of the result, whose size is "size". A null pointer is allowed for an empty vector
-   uno_int get_result_vector(const uno_solver* solver, double* values, Vector<double> Result::* vector,
-         const size_t Result::* size) noexcept {
+   // copies a vector of the result (of dimension "dimension") into an array of size "array_size", which must equal the
+   // dimension: an array allocated for another model is rejected before anything is written. A null pointer is allowed
+   // for an empty vector
+   uno_int get_result_vector(const uno_solver* solver, uno_int array_size, double* values, Vector<double> Result::* vector,
+         const size_t Result::* dimension) noexcept {
       return with_solver(solver, UNO_STATUS_INVALID_ARGUMENT, [&](const uno_solver& solver_data) -> uno_int {
          const Result* result{nullptr};
          const uno_int status = get_result(solver_data, true, result);
          if (status != UNO_STATUS_SUCCESS) {
             return status;
          }
-         const size_t number_values = result->*size;
+         const size_t number_values = result->*dimension;
+         if (array_size < 0 || static_cast<size_t>(array_size) != number_values) {
+            report_error("The size of the array differs from the dimension of the result (see "
+               "uno_get_solution_number_variables and uno_get_solution_number_constraints).");
+            return UNO_STATUS_INVALID_ARGUMENT;
+         }
          if (values == nullptr && 0 < number_values) {
             report_error("Please specify a valid pointer to the values.");
             return UNO_STATUS_INVALID_ARGUMENT;
@@ -1851,27 +1858,35 @@ uno_int uno_get_upper_bound_dual_solution_component(const uno_solver* solver, un
       &Result::number_variables);
 }
 
-uno_int uno_get_primal_solution(const uno_solver* solver, double* primal_solution) UNO_NOEXCEPT {
-   return get_result_vector(solver, primal_solution, &Result::primal_solution, &Result::number_variables);
+uno_int uno_get_solution_number_variables(const uno_solver* solver, uno_int* number_variables) UNO_NOEXCEPT {
+   return get_result_value(solver, number_variables, &Result::number_variables);
 }
 
-uno_int uno_get_constraint_dual_solution(const uno_solver* solver, double* constraint_dual_solution) UNO_NOEXCEPT {
-   return get_result_vector(solver, constraint_dual_solution, &Result::constraint_dual_solution,
+uno_int uno_get_solution_number_constraints(const uno_solver* solver, uno_int* number_constraints) UNO_NOEXCEPT {
+   return get_result_value(solver, number_constraints, &Result::number_constraints);
+}
+
+uno_int uno_get_primal_solution(const uno_solver* solver, uno_int size, double* primal_solution) UNO_NOEXCEPT {
+   return get_result_vector(solver, size, primal_solution, &Result::primal_solution, &Result::number_variables);
+}
+
+uno_int uno_get_constraint_dual_solution(const uno_solver* solver, uno_int size, double* constraint_dual_solution) UNO_NOEXCEPT {
+   return get_result_vector(solver, size, constraint_dual_solution, &Result::constraint_dual_solution,
       &Result::number_constraints);
 }
 
-uno_int uno_get_lower_bound_dual_solution(const uno_solver* solver, double* lower_bound_dual_solution) UNO_NOEXCEPT {
-   return get_result_vector(solver, lower_bound_dual_solution, &Result::lower_bound_dual_solution,
+uno_int uno_get_lower_bound_dual_solution(const uno_solver* solver, uno_int size, double* lower_bound_dual_solution) UNO_NOEXCEPT {
+   return get_result_vector(solver, size, lower_bound_dual_solution, &Result::lower_bound_dual_solution,
       &Result::number_variables);
 }
 
-uno_int uno_get_upper_bound_dual_solution(const uno_solver* solver, double* upper_bound_dual_solution) UNO_NOEXCEPT {
-   return get_result_vector(solver, upper_bound_dual_solution, &Result::upper_bound_dual_solution,
+uno_int uno_get_upper_bound_dual_solution(const uno_solver* solver, uno_int size, double* upper_bound_dual_solution) UNO_NOEXCEPT {
+   return get_result_vector(solver, size, upper_bound_dual_solution, &Result::upper_bound_dual_solution,
       &Result::number_variables);
 }
 
-uno_int uno_get_solution_constraints(const uno_solver* solver, double* constraint_values) UNO_NOEXCEPT {
-   return get_result_vector(solver, constraint_values, &Result::constraint_values, &Result::number_constraints);
+uno_int uno_get_solution_constraints(const uno_solver* solver, uno_int size, double* constraint_values) UNO_NOEXCEPT {
+   return get_result_vector(solver, size, constraint_values, &Result::constraint_values, &Result::number_constraints);
 }
 
 uno_int uno_get_solution_primal_feasibility(const uno_solver* solver, double* primal_feasibility) UNO_NOEXCEPT {

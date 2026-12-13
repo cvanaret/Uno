@@ -805,6 +805,59 @@ end
   @test !isempty(uno_get_method_description(solver))
 end
 
+@testset "Result -- array sizes" begin
+  # a solver reused for models of different dimensions: the vector getters check the size of the destination array
+  # against the dimensions of the result, and uno_statistics allocates from the result
+  objective2(userdata, x) = (x[1] - 1.0)^2 + (x[2] - 2.0)^2
+  function gradient2(userdata, g, x)
+    g[1] = 2.0 * (x[1] - 1.0)
+    g[2] = 2.0 * (x[2] - 2.0)
+    return g
+  end
+  function hessian2(userdata, hvals, x, multipliers, objective_multiplier)
+    hvals[1] = 2.0 * objective_multiplier
+    hvals[2] = 2.0 * objective_multiplier
+    return hvals
+  end
+  model2 = uno_model("NLP", true, 2, [-Inf, -Inf], [Inf, Inf], Cint[1, 2], Cint[1, 2], 2, objective2, gradient2,
+                     hessian2, nothing)
+  objective1(userdata, x) = (x[1] - 3.0)^2
+  function gradient1(userdata, g, x)
+    g[1] = 2.0 * (x[1] - 3.0)
+    return g
+  end
+  function hessian1(userdata, hvals, x, multipliers, objective_multiplier)
+    hvals[1] = 2.0 * objective_multiplier
+    return hvals
+  end
+  model1 = uno_model("NLP", true, 1, [-Inf], [Inf], Cint[1], Cint[1], 1, objective1, gradient1, hessian1, nothing)
+  solver = uno_solver(logger="SILENT", preset="filtersqp")
+
+  @test uno_optimize(solver, model2) == UnoSolver.UNO_STATUS_SUCCESS
+  @test UnoSolver.uno_get_solution_number_variables(solver) == 2
+  @test UnoSolver.uno_get_solution_number_constraints(solver) == 0
+  # a larger array is rejected before the copy, and left untouched
+  oversized = fill(42.0, 3)
+  @test_throws DimensionMismatch UnoSolver.uno_get_primal_solution(solver, oversized)
+  @test oversized == fill(42.0, 3)
+  @test_throws DimensionMismatch UnoSolver.uno_get_lower_bound_dual_solution(solver, zeros(1))
+  @test UnoSolver.uno_get_primal_solution(solver, zeros(2)) ≈ [1.0, 2.0] atol = 1e-6
+  # the C getter rejects a size that differs from the dimension of the result
+  @test UnoSolver.uno_get_primal_solution(solver.c_solver, Cint(3), oversized) == UnoSolver.UNO_STATUS_INVALID_ARGUMENT
+  @test oversized == fill(42.0, 3)
+
+  # the solver is reused for the smaller model: a model of other dimensions is rejected by uno_statistics
+  @test uno_optimize(solver, model1) == UnoSolver.UNO_STATUS_SUCCESS
+  @test UnoSolver.uno_get_solution_number_variables(solver) == 1
+  @test_throws DimensionMismatch UnoSolver.uno_get_primal_solution(solver, zeros(2))
+  @test_throws DimensionMismatch UnoSolver.uno_statistics(model2, solver)
+  stats = UnoSolver.uno_statistics(model1, solver)
+  @test length(stats.solution) == 1
+  @test stats.solution[1] ≈ 3.0 atol = 1e-6
+  @test isempty(stats.multipliers)
+  @test UnoSolver.uno_get_constraint_dual_solution(solver, Float64[]) == Float64[]
+end
+
 # the solver callbacks of the C API receive an opaque iterate that is queried with uno_iterate_get_*.
 # user_data is a vector of counters: [notify calls, termination calls, termination call at which to stop (0: never)]
 function _notify_iterate(iterate::Ptr{Cvoid}, user_data::Ptr{Cvoid})::Cvoid

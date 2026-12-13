@@ -121,6 +121,7 @@ file(GLOB TESTS CONFIGURE_DEPENDS
    unotest/functional_tests/CAPIHandleTests.cpp
    unotest/functional_tests/CAPIModelTests.cpp
    unotest/functional_tests/CAPIModelLifetimeTests.cpp
+   unotest/functional_tests/CAPIResultSizeTests.cpp
    unotest/functional_tests/CAPIOptionsTests.cpp
    unotest/functional_tests/CAPILoggerTests.cpp
    unotest/functional_tests/CAPIStatusCodeTests.cpp

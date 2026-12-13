@@ -237,19 +237,19 @@ int main() {
    check_result(uno_get_solution_objective(solver, &solution_objective), "uno_get_solution_objective");
    printf("Solution objective = %g\n", solution_objective);
    double primal_solution[number_variables];
-   check_result(uno_get_primal_solution(solver, primal_solution), "uno_get_primal_solution");
+   check_result(uno_get_primal_solution(solver, number_variables, primal_solution), "uno_get_primal_solution");
    printf("Primal solution: "); print_vector(primal_solution, number_variables);
    double constraint_dual_solution[number_constraints];
-   check_result(uno_get_constraint_dual_solution(solver, constraint_dual_solution), "uno_get_constraint_dual_solution");
+   check_result(uno_get_constraint_dual_solution(solver, number_constraints, constraint_dual_solution), "uno_get_constraint_dual_solution");
    printf("Constraint dual solution: "); print_vector(constraint_dual_solution, number_constraints);
    double lower_bound_dual_solution[number_variables];
-   check_result(uno_get_lower_bound_dual_solution(solver, lower_bound_dual_solution), "uno_get_lower_bound_dual_solution");
+   check_result(uno_get_lower_bound_dual_solution(solver, number_variables, lower_bound_dual_solution), "uno_get_lower_bound_dual_solution");
    printf("Lower bound dual solution: "); print_vector(lower_bound_dual_solution, number_variables);
    double upper_bound_dual_solution[number_variables];
-   check_result(uno_get_upper_bound_dual_solution(solver, upper_bound_dual_solution), "uno_get_upper_bound_dual_solution");
+   check_result(uno_get_upper_bound_dual_solution(solver, number_variables, upper_bound_dual_solution), "uno_get_upper_bound_dual_solution");
    printf("Upper bound dual solution: "); print_vector(upper_bound_dual_solution, number_variables);
    double solution_constraints[number_constraints];
-   check_result(uno_get_solution_constraints(solver, solution_constraints), "uno_get_solution_constraints");
+   check_result(uno_get_solution_constraints(solver, number_constraints, solution_constraints), "uno_get_solution_constraints");
    printf("Solution constraints: "); print_vector(solution_constraints, number_constraints);
    
    double solution_primal_feasibility;

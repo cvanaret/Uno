@@ -180,25 +180,25 @@ void solve_instance(uno_int optimization_sense, uno_int lagrangian_sign_conventi
 	assert(solution_objective == reference_objective);
 	// primal solution
 	double primal_solution[number_variables];
-	check_result(uno_get_primal_solution(solver, primal_solution), "uno_get_primal_solution");
+	check_result(uno_get_primal_solution(solver, number_variables, primal_solution), "uno_get_primal_solution");
 	for (size_t variable_index = 0; variable_index < number_variables; ++variable_index) {
 		assert(primal_solution[variable_index] == reference_primal_solution[variable_index]);
 	}
 	// constraint dual solution
 	double constraint_dual_solution[number_constraints];
-	check_result(uno_get_constraint_dual_solution(solver, constraint_dual_solution), "uno_get_constraint_dual_solution");
+	check_result(uno_get_constraint_dual_solution(solver, number_constraints, constraint_dual_solution), "uno_get_constraint_dual_solution");
 	for (size_t constraint_index = 0; constraint_index < number_constraints; ++constraint_index) {
 		assert(constraint_dual_solution[constraint_index] == reference_constraint_dual_solution[constraint_index]);
 	}
 	// lower bound dual solution
 	double lower_bound_dual_solution[number_variables];
-	check_result(uno_get_lower_bound_dual_solution(solver, lower_bound_dual_solution), "uno_get_lower_bound_dual_solution");
+	check_result(uno_get_lower_bound_dual_solution(solver, number_variables, lower_bound_dual_solution), "uno_get_lower_bound_dual_solution");
 	for (size_t variable_index = 0; variable_index < number_variables; ++variable_index) {
 		assert(lower_bound_dual_solution[variable_index] == reference_lower_bound_dual_solution[variable_index]);
 	}
 	// upper bound dual solution
 	double upper_bound_dual_solution[number_variables];
-	check_result(uno_get_upper_bound_dual_solution(solver, upper_bound_dual_solution), "uno_get_upper_bound_dual_solution");
+	check_result(uno_get_upper_bound_dual_solution(solver, number_variables, upper_bound_dual_solution), "uno_get_upper_bound_dual_solution");
 	for (size_t variable_index = 0; variable_index < number_variables; ++variable_index) {
 		assert(upper_bound_dual_solution[variable_index] == reference_upper_bound_dual_solution[variable_index]);
 	}

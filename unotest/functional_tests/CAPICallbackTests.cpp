@@ -394,10 +394,10 @@ TEST_P(CAPICallbackIterateTests, LastNotifiedIterateIsTheSolution) {
    ASSERT_EQ(last.number_constraints, number_constraints);
 
    std::vector<double> primals(2), lower_bound_duals(2), upper_bound_duals(2), constraint_duals(2);
-   ASSERT_EQ(uno_get_primal_solution(this->solver, primals.data()), UNO_STATUS_SUCCESS);
-   ASSERT_EQ(uno_get_lower_bound_dual_solution(this->solver, lower_bound_duals.data()), UNO_STATUS_SUCCESS);
-   ASSERT_EQ(uno_get_upper_bound_dual_solution(this->solver, upper_bound_duals.data()), UNO_STATUS_SUCCESS);
-   ASSERT_EQ(uno_get_constraint_dual_solution(this->solver, constraint_duals.data()), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_get_primal_solution(this->solver, 2, primals.data()), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_get_lower_bound_dual_solution(this->solver, 2, lower_bound_duals.data()), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_get_upper_bound_dual_solution(this->solver, 2, upper_bound_duals.data()), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_get_constraint_dual_solution(this->solver, 2, constraint_duals.data()), UNO_STATUS_SUCCESS);
    for (size_t index: {0, 1}) {
       EXPECT_DOUBLE_EQ(last.primals[index], primals[index]);
       EXPECT_DOUBLE_EQ(last.lower_bound_multipliers[index], lower_bound_duals[index]);

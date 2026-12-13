@@ -622,7 +622,8 @@ for (getter, T) in ((:uno_get_optimization_status, Cint), (:uno_get_solution_sta
                     (:uno_get_number_iterations, Cint), (:uno_get_solve_time, Cdouble),
                     (:uno_get_number_objective_evaluations, Cint), (:uno_get_number_constraint_evaluations, Cint),
                     (:uno_get_number_objective_gradient_evaluations, Cint), (:uno_get_number_jacobian_evaluations, Cint),
-                    (:uno_get_number_hessian_evaluations, Cint), (:uno_get_number_subproblems_solved, Cint))
+                    (:uno_get_number_hessian_evaluations, Cint), (:uno_get_number_subproblems_solved, Cint),
+                    (:uno_get_solution_number_variables, Cint), (:uno_get_solution_number_constraints, Cint))
   @eval function $getter(solver::Solver)
     value = Ref{$T}()
     status = GC.@preserve solver $getter(solver.c_solver, value)
@@ -642,11 +643,18 @@ for getter in (:uno_get_primal_solution_component, :uno_get_constraint_dual_solu
   end
 end
 
-# vectors of the solution, copied into "values"
-for getter in (:uno_get_primal_solution, :uno_get_constraint_dual_solution, :uno_get_lower_bound_dual_solution,
-               :uno_get_upper_bound_dual_solution, :uno_get_solution_constraints)
+# vectors of the solution, copied into "values", whose length must be the dimension of the result (number of variables
+# or number of constraints of the solved model): a mismatch throws a DimensionMismatch before anything is copied
+for (getter, dimension) in ((:uno_get_primal_solution, :uno_get_solution_number_variables),
+                            (:uno_get_constraint_dual_solution, :uno_get_solution_number_constraints),
+                            (:uno_get_lower_bound_dual_solution, :uno_get_solution_number_variables),
+                            (:uno_get_upper_bound_dual_solution, :uno_get_solution_number_variables),
+                            (:uno_get_solution_constraints, :uno_get_solution_number_constraints))
   @eval function $getter(solver::Solver, values::Vector{Float64})
-    status = GC.@preserve solver values $getter(solver.c_solver, values)
+    expected_length = $dimension(solver)
+    length(values) == expected_length || throw(DimensionMismatch(string($(string(getter)), ": the vector has length ",
+      length(values), ", the result has dimension ", expected_length, ".")))
+    status = GC.@preserve solver values $getter(solver.c_solver, Cint(length(values)), values)
     _uno_check_result_status(status, $(string(getter)))
     return values
   end
@@ -733,14 +741,16 @@ mutable struct UnoExecutionStats{M} <: SolverCore.AbstractExecutionStats
 end
 
 function uno_statistics(model::Model, solver::Solver)
-  solution = Vector{Float64}(undef, model.nvar)
-  uno_get_primal_solution(solver, solution)
-  multipliers = Vector{Float64}(undef, model.ncon)
-  uno_get_constraint_dual_solution(solver, multipliers)
-  multipliers_L = Vector{Float64}(undef, model.nvar)
-  uno_get_lower_bound_dual_solution(solver, multipliers_L)
-  multipliers_U = Vector{Float64}(undef, model.nvar)
-  uno_get_upper_bound_dual_solution(solver, multipliers_U)
+  # the arrays are allocated from the dimensions of the result: the solver may have solved another model since
+  nvar = uno_get_solution_number_variables(solver)
+  ncon = uno_get_solution_number_constraints(solver)
+  (nvar, ncon) == (model.nvar, model.ncon) || throw(DimensionMismatch(
+    "uno_statistics: the model has $(model.nvar) variables and $(model.ncon) constraints, the result of the solver " *
+    "has $(nvar) variables and $(ncon) constraints."))
+  solution = uno_get_primal_solution(solver, Vector{Float64}(undef, nvar))
+  multipliers = uno_get_constraint_dual_solution(solver, Vector{Float64}(undef, ncon))
+  multipliers_L = uno_get_lower_bound_dual_solution(solver, Vector{Float64}(undef, nvar))
+  multipliers_U = uno_get_upper_bound_dual_solution(solver, Vector{Float64}(undef, nvar))
 
   elapsed_time = uno_get_solve_time(solver)
   objective = uno_get_solution_objective(solver)

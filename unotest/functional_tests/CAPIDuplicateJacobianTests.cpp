@@ -101,7 +101,7 @@ namespace {
       // the component index follows the base indexing of the model
       EXPECT_EQ(uno_get_primal_solution_component(solver, base_indexing, &outcome.x[0]), UNO_STATUS_SUCCESS);
       EXPECT_EQ(uno_get_primal_solution_component(solver, 1 + base_indexing, &outcome.x[1]), UNO_STATUS_SUCCESS);
-      uno_get_solution_constraints(solver, &outcome.constraint);
+      EXPECT_EQ(uno_get_solution_constraints(solver, 1, &outcome.constraint), UNO_STATUS_SUCCESS);
       uno_destroy_solver(solver);
       uno_destroy_model(model);
       return outcome;

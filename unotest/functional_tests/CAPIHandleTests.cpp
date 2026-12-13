@@ -32,7 +32,7 @@ static_assert(!std::is_invocable_v<decltype(&uno_destroy_solver), uno_model*>);
 
 // the getters do not modify the solver
 static_assert(std::is_invocable_v<decltype(&uno_get_optimization_status), const uno_solver*, uno_int*>);
-static_assert(std::is_invocable_v<decltype(&uno_get_primal_solution), const uno_solver*, double*>);
+static_assert(std::is_invocable_v<decltype(&uno_get_primal_solution), const uno_solver*, uno_int, double*>);
 static_assert(std::is_invocable_v<decltype(&uno_get_number_iterations), const uno_solver*, uno_int*>);
 static_assert(std::is_invocable_v<decltype(&uno_get_method_description), const uno_solver*, const char**>);
 static_assert(std::is_invocable_v<decltype(&uno_get_option_type), const char*, uno_int*>);

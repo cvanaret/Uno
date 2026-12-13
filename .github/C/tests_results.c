@@ -58,7 +58,7 @@ static void check_not_available(const uno_solver* solver) {
    CHECK(uno_get_optimization_status(solver, &integer_value) == UNO_STATUS_NOT_AVAILABLE);
    CHECK(uno_get_solution_objective(solver, &double_value) == UNO_STATUS_NOT_AVAILABLE);
    CHECK(uno_get_primal_solution_component(solver, 0, &double_value) == UNO_STATUS_NOT_AVAILABLE);
-   CHECK(uno_get_primal_solution(solver, vector) == UNO_STATUS_NOT_AVAILABLE);
+   CHECK(uno_get_primal_solution(solver, 2, vector) == UNO_STATUS_NOT_AVAILABLE);
    CHECK(uno_get_number_iterations(solver, &integer_value) == UNO_STATUS_NOT_AVAILABLE);
    CHECK(uno_get_solve_time(solver, &double_value) == UNO_STATUS_NOT_AVAILABLE);
    const char* description = NULL;
@@ -104,14 +104,16 @@ int main(void) {
    CHECK(uno_get_optimization_status(solver, &optimization_status) == UNO_STATUS_SUCCESS);
    CHECK(optimization_status == UNO_OPTIMIZATION_SUCCESS);
    double primal_solution[2];
-   CHECK(uno_get_primal_solution(solver, primal_solution) == UNO_STATUS_SUCCESS);
+   CHECK(uno_get_primal_solution(solver, 2, primal_solution) == UNO_STATUS_SUCCESS);
+   // an array of another size is rejected
+   CHECK(uno_get_primal_solution(solver, 3, primal_solution) == UNO_STATUS_INVALID_ARGUMENT);
    CHECK(fabs(primal_solution[0] - 1.) < 1e-6 && fabs(primal_solution[1] - 2.) < 1e-6);
    CHECK(uno_get_primal_solution_component(solver, 1, &value) == UNO_STATUS_SUCCESS);
    CHECK(value == primal_solution[1]);
    CHECK(uno_get_primal_solution_component(solver, 2, &value) == UNO_STATUS_INVALID_INDEX);
    CHECK(uno_get_primal_solution_component(solver, -1, &value) == UNO_STATUS_INVALID_INDEX);
    // no constraints: an empty vector can be retrieved with a null pointer
-   CHECK(uno_get_constraint_dual_solution(solver, NULL) == UNO_STATUS_SUCCESS);
+   CHECK(uno_get_constraint_dual_solution(solver, 0, NULL) == UNO_STATUS_SUCCESS);
    CHECK(uno_get_constraint_dual_solution_component(solver, 0, &value) == UNO_STATUS_INVALID_INDEX);
    CHECK(uno_get_method_description(solver, &description) == UNO_STATUS_SUCCESS && description != NULL);
 

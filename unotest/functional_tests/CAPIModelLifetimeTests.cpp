@@ -130,7 +130,7 @@ TEST_F(CAPIModelLifetimeTests, ModelModifiedDuringItsOptimization) {
    uno_set_solver_preset(solver, available_preset());
    ASSERT_EQ(uno_optimize(solver, model), UNO_STATUS_SUCCESS);
    std::vector<double> constraint_values(50);
-   EXPECT_EQ(uno_get_solution_constraints(solver, constraint_values.data()), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_get_solution_constraints(solver, 50, constraint_values.data()), UNO_STATUS_SUCCESS);
    uno_destroy_solver(solver);
    uno_destroy_model(model);
 }

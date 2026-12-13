@@ -246,8 +246,8 @@ void casadi_uno_solve(casadi_uno_data<T1>* d) {
   // uno_optimize fails (no result) if the model or the options are invalid
   if (uno_optimize(d->solver, d->model) != UNO_STATUS_SUCCESS) return;
 
-  uno_get_primal_solution(d->solver, d_nlp->z);
-  if (ng > 0) uno_get_constraint_dual_solution(d->solver, d_nlp->lam + nx);
+  uno_get_primal_solution(d->solver, nx, d_nlp->z);
+  if (ng > 0) uno_get_constraint_dual_solution(d->solver, ng, d_nlp->lam + nx);
   for (i = 0; i < nx; ++i) {
     T1 lower_mult = 0, upper_mult = 0;
     uno_get_lower_bound_dual_solution_component(d->solver, static_cast<uno_int>(i), &lower_mult);

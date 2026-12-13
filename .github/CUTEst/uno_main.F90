@@ -366,11 +366,11 @@
       tool = 'varname'
       CALL CUTEST_varnames( status, n, X_names )
       IF ( status /= 0 ) GO TO 10
-      uno_status = uno_get_primal_solution( solver, X )
+      uno_status = uno_get_primal_solution( solver, INT( n, uno_int ), X )
       CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_primal_solution' )
-      uno_status = uno_get_lower_bound_dual_solution( solver, Z_l )
+      uno_status = uno_get_lower_bound_dual_solution( solver, INT( n, uno_int ), Z_l )
       CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_lower_bound_dual_solution' )
-      uno_status = uno_get_upper_bound_dual_solution( solver, Z_u )
+      uno_status = uno_get_upper_bound_dual_solution( solver, INT( n, uno_int ), Z_u )
       CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_upper_bound_dual_solution' )
 
       WRITE( output_sol, "( /, ' Solution: ', /,                               &
@@ -405,9 +405,9 @@
 !       tool = 'ccf    '
 !       CALL CUTEST_ccf( status, n, m, X, C )
 !       IF ( status /= 0 ) GO TO 10
-        uno_status = uno_get_solution_constraints( solver, C )
+        uno_status = uno_get_solution_constraints( solver, INT( m, uno_int ), C )
         CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_solution_constraints' )
-        uno_status = uno_get_constraint_dual_solution( solver, Y )
+        uno_status = uno_get_constraint_dual_solution( solver, INT( m, uno_int ), Y )
         CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_constraint_dual_solution' )
         WRITE( output_sol, "( /, ' Constraints: ', /,                          &
        & '                                       ',                            &

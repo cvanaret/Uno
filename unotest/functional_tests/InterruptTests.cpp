@@ -168,7 +168,7 @@ TEST_F(InterruptTests, TerminatesAtEndOfOuterIteration) {
    EXPECT_EQ(number_iterations(problem.solver), 1);
 
    std::vector<double> primals(number_variables);
-   EXPECT_EQ(uno_get_primal_solution(problem.solver, primals.data()), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_get_primal_solution(problem.solver, static_cast<uno_int>(primals.size()), primals.data()), UNO_STATUS_SUCCESS);
    for (double primal: primals) {
       EXPECT_TRUE(std::isfinite(primal));
    }
