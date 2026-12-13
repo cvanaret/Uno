@@ -20,18 +20,18 @@ m = n - 1
 Inf = float("inf")
 
 
-def objective(x):
+def objective(x, _context):
    return float(np.sum((1. - x[:-1])**2) + 100.*np.sum((x[1:] - x[:-1]**2)**2))
 
 
-def objective_gradient(x, gradient):
+def objective_gradient(x, _context, gradient):
    residual = x[1:] - x[:-1]**2
    gradient[:] = 0.
    gradient[:-1] = -2.*(1. - x[:-1]) - 400.*x[:-1]*residual
    gradient[1:] += 200.*residual
 
 
-def constraints(x, constraint_values):
+def constraints(x, _context, constraint_values):
    constraint_values[:] = x[:-1]**2 + x[1:]**2
 
 
@@ -40,7 +40,7 @@ jacobian_row_indices = np.concatenate([np.arange(m), np.arange(m)]).tolist()
 jacobian_column_indices = np.concatenate([np.arange(m), np.arange(1, n)]).tolist()
 
 
-def jacobian(x, jacobian_values):
+def jacobian(x, _context, jacobian_values):
    jacobian_values[:m] = 2.*x[:-1]
    jacobian_values[m:] = 2.*x[1:]
 
@@ -50,7 +50,7 @@ hessian_row_indices = np.concatenate([np.arange(n), np.arange(1, n)]).tolist()
 hessian_column_indices = np.concatenate([np.arange(n), np.arange(m)]).tolist()
 
 
-def lagrangian_hessian(x, objective_multiplier, multipliers, hessian_values):
+def lagrangian_hessian(x, _context, objective_multiplier, multipliers, hessian_values):
    # Lagrangian = rho*f(x) - y^T c(x)
    diagonal = np.zeros(n)
    diagonal[:-1] += objective_multiplier*(2. + 1200.*x[:-1]**2 - 400.*x[1:])
