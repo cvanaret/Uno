@@ -86,6 +86,10 @@ public:
             static_cast<double>(user_model.optimization_sense), static_cast<double>(user_model.lagrangian_sign_convention),
             user_model.base_indexing),
          user_model(user_model),
+         jacobian_sparsity(this->user_model.jacobian_row_indices, this->user_model.jacobian_column_indices,
+            static_cast<size_t>(this->user_model.number_jacobian_nonzeros)),
+         user_jacobian_values(this->jacobian_sparsity.has_duplicates() ?
+            static_cast<size_t>(this->user_model.number_jacobian_nonzeros) : 0),
          nonlinear_constraints(this->number_constraints),
          variables_lower_bounds(normalize_infinite_bounds(user_model.variables_lower_bounds)),
          variables_upper_bounds(normalize_infinite_bounds(user_model.variables_upper_bounds)),
@@ -161,12 +165,13 @@ public:
    }
 
    // sparsity patterns of Jacobian and Hessian
+   // the duplicate entries of the user Jacobian are merged
    View<const uno_int> get_jacobian_row_indices() const override {
-      return view(this->user_model.jacobian_row_indices.data(), this->number_jacobian_nonzeros());
+      return view(this->jacobian_sparsity.row_indices.data(), this->number_jacobian_nonzeros());
    }
 
    View<const uno_int> get_jacobian_column_indices() const override {
-      return view(this->user_model.jacobian_column_indices.data(), this->number_jacobian_nonzeros());
+      return view(this->jacobian_sparsity.column_indices.data(), this->number_jacobian_nonzeros());
    }
 
    void compute_hessian_sparsity(View<uno_int> row_indices, View<uno_int> column_indices, uno_int solver_indexing) const override {
@@ -190,13 +195,19 @@ public:
    // numerical evaluations of Jacobian and Hessian
    void evaluate_jacobian(const Vector<double>& x, double* jacobian_values) const override {
       if (this->user_model.jacobian != nullptr) {
+         // the user callback fills one value per declared entry (duplicates included)
+         const bool has_duplicates = this->jacobian_sparsity.has_duplicates();
+         double* user_values = has_duplicates ? this->user_jacobian_values.data() : jacobian_values;
          const uno_int return_code = this->user_model.jacobian(this->user_model.number_variables,
             this->user_model.number_constraints, this->user_model.number_jacobian_nonzeros, x.data(),
-            this->is_new_point(x.data()), jacobian_values,
+            this->is_new_point(x.data()), user_values,
             this->user_model.user_data);
          throw_if_user_termination(return_code);
          if (0 < return_code) {
             throw JacobianEvaluationError();
+         }
+         if (has_duplicates) {
+            this->jacobian_sparsity.merge(user_values, jacobian_values);
          }
          ++this->number_model_evaluations.jacobian;
       }
@@ -338,7 +349,7 @@ public:
    }
 
    [[nodiscard]] size_t number_jacobian_nonzeros() const override {
-      return static_cast<size_t>(this->user_model.number_jacobian_nonzeros);
+      return this->jacobian_sparsity.number_unique_entries();
    }
 
    [[nodiscard]] size_t number_hessian_nonzeros() const override {
@@ -378,6 +389,9 @@ protected:
    // a copy of the user model, taken when the optimization starts: the user model may be modified or destroyed during
    // the optimization (e.g. from a callback) without affecting it
    const CUserModel user_model;
+   // the Jacobian sparsity with merged duplicate entries, and the values of the user entries (if duplicates exist)
+   const MergedSparsity jacobian_sparsity;
+   mutable std::vector<double> user_jacobian_values;
    // the point of the previous evaluation, to compute the "new_x" flag of the callbacks
    mutable std::vector<double> previous_evaluation_point{};
    mutable bool has_previous_evaluation_point{false};

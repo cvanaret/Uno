@@ -4,7 +4,9 @@
 #ifndef UNO_USERMODEL_H
 #define UNO_USERMODEL_H
 
+#include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <type_traits>
@@ -32,6 +34,83 @@ namespace uno {
       }
       return std::nullopt;
    }
+
+   // a sparsity pattern in coordinate format (0-based indices) whose duplicate entries are merged: the values of the
+   // duplicates of an entry are summed, as is customary for the coordinate format. The unique entries keep the order of
+   // their first occurrence, so that a pattern without duplicates is left unchanged. The subproblem solvers (e.g. BQPD,
+   // HiGHS) and the function scaling require a pattern without duplicates
+   class MergedSparsity {
+   public:
+      MergedSparsity(const std::vector<uno_int>& row_indices, const std::vector<uno_int>& column_indices,
+            size_t number_entries) {
+         // sort the entries by (row, column, position) to find the groups of duplicates
+         std::vector<size_t> permutation(number_entries);
+         std::iota(permutation.begin(), permutation.end(), size_t(0));
+         std::sort(permutation.begin(), permutation.end(), [&](size_t first, size_t second) {
+            if (row_indices[first] != row_indices[second]) {
+               return row_indices[first] < row_indices[second];
+            }
+            if (column_indices[first] != column_indices[second]) {
+               return column_indices[first] < column_indices[second];
+            }
+            return first < second;
+         });
+         // first occurrence of the group of each entry
+         std::vector<size_t> first_occurrence(number_entries);
+         bool has_duplicates = false;
+         for (size_t sorted_index = 0; sorted_index < number_entries; ++sorted_index) {
+            const size_t entry = permutation[sorted_index];
+            if (0 < sorted_index) {
+               const size_t previous_entry = permutation[sorted_index - 1];
+               if (row_indices[entry] == row_indices[previous_entry] &&
+                     column_indices[entry] == column_indices[previous_entry]) {
+                  first_occurrence[entry] = first_occurrence[previous_entry];
+                  has_duplicates = true;
+                  continue;
+               }
+            }
+            first_occurrence[entry] = entry;
+         }
+         // the unique entries, in the order of their first occurrence
+         this->destinations.resize(number_entries);
+         for (size_t entry = 0; entry < number_entries; ++entry) {
+            if (first_occurrence[entry] == entry) {
+               this->destinations[entry] = this->row_indices.size();
+               this->row_indices.push_back(row_indices[entry]);
+               this->column_indices.push_back(column_indices[entry]);
+            }
+            else {
+               // the first occurrence comes earlier: its destination is known
+               this->destinations[entry] = this->destinations[first_occurrence[entry]];
+            }
+         }
+         if (!has_duplicates) {
+            this->destinations.clear();
+         }
+      }
+
+      [[nodiscard]] bool has_duplicates() const {
+         return !this->destinations.empty();
+      }
+
+      [[nodiscard]] size_t number_unique_entries() const {
+         return this->row_indices.size();
+      }
+
+      // sums the values of the entries (one per entry of the original pattern) into the unique entries
+      void merge(const double* values, double* merged_values) const {
+         std::fill(merged_values, merged_values + this->number_unique_entries(), 0.);
+         for (size_t entry = 0; entry < this->destinations.size(); ++entry) {
+            merged_values[this->destinations[entry]] += values[entry];
+         }
+      }
+
+      std::vector<uno_int> row_indices{}; // unique entries
+      std::vector<uno_int> column_indices{}; // unique entries
+
+   private:
+      std::vector<size_t> destinations{}; // entry of the original pattern -> unique entry (empty without duplicates)
+   };
 
    // UserModel contains the description of the model provided by the user
    template <typename Objective, typename ObjectiveGradient, typename Constraints, typename Jacobian,

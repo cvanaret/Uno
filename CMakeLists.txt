@@ -117,6 +117,7 @@ file(GLOB TESTS CONFIGURE_DEPENDS
    unotest/functional_tests/BLASTests.cpp
    unotest/functional_tests/CAPICallbackSignatureTests.cpp
    unotest/functional_tests/CAPICallbackTests.cpp
+   unotest/functional_tests/CAPIDuplicateJacobianTests.cpp
    unotest/functional_tests/CAPIHandleTests.cpp
    unotest/functional_tests/CAPIModelTests.cpp
    unotest/functional_tests/CAPIModelLifetimeTests.cpp

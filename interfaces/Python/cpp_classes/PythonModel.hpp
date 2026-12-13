@@ -79,6 +79,9 @@ namespace uno {
       // a copy of the user model, taken when the optimization starts: the user model may be modified during the
       // optimization (e.g. from a callback) without affecting it
       const PythonUserModel user_model;
+      // the Jacobian sparsity with merged duplicate entries, and the values of the user entries (if duplicates exist)
+      const MergedSparsity jacobian_sparsity;
+      mutable std::vector<double> user_jacobian_values;
       mutable NumberModelEvaluations number_model_evaluations{};
       const IntegerRange linear_constraints{0};
       const IntegerRange nonlinear_constraints;
