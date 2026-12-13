@@ -31,21 +31,63 @@ namespace {
    }
 } // namespace
 
+// all the (non-aligned) allocation functions are replaced consistently: the replacement holds for the whole test
+// binary, and an allocation by a function that is not replaced (e.g. the nothrow operator new used by
+// std::stable_sort in Google Test) released by a replaced one is a mismatch (e.g. for AddressSanitizer). The aligned
+// allocation functions are not replaced: they are paired with the default aligned deallocation functions
+namespace {
+   void* allocate(std::size_t size) noexcept {
+      if (is_counting) {
+         ++number_allocations;
+      }
+      return std::malloc(size == 0 ? 1 : size);
+   }
+
+   void* allocate_or_throw(std::size_t size) {
+      if (void* pointer = allocate(size)) {
+         return pointer;
+      }
+      throw std::bad_alloc();
+   }
+} // namespace
+
 void* operator new(std::size_t size) {
-   if (is_counting) {
-      ++number_allocations;
-   }
-   if (void* pointer = std::malloc(size == 0 ? 1 : size)) {
-      return pointer;
-   }
-   throw std::bad_alloc();
+   return allocate_or_throw(size);
+}
+
+void* operator new[](std::size_t size) {
+   return allocate_or_throw(size);
+}
+
+void* operator new(std::size_t size, const std::nothrow_t& /*tag*/) noexcept {
+   return allocate(size);
+}
+
+void* operator new[](std::size_t size, const std::nothrow_t& /*tag*/) noexcept {
+   return allocate(size);
 }
 
 void operator delete(void* pointer) noexcept {
    std::free(pointer);
 }
 
+void operator delete[](void* pointer) noexcept {
+   std::free(pointer);
+}
+
 void operator delete(void* pointer, std::size_t /*size*/) noexcept {
+   std::free(pointer);
+}
+
+void operator delete[](void* pointer, std::size_t /*size*/) noexcept {
+   std::free(pointer);
+}
+
+void operator delete(void* pointer, const std::nothrow_t& /*tag*/) noexcept {
+   std::free(pointer);
+}
+
+void operator delete[](void* pointer, const std::nothrow_t& /*tag*/) noexcept {
    std::free(pointer);
 }
 
