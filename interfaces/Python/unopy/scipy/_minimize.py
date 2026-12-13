@@ -652,7 +652,7 @@ def minimize(
             merged_constraints.col_indices,
             guard.wrap_inplace(merged_constraints.evaluate_jacobian),
         )
-    model.set_initial_primal_iterate(list(x0))
+    model.set_initial_primal_iterate(x0)
     # The Lagrangian is f + v^T c, as in SciPy's trust-constr,
     # for both the Hessian operator and the multipliers of the result.
     model.set_lagrangian_sign_convention(unopy.MULTIPLIER_POSITIVE)

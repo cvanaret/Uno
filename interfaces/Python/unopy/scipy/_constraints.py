@@ -557,19 +557,21 @@ class _MergedConstraints:
         if self.size > 0:
             self.nnz = sum(item.jacobian.nnz for item in constraints)
             row_offsets = np.cumsum([0] + [item.size for item in constraints[:-1]])
+            # NumPy arrays: unopy converts them in bulk (with the range checks of
+            # the indices), much faster than element by element from lists.
             self.row_indices = np.concatenate(
                 [
                     item.jacobian.rows + offset
                     for item, offset in zip(constraints, row_offsets)
                 ]
-            ).tolist()
+            )
             self.col_indices = np.concatenate(
                 [item.jacobian.cols for item in constraints]
-            ).tolist()
+            )
         else:
             self.nnz = 0
-            self.row_indices = []
-            self.col_indices = []
+            self.row_indices = np.array([], dtype=np.int64)
+            self.col_indices = np.array([], dtype=np.int64)
 
     def evaluate(self, x: np.ndarray, constraint_values: np.ndarray) -> None:
         """Evaluate the constraints.
