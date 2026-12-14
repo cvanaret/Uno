@@ -69,20 +69,21 @@ class _EvaluationErrorGuard:
             callback: The callback ``callback(x, *inputs, output) -> None``.
 
         Returns:
-            The model callback ``(x, context, *inputs, output) -> None``
+            The model callback ``(x, *inputs, output, context) -> None``
             filling the output with zeros instead of raising an exception.
             The evaluation context is not used:
             the user functions cache their values by comparing the points.
         """
 
-        def guarded_callback(x: Any, _context: Any, *arguments: Any) -> None:
+        def guarded_callback(*arguments: Any) -> None:
+            # the last argument is the evaluation context
             if self.exception is None:
                 try:
-                    callback(x, *arguments)
+                    callback(*arguments[:-1])
                     return
                 except BaseException as exception:
                     self.exception = exception
-            arguments[-1][:] = 0.0
+            arguments[-2][:] = 0.0
 
         return guarded_callback
 

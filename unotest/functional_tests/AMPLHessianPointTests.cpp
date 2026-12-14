@@ -77,21 +77,21 @@ namespace {
       }
 
       // what Uno evaluates at a trial iterate: the functions only
-      void evaluate_functions(EvaluationContext& context, const Vector<double>& x) {
-         [[maybe_unused]] const double objective = this->model.evaluate_objective(context, x);
-         this->model.evaluate_constraints(context, x, this->constraints);
+      void evaluate_functions(const Vector<double>& x, EvaluationContext& context) {
+         [[maybe_unused]] const double objective = this->model.evaluate_objective(x, context);
+         this->model.evaluate_constraints(x, this->constraints, context);
       }
 
       // what Uno evaluates at an iterate it accepts: the functions and their first derivatives
-      void evaluate_functions_and_first_derivatives(EvaluationContext& context, const Vector<double>& x) {
-         this->evaluate_functions(context, x);
-         this->model.evaluate_objective_gradient(context, x, this->gradient);
-         this->model.evaluate_jacobian(context, x, this->jacobian.data());
+      void evaluate_functions_and_first_derivatives(const Vector<double>& x, EvaluationContext& context) {
+         this->evaluate_functions(x, context);
+         this->model.evaluate_objective_gradient(x, this->gradient, context);
+         this->model.evaluate_jacobian(x, this->jacobian.data(), context);
       }
 
       // the Lagrangian Hessian of the model at x, as a dense symmetric matrix
-      DenseMatrix model_lagrangian_hessian(EvaluationContext& context, const Vector<double>& x) {
-         this->model.evaluate_lagrangian_hessian(context, x, this->sigma, this->y, this->hessian_values.view());
+      DenseMatrix model_lagrangian_hessian(const Vector<double>& x, EvaluationContext& context) {
+         this->model.evaluate_lagrangian_hessian(x, this->sigma, this->y, this->hessian_values.view(), context);
          DenseMatrix hessian{};
          for (size_t nonzero_index = 0; nonzero_index < this->hessian_values.size(); ++nonzero_index) {
             const auto row = static_cast<size_t>(this->hessian_row_indices[nonzero_index]);
@@ -105,9 +105,9 @@ namespace {
       }
 
       // the Hessian-vector product of the model at x
-      Vector<double> model_hessian_vector_product(EvaluationContext& context, const Vector<double>& x) {
+      Vector<double> model_hessian_vector_product(const Vector<double>& x, EvaluationContext& context) {
          Vector<double> result(this->model.number_variables);
-         this->model.compute_hessian_vector_product(context, x.view(), this->direction.view(), this->sigma, this->y, result.view());
+         this->model.compute_hessian_vector_product(x.view(), this->direction.view(), this->sigma, this->y, result.view(), context);
          return result;
       }
 
@@ -129,9 +129,9 @@ namespace {
          }
       }
 
-      void expect_functions(EvaluationContext& context, const Vector<double>& x, const std::string& message) {
-         expect_near_relative(this->model.evaluate_objective(context, x), hs015_objective(x), message + ", objective");
-         this->model.evaluate_constraints(context, x, this->constraints);
+      void expect_functions(const Vector<double>& x, const std::string& message, EvaluationContext& context) {
+         expect_near_relative(this->model.evaluate_objective(x, context), hs015_objective(x), message + ", objective");
+         this->model.evaluate_constraints(x, this->constraints, context);
          const std::array<double, 2> reference = hs015_constraints(x);
          for (size_t constraint_index = 0; constraint_index < 2; ++constraint_index) {
             expect_near_relative(this->constraints[constraint_index], reference[constraint_index],
@@ -159,62 +159,62 @@ namespace {
 
 // the acceptance path of Uno: the Hessian is evaluated after the first-order evaluations at the same point
 TEST_F(AMPLHessianPointTests, HessianAfterFirstOrderEvaluationsAtSamePoint) {
-   this->evaluate_functions_and_first_derivatives(*this->current_context, this->current_point);
-   this->expect_hessian(this->model_lagrangian_hessian(*this->current_context, this->current_point), this->current_point,
+   this->evaluate_functions_and_first_derivatives(this->current_point, *this->current_context);
+   this->expect_hessian(this->model_lagrangian_hessian(this->current_point, *this->current_context), this->current_point,
       "Hessian at the current point");
 }
 
 // e.g. a failed line search followed by a switch to the feasibility restoration: the Hessian is evaluated at the current
 // point after evaluations at trial points, and the evaluations at the current point are cached by Uno
 TEST_F(AMPLHessianPointTests, HessianAtCurrentPointAfterTrialEvaluations) {
-   this->evaluate_functions_and_first_derivatives(*this->current_context, this->current_point);
-   this->evaluate_functions(*this->trial_context, this->trial_point);
-   this->expect_hessian(this->model_lagrangian_hessian(*this->current_context, this->current_point), this->current_point,
+   this->evaluate_functions_and_first_derivatives(this->current_point, *this->current_context);
+   this->evaluate_functions(this->trial_point, *this->trial_context);
+   this->expect_hessian(this->model_lagrangian_hessian(this->current_point, *this->current_context), this->current_point,
       "Hessian at the current point after evaluations at a trial point");
 }
 
 // e.g. a trust-region method: the subproblem is solved again at the current point (Hessian-vector products) after the
 // rejection of a trial point
 TEST_F(AMPLHessianPointTests, HessianVectorProductsAtCurrentPointAfterTrialEvaluations) {
-   this->evaluate_functions_and_first_derivatives(*this->current_context, this->current_point);
-   this->evaluate_functions(*this->trial_context, this->trial_point);
-   this->expect_hessian_vector_product(this->model_hessian_vector_product(*this->current_context, this->current_point),
+   this->evaluate_functions_and_first_derivatives(this->current_point, *this->current_context);
+   this->evaluate_functions(this->trial_point, *this->trial_context);
+   this->expect_hessian_vector_product(this->model_hessian_vector_product(this->current_point, *this->current_context),
       this->current_point, "first Hessian-vector product at the current point after evaluations at a trial point");
    // several products at the same point (Krylov method, BQPD)
-   this->expect_hessian_vector_product(this->model_hessian_vector_product(*this->current_context, this->current_point),
+   this->expect_hessian_vector_product(this->model_hessian_vector_product(this->current_point, *this->current_context),
       this->current_point, "second Hessian-vector product at the current point");
 }
 
 // the second-order evaluations must not leave the ASL in a state where later evaluations are performed at another point
 TEST_F(AMPLHessianPointTests, EvaluationsAfterSecondOrderEvaluationsAreAtTheRequestedPoint) {
-   this->evaluate_functions(*this->trial_context, this->trial_point);
-   [[maybe_unused]] const DenseMatrix hessian = this->model_lagrangian_hessian(*this->current_context, this->current_point);
-   this->expect_functions(*this->trial_context, this->trial_point, "functions at the trial point after the Hessian at the current point");
+   this->evaluate_functions(this->trial_point, *this->trial_context);
+   [[maybe_unused]] const DenseMatrix hessian = this->model_lagrangian_hessian(this->current_point, *this->current_context);
+   this->expect_functions(this->trial_point, "functions at the trial point after the Hessian at the current point", *this->trial_context);
 
-   this->evaluate_functions(*this->trial_context, this->trial_point);
-   [[maybe_unused]] const Vector<double> product = this->model_hessian_vector_product(*this->current_context, this->current_point);
-   this->expect_functions(*this->trial_context, this->trial_point,
-      "functions at the trial point after a Hessian-vector product at the current point");
+   this->evaluate_functions(this->trial_point, *this->trial_context);
+   [[maybe_unused]] const Vector<double> product = this->model_hessian_vector_product(this->current_point, *this->current_context);
+   this->expect_functions(this->trial_point, "functions at the trial point after a Hessian-vector product at the current point",
+      *this->trial_context);
 }
 
 // the trial point is accepted: the first-order evaluations at the trial point, then the Hessian there
 TEST_F(AMPLHessianPointTests, HessianAtAcceptedTrialPoint) {
-   this->evaluate_functions_and_first_derivatives(*this->current_context, this->current_point);
-   [[maybe_unused]] const DenseMatrix hessian = this->model_lagrangian_hessian(*this->current_context, this->current_point);
-   this->evaluate_functions_and_first_derivatives(*this->trial_context, this->trial_point);
-   this->expect_hessian(this->model_lagrangian_hessian(*this->trial_context, this->trial_point), this->trial_point,
+   this->evaluate_functions_and_first_derivatives(this->current_point, *this->current_context);
+   [[maybe_unused]] const DenseMatrix hessian = this->model_lagrangian_hessian(this->current_point, *this->current_context);
+   this->evaluate_functions_and_first_derivatives(this->trial_point, *this->trial_context);
+   this->expect_hessian(this->model_lagrangian_hessian(this->trial_point, *this->trial_context), this->trial_point,
       "Hessian at the accepted trial point");
-   this->expect_hessian_vector_product(this->model_hessian_vector_product(*this->trial_context, this->trial_point), this->trial_point,
+   this->expect_hessian_vector_product(this->model_hessian_vector_product(this->trial_point, *this->trial_context), this->trial_point,
       "Hessian-vector product at the accepted trial point");
 }
 
 // the first derivatives at the current point after the evaluation of a trial point in its own context (e.g. the
 // least-squares multipliers or the restoration phase at the current point)
 TEST_F(AMPLHessianPointTests, FirstDerivativesAtCurrentPointAfterTrialEvaluations) {
-   this->evaluate_functions(*this->current_context, this->current_point);
-   this->evaluate_functions(*this->trial_context, this->trial_point);
-   this->model.evaluate_objective_gradient(*this->current_context, this->current_point, this->gradient);
-   this->model.evaluate_jacobian(*this->current_context, this->current_point, this->jacobian.data());
+   this->evaluate_functions(this->current_point, *this->current_context);
+   this->evaluate_functions(this->trial_point, *this->trial_context);
+   this->model.evaluate_objective_gradient(this->current_point, this->gradient, *this->current_context);
+   this->model.evaluate_jacobian(this->current_point, this->jacobian.data(), *this->current_context);
 
    const std::array<double, 2> reference_gradient = hs015_objective_gradient(this->current_point);
    for (size_t variable_index = 0; variable_index < 2; ++variable_index) {
@@ -234,10 +234,10 @@ TEST_F(AMPLHessianPointTests, FirstDerivativesAtCurrentPointAfterTrialEvaluation
 
 // a context may be reused for another point (e.g. the next trial iterate)
 TEST_F(AMPLHessianPointTests, ContextReusedForAnotherPoint) {
-   this->evaluate_functions_and_first_derivatives(*this->current_context, this->current_point);
-   this->evaluate_functions(*this->trial_context, this->trial_point);
+   this->evaluate_functions_and_first_derivatives(this->current_point, *this->current_context);
+   this->evaluate_functions(this->trial_point, *this->trial_context);
    const Vector<double> next_trial_point{-1., 1.5};
-   this->expect_functions(*this->trial_context, next_trial_point, "functions at the next trial point");
-   this->expect_hessian(this->model_lagrangian_hessian(*this->trial_context, next_trial_point), next_trial_point,
+   this->expect_functions(next_trial_point, "functions at the next trial point", *this->trial_context);
+   this->expect_hessian(this->model_lagrangian_hessian(next_trial_point, *this->trial_context), next_trial_point,
       "Hessian at the next trial point");
 }

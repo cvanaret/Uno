@@ -42,17 +42,17 @@ namespace uno {
       }
 
       // function evaluations
-      [[nodiscard]] double evaluate_objective(EvaluationContext& context, const Vector<double>& x) const override {
-         return this->model.evaluate_objective(context, x);
+      [[nodiscard]] double evaluate_objective(const Vector<double>& x, EvaluationContext& context) const override {
+         return this->model.evaluate_objective(x, context);
       }
 
-      void evaluate_constraints(EvaluationContext& context, const Vector<double>& x, Vector<double>& constraints) const override {
-         this->model.evaluate_constraints(context, x, constraints);
+      void evaluate_constraints(const Vector<double>& x, Vector<double>& constraints, EvaluationContext& context) const override {
+         this->model.evaluate_constraints(x, constraints, context);
       }
 
       // dense objective gradient
-      void evaluate_objective_gradient(EvaluationContext& context, const Vector<double>& x, Vector<double>& gradient) const override {
-         this->model.evaluate_objective_gradient(context, x, gradient);
+      void evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient, EvaluationContext& context) const override {
+         this->model.evaluate_objective_gradient(x, gradient, context);
       }
 
       // sparsity patterns of Jacobian and Hessian
@@ -68,28 +68,28 @@ namespace uno {
          this->model.compute_hessian_sparsity(row_indices, column_indices, solver_indexing);
       }
 
-      void evaluate_jacobian(EvaluationContext& context, const Vector<double>& x, double* jacobian_values) const override {
-         this->model.evaluate_jacobian(context, x, jacobian_values);
+      void evaluate_jacobian(const Vector<double>& x, double* jacobian_values, EvaluationContext& context) const override {
+         this->model.evaluate_jacobian(x, jacobian_values, context);
       }
 
-      void evaluate_lagrangian_hessian(EvaluationContext& context, const Vector<double>& x, double objective_multiplier,
-            const Vector<double>& multipliers, View<double> hessian_values) const override {
-         this->model.evaluate_lagrangian_hessian(context, x, objective_multiplier, multipliers, hessian_values);
+      void evaluate_lagrangian_hessian(const Vector<double>& x, double objective_multiplier, const Vector<double>& multipliers,
+            View<double> hessian_values, EvaluationContext& context) const override {
+         this->model.evaluate_lagrangian_hessian(x, objective_multiplier, multipliers, hessian_values, context);
       }
 
-      void compute_jacobian_vector_product(EvaluationContext& context, const double* x, const double* vector,
-            double* result) const override {
-         this->model.compute_jacobian_vector_product(context, x, vector, result);
+      void compute_jacobian_vector_product(const double* x, const double* vector, double* result,
+            EvaluationContext& context) const override {
+         this->model.compute_jacobian_vector_product(x, vector, result, context);
       }
 
-      void compute_jacobian_transposed_vector_product(EvaluationContext& context, const double* x, const double* vector,
-            double* result) const override {
-         this->model.compute_jacobian_transposed_vector_product(context, x, vector, result);
+      void compute_jacobian_transposed_vector_product(const double* x, const double* vector, double* result,
+            EvaluationContext& context) const override {
+         this->model.compute_jacobian_transposed_vector_product(x, vector, result, context);
       }
 
-      void compute_hessian_vector_product(EvaluationContext& context, View<const double> x, View<const double> vector,
-            double objective_multiplier, const Vector<double>& multipliers, View<double> result) const override {
-         this->model.compute_hessian_vector_product(context, x, vector, objective_multiplier, multipliers, result);
+      void compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
+            const Vector<double>& multipliers, View<double> result, EvaluationContext& context) const override {
+         this->model.compute_hessian_vector_product(x, vector, objective_multiplier, multipliers, result, context);
       }
 
       // only these two functions are redefined

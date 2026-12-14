@@ -152,8 +152,8 @@ namespace pybind11::detail {
 } // namespace pybind11::detail
 
 namespace uno {
-   // evaluation context of a point (see EvaluationContext), passed to the evaluation callbacks right after x (as a
-   // unopy.EvaluationContext). The callbacks may attach any Python object to it as workspace (None in a new context), in
+   // evaluation context of a point (see EvaluationContext), passed to the evaluation callbacks as their last argument
+   // (as a unopy.EvaluationContext). The callbacks may attach any Python object to it as workspace (None in a new context), in
    // which they keep the quantities computed at its point. It is owned by Uno and valid only during the call
    class PythonEvaluationContext final: public EvaluationContext {
    public:
@@ -168,22 +168,22 @@ namespace uno {
       py::object workspace{py::none()};
    };
 
-   // the evaluation callbacks take the point x, then its evaluation context (unopy.EvaluationContext)
+   // the evaluation callbacks take the evaluation context of the point x (unopy.EvaluationContext) as their last argument
    using Objective = std::function<double(ndarray<double>, py::object)>;
 
-   using Constraints = std::function<void(ndarray<double>, py::object, ndarray<double>)>;
+   using Constraints = std::function<void(ndarray<double>, ndarray<double>, py::object)>;
 
-   using ObjectiveGradient = std::function<void(ndarray<double>, py::object, ndarray<double>)>;
+   using ObjectiveGradient = std::function<void(ndarray<double>, ndarray<double>, py::object)>;
 
-   using Jacobian = std::function<void(ndarray<double>, py::object, ndarray<double>)>;
+   using Jacobian = std::function<void(ndarray<double>, ndarray<double>, py::object)>;
 
-   using Hessian = std::function<void(ndarray<double>, py::object, double, ndarray<double>, ndarray<double>)>;
+   using Hessian = std::function<void(ndarray<double>, double, ndarray<double>, ndarray<double>, py::object)>;
 
-   using JacobianOperator = std::function<void(ndarray<double>, py::object, ndarray<double>, ndarray<double>)>;
+   using JacobianOperator = std::function<void(ndarray<double>, ndarray<double>, ndarray<double>, py::object)>;
 
-   using JacobianTransposedOperator = std::function<void(ndarray<double>, py::object, ndarray<double>, ndarray<double>)>;
+   using JacobianTransposedOperator = std::function<void(ndarray<double>, ndarray<double>, ndarray<double>, py::object)>;
 
-   using HessianOperator = std::function<void(ndarray<double>, py::object, double, ndarray<double>, ndarray<double>, ndarray<double>)>;
+   using HessianOperator = std::function<void(ndarray<double>, double, ndarray<double>, ndarray<double>, ndarray<double>, py::object)>;
 
    using NotifyAcceptableIterateCallback = std::function<void(ndarray<double> /*primals*/,
       ndarray<double> /*lower_bound_multipliers*/, ndarray<double> /*upper_bound_multipliers*/,

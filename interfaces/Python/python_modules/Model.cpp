@@ -52,10 +52,10 @@ namespace uno {
    } // namespace
 
    void define_Model(py::module& module) {
-      // evaluation context of a point, passed to the evaluation callbacks right after x. It is owned by Uno (not
+      // evaluation context of a point, passed to the evaluation callbacks as their last argument. It is owned by Uno (not
       // constructible from Python) and valid only during the call
       py::class_<PythonEvaluationContext, std::unique_ptr<PythonEvaluationContext, py::nodelete>>(module, "EvaluationContext",
-         "Evaluation context of a point, passed to the evaluation callbacks right after x. Uno evaluates the current and " "trial iterates in different contexts: the callbacks can keep the quantities computed at a point in the workspace " "of its context. A context may be reused for another point: the quantities are valid only if they were computed " "at x. The context is valid only during the call.")
+         "Evaluation context of a point, passed to the evaluation callbacks as their last argument. Uno evaluates the current and " "trial iterates in different contexts: the callbacks can keep the quantities computed at a point in the workspace " "of its context. A context may be reused for another point: the quantities are valid only if they were computed " "at x. The context is valid only during the call.")
          .def_readwrite("workspace", &PythonEvaluationContext::workspace,
             "Any object attached to the context by the callbacks (None in a new context)");
 

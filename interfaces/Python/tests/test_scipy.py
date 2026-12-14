@@ -621,7 +621,7 @@ def test_guard_returns_zeros_after_failure():
     assert objective(np.ones(2), None) == 0.0
     assert guard.terminate()
     output = np.ones(3)
-    inplace(np.ones(2), None, output)
+    inplace(np.ones(2), output, None)
     assert np.array_equal(output, np.zeros(3))
     # The user function is no longer called after the first failure.
     assert len(calls) == 1
@@ -644,9 +644,9 @@ def _spy_set_constraints(monkeypatch):
         numbers_of_nonzeros.append(arguments[4])
         jacobian = arguments[7]
 
-        def counted_jacobian(x, context, values):
+        def counted_jacobian(x, values, context):
             uno_jacobian_calls.append(np.array(x))
-            jacobian(x, context, values)
+            jacobian(x, values, context)
 
         set_constraints(model, *arguments[:7], counted_jacobian)
 

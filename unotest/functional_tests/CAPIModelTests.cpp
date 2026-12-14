@@ -12,32 +12,32 @@ using namespace uno::capi_test;
 
 namespace {
    // min (x - 3)^2 s.t. lb <= x <= ub (as a general constraint c(x) = x)
-   uno_int shifted_square(uno_int /*n*/, const double* x, uno_evaluation_context* /*context*/, double* objective_value,
+   uno_int shifted_square(uno_int /*n*/, const double* x, double* objective_value, uno_evaluation_context* /*context*/,
          void* /*user_data*/) {
       *objective_value = (x[0] - 3.)*(x[0] - 3.);
       return 0;
    }
 
-   uno_int shifted_square_gradient(uno_int /*n*/, const double* x, uno_evaluation_context* /*context*/, double* gradient,
+   uno_int shifted_square_gradient(uno_int /*n*/, const double* x, double* gradient, uno_evaluation_context* /*context*/,
          void* /*user_data*/) {
       gradient[0] = 2.*(x[0] - 3.);
       return 0;
    }
 
-   uno_int identity_constraint(uno_int /*n*/, uno_int /*m*/, const double* x, uno_evaluation_context* /*context*/, double* values,
+   uno_int identity_constraint(uno_int /*n*/, uno_int /*m*/, const double* x, double* values, uno_evaluation_context* /*context*/,
          void* /*user_data*/) {
       values[0] = x[0];
       return 0;
    }
 
-   uno_int identity_jacobian(uno_int /*n*/, uno_int /*m*/, uno_int /*nnz*/, const double* /*x*/, uno_evaluation_context* /*context*/,
-         double* values, void* /*user_data*/) {
+   uno_int identity_jacobian(uno_int /*n*/, uno_int /*m*/, uno_int /*nnz*/, const double* /*x*/, double* values,
+         uno_evaluation_context* /*context*/, void* /*user_data*/) {
       values[0] = 1.;
       return 0;
    }
 
-   uno_int shifted_square_hessian(uno_int /*n*/, uno_int /*m*/, uno_int /*nnz*/, const double* /*x*/, uno_evaluation_context* /*context*/,
-         double objective_multiplier, const double* /*multipliers*/, double* values, void* /*user_data*/) {
+   uno_int shifted_square_hessian(uno_int /*n*/, uno_int /*m*/, uno_int /*nnz*/, const double* /*x*/, double objective_multiplier,
+         const double* /*multipliers*/, double* values, uno_evaluation_context* /*context*/, void* /*user_data*/) {
       values[0] = 2.*objective_multiplier;
       return 0;
    }
@@ -176,8 +176,8 @@ TEST(CAPIIncompleteModelTests, MissingCallbacksAreInvalidModels) {
 namespace {
    // Hessian-vector product of hs015 (see lagrangian_hessian)
    uno_int hs015_hessian_operator(uno_int /*number_variables*/, uno_int /*number_constraints*/, const double* x,
-         uno_evaluation_context* /*context*/, double objective_multiplier, const double* multipliers, const double* vector,
-         double* result, void* /*user_data*/) {
+         double objective_multiplier, const double* multipliers, const double* vector, double* result,
+         uno_evaluation_context* /*context*/, void* /*user_data*/) {
       const double h00 = objective_multiplier*(1200.*x[0]*x[0] - 400.*x[1] + 2.);
       const double h10 = -400.*objective_multiplier*x[0] - multipliers[0];
       const double h11 = 200.*objective_multiplier - 2.*multipliers[1];

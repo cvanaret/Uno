@@ -80,7 +80,7 @@ function _uno_callback(evaluate::F, user_data::Ptr{Cvoid}) where {F}
   end
 end
 
-function uno_objective(number_variables::Cint, x::Ptr{Float64}, context::Ptr{Cvoid}, objective_value::Ptr{Float64}, user_data::Ptr{Cvoid})
+function uno_objective(number_variables::Cint, x::Ptr{Float64}, objective_value::Ptr{Float64}, context::Ptr{Cvoid}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   return _uno_callback(user_data) do model
     _f = model.eval_objective(model.user_model, _x, _uno_context(model, context))::Float64
@@ -88,7 +88,7 @@ function uno_objective(number_variables::Cint, x::Ptr{Float64}, context::Ptr{Cvo
   end
 end
 
-function uno_constraints(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, context::Ptr{Cvoid}, constraint_values::Ptr{Float64}, user_data::Ptr{Cvoid})
+function uno_constraints(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, constraint_values::Ptr{Float64}, context::Ptr{Cvoid}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _c = unsafe_wrap(Array, constraint_values, number_constraints)
   return _uno_callback(user_data) do model
@@ -96,7 +96,7 @@ function uno_constraints(number_variables::Cint, number_constraints::Cint, x::Pt
   end
 end
 
-function uno_objective_gradient(number_variables::Cint, x::Ptr{Float64}, context::Ptr{Cvoid}, gradient::Ptr{Float64}, user_data::Ptr{Cvoid})
+function uno_objective_gradient(number_variables::Cint, x::Ptr{Float64}, gradient::Ptr{Float64}, context::Ptr{Cvoid}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _g = unsafe_wrap(Array, gradient, number_variables)
   return _uno_callback(user_data) do model
@@ -104,7 +104,7 @@ function uno_objective_gradient(number_variables::Cint, x::Ptr{Float64}, context
   end
 end
 
-function uno_jacobian(number_variables::Cint, number_constraints::Cint, number_jacobian_nonzeros::Cint, x::Ptr{Float64}, context::Ptr{Cvoid}, jacobian_nonzeros::Ptr{Float64}, user_data::Ptr{Cvoid})
+function uno_jacobian(number_variables::Cint, number_constraints::Cint, number_jacobian_nonzeros::Cint, x::Ptr{Float64}, jacobian_nonzeros::Ptr{Float64}, context::Ptr{Cvoid}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _jvals = unsafe_wrap(Array, jacobian_nonzeros, number_jacobian_nonzeros)
   return _uno_callback(user_data) do model
@@ -112,7 +112,7 @@ function uno_jacobian(number_variables::Cint, number_constraints::Cint, number_j
   end
 end
 
-function uno_lagrangian_hessian(number_variables::Cint, number_constraints::Cint, number_hessian_nonzeros::Cint, x::Ptr{Float64}, context::Ptr{Cvoid}, objective_multiplier::Float64, multipliers::Ptr{Float64}, hessian_nonzeros::Ptr{Float64}, user_data::Ptr{Cvoid})
+function uno_lagrangian_hessian(number_variables::Cint, number_constraints::Cint, number_hessian_nonzeros::Cint, x::Ptr{Float64}, objective_multiplier::Float64, multipliers::Ptr{Float64}, hessian_nonzeros::Ptr{Float64}, context::Ptr{Cvoid}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _multipliers = unsafe_wrap(Array, multipliers, number_constraints)
   _hvals = unsafe_wrap(Array, hessian_nonzeros, number_hessian_nonzeros)
@@ -121,7 +121,7 @@ function uno_lagrangian_hessian(number_variables::Cint, number_constraints::Cint
   end
 end
 
-function uno_jacobian_operator(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, context::Ptr{Cvoid}, vector::Ptr{Float64}, result::Ptr{Float64}, user_data::Ptr{Cvoid})
+function uno_jacobian_operator(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, vector::Ptr{Float64}, result::Ptr{Float64}, context::Ptr{Cvoid}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _v = unsafe_wrap(Array, vector, number_variables)
   _Jv = unsafe_wrap(Array, result, number_constraints)
@@ -130,7 +130,7 @@ function uno_jacobian_operator(number_variables::Cint, number_constraints::Cint,
   end
 end
 
-function uno_jacobian_transposed_operator(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, context::Ptr{Cvoid}, vector::Ptr{Float64}, result::Ptr{Float64}, user_data::Ptr{Cvoid})
+function uno_jacobian_transposed_operator(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, vector::Ptr{Float64}, result::Ptr{Float64}, context::Ptr{Cvoid}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _v = unsafe_wrap(Array, vector, number_constraints)
   _Jtv = unsafe_wrap(Array, result, number_variables)
@@ -139,7 +139,7 @@ function uno_jacobian_transposed_operator(number_variables::Cint, number_constra
   end
 end
 
-function uno_lagrangian_hessian_operator(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, context::Ptr{Cvoid}, objective_multiplier::Float64, multipliers::Ptr{Float64}, vector::Ptr{Float64}, result::Ptr{Float64}, user_data::Ptr{Cvoid})
+function uno_lagrangian_hessian_operator(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, objective_multiplier::Float64, multipliers::Ptr{Float64}, vector::Ptr{Float64}, result::Ptr{Float64}, context::Ptr{Cvoid}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _multipliers = unsafe_wrap(Array, multipliers, number_constraints)
   _v = unsafe_wrap(Array, vector, number_variables)
@@ -394,19 +394,19 @@ function _uno_configure_model(model, c_model, name, optimization_sense, ncon, lc
   flag = uno_set_evaluation_workspace_destructor(c_model, destroy_context_c)
   flag == UNO_STATUS_SUCCESS || error("Failed to set the workspace destructor via uno_set_evaluation_workspace_destructor.")
 
-  eval_objective_c = @cfunction(uno_objective, Cint, (Cint, Ptr{Float64}, Ptr{Cvoid}, Ptr{Float64}, Ptr{Cvoid}))
-  eval_gradient_c = @cfunction(uno_objective_gradient, Cint, (Cint, Ptr{Float64}, Ptr{Cvoid}, Ptr{Float64}, Ptr{Cvoid}))
+  eval_objective_c = @cfunction(uno_objective, Cint, (Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}, Ptr{Cvoid}))
+  eval_gradient_c = @cfunction(uno_objective_gradient, Cint, (Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}, Ptr{Cvoid}))
   flag = uno_set_objective(c_model, optimization_sense, eval_objective_c, eval_gradient_c)
   flag == UNO_STATUS_SUCCESS || error("Failed to set objective and gradient via uno_set_objective.")
 
   if !isnothing(eval_hessian)
-    eval_hessian_c = @cfunction(uno_lagrangian_hessian, Cint, (Cint, Cint, Cint, Ptr{Float64}, Ptr{Cvoid}, Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}))
+    eval_hessian_c = @cfunction(uno_lagrangian_hessian, Cint, (Cint, Cint, Cint, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}, Ptr{Cvoid}))
     flag = uno_set_lagrangian_hessian(c_model, Cint(nnzh), Cint(hessian_triangle), hrows, hcols, eval_hessian_c)
     flag == UNO_STATUS_SUCCESS || error("Failed to set Lagrangian Hessian via uno_set_lagrangian_hessian.")
   end
 
   if !isnothing(eval_Hv)
-    eval_Hv_c = @cfunction(uno_lagrangian_hessian_operator, Cint, (Cint, Cint, Ptr{Float64}, Ptr{Cvoid}, Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}))
+    eval_Hv_c = @cfunction(uno_lagrangian_hessian_operator, Cint, (Cint, Cint, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}, Ptr{Cvoid}))
     flag = uno_set_lagrangian_hessian_operator(c_model, eval_Hv_c)
     flag == UNO_STATUS_SUCCESS || error("Failed to set Hessian operator via uno_set_lagrangian_hessian_operator.")
   end
@@ -416,19 +416,19 @@ function _uno_configure_model(model, c_model, name, optimization_sense, ncon, lc
 
   if ncon > 0
     @assert !isnothing(eval_constraints) && !isnothing(eval_jacobian)
-    eval_constraints_c = @cfunction(uno_constraints, Cint, (Cint, Cint, Ptr{Float64}, Ptr{Cvoid}, Ptr{Float64}, Ptr{Cvoid}))
-    eval_jacobian_c = @cfunction(uno_jacobian, Cint, (Cint, Cint, Cint, Ptr{Float64}, Ptr{Cvoid}, Ptr{Float64}, Ptr{Cvoid}))
+    eval_constraints_c = @cfunction(uno_constraints, Cint, (Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}, Ptr{Cvoid}))
+    eval_jacobian_c = @cfunction(uno_jacobian, Cint, (Cint, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}, Ptr{Cvoid}))
     flag = uno_set_constraints(c_model, Cint(ncon), eval_constraints_c, lcon, ucon, Cint(nnzj), jrows, jcols, eval_jacobian_c)
     flag == UNO_STATUS_SUCCESS || error("Failed to set constraints and Jacobian via uno_set_constraints.")
 
     if !isnothing(eval_Jv)
-      eval_Jv_c = @cfunction(uno_jacobian_operator, Cint, (Cint, Cint, Ptr{Float64}, Ptr{Cvoid}, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}))
+      eval_Jv_c = @cfunction(uno_jacobian_operator, Cint, (Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}, Ptr{Cvoid}))
       flag = uno_set_jacobian_operator(c_model, eval_Jv_c)
       flag == UNO_STATUS_SUCCESS || error("Failed to set Jacobian operator via uno_set_jacobian_operator.")
     end
 
     if !isnothing(eval_Jtv)
-      eval_Jtv_c = @cfunction(uno_jacobian_transposed_operator, Cint, (Cint, Cint, Ptr{Float64}, Ptr{Cvoid}, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}))
+      eval_Jtv_c = @cfunction(uno_jacobian_transposed_operator, Cint, (Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}, Ptr{Cvoid}))
       flag = uno_set_jacobian_transposed_operator(c_model, eval_Jtv_c)
       flag == UNO_STATUS_SUCCESS || error("Failed to set transposed Jacobian operator via uno_set_jacobian_transposed_operator.")
     end

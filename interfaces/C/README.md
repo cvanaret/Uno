@@ -150,13 +150,13 @@ uno_set_initial_dual_iterate(model, initial_dual_iterate);
 `UNO_STATUS_INVALID_VALUE` (e.g. invalid optimization sense or sign convention) or `UNO_STATUS_ERROR`.*
 
 Each evaluation callback (objective, constraints, gradient, Jacobian, Hessian and operators) receives the evaluation
-context of the evaluated point right after `x`. Uno evaluates the model in one context per point it holds (e.g. the
+context of the evaluated point right before `user_data`. Uno evaluates the model in one context per point it holds (e.g. the
 current iterate and the trial iterate), so the callbacks can keep the quantities computed at a point (e.g. a
 simulation, or subexpressions shared by several functions) in its context: those of the current iterate are preserved
 while trial iterates are evaluated in another context. A workspace (any object) can be attached to a context; it is
 `NULL` in a new context:
 ```c
-uno_int objective(uno_int number_variables, const double* x, uno_evaluation_context* context, double* objective_value,
+uno_int objective(uno_int number_variables, const double* x, double* objective_value, uno_evaluation_context* context,
       void* user_data) {
    void* workspace = NULL;
    uno_evaluation_context_get_workspace(context, &workspace);

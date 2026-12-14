@@ -19,16 +19,16 @@ SCRIPT = textwrap.dedent("""
 	def objective(x, _context):
 		return (x[0] - 1.)**2 + (x[1] - 1.)**2
 
-	def gradient(x, _context, g):
+	def gradient(x, g, _context):
 		g[:] = [2.*(x[0] - 1.), 2.*(x[1] - 1.)]
 
-	def constraints(x, _context, c):
+	def constraints(x, c, _context):
 		c[0] = x[0] + x[1]
 
-	def jacobian(x, _context, j):
+	def jacobian(x, j, _context):
 		j[:] = values
 
-	def hessian(x, _context, rho, y, h):
+	def hessian(x, rho, y, h, _context):
 		h[:] = [2.*rho, 2.*rho]
 
 	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2, [-4., -4.], [4., 4.])

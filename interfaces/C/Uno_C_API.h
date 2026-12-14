@@ -145,7 +145,7 @@ extern "C" {
 
    // Evaluation contexts
    // Uno evaluates the model in evaluation contexts, one per point it holds (e.g. the current iterate and the trial
-   // iterate): the evaluation callbacks receive the context of the evaluated point right after "x". The callbacks can
+   // iterate): the evaluation callbacks receive the context of the evaluated point right before "user_data". The callbacks can
    // keep the quantities computed at a point in its context (e.g. a simulation, or subexpressions common to several
    // functions): those of the current iterate are preserved while trial iterates are evaluated in another context.
    // - a workspace (any object of the user) can be attached to a context with uno_evaluation_context_set_workspace and
@@ -166,22 +166,22 @@ extern "C" {
    // "user_data", and stores the objective value of "x" in "objective_value".
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
    // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
-   typedef uno_int (*uno_objective_callback)(uno_int number_variables, const double* x, uno_evaluation_context* context,
-      double* objective_value, void* user_data);
+   typedef uno_int (*uno_objective_callback)(uno_int number_variables, const double* x, double* objective_value,
+      uno_evaluation_context* context, void* user_data);
 
    // - takes as inputs a vector "x" of size "number_variables" and an object "user_data", and stores the constraint
    // values at "x" in the vector "constraint_values" of size "number_constraints".
    // - returns 0 if the evaluations succeeded, a positive integer if they failed (Uno may then try another point), or a
    // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_constraints_callback)(uno_int number_variables, uno_int number_constraints, const double* x,
-      uno_evaluation_context* context, double* constraint_values, void* user_data);
+      double* constraint_values, uno_evaluation_context* context, void* user_data);
 
    // - takes as inputs a vector "x" of size "number_variables" and an object "user_data", and stores the dense objective
    // gradient at "x" in the vector "gradient" of size "number_variables".
    // - returns 0 if the evaluations succeeded, a positive integer if they failed (Uno may then try another point), or a
    // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
-   typedef uno_int (*uno_objective_gradient_callback)(uno_int number_variables, const double* x, uno_evaluation_context* context,
-      double* gradient, void* user_data);
+   typedef uno_int (*uno_objective_gradient_callback)(uno_int number_variables, const double* x, double* gradient,
+      uno_evaluation_context* context, void* user_data);
 
    // - takes as inputs a vector "x" of size "number_variables" and an object "user_data", and stores the entries of the
    // sparse constraint Jacobian (with "number_constraints" rows) in the vector "jacobian_values" of size
@@ -190,7 +190,7 @@ extern "C" {
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
    // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_constraints_jacobian_callback)(uno_int number_variables, uno_int number_constraints,
-      uno_int number_jacobian_nonzeros, const double* x, uno_evaluation_context* context, double* jacobian_values, void* user_data);
+      uno_int number_jacobian_nonzeros, const double* x, double* jacobian_values, uno_evaluation_context* context, void* user_data);
 
    // - takes as inputs a vector "x" of size "number_variables", an objective multiplier, a vector "multipliers" of
    // Lagrange multipliers of size "number_constraints", and an object "user_data", and stores the entries of the
@@ -201,8 +201,8 @@ extern "C" {
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
    // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_lagrangian_hessian_callback)(uno_int number_variables, uno_int number_constraints,
-      uno_int number_hessian_nonzeros, const double* x, uno_evaluation_context* context, double objective_multiplier,
-      const double* multipliers, double* hessian_values, void* user_data);
+      uno_int number_hessian_nonzeros, const double* x, double objective_multiplier, const double* multipliers,
+      double* hessian_values, uno_evaluation_context* context, void* user_data);
 
    // - takes as inputs a vector "x" of size "number_variables", a vector "vector" of size "number_variables" and an
    // object "user_data", and stores the product of the Jacobian at "x" with "vector" in the vector "result" of size
@@ -210,7 +210,7 @@ extern "C" {
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
    // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_constraints_jacobian_operator_callback)(uno_int number_variables, uno_int number_constraints, const double* x,
-      uno_evaluation_context* context, const double* vector, double* result, void* user_data);
+      const double* vector, double* result, uno_evaluation_context* context, void* user_data);
 
    // - takes as inputs a vector "x" of size "number_variables", a vector "vector" of size "number_constraints" and an
    // object "user_data", and stores the product of the transposed Jacobian at "x" with "vector" in the vector "result"
@@ -218,7 +218,7 @@ extern "C" {
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
    // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_constraints_jacobian_transposed_operator_callback)(uno_int number_variables, uno_int number_constraints,
-      const double* x, uno_evaluation_context* context, const double* vector, double* result, void* user_data);
+      const double* x, const double* vector, double* result, uno_evaluation_context* context, void* user_data);
 
    // - takes as inputs a vector "x" of size "number_variables", an objective multiplier, a vector "multipliers" of
    // Lagrange multipliers of size "number_constraints", a vector "vector" of size "number_variables", and an object
@@ -227,7 +227,7 @@ extern "C" {
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
    // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_lagrangian_hessian_operator_callback)(uno_int number_variables, uno_int number_constraints, const double* x,
-      uno_evaluation_context* context, double objective_multiplier, const double* multipliers, const double* vector, double* result,
+      double objective_multiplier, const double* multipliers, const double* vector, double* result, uno_evaluation_context* context,
       void* user_data);
 
    // - takes as inputs the workspace of an evaluation context (not NULL) and an object "user_data", and destroys the

@@ -39,19 +39,19 @@ def test_callback_arrays(ipopt, number_constraints):
 		record("x", x)
 		return float(x @ x)
 
-	def objective_gradient(x, context, gradient):
+	def objective_gradient(x, gradient, context):
 		record("gradient", gradient)
 		gradient[:] = 2.*x
 
-	def constraints(x, context, values):
+	def constraints(x, values, context):
 		record("constraints", values)
 		values[0] = x[0] + x[1]
 
-	def jacobian(x, context, values):
+	def jacobian(x, values, context):
 		record("jacobian", values)
 		values[:] = 1.
 
-	def lagrangian_hessian(x, context, objective_multiplier, multipliers, values):
+	def lagrangian_hessian(x, objective_multiplier, multipliers, values, context):
 		record("hessian", values)
 		record("hessian input", multipliers)
 		values[:] = 2.*objective_multiplier
@@ -90,7 +90,7 @@ def test_input_arrays_can_be_kept(ipopt):
 	history = []
 	model = hs015()
 	model.set_objective(unopy.MINIMIZE, lambda x, context: history.append(x) or 100.*(x[1] - x[0]**2)**2 + (1. - x[0])**2,
-		lambda x, context, g: g.__setitem__(slice(None), [400.*x[0]**3 - 400.*x[0]*x[1] + 2.*x[0] - 2., 200.*(x[1] - x[0]**2)]))
+		lambda x, g, context: g.__setitem__(slice(None), [400.*x[0]**3 - 400.*x[0]*x[1] + 2.*x[0] - 2., 200.*(x[1] - x[0]**2)]))
 	result = ipopt.optimize(model)
 	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
 	# the first evaluation is at the initial point, the last ones near the solution
@@ -103,13 +103,13 @@ def test_output_arrays_can_be_kept(ipopt):
 	"""The output arrays are copies, copied back once the callback has returned: keeping one is harmless"""
 	kept = []
 
-	def constraints(x, context, values):
+	def constraints(x, values, context):
 		values[:] = [x[0]*x[1], x[0] + x[1]**2]
 		kept.append(values)
 
 	model = hs015()
 	model.set_constraints(2, constraints, [1., 0.], [Inf, Inf], 4, [0, 1, 0, 1], [0, 0, 1, 1],
-		lambda x, context, j: j.__setitem__(slice(None), [x[1], 1., x[0], 2.*x[1]]))
+		lambda x, j, context: j.__setitem__(slice(None), [x[1], 1., x[0], 2.*x[1]]))
 	result = ipopt.optimize(model)
 	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
 	assert np.array_equal(kept[0], [-2., -1.])  # constraints at the initial point
@@ -146,8 +146,8 @@ def test_upper_triangle_hessian(ipopt):
 	lambda model: model.set_variables_lower_bounds([0.]),
 	lambda model: model.set_variables_upper_bounds(np.zeros(3)),
 	lambda model: model.set_initial_primal_iterate([0., 0., 0.]),
-	lambda model: model.set_constraints(1, lambda x, context, c: None, [0., 1.], [1.], 2, [0, 0], [0, 1], lambda x, context, j: None),
-	lambda model: model.set_constraints(1, lambda x, context, c: None, [0.], [1.], 2, [0], [0, 1], lambda x, context, j: None),
+	lambda model: model.set_constraints(1, lambda x, c, context: None, [0., 1.], [1.], 2, [0, 0], [0, 1], lambda x, j, context: None),
+	lambda model: model.set_constraints(1, lambda x, c, context: None, [0.], [1.], 2, [0], [0, 1], lambda x, j, context: None),
 	lambda model: model.set_lagrangian_hessian(2, unopy.LOWER_TRIANGLE, [0, 1], np.array([0]), lambda *a: None),
 ], ids=["lower bounds", "upper bounds", "initial point", "constraint bounds", "Jacobian indices", "Hessian indices"])
 def test_setters_reject_wrong_sizes(setter):
@@ -161,15 +161,15 @@ def test_indices_reject_floats(indices):
 	"""Indices are never silently truncated"""
 	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
 	with pytest.raises(TypeError):
-		model.set_constraints(1, lambda x, context, c: None, [0.], [1.], 2, [0, 0], indices, lambda x, context, j: None)
+		model.set_constraints(1, lambda x, c, context: None, [0.], [1.], 2, [0, 0], indices, lambda x, j, context: None)
 	with pytest.raises(TypeError):
 		model.set_lagrangian_hessian(2, unopy.LOWER_TRIANGLE, indices, [0, 1], lambda *a: None)
 
 
 @pytest.mark.parametrize("setter", [
-	lambda model: model.set_constraints(1, lambda x, context, c: None, [0.], [1.], 2, [0, 1], [0, 1], lambda x, context, j: None),
-	lambda model: model.set_constraints(1, lambda x, context, c: None, [0.], [1.], 2, [0, 0], [0, 2], lambda x, context, j: None),
-	lambda model: model.set_constraints(1, lambda x, context, c: None, [0.], [1.], 2, [0, -1], [0, 1], lambda x, context, j: None),
+	lambda model: model.set_constraints(1, lambda x, c, context: None, [0.], [1.], 2, [0, 1], [0, 1], lambda x, j, context: None),
+	lambda model: model.set_constraints(1, lambda x, c, context: None, [0.], [1.], 2, [0, 0], [0, 2], lambda x, j, context: None),
+	lambda model: model.set_constraints(1, lambda x, c, context: None, [0.], [1.], 2, [0, -1], [0, 1], lambda x, j, context: None),
 	lambda model: model.set_lagrangian_hessian(2, unopy.LOWER_TRIANGLE, [0, 2], [0, 0], lambda *a: None),
 	lambda model: model.set_lagrangian_hessian(2, unopy.LOWER_TRIANGLE, [0, 1], [0, -1], lambda *a: None),
 ], ids=["Jacobian row", "Jacobian column", "negative Jacobian row", "Hessian row", "negative Hessian column"])
@@ -202,8 +202,8 @@ def test_empty_hessian_does_not_change_the_problem_type(ipopt):
 
 @pytest.mark.parametrize("complete", [
 	lambda model: model.set_objective(unopy.MINIMIZE, lambda x, context: 0., None),
-	lambda model: model.set_constraints(2, None, [1., 0.], [Inf, Inf], 4, [0, 1, 0, 1], [0, 0, 1, 1], lambda x, context, j: None),
-	lambda model: model.set_constraints(2, lambda x, context, c: None, [1., 0.], [Inf, Inf], 4, [0, 1, 0, 1], [0, 0, 1, 1], None),
+	lambda model: model.set_constraints(2, None, [1., 0.], [Inf, Inf], 4, [0, 1, 0, 1], [0, 0, 1, 1], lambda x, j, context: None),
+	lambda model: model.set_constraints(2, lambda x, c, context: None, [1., 0.], [Inf, Inf], 4, [0, 1, 0, 1], [0, 0, 1, 1], None),
 	lambda model: model.set_lagrangian_hessian(3, unopy.LOWER_TRIANGLE, [0, 1, 1], [0, 0, 1], None),
 ], ids=["objective gradient", "constraint functions", "Jacobian", "Hessian"])
 def test_incomplete_models_are_rejected(ipopt, complete):
@@ -259,9 +259,9 @@ def test_zero_variables_are_rejected():
 def test_nonpositive_number_of_constraints_is_rejected(number_constraints):
 	"""as in the C API, set_constraints takes at least one constraint. The model is left untouched"""
 	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
-	model.set_objective(unopy.MINIMIZE, lambda x, context: x[0]**2 + x[1]**2, lambda x, context, g: g.__setitem__(slice(None), 2.*x))
+	model.set_objective(unopy.MINIMIZE, lambda x, context: x[0]**2 + x[1]**2, lambda x, g, context: g.__setitem__(slice(None), 2.*x))
 	with pytest.raises(ValueError, match="number of constraints"):
-		model.set_constraints(number_constraints, lambda x, context, c: None, [], [], 0, [], [], lambda x, context, j: None)
+		model.set_constraints(number_constraints, lambda x, c, context: None, [], [], 0, [], [], lambda x, j, context: None)
 	with pytest.raises(ValueError):
 		model.set_constraint_lower_bound(0, 0.)
 
@@ -531,7 +531,7 @@ def test_callback_cannot_resize_its_output_array(ipopt):
 	by optimize"""
 	model = hs015()
 
-	def gradient(x, context, values):
+	def gradient(x, values, context):
 		values.resize(10, refcheck=False)
 
 	model.set_objective(unopy.MINIMIZE, lambda x, context: 100.*(x[1] - x[0]**2)**2 + (1. - x[0])**2, gradient)

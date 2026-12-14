@@ -146,20 +146,20 @@ namespace uno {
       return this->model.has_hessian_matrix();
    }
 
-   double ReducedModel::evaluate_objective(EvaluationContext& context, const Vector<double>& x) const {
-      return this->model.evaluate_objective(context, this->expand_primals(x));
+   double ReducedModel::evaluate_objective(const Vector<double>& x, EvaluationContext& context) const {
+      return this->model.evaluate_objective(this->expand_primals(x), context);
    }
 
-   void ReducedModel::evaluate_constraints(EvaluationContext& context, const Vector<double>& x, Vector<double>& constraints) const {
-      this->model.evaluate_constraints(context, this->expand_primals(x), this->original_constraints);
+   void ReducedModel::evaluate_constraints(const Vector<double>& x, Vector<double>& constraints, EvaluationContext& context) const {
+      this->model.evaluate_constraints(this->expand_primals(x), this->original_constraints, context);
       gather(this->original_constraints, this->reduction.kept_constraints, constraints);
    }
 
-   void ReducedModel::evaluate_objective_gradient(EvaluationContext& context, const Vector<double>& x, Vector<double>& gradient) const {
+   void ReducedModel::evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient, EvaluationContext& context) const {
       this->is_gradient_point_valid = false;
       this->original_gradient.fill(0.);
       const Vector<double>& original_x = this->expand_primals(x);
-      this->model.evaluate_objective_gradient(context, original_x, this->original_gradient);
+      this->model.evaluate_objective_gradient(original_x, this->original_gradient, context);
       gather(this->original_gradient, this->reduction.free_variables, gradient);
       this->gradient_point = original_x;
       this->is_gradient_point_valid = true;
@@ -180,41 +180,41 @@ namespace uno {
       }
    }
 
-   void ReducedModel::evaluate_jacobian(EvaluationContext& context, const Vector<double>& x, double* jacobian_values) const {
+   void ReducedModel::evaluate_jacobian(const Vector<double>& x, double* jacobian_values, EvaluationContext& context) const {
       this->is_jacobian_point_valid = false;
       const Vector<double>& original_x = this->expand_primals(x);
-      this->model.evaluate_jacobian(context, original_x, this->original_jacobian_values.data());
+      this->model.evaluate_jacobian(original_x, this->original_jacobian_values.data(), context);
       gather(this->original_jacobian_values, this->jacobian_nonzeros, jacobian_values);
       this->jacobian_point = original_x;
       this->is_jacobian_point_valid = true;
    }
 
    // the multipliers of the bound constraints are 0 (their Hessian vanishes anyway)
-   void ReducedModel::evaluate_lagrangian_hessian(EvaluationContext& context, const Vector<double>& x, double objective_multiplier,
-         const Vector<double>& multipliers, View<double> hessian_values) const {
+   void ReducedModel::evaluate_lagrangian_hessian(const Vector<double>& x, double objective_multiplier, const Vector<double>& multipliers,
+         View<double> hessian_values, EvaluationContext& context) const {
       scatter(multipliers, this->reduction.kept_constraints, this->original_multipliers);
-      this->model.evaluate_lagrangian_hessian(context, this->expand_primals(x), objective_multiplier, this->original_multipliers,
-         this->original_hessian_values.view());
+      this->model.evaluate_lagrangian_hessian(this->expand_primals(x), objective_multiplier, this->original_multipliers,
+         this->original_hessian_values.view(), context);
       gather(this->original_hessian_values, this->hessian_nonzeros, hessian_values);
    }
 
-   void ReducedModel::compute_jacobian_vector_product(EvaluationContext& /*context*/, const double* /*x*/, const double* /*vector*/,
-         double* /*result*/) const {
+   void ReducedModel::compute_jacobian_vector_product(const double* /*x*/, const double* /*vector*/, double* /*result*/,
+         EvaluationContext& /*context*/) const {
       throw std::runtime_error("ReducedModel::compute_jacobian_vector_product not implemented");
    }
 
-   void ReducedModel::compute_jacobian_transposed_vector_product(EvaluationContext& /*context*/, const double* /*x*/,
-         const double* /*vector*/, double* /*result*/) const {
+   void ReducedModel::compute_jacobian_transposed_vector_product(const double* /*x*/, const double* /*vector*/,
+         double* /*result*/, EvaluationContext& /*context*/) const {
       throw std::runtime_error("ReducedModel::compute_jacobian_transposed_vector_product not implemented");
    }
 
    // the fixed components of the vector are 0
-   void ReducedModel::compute_hessian_vector_product(EvaluationContext& context, View<const double> x, View<const double> vector,
-         double objective_multiplier, const Vector<double>& multipliers, View<double> result) const {
+   void ReducedModel::compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
+         const Vector<double>& multipliers, View<double> result, EvaluationContext& context) const {
       scatter(vector, this->reduction.free_variables, this->original_vector);
       scatter(multipliers, this->reduction.kept_constraints, this->original_multipliers);
-      this->model.compute_hessian_vector_product(context, this->expand_primals(x).view(), this->original_vector.view(),
-         objective_multiplier, this->original_multipliers, this->original_result.view());
+      this->model.compute_hessian_vector_product(this->expand_primals(x).view(), this->original_vector.view(), objective_multiplier,
+         this->original_multipliers, this->original_result.view(), context);
       gather(this->original_result, this->reduction.free_variables, result);
    }
 

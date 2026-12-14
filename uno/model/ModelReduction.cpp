@@ -65,7 +65,7 @@ namespace uno {
          try {
             // a point that is not held by Uno: evaluated in its own context
             const auto context = model.create_evaluation_context();
-            model.evaluate_constraints(*context, point, constraints);
+            model.evaluate_constraints(point, constraints, *context);
             const auto& constraints_lower_bounds = model.get_constraints_lower_bounds();
             const auto& constraints_upper_bounds = model.get_constraints_upper_bounds();
             for (size_t constraint_index: constant_constraints) {

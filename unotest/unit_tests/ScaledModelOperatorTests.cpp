@@ -34,16 +34,16 @@ namespace {
       [[nodiscard]] bool has_jacobian_operator() const override { return true; }
       [[nodiscard]] bool has_jacobian_transposed_operator() const override { return true; }
 
-      void compute_jacobian_vector_product(EvaluationContext& /*context*/, const double* /*x*/, const double* vector,
-            double* result) const override {
+      void compute_jacobian_vector_product(const double* /*x*/, const double* vector, double* result,
+            EvaluationContext& /*context*/) const override {
          double J[4];
          dense_jacobian(Vector<double>(2), J);
          result[0] = J[0]*vector[0] + J[1]*vector[1];
          result[1] = J[2]*vector[0] + J[3]*vector[1];
       }
 
-      void compute_jacobian_transposed_vector_product(EvaluationContext& /*context*/, const double* /*x*/, const double* vector,
-            double* result) const override {
+      void compute_jacobian_transposed_vector_product(const double* /*x*/, const double* vector, double* result,
+            EvaluationContext& /*context*/) const override {
          double J[4];
          dense_jacobian(Vector<double>(2), J);
          result[0] = J[0]*vector[0] + J[2]*vector[1];
@@ -64,14 +64,14 @@ namespace {
 
       std::vector<double> J(4);
       const auto context = scaled_model.create_evaluation_context();
-      scaled_model.evaluate_jacobian(*context, x, J.data());
+      scaled_model.evaluate_jacobian(x, J.data(), *context);
       if (use_function_scaling) {
          EXPECT_DOUBLE_EQ(J[0], 100.); // the first row is scaled by 0.1
       }
       const double v[2] = {3., -5.};
       double Jv[2], JTv[2];
-      scaled_model.compute_jacobian_vector_product(*context, x.data(), v, Jv);
-      scaled_model.compute_jacobian_transposed_vector_product(*context, x.data(), v, JTv);
+      scaled_model.compute_jacobian_vector_product(x.data(), v, Jv, *context);
+      scaled_model.compute_jacobian_transposed_vector_product(x.data(), v, JTv, *context);
       EXPECT_DOUBLE_EQ(Jv[0], J[0]*v[0] + J[1]*v[1]);
       EXPECT_DOUBLE_EQ(Jv[1], J[2]*v[0] + J[3]*v[1]);
       EXPECT_DOUBLE_EQ(JTv[0], J[0]*v[0] + J[2]*v[1]);

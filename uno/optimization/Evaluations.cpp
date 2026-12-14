@@ -57,7 +57,7 @@ namespace uno {
 
    void Evaluations::evaluate_objective(const Model& model, const Vector<double>& primals) {
       if (!this->is_objective_computed) {
-         this->objective = model.evaluate_objective(this->get_context(model), primals);
+         this->objective = model.evaluate_objective(primals, this->get_context(model));
          // NaN or +inf: evaluation error. -inf (minimization sense): unbounded, handled by the acceptance test
          if (std::isnan(this->objective) || objective == Inf) {
             throw FunctionEvaluationError();
@@ -69,7 +69,7 @@ namespace uno {
    void Evaluations::evaluate_constraints(const Model& model, const Vector<double>& primals) {
       if (!this->are_constraints_computed) {
          if (model.is_constrained()) {
-            model.evaluate_constraints(this->get_context(model), primals, this->constraints);
+            model.evaluate_constraints(primals, this->constraints, this->get_context(model));
             // check finiteness
             if (std::any_of(this->constraints.begin(), this->constraints.end(), invalid_value)) {
                throw FunctionEvaluationError();
@@ -82,7 +82,7 @@ namespace uno {
    void Evaluations::evaluate_objective_gradient(const Model& model, const Vector<double>& primals) {
       if (!this->is_objective_gradient_computed) {
          this->objective_gradient.fill(0.);
-         model.evaluate_objective_gradient(this->get_context(model), primals, this->objective_gradient);
+         model.evaluate_objective_gradient(primals, this->objective_gradient, this->get_context(model));
          // check finiteness
          if (std::any_of(this->objective_gradient.begin(), this->objective_gradient.end(), invalid_value)) {
             throw GradientEvaluationError();
@@ -93,7 +93,7 @@ namespace uno {
 
    void Evaluations::evaluate_jacobian(const Model& model, const Vector<double>& primals) {
       if (!this->is_jacobian_computed && 0 < model.number_constraints) {
-         model.evaluate_jacobian(this->get_context(model), primals, this->jacobian_values.data());
+         model.evaluate_jacobian(primals, this->jacobian_values.data(), this->get_context(model));
          // check finiteness
          if (std::any_of(this->jacobian_values.begin(), this->jacobian_values.end(), invalid_value)) {
             throw JacobianEvaluationError();

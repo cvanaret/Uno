@@ -3,7 +3,7 @@
 
 // Signatures of the evaluation callbacks of the C API and evaluation contexts:
 // - the callbacks that depend on the constraints all receive number_variables and number_constraints first;
-// - every callback receives the evaluation context of the evaluated point right after "x". A workspace can be attached
+// - every callback receives the evaluation context of the evaluated point right before "user_data". A workspace can be attached
 // to a context: Uno evaluates the current and trial points in different contexts, so that the workspace of the current
 // point is preserved while trial points are evaluated, and destroys the contexts before uno_optimize returns.
 
@@ -18,29 +18,29 @@
 using namespace uno;
 using namespace uno::capi_test;
 
-// (n, x, context, f, user_data)
+// (n, x, f, context, user_data)
 static_assert(std::is_same_v<uno_objective_callback,
-   uno_int (*)(uno_int, const double*, uno_evaluation_context*, double*, void*)>);
-// (n, x, context, gradient, user_data)
+   uno_int (*)(uno_int, const double*, double*, uno_evaluation_context*, void*)>);
+// (n, x, gradient, context, user_data)
 static_assert(std::is_same_v<uno_objective_gradient_callback,
-   uno_int (*)(uno_int, const double*, uno_evaluation_context*, double*, void*)>);
-// (n, m, x, context, c, user_data)
+   uno_int (*)(uno_int, const double*, double*, uno_evaluation_context*, void*)>);
+// (n, m, x, c, context, user_data)
 static_assert(std::is_same_v<uno_constraints_callback,
-   uno_int (*)(uno_int, uno_int, const double*, uno_evaluation_context*, double*, void*)>);
-// (n, m, nnz, x, context, values, user_data)
+   uno_int (*)(uno_int, uno_int, const double*, double*, uno_evaluation_context*, void*)>);
+// (n, m, nnz, x, values, context, user_data)
 static_assert(std::is_same_v<uno_constraints_jacobian_callback,
-   uno_int (*)(uno_int, uno_int, uno_int, const double*, uno_evaluation_context*, double*, void*)>);
-// (n, m, nnz, x, context, rho, y, values, user_data)
+   uno_int (*)(uno_int, uno_int, uno_int, const double*, double*, uno_evaluation_context*, void*)>);
+// (n, m, nnz, x, rho, y, values, context, user_data)
 static_assert(std::is_same_v<uno_lagrangian_hessian_callback,
-   uno_int (*)(uno_int, uno_int, uno_int, const double*, uno_evaluation_context*, double, const double*, double*, void*)>);
-// (n, m, x, context, vector, result, user_data)
+   uno_int (*)(uno_int, uno_int, uno_int, const double*, double, const double*, double*, uno_evaluation_context*, void*)>);
+// (n, m, x, vector, result, context, user_data)
 static_assert(std::is_same_v<uno_constraints_jacobian_operator_callback,
-   uno_int (*)(uno_int, uno_int, const double*, uno_evaluation_context*, const double*, double*, void*)>);
+   uno_int (*)(uno_int, uno_int, const double*, const double*, double*, uno_evaluation_context*, void*)>);
 static_assert(std::is_same_v<uno_constraints_jacobian_transposed_operator_callback,
-   uno_int (*)(uno_int, uno_int, const double*, uno_evaluation_context*, const double*, double*, void*)>);
-// (n, m, x, context, rho, y, vector, result, user_data)
+   uno_int (*)(uno_int, uno_int, const double*, const double*, double*, uno_evaluation_context*, void*)>);
+// (n, m, x, rho, y, vector, result, context, user_data)
 static_assert(std::is_same_v<uno_lagrangian_hessian_operator_callback,
-   uno_int (*)(uno_int, uno_int, const double*, uno_evaluation_context*, double, const double*, const double*, double*, void*)>);
+   uno_int (*)(uno_int, uno_int, const double*, double, const double*, const double*, double*, uno_evaluation_context*, void*)>);
 // (workspace, user_data)
 static_assert(std::is_same_v<uno_evaluation_workspace_destructor, void (*)(void*, void*)>);
 
@@ -65,7 +65,7 @@ namespace {
    }
 
    // returns the workspace of the context (created upon the first evaluation in the context)
-   Workspace* workspace_of(uno_evaluation_context* context, WorkspaceLog& log) {
+   Workspace* workspace_of(WorkspaceLog& log, uno_evaluation_context* context) {
       void* workspace = nullptr;
       EXPECT_EQ(uno_evaluation_context_get_workspace(context, &workspace), UNO_STATUS_SUCCESS);
       if (workspace == nullptr) {
@@ -85,7 +85,7 @@ namespace {
          ++log.number_null_contexts;
          return;
       }
-      Workspace* workspace = workspace_of(context, log);
+      Workspace* workspace = workspace_of(log, context);
       const std::vector<double> point(x, x + number_variables);
       if (is_hessian) {
          ++log.number_hessian_evaluations;
@@ -102,31 +102,31 @@ namespace {
       delete user_workspace;
    }
 
-   uno_int logged_objective(uno_int n, const double* x, uno_evaluation_context* context, double* objective_value, void* user_data) {
+   uno_int logged_objective(uno_int n, const double* x, double* objective_value, uno_evaluation_context* context, void* user_data) {
       record(x, context, user_data);
-      return objective_function(n, x, context, objective_value, user_data);
+      return objective_function(n, x, objective_value, context, user_data);
    }
 
-   uno_int logged_gradient(uno_int n, const double* x, uno_evaluation_context* context, double* gradient, void* user_data) {
+   uno_int logged_gradient(uno_int n, const double* x, double* gradient, uno_evaluation_context* context, void* user_data) {
       record(x, context, user_data);
-      return objective_gradient(n, x, context, gradient, user_data);
+      return objective_gradient(n, x, gradient, context, user_data);
    }
 
-   uno_int logged_constraints(uno_int n, uno_int m, const double* x, uno_evaluation_context* context, double* values, void* user_data) {
+   uno_int logged_constraints(uno_int n, uno_int m, const double* x, double* values, uno_evaluation_context* context, void* user_data) {
       record(x, context, user_data);
-      return constraint_functions(n, m, x, context, values, user_data);
+      return constraint_functions(n, m, x, values, context, user_data);
    }
 
-   uno_int logged_jacobian(uno_int n, uno_int m, uno_int nnz, const double* x, uno_evaluation_context* context, double* values,
+   uno_int logged_jacobian(uno_int n, uno_int m, uno_int nnz, const double* x, double* values, uno_evaluation_context* context,
          void* user_data) {
       record(x, context, user_data);
-      return jacobian(n, m, nnz, x, context, values, user_data);
+      return jacobian(n, m, nnz, x, values, context, user_data);
    }
 
-   uno_int logged_hessian(uno_int n, uno_int m, uno_int nnz, const double* x, uno_evaluation_context* context,
-         double objective_multiplier, const double* multipliers, double* values, void* user_data) {
+   uno_int logged_hessian(uno_int n, uno_int m, uno_int nnz, const double* x, double objective_multiplier,
+         const double* multipliers, double* values, uno_evaluation_context* context, void* user_data) {
       record(x, context, user_data, /* is_hessian = */ true);
-      return lagrangian_hessian(n, m, nnz, x, context, objective_multiplier, multipliers, values, user_data);
+      return lagrangian_hessian(n, m, nnz, x, objective_multiplier, multipliers, values, context, user_data);
    }
 
    uno_model* create_logged_hs015_model(WorkspaceLog& log) {

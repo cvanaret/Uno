@@ -56,8 +56,8 @@ namespace {
       // the operator only (no explicit Hessian matrix): BQPD uses the gdotx callback
       [[nodiscard]] bool has_hessian_matrix() const override { return false; }
 
-      void compute_hessian_vector_product(EvaluationContext& context, View<const double> x, View<const double> vector,
-            double objective_multiplier, const Vector<double>& multipliers, View<double> result) const override {
+      void compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
+            const Vector<double>& multipliers, View<double> result, EvaluationContext& context) const override {
          ++this->number_operator_calls;
          if (this->number_operator_calls == this->failing_call) {
             if (this->failure == HessianFailure::THROW) {
@@ -74,7 +74,7 @@ namespace {
                return;
             }
          }
-         DenseTestModel::compute_hessian_vector_product(context, x, vector, objective_multiplier, multipliers, result);
+         DenseTestModel::compute_hessian_vector_product(x, vector, objective_multiplier, multipliers, result, context);
       }
 
       HessianFailure failure{HessianFailure::NONE};

@@ -22,8 +22,8 @@ namespace uno {
 
       // try to evaluate the Hessian. Upon failure, keep the previous one
       try {
-         model.evaluate_lagrangian_hessian(evaluations.get_context(model), primal_variables, objective_multiplier, constraint_multipliers,
-            this->hessian_buffer.view());
+         model.evaluate_lagrangian_hessian(primal_variables, objective_multiplier, constraint_multipliers, this->hessian_buffer.view(),
+            evaluations.get_context(model));
          // a non-finite Hessian (e.g. a second derivative that does not exist at the current point) would corrupt the
          // factorization of the KKT matrix: handle it like an evaluation failure
          if (!std::all_of(this->hessian_buffer.begin(), this->hessian_buffer.end(), [](double value) { return std::isfinite(value); })) {
@@ -92,8 +92,8 @@ namespace uno {
 
    void ExactHessian::compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
          const Vector<double>& constraint_multipliers, View<double> result, Evaluations& evaluations) {
-      this->model.compute_hessian_vector_product(evaluations.get_context(this->model), x, vector, objective_multiplier,
-         constraint_multipliers, result);
+      this->model.compute_hessian_vector_product(x, vector, objective_multiplier, constraint_multipliers,
+         result, evaluations.get_context(this->model));
       ++this->evaluation_count;
    }
 } // namespace

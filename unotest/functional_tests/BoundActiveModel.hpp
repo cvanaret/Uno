@@ -25,21 +25,21 @@ namespace uno::test {
       bool has_hessian_operator() const override { return false; }
       bool has_hessian_matrix() const override { return true; }
 
-      double evaluate_objective(EvaluationContext& /*context*/, const Vector<double>& x) const override {
+      double evaluate_objective(const Vector<double>& x, EvaluationContext& /*context*/) const override {
          ++this->number_objective_evaluations;
          return std::pow(x[0] + 1., 2) + std::pow(x[1] - 2., 2);
       }
-      void evaluate_constraints(EvaluationContext& /*context*/, const Vector<double>& x, Vector<double>& constraints) const override {
+      void evaluate_constraints(const Vector<double>& x, Vector<double>& constraints, EvaluationContext& /*context*/) const override {
          ++this->number_constraint_evaluations;
          constraints[0] = x[0] + x[1];
       }
-      void evaluate_objective_gradient(EvaluationContext& /*context*/, const Vector<double>& x, Vector<double>& gradient) const override {
+      void evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient, EvaluationContext& /*context*/) const override {
          gradient[0] = 2. * (x[0] + 1.);
          gradient[1] = 2. * (x[1] - 2.);
       }
       View<const uno_int> get_jacobian_row_indices() const override { return view(this->jacobian_rows.data(), 2); }
       View<const uno_int> get_jacobian_column_indices() const override { return view(this->jacobian_columns.data(), 2); }
-      void evaluate_jacobian(EvaluationContext& /*context*/, const Vector<double>& /*x*/, double* jacobian_values) const override {
+      void evaluate_jacobian(const Vector<double>& /*x*/, double* jacobian_values, EvaluationContext& /*context*/) const override {
          jacobian_values[0] = 1.;
          jacobian_values[1] = 1.;
       }
@@ -47,20 +47,20 @@ namespace uno::test {
          row_indices[0] = column_indices[0] = solver_indexing;
          row_indices[1] = column_indices[1] = 1 + solver_indexing;
       }
-      void evaluate_lagrangian_hessian(EvaluationContext& /*context*/, const Vector<double>& /*x*/, double objective_multiplier,
-            const Vector<double>& /*multipliers*/, View<double> hessian_values) const override {
+      void evaluate_lagrangian_hessian(const Vector<double>& /*x*/, double objective_multiplier, const Vector<double>& /*multipliers*/,
+            View<double> hessian_values, EvaluationContext& /*context*/) const override {
          hessian_values[0] = 2. * objective_multiplier;
          hessian_values[1] = 2. * objective_multiplier;
       }
-      void compute_jacobian_vector_product(EvaluationContext& /*context*/, const double*, const double*, double*) const override {
+      void compute_jacobian_vector_product(const double*, const double*, double*, EvaluationContext& /*context*/) const override {
          throw std::runtime_error("not implemented");
       }
-      void compute_jacobian_transposed_vector_product(EvaluationContext& /*context*/, const double*, const double*,
-            double*) const override {
+      void compute_jacobian_transposed_vector_product(const double*, const double*, double*,
+            EvaluationContext& /*context*/) const override {
          throw std::runtime_error("not implemented");
       }
-      void compute_hessian_vector_product(EvaluationContext& /*context*/, View<const double>, View<const double>, double,
-            const Vector<double>&, View<double>) const override {
+      void compute_hessian_vector_product(View<const double>, View<const double>, double, const Vector<double>&,
+            View<double>, EvaluationContext& /*context*/) const override {
          throw std::runtime_error("not implemented");
       }
 

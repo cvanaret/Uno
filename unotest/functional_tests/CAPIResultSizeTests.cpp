@@ -15,18 +15,18 @@ namespace {
    constexpr double sentinel = 42.;
 
    // min (x - 3)^2 without constraints: 1 variable, 0 constraints
-   uno_int square(uno_int /*n*/, const double* x, uno_evaluation_context* /*context*/, double* objective_value, void* /*user_data*/) {
+   uno_int square(uno_int /*n*/, const double* x, double* objective_value, uno_evaluation_context* /*context*/, void* /*user_data*/) {
       *objective_value = (x[0] - 3.)*(x[0] - 3.);
       return 0;
    }
 
-   uno_int square_gradient(uno_int /*n*/, const double* x, uno_evaluation_context* /*context*/, double* gradient, void* /*user_data*/) {
+   uno_int square_gradient(uno_int /*n*/, const double* x, double* gradient, uno_evaluation_context* /*context*/, void* /*user_data*/) {
       gradient[0] = 2.*(x[0] - 3.);
       return 0;
    }
 
-   uno_int square_hessian(uno_int /*n*/, uno_int /*m*/, uno_int /*nnz*/, const double* /*x*/, uno_evaluation_context* /*context*/,
-         double objective_multiplier, const double* /*multipliers*/, double* values, void* /*user_data*/) {
+   uno_int square_hessian(uno_int /*n*/, uno_int /*m*/, uno_int /*nnz*/, const double* /*x*/, double objective_multiplier,
+         const double* /*multipliers*/, double* values, uno_evaluation_context* /*context*/, void* /*user_data*/) {
       values[0] = 2.*objective_multiplier;
       return 0;
    }

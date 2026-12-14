@@ -64,15 +64,15 @@ namespace uno {
       [[nodiscard]] bool has_hessian_operator() const override { return this->hessian_operator_available; }
       [[nodiscard]] bool has_hessian_matrix() const override { return true; }
 
-      [[nodiscard]] double evaluate_objective(EvaluationContext& /*context*/, const Vector<double>& x) const override {
+      [[nodiscard]] double evaluate_objective(const Vector<double>& x, EvaluationContext& /*context*/) const override {
          ++this->number_objective_evaluations;
          return this->objective(x);
       }
-      void evaluate_constraints(EvaluationContext& /*context*/, const Vector<double>& x, Vector<double>& c) const override {
+      void evaluate_constraints(const Vector<double>& x, Vector<double>& c, EvaluationContext& /*context*/) const override {
          ++this->number_constraint_evaluations;
          this->constraints(x, c);
       }
-      void evaluate_objective_gradient(EvaluationContext& /*context*/, const Vector<double>& x, Vector<double>& g) const override {
+      void evaluate_objective_gradient(const Vector<double>& x, Vector<double>& g, EvaluationContext& /*context*/) const override {
          ++this->number_gradient_evaluations;
          this->gradient(x, g);
       }
@@ -92,25 +92,25 @@ namespace uno {
             }
          }
       }
-      void evaluate_jacobian(EvaluationContext& /*context*/, const Vector<double>& x, double* jacobian_values) const override {
+      void evaluate_jacobian(const Vector<double>& x, double* jacobian_values, EvaluationContext& /*context*/) const override {
          ++this->number_jacobian_evaluations;
          this->jacobian(x, jacobian_values);
       }
-      void evaluate_lagrangian_hessian(EvaluationContext& /*context*/, const Vector<double>& x, double objective_multiplier,
-            const Vector<double>& multipliers, View<double> hessian_values) const override {
+      void evaluate_lagrangian_hessian(const Vector<double>& x, double objective_multiplier, const Vector<double>& multipliers,
+            View<double> hessian_values, EvaluationContext& /*context*/) const override {
          ++this->number_hessian_evaluations;
          this->hessian(x, objective_multiplier, multipliers, hessian_values.data());
       }
-      void compute_jacobian_vector_product(EvaluationContext& /*context*/, const double*, const double*, double*) const override {
+      void compute_jacobian_vector_product(const double*, const double*, double*, EvaluationContext& /*context*/) const override {
          throw std::runtime_error("DenseTestModel: no Jacobian operator");
       }
-      void compute_jacobian_transposed_vector_product(EvaluationContext& /*context*/, const double*, const double*,
-            double*) const override {
+      void compute_jacobian_transposed_vector_product(const double*, const double*, double*,
+            EvaluationContext& /*context*/) const override {
          throw std::runtime_error("DenseTestModel: no Jacobian operator");
       }
       // Hessian-vector product computed from the dense lower triangle (available after enable_hessian_operator())
-      void compute_hessian_vector_product(EvaluationContext& /*context*/, View<const double> x, View<const double> vector,
-            double objective_multiplier, const Vector<double>& multipliers, View<double> result) const override {
+      void compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
+            const Vector<double>& multipliers, View<double> result, EvaluationContext& /*context*/) const override {
          if (!this->hessian_operator_available) {
             throw std::runtime_error("DenseTestModel: no Hessian operator");
          }

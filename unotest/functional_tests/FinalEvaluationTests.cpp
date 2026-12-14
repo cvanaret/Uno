@@ -35,19 +35,19 @@ namespace {
             {-Inf, -Inf}, {Inf, Inf}, {-Inf}, {1.}, {0., 0.}),
          objective_fails(objective_fails), constraints_fail(constraints_fail) { }
 
-      [[nodiscard]] double evaluate_objective(EvaluationContext& context, const Vector<double>& x) const override {
+      [[nodiscard]] double evaluate_objective(const Vector<double>& x, EvaluationContext& context) const override {
          if (this->postprocessed && this->objective_fails) {
             throw FunctionEvaluationError();
          }
-         return DenseTestModel::evaluate_objective(context, x);
+         return DenseTestModel::evaluate_objective(x, context);
       }
 
-      void evaluate_constraints(EvaluationContext& context, const Vector<double>& x, Vector<double>& constraints) const override {
+      void evaluate_constraints(const Vector<double>& x, Vector<double>& constraints, EvaluationContext& context) const override {
          if (this->postprocessed && this->constraints_fail) {
             constraints[0] = 42.; // partially written
             throw FunctionEvaluationError();
          }
-         DenseTestModel::evaluate_constraints(context, x, constraints);
+         DenseTestModel::evaluate_constraints(x, constraints, context);
       }
 
       void postprocess_solution(Iterate& /*iterate*/, Evaluations& evaluations) const override {
