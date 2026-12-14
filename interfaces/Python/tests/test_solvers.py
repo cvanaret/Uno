@@ -131,7 +131,7 @@ def _scaled_equality_model():
 
 @pytest.mark.parametrize("lower_bound", [1e-8, 0.5, 1.])
 def test_function_scaling_returns_original_values(solver, lower_bound):
-	"""The returned objective and constraints are those of the original model at the returned point (review M1)."""
+	"""The returned objective and constraints are those of the original model at the returned point."""
 	solver.set_preset("filtersqp")
 	solver.set_option("hessian_model", "identity")
 	solver.set_option("use_function_scaling", True)
@@ -167,7 +167,7 @@ def _equality_model(sense, sign_convention, initial_dual=None):
 @pytest.mark.parametrize("sense", [unopy.MINIMIZE, unopy.MAXIMIZE])
 @pytest.mark.parametrize("sign_convention", [unopy.MULTIPLIER_NEGATIVE, unopy.MULTIPLIER_POSITIVE])
 def test_initial_dual_follows_the_result_conventions(sense, sign_convention):
-	"""A multiplier of a result passed back as initial multiplier is unchanged (review M2)."""
+	"""A multiplier of a result passed back as initial multiplier is unchanged."""
 	def solve(model, max_iterations):
 		solver = unopy.UnoSolver()
 		solver.set_option("logger", "SILENT")
@@ -193,7 +193,7 @@ def _model_without_hessian():
 
 def test_automatic_hessian_fallback_uses_a_compatible_qp_solver(solver):
 	"""Without Hessian, Uno falls back to L-BFGS, which HiGHS cannot use (no explicit matrix): the QP solver of the
-	automatic fallback is a compatible one (review M6)"""
+	automatic fallback is a compatible one"""
 	solver.set_preset("filtersqp")
 	solver.set_option("QP_solver", "HIGHS")
 	result = solver.optimize(_model_without_hessian())
@@ -255,7 +255,7 @@ def _count_evaluations(with_fixed_variable, callbacks):
 @pytest.mark.parametrize("callbacks", [(), ("notify",), ("termination",), ("notify", "termination")])
 def test_fixed_variable_and_callbacks_cost_no_extra_evaluations(callbacks):
 	"""The callbacks of the iterations (or their absence) cost no extra evaluation of the user functions, also with a
-	fixed variable, whose bound multipliers are recovered from the gradient (review M9)"""
+	fixed variable, whose bound multipliers are recovered from the gradient"""
 	free_result, free_counts = _count_evaluations(False, callbacks)
 	fixed_result, fixed_counts = _count_evaluations(True, callbacks)
 	assert fixed_result.primal_solution[1] == pytest.approx(free_result.primal_solution[0])

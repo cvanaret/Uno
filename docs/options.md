@@ -7,9 +7,7 @@ Defaults are taken from `uno/options/DefaultOptions.cpp`.
 Invalid values are rejected when an option is set: NaN values, negative values of the integer options (counts, sizes
 and enumerations), and the values outside the range of the options whose invalid values would break the algorithms
 (e.g. `LS_backtracking_ratio` in (0, 1), `TR_increase_factor` > 1, `quasi_newton_memory_size` >= 1, nonnegative
-tolerances and `time_limit`). The initial values `TR_radius`, `barrier_initial_parameter` and
-`primal_regularization_initial_factor` must be positive and finite: an infinite or zero initial value would never be
-updated to a usable one. `time_limit` may be infinite.
+tolerances and `time_limit`). The initial values `TR_radius`, `barrier_initial_parameter` and `primal_regularization_initial_factor` must be positive and finite. `time_limit` may be infinite.
 
 ## Command line
 

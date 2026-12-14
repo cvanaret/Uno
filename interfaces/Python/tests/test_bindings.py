@@ -643,7 +643,7 @@ def test_get_option_after_options_set_during_the_optimization(ipopt):
 
 
 # indices that do not fit in uno_int must not be narrowed (wrapped) before the range checks: 2**32 would become 0, a
-# valid index (review M8)
+# valid index
 LARGE_INDICES = [
 	pytest.param(lambda: np.array([2**32], dtype=np.int64), id="int64-2**32"),
 	pytest.param(lambda: np.array([2**32], dtype=np.uint64), id="uint64-2**32"),

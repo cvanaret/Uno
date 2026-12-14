@@ -655,7 +655,7 @@ def _spy_set_constraints(monkeypatch):
 
 
 def test_jacobian_pattern_and_initial_point_are_passed_as_arrays(monkeypatch):
-    """The sparsity pattern of the Jacobian and the initial point are passed to unopy as NumPy arrays (review M11).
+    """The sparsity pattern of the Jacobian and the initial point are passed to unopy as NumPy arrays.
 
     Converting 1e6 indices to Python lists and back took 54 ms and 60 MiB, against 1.4 ms with the arrays.
     """

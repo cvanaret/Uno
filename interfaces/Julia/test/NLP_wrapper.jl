@@ -241,7 +241,7 @@ end
 end
 
 # a model without Hessian matrix keeps the default Hessian metadata of NLPModelMeta (nnzh = nvar (nvar + 1) / 2): the
-# adapter must not pass this count with empty Hessian arrays (review M5)
+# adapter must not pass this count with empty Hessian arrays
 mutable struct NoHessianModel <: AbstractNLPModel{Float64, Vector{Float64}}
     meta::NLPModelMeta{Float64, Vector{Float64}}
     counters::Counters
