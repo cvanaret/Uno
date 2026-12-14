@@ -32,6 +32,7 @@ concurrency:
 
 env:
   BUILD_TYPE: Debug
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
 
 jobs:
   without-libhsl:
@@ -74,7 +75,7 @@ jobs:
             -DBUILD_SHARED_LIBS=ON
 
       - name: Build
-        run: cmake --build build --target run_unotest --parallel
+        run: cmake --build build --target run_unotest
 
       - name: Run the HSL runtime-loading tests
         working-directory: build
