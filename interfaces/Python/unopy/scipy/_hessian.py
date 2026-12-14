@@ -353,7 +353,7 @@ class _LagrangianHessianOperator:
             The values of the lower triangle, in the order of the sparsity pattern.
         """
         values = np.zeros(n * (n + 1) // 2)
-        for weight, term in self._iterate_terms(x, True, obj_mult, multipliers):
+        for weight, term in self._iterate_terms(x, obj_mult, multipliers):
             if sp.issparse(term):
                 keys, data = self._get_lower_triangle(term, n)
                 rows, columns = np.divmod(keys, n)

@@ -417,9 +417,6 @@ protected:
    // the Jacobian sparsity with merged duplicate entries, and the values of the user entries (if duplicates exist)
    const MergedSparsity jacobian_sparsity;
    mutable std::vector<double> user_jacobian_values;
-   // the point of the previous evaluation, to compute the "new_x" flag of the callbacks
-   mutable std::vector<double> previous_evaluation_point{};
-   mutable bool has_previous_evaluation_point{false};
    const uno_evaluation_workspace_destructor workspace_destructor;
 
    // the model receives only the contexts it created

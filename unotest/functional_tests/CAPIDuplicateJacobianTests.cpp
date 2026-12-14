@@ -22,24 +22,24 @@ namespace {
       std::vector<double> values; // constant: the constraint is linear
    };
 
-   uno_int objective(uno_int /*n*/, const double* x, bool /*new_x*/, double* objective_value, void* /*user_data*/) {
+   uno_int objective(uno_int /*n*/, const double* x, uno_evaluation_context* /*context*/, double* objective_value, void* /*user_data*/) {
       *objective_value = (x[0] - 1.)*(x[0] - 1.) + (x[1] - 1.)*(x[1] - 1.);
       return 0;
    }
 
-   uno_int objective_gradient(uno_int /*n*/, const double* x, bool /*new_x*/, double* gradient, void* /*user_data*/) {
+   uno_int objective_gradient(uno_int /*n*/, const double* x, uno_evaluation_context* /*context*/, double* gradient, void* /*user_data*/) {
       gradient[0] = 2.*(x[0] - 1.);
       gradient[1] = 2.*(x[1] - 1.);
       return 0;
    }
 
-   uno_int sum_constraint(uno_int /*n*/, uno_int /*m*/, const double* x, bool /*new_x*/, double* values, void* /*user_data*/) {
+   uno_int sum_constraint(uno_int /*n*/, uno_int /*m*/, const double* x, uno_evaluation_context* /*context*/, double* values, void* /*user_data*/) {
       values[0] = x[0] + x[1];
       return 0;
    }
 
    uno_int split_jacobian(uno_int /*n*/, uno_int /*m*/, uno_int number_jacobian_nonzeros, const double* /*x*/,
-         bool /*new_x*/, double* values, void* user_data) {
+         uno_evaluation_context* /*context*/, double* values, void* user_data) {
       const auto* layout = static_cast<const JacobianLayout*>(user_data);
       // the callback receives the number of entries declared by the user (duplicates included)
       if (static_cast<size_t>(number_jacobian_nonzeros) != layout->values.size()) {
@@ -51,7 +51,7 @@ namespace {
       return 0;
    }
 
-   uno_int hessian(uno_int /*n*/, uno_int /*m*/, uno_int /*nnz*/, const double* /*x*/, bool /*new_x*/,
+   uno_int hessian(uno_int /*n*/, uno_int /*m*/, uno_int /*nnz*/, const double* /*x*/, uno_evaluation_context* /*context*/,
          double objective_multiplier, const double* /*multipliers*/, double* values, void* /*user_data*/) {
       values[0] = 2.*objective_multiplier;
       values[1] = 2.*objective_multiplier;

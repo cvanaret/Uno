@@ -122,9 +122,9 @@ def test_unknown_preset_raises(solver, setter):
 def _scaled_equality_model():
 	"""min x^2 s.t. c(x) = x = 1, from x = 2"""
 	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 1)
-	model.set_objective(unopy.MINIMIZE, lambda x: x[0]**2, lambda x, g: g.__setitem__(0, 2.*x[0]))
-	model.set_constraints(1, lambda x, c: c.__setitem__(0, x[0]), [1.], [1.], 1, [0], [0],
-		lambda x, j: j.__setitem__(0, 1.))
+	model.set_objective(unopy.MINIMIZE, lambda x, _context: x[0]**2, lambda x, _context, g: g.__setitem__(0, 2.*x[0]))
+	model.set_constraints(1, lambda x, _context, c: c.__setitem__(0, x[0]), [1.], [1.], 1, [0], [0],
+		lambda x, _context, j: j.__setitem__(0, 1.))
 	model.set_initial_primal_iterate([2.])
 	return model
 
@@ -154,9 +154,9 @@ def test_invalid_function_scaling_parameters_are_rejected(solver, option, value)
 def _equality_model(sense, sign_convention, initial_dual=None):
 	"""optimize x s.t. x = 2, from x = 2"""
 	model = unopy.Model(unopy.PROBLEM_LINEAR, 1)
-	model.set_objective(sense, lambda x: x[0], lambda x, g: g.__setitem__(0, 1.))
-	model.set_constraints(1, lambda x, c: c.__setitem__(0, x[0]), [2.], [2.], 1, [0], [0],
-		lambda x, j: j.__setitem__(0, 1.))
+	model.set_objective(sense, lambda x, _context: x[0], lambda x, _context, g: g.__setitem__(0, 1.))
+	model.set_constraints(1, lambda x, _context, c: c.__setitem__(0, x[0]), [2.], [2.], 1, [0], [0],
+		lambda x, _context, j: j.__setitem__(0, 1.))
 	model.set_lagrangian_sign_convention(sign_convention)
 	model.set_initial_primal_iterate([2.])
 	if initial_dual is not None:
@@ -184,9 +184,9 @@ def test_initial_dual_follows_the_result_conventions(sense, sign_convention):
 def _model_without_hessian():
 	"""min (x - 1)^2 s.t. -2 <= x <= 0.5 (general constraint), -4 <= x <= 4, from x = 0, without Hessian"""
 	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 1, [-4.], [4.])
-	model.set_objective(unopy.MINIMIZE, lambda x: (x[0] - 1.)**2, lambda x, g: g.__setitem__(0, 2.*(x[0] - 1.)))
-	model.set_constraints(1, lambda x, c: c.__setitem__(0, x[0]), [-2.], [0.5], 1, [0], [0],
-		lambda x, j: j.__setitem__(0, 1.))
+	model.set_objective(unopy.MINIMIZE, lambda x, _context: (x[0] - 1.)**2, lambda x, _context, g: g.__setitem__(0, 2.*(x[0] - 1.)))
+	model.set_constraints(1, lambda x, _context, c: c.__setitem__(0, x[0]), [-2.], [0.5], 1, [0], [0],
+		lambda x, _context, j: j.__setitem__(0, 1.))
 	model.set_initial_primal_iterate([0.])
 	return model
 
@@ -220,11 +220,11 @@ def _counting_model(with_fixed_variable, counts):
 	n = 2 if with_fixed_variable else 1
 	z = n - 1
 
-	def objective(x):
+	def objective(x, _context):
 		counts["objective"] += 1
 		return (x[z] - 1.)**2 / 8.
 
-	def gradient(x, g):
+	def gradient(x, _context, g):
 		counts["gradient"] += 1
 		g[:] = 0.
 		g[z] = (x[z] - 1.) / 4.

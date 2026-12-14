@@ -16,19 +16,19 @@ SCRIPT = textwrap.dedent("""
 
 	rows, columns, values, qp_solver = {rows!r}, {columns!r}, {values!r}, {qp_solver!r}
 
-	def objective(x):
+	def objective(x, _context):
 		return (x[0] - 1.)**2 + (x[1] - 1.)**2
 
-	def gradient(x, g):
+	def gradient(x, _context, g):
 		g[:] = [2.*(x[0] - 1.), 2.*(x[1] - 1.)]
 
-	def constraints(x, c):
+	def constraints(x, _context, c):
 		c[0] = x[0] + x[1]
 
-	def jacobian(x, j):
+	def jacobian(x, _context, j):
 		j[:] = values
 
-	def hessian(x, rho, y, h):
+	def hessian(x, _context, rho, y, h):
 		h[:] = [2.*rho, 2.*rho]
 
 	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2, [-4., -4.], [4., 4.])

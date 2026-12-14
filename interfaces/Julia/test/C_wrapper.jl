@@ -810,25 +810,25 @@ end
 @testset "Result -- array sizes" begin
   # a solver reused for models of different dimensions: the vector getters check the size of the destination array
   # against the dimensions of the result, and uno_statistics allocates from the result
-  objective2(userdata, x) = (x[1] - 1.0)^2 + (x[2] - 2.0)^2
-  function gradient2(userdata, g, x)
+  objective2(userdata, x, _context) = (x[1] - 1.0)^2 + (x[2] - 2.0)^2
+  function gradient2(userdata, g, x, _context)
     g[1] = 2.0 * (x[1] - 1.0)
     g[2] = 2.0 * (x[2] - 2.0)
     return g
   end
-  function hessian2(userdata, hvals, x, multipliers, objective_multiplier)
+  function hessian2(userdata, hvals, x, multipliers, objective_multiplier, _context)
     hvals[1] = 2.0 * objective_multiplier
     hvals[2] = 2.0 * objective_multiplier
     return hvals
   end
   model2 = uno_model("NLP", true, 2, [-Inf, -Inf], [Inf, Inf], Cint[1, 2], Cint[1, 2], 2, objective2, gradient2,
                      hessian2, nothing)
-  objective1(userdata, x) = (x[1] - 3.0)^2
-  function gradient1(userdata, g, x)
+  objective1(userdata, x, _context) = (x[1] - 3.0)^2
+  function gradient1(userdata, g, x, _context)
     g[1] = 2.0 * (x[1] - 3.0)
     return g
   end
-  function hessian1(userdata, hvals, x, multipliers, objective_multiplier)
+  function hessian1(userdata, hvals, x, multipliers, objective_multiplier, _context)
     hvals[1] = 2.0 * objective_multiplier
     return hvals
   end
@@ -863,12 +863,12 @@ end
 @testset "Model -- no native model leaked by a failed construction" begin
   # the C model is created before the callbacks, the derivatives and the sign convention are set: a failure in between
   # must destroy it
-  objective(userdata, x) = (x[1] - 1.0)^2
-  function gradient(userdata, g, x)
+  objective(userdata, x, _context) = (x[1] - 1.0)^2
+  function gradient(userdata, g, x, _context)
     g[1] = 2.0 * (x[1] - 1.0)
     return g
   end
-  function hessian(userdata, hvals, x, multipliers, objective_multiplier)
+  function hessian(userdata, hvals, x, multipliers, objective_multiplier, _context)
     hvals[1] = 2.0 * objective_multiplier
     return hvals
   end
