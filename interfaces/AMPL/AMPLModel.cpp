@@ -316,6 +316,12 @@ namespace uno {
    void AMPLModel::initial_dual_point(Vector<double>& multipliers) const {
       assert(multipliers.size() >= this->number_constraints);
       std::copy_n(this->asl->i.pi0_, this->number_constraints, multipliers.begin());
+      // the initial duals are in the conventions of the duals returned to AMPL (see Uno::postprocess_multipliers_signs)
+      if (this->has_opposite_multiplier_signs()) {
+         for (size_t constraint_index: Range(this->number_constraints)) {
+            multipliers[constraint_index] = -multipliers[constraint_index];
+         }
+      }
    }
 
    void AMPLModel::postprocess_solution(Iterate& /*iterate*/, Evaluations& /*evaluations*/) const {

@@ -397,29 +397,35 @@ status = uno_get_solution_status(solver, &solution_status);
 double solution_objective;
 status = uno_get_solution_objective(solver, &solution_objective);
 ```
+- the dimensions of the solved model (the size of an array passed to a vector getter must equal the corresponding
+  dimension, otherwise `UNO_STATUS_INVALID_ARGUMENT` is returned and nothing is written):
+```c
+status = uno_get_solution_number_variables(solver, &number_variables);
+status = uno_get_solution_number_constraints(solver, &number_constraints);
+```
 - the primal solution, or one of its components:
 ```c
-status = uno_get_primal_solution(solver, primal_solution); // array of size number_variables
+status = uno_get_primal_solution(solver, number_variables, primal_solution); // array of size number_variables
 status = uno_get_primal_solution_component(solver, index, &primal_component);
 ```
 - the dual solution associated with the general constraints, or one of its components:
 ```c
-status = uno_get_constraint_dual_solution(solver, constraint_dual_solution); // array of size number_constraints
+status = uno_get_constraint_dual_solution(solver, number_constraints, constraint_dual_solution); // array of size number_constraints
 status = uno_get_constraint_dual_solution_component(solver, index, &constraint_dual_component);
 ```
 - the dual solution associated with the lower bounds, or one of its components:
 ```c
-status = uno_get_lower_bound_dual_solution(solver, lower_bound_dual_solution); // array of size number_variables
+status = uno_get_lower_bound_dual_solution(solver, number_variables, lower_bound_dual_solution); // array of size number_variables
 status = uno_get_lower_bound_dual_solution_component(solver, index, &lower_bound_dual_component);
 ```
 - the dual solution associated with the upper bounds, or one of its components:
 ```c
-status = uno_get_upper_bound_dual_solution(solver, upper_bound_dual_solution); // array of size number_variables
+status = uno_get_upper_bound_dual_solution(solver, number_variables, upper_bound_dual_solution); // array of size number_variables
 status = uno_get_upper_bound_dual_solution_component(solver, index, &upper_bound_dual_component);
 ```
 - the constraint values at the solution:
 ```c
-status = uno_get_solution_constraints(solver, constraint_values); // array of size number_constraints
+status = uno_get_solution_constraints(solver, number_constraints, constraint_values); // array of size number_constraints
 ```
 - the primal feasibility, stationarity and complementarity measures at the solution:
 ```c

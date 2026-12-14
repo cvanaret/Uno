@@ -16,6 +16,7 @@
 #include "options/Options.hpp"
 #include "tools/Logger.hpp"
 #include "tools/Statistics.hpp"
+#include "tools/SolveDeadline.hpp"
 
 namespace uno {
    TrustRegionStrategy::TrustRegionStrategy(const Model& model, const Options& options, std::vector<OptionOverride>& option_overrides) :
@@ -77,6 +78,10 @@ namespace uno {
       size_t number_consecutive_solver_errors = 0;
       bool termination = false;
       while (!termination) {
+         // a retry (after a rejected trial point): the time limit and the interruptions are checked
+         if (0 < number_iterations) {
+            SolveDeadline::check();
+         }
          bool is_acceptable = false;
          try {
             ++number_iterations;

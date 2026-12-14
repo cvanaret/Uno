@@ -7,7 +7,7 @@ Defaults are taken from `uno/options/DefaultOptions.cpp`.
 Invalid values are rejected when an option is set: NaN values, negative values of the integer options (counts, sizes
 and enumerations), and the values outside the range of the options whose invalid values would break the algorithms
 (e.g. `LS_backtracking_ratio` in (0, 1), `TR_increase_factor` > 1, `quasi_newton_memory_size` >= 1, nonnegative
-tolerances and `time_limit`).
+tolerances and `time_limit`). The initial values `TR_radius`, `barrier_initial_parameter` and `primal_regularization_initial_factor` must be positive and finite. `time_limit` may be infinite.
 
 ## Command line
 
@@ -58,7 +58,7 @@ If not provided, the solver is chosen automatically from the available solvers (
 | `roundoff_feasibility_factor`                        | double  | 0      | Optimality steps between two points with primal infeasibility below this factor times `primal_tolerance` are accepted if the merit does not increase (0: disabled; ipopt preset: 1e-2) |
 | `initial_point_perturbation_attempts`                | integer | 3      | Number of retries from a perturbed initial point when the functions cannot be evaluated at the initial point (0: disabled) |
 | `max_iterations`                      | integer | 2000     | Maximum number of outer iterations                                 |
-| `time_limit`                          | double  | infinity | Time limit                                                         |
+| `time_limit`                          | double  | infinity | Time limit (wall-clock, in seconds), also checked by the retry loops inside an iteration |
 | `print_solution`                      | bool    | false    | Whether the primal-dual solution is printed                        |
 | `handle_interrupts`                   | bool    | true     | Whether a Ctrl+C (SIGINT) interrupts the solve (optimization status `USER_INTERRUPTION`). Set to `false` if the host handles SIGINT itself: Uno then leaves the SIGINT handler unchanged (unless a concurrent solve with `handle_interrupts = true` installs Uno's handler). If `true`, the handler in place before the solve is restored at the end, unless the host installed its own handler during the solve (it is then kept). After a first Ctrl+C, a second one terminates the process |
 | `diverging_iterate_threshold`         | double  | 1e20     | Threshold on norm of primal variables to declare diverging iterate |
@@ -73,7 +73,7 @@ If not provided, the solver is chosen automatically from the available solvers (
 |:----------------|:---------------------------------------------------------------------|:--------|:------------------------------------|
 | `preset`        | `filtersqp`, `ipopt`, `auto`                                         | `auto`  | Uno preset                          |
 | `logger`        | `SILENT`, `DISCRETE`, `WARNING`, `INFO`, `DEBUG`, `DEBUG2`, `DEBUG3` | `INFO`  | Verbosity level of the logger       |
-| `progress_norm` | `L1`, `L2`, `INF`                                                    | `L1`    | Norm used for the progress measures |
+| `progress_norm` | `L1`, `L2`, `L2_squared`, `INF`                                      | `L1`    | Norm used for the progress measures |
 | `residual_norm` | `L1`, `L2`, `INF`                                                    | `INF`   | Norm used for the residuals         |
 
 ### Numerical options
@@ -84,8 +84,8 @@ If not provided, the solver is chosen automatically from the available solvers (
 | `protected_actual_reduction_macheps_coefficient` | double | 10      | Coefficient of the machine epsilon in the protected actual reduction      |
 | `print_subproblem`                               | bool   | `false` | Whether the subproblem is printed in `DEBUG` mode                         |
 | `use_function_scaling`                           | bool   | false   | Use function scaling based on the initial gradients                       |    
-| `function_scaling_threshold`                     | double | 100.    | Threshold on the magnitudes of the functions' gradients                   |    
-| `function_scaling_lower_bound`                   | double | 1e-8    | Lower bound on the function scaling coefficients                          |    
+| `function_scaling_threshold`                     | double | 100.    | Threshold on the magnitudes of the functions' gradients (positive, finite)|    
+| `function_scaling_lower_bound`                   | double | 1e-8    | Lower bound on the function scaling coefficients, in (0, 1]              |    
 | `print_minor_iterations`                         | bool   | false   | Whether minor iterations are printed in the statistics table              |    
 | `print_extended_statistics`                      | bool   | false   | Whether the statistics table is printed in extended form                  |    
 | `write_solution_to_file`                         | bool   | `false` | Whether the solution is printed to a file (used by AMPL and CUTEst)       |

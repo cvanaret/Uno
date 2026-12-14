@@ -289,6 +289,11 @@ namespace uno {
       return scaled_complementarity / this->scaling.get_objective_scaling();
    }
 
+   // the removed constraints are not scaled
+   double ScaledModel::removed_constraints_violation(Norm residual_norm) const {
+      return this->model.removed_constraints_violation(residual_norm);
+   }
+
    double ScaledModel::unscaled_primal_infeasibility(double /*scaled_primal_infeasibility*/,
          const Vector<double>& scaled_constraints, Norm residual_norm) const {
       const auto& constraint_scaling = this->scaling.get_constraint_scaling();
@@ -299,6 +304,7 @@ namespace uno {
          return this->constraint_violation(scaled_constraints[constraint_index],
             lower_bounds[constraint_index], upper_bounds[constraint_index]) / constraint_scaling[constraint_index];
       };
-      return norm(residual_norm, Range(this->number_constraints), constraint_violation);
+      return norm_of_concatenation(residual_norm, norm(residual_norm, Range(this->number_constraints), constraint_violation),
+         this->removed_constraints_violation(residual_norm));
    }
 } // namespace

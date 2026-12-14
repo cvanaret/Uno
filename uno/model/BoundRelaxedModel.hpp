@@ -152,6 +152,10 @@ namespace uno {
          return this->model.unscaled_complementarity(scaled_complementarity);
       }
 
+      [[nodiscard]] double removed_constraints_violation(Norm residual_norm) const override {
+         return this->model.removed_constraints_violation(residual_norm);
+      }
+
       [[nodiscard]] double unscaled_primal_infeasibility(double scaled_primal_infeasibility,
             const Vector<double>& scaled_constraints, Norm residual_norm) const override {
          return this->model.unscaled_primal_infeasibility(scaled_primal_infeasibility, scaled_constraints, residual_norm);

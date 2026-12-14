@@ -294,6 +294,9 @@ function MOI.set(
     set::MOI.Parameter{Float64},
 )
     MOI.set(model.model, attr, ci, set)
+    # the result was computed for another value of the parameter: it is invalidated. The C model (inner) is kept: the
+    # parameter values are read from model.model by the evaluator
+    model.solver = nothing
     return
 end
 
@@ -753,14 +756,13 @@ function _manually_evaluated_primal_status(model::Optimizer)
     bounds = MOI.Utilities.constraint_bounds(model)
     g_L, g_U = bounds.lower, bounds.upper
     m, n = length(g_L), length(x)
-    # 1e-8 is the default primal tolerance
-    tol = get(model.options, "primal_tolerance", 1e-8)
+    # the tolerances used by the solve (defaults, preset and user options)
+    tol = UnoSolver.uno_get_solver_double_option(model.solver, "primal_tolerance")
     if all(x_L[i] - tol <= x[i] <= x_U[i] + tol for i in 1:n) &&
        all(g_L[i] - tol <= g[i] <= g_U[i] + tol for i in 1:m)
         return MOI.FEASIBLE_POINT
     end
-    # 1e-6 is the default acceptable tolerance
-    atol = get(model.options, "loose_primal_tolerance", 1e-6)
+    atol = max(tol, UnoSolver.uno_get_solver_double_option(model.solver, "acceptable_tolerance"))
     if all(x_L[i] - atol <= x[i] <= x_U[i] + atol for i in 1:n) &&
        all(g_L[i] - atol <= g[i] <= g_U[i] + atol for i in 1:m)
         return MOI.NEARLY_FEASIBLE_POINT

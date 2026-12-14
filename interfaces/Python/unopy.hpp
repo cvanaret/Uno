@@ -4,8 +4,10 @@
 #ifndef UNO_UNOPY_H
 #define UNO_UNOPY_H
 
+#include <algorithm>
 #include <cstring>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -86,6 +88,28 @@ namespace uno {
 } // namespace
 
 namespace pybind11::detail {
+   // whether all the values of a NumPy integer array (of kind 'i' or 'u' and the given item size) fit in the integer
+   // type T. The values are read in the widest type of their kind; the types whose whole range fits need no check
+   template <typename T>
+   bool fits_in(handle source, char kind, size_t itemsize) {
+      constexpr bool is_signed = std::is_signed_v<T>;
+      if ((kind == 'i' && is_signed && itemsize <= sizeof(T)) || (kind == 'u' && itemsize < sizeof(T)) ||
+            (kind == 'u' && !is_signed && itemsize <= sizeof(T))) {
+         return true;
+      }
+      if (kind == 'i') {
+         const auto values = array_t<long long, array::c_style | array::forcecast>::ensure(source);
+         return values && std::all_of(values.data(), values.data() + values.size(), [](long long value) {
+            return static_cast<long long>(std::numeric_limits<T>::min()) <= value &&
+               value <= static_cast<long long>(std::numeric_limits<T>::max());
+         });
+      }
+      const auto values = array_t<unsigned long long, array::c_style | array::forcecast>::ensure(source);
+      return values && std::all_of(values.data(), values.data() + values.size(), [](unsigned long long value) {
+         return value <= static_cast<unsigned long long>(std::numeric_limits<T>::max());
+      });
+   }
+
    template <typename T>
    struct type_caster<uno::ArrayLike<T>> {
       PYBIND11_TYPE_CASTER(uno::ArrayLike<T>, const_name("ArrayLike[") + make_caster<T>::name + const_name("]"));
@@ -96,10 +120,15 @@ namespace pybind11::detail {
             if (!convert && !uno::ndarray<T>::check_(source)) {
                return false;
             }
-            // like the conversion of Python sequences, reject non-integer values (e.g. floats) for integer arrays
+            // like the conversion of Python sequences, reject non-integer values (e.g. floats) for integer arrays, and
+            // values that do not fit in T: the cast below would wrap them (e.g. 2**32 -> 0) before any range check
             if constexpr (std::is_integral_v<T>) {
-               const char kind = reinterpret_borrow<array>(source).dtype().kind();
+               const dtype source_dtype = reinterpret_borrow<array>(source).dtype();
+               const char kind = source_dtype.kind();
                if (kind != 'i' && kind != 'u') {
+                  return false;
+               }
+               if (!fits_in<T>(source, kind, static_cast<size_t>(source_dtype.itemsize()))) {
                   return false;
                }
             }

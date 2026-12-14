@@ -72,6 +72,8 @@ namespace uno {
       [[nodiscard]] size_t number_model_hessian_evaluations() const override;
       void reset_number_evaluations() const override;
 
+      [[nodiscard]] double removed_constraints_violation(Norm residual_norm) const override;
+
    private:
       const Model& model;
       const ModelReduction reduction;
@@ -90,10 +92,15 @@ namespace uno {
       mutable Vector<double> original_primals, original_multipliers, original_constraints, original_gradient;
       mutable Vector<double> original_vector, original_result;
       mutable Vector<double> original_jacobian_values, original_hessian_values;
+      // the points (in the original space) of the last successful evaluations of the gradient and the Jacobian:
+      // the recovery of the bound multipliers of the fixed variables reuses them at the same point
+      mutable Vector<double> gradient_point, jacobian_point;
+      mutable bool is_gradient_point_valid{false}, is_jacobian_point_valid{false};
 
       template <typename Array>
       const Vector<double>& expand_primals(const Array& x) const;
       void recover_multipliers(const Iterate& reduced_iterate, Iterate& iterate, Evaluations& evaluations) const;
+      void reuse_derivatives(const Vector<double>& original_primals, Evaluations& evaluations) const;
    };
 } // namespace
 

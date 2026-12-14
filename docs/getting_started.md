@@ -120,7 +120,7 @@ We then attach an objective function. The Python interface expects callback of t
 
 ### Constraints
 
-We then attach the constraints and information about the constraint Jacobian, including the sparsity pattern in COO format:
+We then attach the constraints and information about the constraint Jacobian, including the sparsity pattern in COO format (an entry may appear several times: the values of its duplicates are summed):
 
 === "Python"
 

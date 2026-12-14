@@ -181,6 +181,10 @@ namespace uno {
       return scaled_complementarity;  // identity
    }
 
+   double Model::removed_constraints_violation(Norm /*residual_norm*/) const {
+      return 0.; // no constraint removed
+   }
+
    double Model::unscaled_primal_infeasibility(double scaled_primal_infeasibility, const Vector<double>& /*scaled_constraints*/,
          Norm /*residual_norm*/) const {
       return scaled_primal_infeasibility; // identity

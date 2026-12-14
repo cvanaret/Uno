@@ -356,6 +356,72 @@ TEST(Options, InvalidNumericalValuesAreRejectedWhenSet) {
    options.set_integer("max_iterations", 0);
 }
 
+// option values that prevented the first iteration from finishing (review H3): a zero initial primal regularization
+// (the inertia correction keeps selecting 0) and an infinite trust-region radius (the radius is divided after a
+// rejected trial point and stays infinite)
+TEST(Options, ValuesThatPreventTerminationAreRejected) {
+   Options options;
+   const double inf = std::numeric_limits<double>::infinity();
+   EXPECT_THROW(options.set_double("primal_regularization_initial_factor", 0.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("primal_regularization_initial_factor", -1e-4), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("primal_regularization_initial_factor", inf), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("TR_radius", inf), InvalidOptionValue);
+   EXPECT_THROW(options.set("TR_radius", "inf"), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("barrier_initial_parameter", inf), InvalidOptionValue);
+   // other options whose invalid values break the algorithms (division by zero, empty fraction-to-boundary step,
+   // nonpositive thresholds)
+   EXPECT_THROW(options.set_double("barrier_tau_min", 0.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("barrier_tau_min", 1.5), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("dual_regularization_fraction", -1.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("quasi_newton_delta_lower_bound", 0.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("regularization_failure_threshold", 0.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("LS_min_step_length_safety_factor", 0.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("TR_activity_tolerance", -1.), InvalidOptionValue);
+   EXPECT_FALSE(options.contains("primal_regularization_initial_factor"));
+   EXPECT_FALSE(options.contains("TR_radius"));
+
+   // valid values
+   options.set_double("primal_regularization_initial_factor", 1e-4);
+   options.set_double("TR_radius", 1e30);
+   options.set_double("barrier_tau_min", 0.99);
+   options.set_double("dual_regularization_fraction", 0.);
+   // infinity remains valid for the time limit
+   options.set_double("time_limit", inf);
+}
+
+// the residuals are compared with tolerances expressed in a norm: the squared L2 norm is not a valid residual norm (its
+// unscaling by the objective scaling was also wrong: a squared residual scales with the square of the factor). It
+// remains a valid norm of the progress measures (review H5)
+TEST(Options, SquaredL2NormIsNotAResidualNorm) {
+   Options options;
+   EXPECT_THROW(options.set_string("residual_norm", "L2_squared"), InvalidOptionValue);
+   EXPECT_THROW(options.set("residual_norm", "L2_squared"), InvalidOptionValue);
+   EXPECT_FALSE(options.contains("residual_norm"));
+   for (const char* norm: {"L1", "L2", "INF"}) {
+      EXPECT_NO_THROW(options.set_string("residual_norm", norm)) << norm;
+   }
+   EXPECT_NO_THROW(options.set_string("progress_norm", "L2_squared"));
+}
+
+// the function scaling factors are min(1, threshold / gradient norm), bounded below by function_scaling_lower_bound: a
+// lower bound above 1 produced factors above 1, flagged as "not scaled" and applied inconsistently (the objective and
+// the constraint bounds scaled, the gradient and the constraint values not) (review M1)
+TEST(Options, FunctionScalingParametersAreValidated) {
+   Options options;
+   const double inf = std::numeric_limits<double>::infinity();
+   EXPECT_THROW(options.set_double("function_scaling_lower_bound", 2.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("function_scaling_lower_bound", 0.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("function_scaling_lower_bound", -1e-8), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("function_scaling_threshold", 0.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("function_scaling_threshold", inf), InvalidOptionValue);
+   EXPECT_FALSE(options.contains("function_scaling_lower_bound"));
+   EXPECT_FALSE(options.contains("function_scaling_threshold"));
+   // limits of the valid ranges
+   options.set_double("function_scaling_lower_bound", 1.);
+   options.set_double("function_scaling_lower_bound", 1e-8);
+   options.set_double("function_scaling_threshold", 1e-5);
+}
+
 // the default and preset values are valid
 TEST(Options, DefaultAndPresetNumericalValuesAreValid) {
    Options options;

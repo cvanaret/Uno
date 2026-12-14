@@ -17,6 +17,10 @@ namespace uno {
          static_cast<size_t>(user_model.number_variables), static_cast<size_t>(user_model.number_constraints),
          static_cast<double>(user_model.optimization_sense), static_cast<double>(user_model.lagrangian_sign_convention), 0),
          user_model(user_model),
+         jacobian_sparsity(this->user_model.jacobian_row_indices, this->user_model.jacobian_column_indices,
+            static_cast<size_t>(this->user_model.number_jacobian_nonzeros)),
+         user_jacobian_values(this->jacobian_sparsity.has_duplicates() ?
+            static_cast<size_t>(this->user_model.number_jacobian_nonzeros) : 0),
          nonlinear_constraints(this->number_constraints),
          variables_lower_bounds(normalize_infinite_bounds(user_model.variables_lower_bounds)),
          variables_upper_bounds(normalize_infinite_bounds(user_model.variables_upper_bounds)),
@@ -101,12 +105,13 @@ namespace uno {
       }
    }
 
+   // the duplicate entries of the user Jacobian are merged
    View<const uno_int> PythonModel::get_jacobian_row_indices() const {
-      return view(this->user_model.jacobian_row_indices.data(), 0, this->number_jacobian_nonzeros());
+      return view(this->jacobian_sparsity.row_indices.data(), 0, this->number_jacobian_nonzeros());
    }
 
    View<const uno_int> PythonModel::get_jacobian_column_indices() const {
-      return view(this->user_model.jacobian_column_indices.data(), 0, this->number_jacobian_nonzeros());
+      return view(this->jacobian_sparsity.column_indices.data(), 0, this->number_jacobian_nonzeros());
    }
 
    void PythonModel::compute_hessian_sparsity(View<uno_int> row_indices, View<uno_int> column_indices, uno_int solver_indexing) const {
@@ -128,12 +133,19 @@ namespace uno {
    void PythonModel::evaluate_jacobian(const Vector<double>& x, double* jacobian_values) const {
       if (this->user_model.jacobian.has_value()) {
          const auto x_py = input_array(x.data(), this->number_variables);
-         auto jacobian_py = output_array(jacobian_values, this->number_jacobian_nonzeros());
+         // the user callback fills one value per declared entry (duplicates included)
+         const bool has_duplicates = this->jacobian_sparsity.has_duplicates();
+         const size_t number_user_entries = static_cast<size_t>(this->user_model.number_jacobian_nonzeros);
+         double* user_values = has_duplicates ? this->user_jacobian_values.data() : jacobian_values;
+         auto jacobian_py = output_array(user_values, number_user_entries);
 
          // evaluate Jacobian
          try {
             (*this->user_model.jacobian)(x_py, jacobian_py);
-            copy_output(jacobian_py, jacobian_values, this->number_jacobian_nonzeros());
+            copy_output(jacobian_py, user_values, number_user_entries);
+            if (has_duplicates) {
+               this->jacobian_sparsity.merge(user_values, jacobian_values);
+            }
             ++this->number_model_evaluations.jacobian;
          }
          catch (...) {
@@ -308,8 +320,9 @@ namespace uno {
    }
 
    void PythonModel::initial_dual_point(Vector<double>& multipliers) const {
+      // the initial dual point is given in the user's conventions (as the multipliers of the result)
       std::copy_n(this->user_model.initial_dual_iterate.begin(), this->user_model.number_constraints, multipliers.begin());
-      if (this->user_model.lagrangian_sign_convention == UNO_MULTIPLIER_POSITIVE) {
+      if (this->has_opposite_multiplier_signs()) {
          multipliers.scale(-1.);
       }
    }
@@ -319,7 +332,7 @@ namespace uno {
    }
 
    size_t PythonModel::number_jacobian_nonzeros() const {
-      return static_cast<size_t>(this->user_model.number_jacobian_nonzeros);
+      return this->jacobian_sparsity.number_unique_entries();
    }
 
    size_t PythonModel::number_hessian_nonzeros() const {

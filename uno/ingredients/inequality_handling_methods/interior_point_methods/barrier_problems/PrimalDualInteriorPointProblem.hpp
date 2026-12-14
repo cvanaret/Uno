@@ -159,6 +159,7 @@ namespace uno {
 
       Vector<uno_int> jacobian_column_indices{};
       mutable Vector<double> constraints_buffer; // scratch buffer
+      mutable Vector<double> lagrangian_gradient_buffer; // scratch buffer
       // data of the predicted infeasibility reduction model (read lazily by the model: not to be used for anything else)
       mutable Vector<double> predicted_reduction_constraints;
       mutable Vector<double> predicted_reduction_jacobian_direction;

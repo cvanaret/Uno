@@ -1,9 +1,13 @@
 // Copyright (c) 2018-2024 Charlie Vanaret
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
+#include <algorithm>
+#include <cmath>
 #include <limits>
 #include <utility>
 #include "Uno.hpp"
+#include "optimization/Multipliers.hpp"
+#include "tools/SolveDeadline.hpp"
 #include "ingredients/constraint_relaxation_strategies/ConstraintRelaxationStrategyFactory.hpp"
 #include "ingredients/globalization_mechanisms/GlobalizationMechanismFactory.hpp"
 #include "ingredients/globalization_strategies/GlobalizationStrategyFactory.hpp"
@@ -52,7 +56,7 @@ namespace uno {
 
          void notify_acceptable_iterate(const Vector<double>& primals, const Multipliers& multipliers, double objective_multiplier,
                double primal_feasibility_residual, double stationarity_residual, double complementarity_residual) override {
-            if (!this->user_callbacks.is_active()) {
+            if (!this->user_callbacks.is_notification_active()) {
                return;
             }
             const Iterate& iterate = this->to_user_space(primals, multipliers, objective_multiplier);
@@ -62,7 +66,7 @@ namespace uno {
 
          bool termination(const Vector<double>& primals, const Multipliers& multipliers, double objective_multiplier,
                double primal_feasibility_residual, double stationarity_residual, double complementarity_residual) override {
-            if (!this->user_callbacks.is_active()) {
+            if (!this->user_callbacks.is_termination_active()) {
                return false;
             }
             const Iterate& iterate = this->to_user_space(primals, multipliers, objective_multiplier);
@@ -74,14 +78,36 @@ namespace uno {
             return this->user_callbacks.is_active();
          }
 
+         [[nodiscard]] bool is_notification_active() const override {
+            return this->user_callbacks.is_notification_active();
+         }
+
+         [[nodiscard]] bool is_termination_active() const override {
+            return this->user_callbacks.is_termination_active();
+         }
+
       private:
          UserCallbacks& user_callbacks;
          const Model& user_model;
          const Model& model;
          const std::unique_ptr<GlobalizationMechanism>& globalization_mechanism;
          Iterate buffer{};
+         // the last mapped iterate (the notification and the termination check of an iterate map it once)
+         Iterate last_mapped{};
+         bool has_last_mapped{false};
 
          const Iterate& to_user_space(const Vector<double>& primals, const Multipliers& multipliers, double objective_multiplier) {
+            const auto equal = [](const Vector<double>& first, const Vector<double>& second) {
+               return first.size() == second.size() && std::equal(first.begin(), first.end(), second.begin());
+            };
+            if (this->has_last_mapped && this->last_mapped.objective_multiplier == objective_multiplier &&
+                  equal(this->last_mapped.primals, primals) &&
+                  equal(this->last_mapped.multipliers.constraints, multipliers.constraints) &&
+                  equal(this->last_mapped.multipliers.lower_bounds, multipliers.lower_bounds) &&
+                  equal(this->last_mapped.multipliers.upper_bounds, multipliers.upper_bounds)) {
+               return this->buffer;
+            }
+            this->has_last_mapped = false;
             this->buffer.set_dimensions(primals.size(), multipliers.constraints.size());
             this->buffer.primals = primals;
             this->buffer.multipliers = multipliers;
@@ -95,12 +121,17 @@ namespace uno {
                this->model.postprocess_solution(this->buffer, evaluations);
             }
             // same sign convention as in Uno::postprocess_multipliers_signs
-            if (!((this->user_model.optimization_sense == 1. && this->user_model.lagrangian_sign_convention == -1.) ||
-                  (this->user_model.optimization_sense == -1. && this->user_model.lagrangian_sign_convention == 1.))) {
+            if (this->user_model.has_opposite_multiplier_signs()) {
                this->buffer.multipliers.constraints.scale(-1.);
                this->buffer.multipliers.lower_bounds.scale(-1.);
                this->buffer.multipliers.upper_bounds.scale(-1.);
             }
+            // the mapping succeeded: remember the iterate
+            this->last_mapped.set_dimensions(primals.size(), multipliers.constraints.size());
+            this->last_mapped.primals = primals;
+            this->last_mapped.multipliers = multipliers;
+            this->last_mapped.objective_multiplier = objective_multiplier;
+            this->has_last_mapped = true;
             return this->buffer;
          }
       };
@@ -175,6 +206,15 @@ namespace uno {
       return uno_solve(user_model, scaled_model, options, user_callbacks);
    }
 
+   // whether all the multipliers are available
+   bool Uno::are_multipliers_finite(const Multipliers& multipliers) {
+      const auto is_finite_vector = [](const Vector<double>& vector) {
+         return std::all_of(vector.begin(), vector.end(), [](double value) { return std::isfinite(value); });
+      };
+      return is_finite_vector(multipliers.constraints) && is_finite_vector(multipliers.lower_bounds) &&
+         is_finite_vector(multipliers.upper_bounds);
+   }
+
    // all the variables were eliminated: the only point is a KKT point iff the remaining constraints are satisfied (their
    // multipliers are 0, and the bound multipliers of the fixed variables absorb the stationarity)
    Result Uno::evaluate_single_point(const Model& user_model, const Model& model, const Options& options) {
@@ -187,8 +227,11 @@ namespace uno {
       OptimizationStatus optimization_status = OptimizationStatus::SUCCESS;
       try {
          evaluations.evaluate_constraints(model, iterate.primals);
-         iterate.scaled_residuals.primal_infeasibility = model.constraint_violation(evaluations.constraints,
-            norm_from_string(options.get_string("residual_norm")));
+         // the removed constraints count as well: their violations may add up in the residual norm
+         const Norm residual_norm = norm_from_string(options.get_string("residual_norm"));
+         iterate.scaled_residuals.primal_infeasibility = norm_of_concatenation(residual_norm,
+            model.constraint_violation(evaluations.constraints, residual_norm),
+            model.removed_constraints_violation(residual_norm));
          iterate.scaled_residuals.stationarity = iterate.scaled_residuals.complementarity = 0.;
          iterate.status = (iterate.scaled_residuals.primal_infeasibility <= options.get_double("primal_tolerance")) ?
             SolutionStatus::FEASIBLE_KKT_POINT : SolutionStatus::INFEASIBLE_STATIONARY_POINT;
@@ -197,8 +240,14 @@ namespace uno {
          DISCRETE << error.what() << '\n';
          optimization_status = OptimizationStatus::EVALUATION_ERROR;
       }
-      if (!this->postprocess_solution(user_model, model, iterate, evaluations) && optimization_status == OptimizationStatus::SUCCESS) {
-         optimization_status = OptimizationStatus::EVALUATION_ERROR;
+      if (!this->postprocess_solution(user_model, model, iterate, evaluations)) {
+         if (optimization_status == OptimizationStatus::SUCCESS) {
+            optimization_status = OptimizationStatus::EVALUATION_ERROR;
+         }
+         // the stationarity relies on the recovered multipliers of the fixed variables
+         if (!are_multipliers_finite(iterate.multipliers)) {
+            iterate.scaled_residuals.stationarity = std::numeric_limits<double>::quiet_NaN();
+         }
       }
       timers.solve.stop();
       Result result = this->create_result(user_model, optimization_status, std::move(iterate), std::move(evaluations), 0,
@@ -239,6 +288,8 @@ namespace uno {
       this->method_description = "strategy combination not initialized";
       Statistics statistics = create_statistics(model, options.get_bool("print_extended_statistics"));
       statistics.timers.solve.start();
+      // the retry loops inside an iteration check the time limit and the interruptions as well
+      const SolveDeadline deadline(statistics.timers.solve, options.get_double("time_limit"), handle_interrupts);
 
       // initialize initial primal and dual points
       Iterate current_iterate(model.number_variables, model.number_constraints);
@@ -317,6 +368,15 @@ namespace uno {
          if (Logger::level() == INFO) statistics.print_current_line();
          DEBUG << exception.what() << '\n';
          optimization_status = OptimizationStatus::USER_TERMINATION;
+      }
+      // the time limit was reached (or an interruption requested) inside an iteration: return the last accepted iterate
+      catch (const SolveInterruption& exception) {
+         statistics.start_new_line();
+         statistics.set("Status", (exception.status == OptimizationStatus::TIME_LIMIT) ? "time limit" : "interrupted");
+         statistics.set("Time", Timer::format_to_seconds(statistics.timers.solve.get_elapsed_time()));
+         if (Logger::level() == INFO) statistics.print_current_line();
+         DEBUG << exception.what() << '\n';
+         optimization_status = exception.status;
       }
       // catch errors during the optimization process
       catch (std::exception& exception) {
@@ -423,6 +483,12 @@ namespace uno {
          this->discard_ingredients(model, current_iterate, evaluation_cache);
          return OptimizationStatus::USER_TERMINATION;
       }
+      // the time limit was reached (or an interruption requested) during the initialization
+      catch (const SolveInterruption& e) {
+         DISCRETE << e.what() << '\n';
+         this->discard_ingredients(model, current_iterate, evaluation_cache);
+         return e.status;
+      }
       // the functions could not be evaluated at the initial iterate
       catch (const EvaluationError& e) {
          DISCRETE << "An evaluation error occurred at the initial iterate: " << e.what() << '\n';
@@ -503,7 +569,9 @@ namespace uno {
    bool Uno::postprocess_solution(const Model& user_model, const Model& model, Iterate& iterate, Evaluations& evaluations,
          bool call_user_functions) const {
       // 1. primal-dual postprocessing only (unscaling of the multipliers, removal of slacks, expansion of the reduced
-      // model, ...). Without ingredients (e.g. max_iterations = 0), the iterate lives in the space of the model
+      // model, ...). Without ingredients (e.g. max_iterations = 0), the iterate lives in the space of the model. After a
+      // termination request, the postprocessing must not call the user functions either
+      evaluations.may_call_user_functions = call_user_functions;
       if (this->globalization_mechanism != nullptr) {
          this->globalization_mechanism->postprocess_solution(iterate, evaluations);
       }
@@ -513,7 +581,11 @@ namespace uno {
       // 2. function values of the original model at the final primals. The postprocessing chain has either converted
       // the cached values to the units of the original model (ScaledModel) or invalidated them (e.g. snapped fixed
       // variables): only the invalidated values are evaluated, so that the user functions are not called again needlessly
-      bool valid_evaluations = true;
+      // a termination request during the postprocessing
+      call_user_functions = call_user_functions && evaluations.may_call_user_functions;
+      // multipliers that could not be recovered (e.g. those of the fixed variables) are unavailable (NaN): the solution
+      // cannot be certified
+      bool valid_evaluations = are_multipliers_finite(iterate.multipliers);
       const auto invalidate_objective = [&]() {
          evaluations.objective = std::numeric_limits<double>::quiet_NaN();
          evaluations.is_objective_computed = false;
@@ -579,12 +651,7 @@ namespace uno {
    // flip the signs of the multipliers, depending on what the sign convention of the Lagrangian is, and whether
    // we maximize
    void Uno::postprocess_multipliers_signs(const Model& model, Result& result) {
-      if ((model.optimization_sense == 1. && model.lagrangian_sign_convention == -1.) ||
-            (model.optimization_sense == -1. && model.lagrangian_sign_convention == 1.)) {
-         // do nothing
-      }
-      else {
-         // change the signs of the multipliers
+      if (model.has_opposite_multiplier_signs()) {
          result.constraint_dual_solution.scale(-1.);
          result.lower_bound_dual_solution.scale(-1.);
          result.upper_bound_dual_solution.scale(-1.);

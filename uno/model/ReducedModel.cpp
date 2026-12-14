@@ -2,12 +2,14 @@
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
 #include <algorithm>
+#include <cmath>
 #include <exception>
 #include <limits>
 #include <stdexcept>
 #include "ReducedModel.hpp"
 #include "optimization/Evaluations.hpp"
 #include "optimization/Iterate.hpp"
+#include "optimization/UserTermination.hpp"
 #include "symbolic/Range.hpp"
 #include "tools/Logger.hpp"
 
@@ -58,7 +60,8 @@ namespace uno {
          original_primals(original_model.number_variables), original_multipliers(original_model.number_constraints),
          original_constraints(original_model.number_constraints), original_gradient(original_model.number_variables),
          original_vector(original_model.number_variables), original_result(original_model.number_variables),
-         original_jacobian_values(original_model.number_jacobian_nonzeros()) {
+         original_jacobian_values(original_model.number_jacobian_nonzeros()),
+         gradient_point(original_model.number_variables), jacobian_point(original_model.number_variables) {
       const auto& free_variables = this->reduction.free_variables;
       const auto& kept_constraints = this->reduction.kept_constraints;
       // bounds
@@ -149,9 +152,13 @@ namespace uno {
    }
 
    void ReducedModel::evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient) const {
+      this->is_gradient_point_valid = false;
       this->original_gradient.fill(0.);
-      this->model.evaluate_objective_gradient(this->expand_primals(x), this->original_gradient);
+      const Vector<double>& original_x = this->expand_primals(x);
+      this->model.evaluate_objective_gradient(original_x, this->original_gradient);
       gather(this->original_gradient, this->reduction.free_variables, gradient);
+      this->gradient_point = original_x;
+      this->is_gradient_point_valid = true;
    }
 
    View<const uno_int> ReducedModel::get_jacobian_row_indices() const {
@@ -170,8 +177,12 @@ namespace uno {
    }
 
    void ReducedModel::evaluate_jacobian(const Vector<double>& x, double* jacobian_values) const {
-      this->model.evaluate_jacobian(this->expand_primals(x), this->original_jacobian_values.data());
+      this->is_jacobian_point_valid = false;
+      const Vector<double>& original_x = this->expand_primals(x);
+      this->model.evaluate_jacobian(original_x, this->original_jacobian_values.data());
       gather(this->original_jacobian_values, this->jacobian_nonzeros, jacobian_values);
+      this->jacobian_point = original_x;
+      this->is_jacobian_point_valid = true;
    }
 
    // the multipliers of the bound constraints are 0 (their Hessian vanishes anyway)
@@ -253,12 +264,18 @@ namespace uno {
       // the cached evaluations live in the reduced space; the objective value is unchanged
       const double objective = evaluations.objective;
       const bool is_objective_computed = evaluations.is_objective_computed;
+      const bool may_call_user_functions = evaluations.may_call_user_functions;
       evaluations = Evaluations(this->model);
       evaluations.objective = objective;
       evaluations.is_objective_computed = is_objective_computed;
+      evaluations.may_call_user_functions = may_call_user_functions;
 
       this->recover_multipliers(reduced_iterate, iterate, evaluations);
       this->model.postprocess_solution(iterate, evaluations);
+   }
+
+   double ReducedModel::removed_constraints_violation(Norm residual_norm) const {
+      return norm(residual_norm, this->reduction.removed_constraint_violations);
    }
 
    size_t ReducedModel::number_jacobian_nonzeros() const {
@@ -301,7 +318,24 @@ namespace uno {
       scatter(reduced_iterate.multipliers.constraints, this->reduction.kept_constraints, multipliers.constraints);
       scatter(reduced_iterate.multipliers.lower_bounds, this->reduction.free_variables, multipliers.lower_bounds);
       scatter(reduced_iterate.multipliers.upper_bounds, this->reduction.free_variables, multipliers.upper_bounds);
+      if (this->reduction.fixed_variables.empty()) {
+         return;
+      }
+      // the bound multipliers of the fixed variables cannot be recovered (e.g. after a termination request, the
+      // Lagrangian gradient cannot be evaluated): they are unavailable (NaN)
+      const auto mark_unavailable = [&]() {
+         for (size_t variable_index: this->reduction.fixed_variables) {
+            multipliers.lower_bounds[variable_index] = std::numeric_limits<double>::quiet_NaN();
+            multipliers.upper_bounds[variable_index] = std::numeric_limits<double>::quiet_NaN();
+         }
+      };
+      if (!evaluations.may_call_user_functions) {
+         mark_unavailable();
+         return;
+      }
       try {
+         // the derivatives at this point may already be known (e.g. when the iterates are passed to the user callbacks)
+         this->reuse_derivatives(iterate.primals, evaluations);
          // the bound multipliers of the fixed variables are still 0
          Vector<double> lagrangian_gradient(this->model.number_variables);
          this->model.evaluate_lagrangian_gradient(iterate.primals, multipliers.constraints, multipliers.lower_bounds,
@@ -311,8 +345,36 @@ namespace uno {
             multipliers.upper_bounds[variable_index] = std::min(lagrangian_gradient[variable_index], 0.);
          }
       }
+      catch (const UserTermination& exception) {
+         // a termination request during the postprocessing: the user functions are not called again
+         evaluations.may_call_user_functions = false;
+         WARNING << "Preprocessing: the multipliers of the fixed variables could not be computed (" << exception.what() << ")\n";
+         mark_unavailable();
+      }
       catch (const std::exception& exception) {
          WARNING << "Preprocessing: the multipliers of the fixed variables could not be computed (" << exception.what() << ")\n";
+         mark_unavailable();
+      }
+   }
+
+   // fills the evaluations (in the original space) with the derivatives of the last evaluations, if they were computed at
+   // the given point and are finite (otherwise, they are evaluated again, and their errors are reported)
+   void ReducedModel::reuse_derivatives(const Vector<double>& original_primals, Evaluations& evaluations) const {
+      const auto is_same_point = [&](const Vector<double>& point) {
+         return std::equal(point.begin(), point.end(), original_primals.begin(), original_primals.end());
+      };
+      const auto is_finite_vector = [](const Vector<double>& vector) {
+         return std::all_of(vector.begin(), vector.end(), [](double value) { return std::isfinite(value); });
+      };
+      if (!evaluations.is_objective_gradient_computed && this->is_gradient_point_valid &&
+            is_same_point(this->gradient_point) && is_finite_vector(this->original_gradient)) {
+         evaluations.objective_gradient = this->original_gradient;
+         evaluations.is_objective_gradient_computed = true;
+      }
+      if (!evaluations.is_jacobian_computed && this->is_jacobian_point_valid && is_same_point(this->jacobian_point) &&
+            is_finite_vector(this->original_jacobian_values)) {
+         evaluations.jacobian_values = this->original_jacobian_values;
+         evaluations.is_jacobian_computed = true;
       }
    }
 } // namespace

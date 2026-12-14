@@ -654,6 +654,42 @@ def _spy_set_constraints(monkeypatch):
     return numbers_of_nonzeros, uno_jacobian_calls
 
 
+def test_jacobian_pattern_and_initial_point_are_passed_as_arrays(monkeypatch):
+    """The sparsity pattern of the Jacobian and the initial point are passed to unopy as NumPy arrays.
+
+    Converting 1e6 indices to Python lists and back took 54 ms and 60 MiB, against 1.4 ms with the arrays.
+    """
+    passed = {}
+    set_constraints = unopy.Model.set_constraints
+    set_initial_primal_iterate = unopy.Model.set_initial_primal_iterate
+
+    def spy_constraints(model, *arguments):
+        passed["rows"], passed["columns"] = arguments[5], arguments[6]
+        set_constraints(model, *arguments)
+
+    def spy_initial_point(model, x0):
+        passed["x0"] = x0
+        set_initial_primal_iterate(model, x0)
+
+    monkeypatch.setattr(unopy.Model, "set_constraints", spy_constraints)
+    monkeypatch.setattr(unopy.Model, "set_initial_primal_iterate", spy_initial_point)
+    res = minimize(
+        _sphere,
+        np.zeros(3),
+        jac=_sphere_der,
+        constraints=[
+            NonlinearConstraint(lambda x: x[0] + x[2], 1.0, 1.0, jac=lambda x: sp.csr_matrix([[1.0, 0.0, 1.0]])),
+            LinearConstraint(sp.csr_matrix([[0.0, 1.0, 0.0], [1.0, 1.0, 0.0]]), -np.inf, 2.0),
+        ],
+    )
+    assert res.success
+    for name in ("rows", "columns", "x0"):
+        assert isinstance(passed[name], np.ndarray), name
+    # the rows of the second block are offset by the size of the first one
+    assert passed["rows"].tolist() == [0, 0, 1, 2, 2]
+    assert passed["columns"].tolist() == [0, 2, 1, 0, 1]
+
+
 @pytest.mark.parametrize("sparse_format", ["csr", "csc", "coo"])
 def test_sparse_linear_constraint(monkeypatch, sparse_format):
     """Check a LinearConstraint with a sparse matrix, kept sparse."""
@@ -1027,6 +1063,91 @@ def test_finite_difference_2_point_reuses_value():
     # 2 calls per gradient for the 2 perturbed points, 1 per objective evaluation.
     assert res.nit == 3
     assert sum(np.array_equal(x, np.zeros(2)) for x in calls) == 1
+
+
+def _workspace_function(dtype=float):
+    """Return a vector function x -> (x0 + x1, x0 x1) that returns the same array at every call (reused workspace)."""
+    buffer = np.empty(2, dtype=dtype)
+
+    def function(x):
+        buffer[0] = x[0] + x[1]
+        buffer[1] = x[0] * x[1]
+        return buffer
+
+    return function
+
+
+@pytest.mark.parametrize("method", ["2-point", "3-point", "cs"])
+def test_finite_differences_of_function_reusing_its_output(method):
+    """Check that the finite differences copy the values of a function that reuses its output array."""
+    function = _workspace_function(complex if method == "cs" else float)
+    x = np.array([2.0, 3.0])
+    jacobian = _approximate_jacobian(function, x, method)
+    assert np.allclose(jacobian, [[1.0, 1.0], [3.0, 2.0]], atol=1e-6)
+
+
+@pytest.mark.parametrize("jac", ["2-point", "3-point"])
+def test_finite_difference_constraint_reusing_its_output(jac):
+    """Check a constraint whose function returns the same array at every call."""
+    buffer = np.empty(1)
+
+    def constraint(x):
+        buffer[0] = x[0]
+        return buffer
+
+    res = minimize(
+        lambda x: x[0] ** 2,
+        np.zeros(1),
+        jac=lambda x: 2.0 * x,
+        constraints=NonlinearConstraint(constraint, [1.0], [1.0], jac=jac),
+        method="filtersqp",
+    )
+    assert res.success
+    assert res.x == pytest.approx([1.0], abs=1e-6)
+
+
+def _quadratic_with_offset(x):
+    return x[0] ** 2 + (x[1] - 1.0) ** 2
+
+
+@pytest.mark.parametrize("jac_kind", ["callable", "jac=True"])
+def test_gradient_of_wrong_size_is_rejected(jac_kind):
+    """A gradient with fewer components than variables is an error, not broadcast to every component."""
+
+    def incomplete_gradient(x):
+        return np.array([2.0 * x[0]])
+
+    if jac_kind == "callable":
+        fun, jac = _quadratic_with_offset, incomplete_gradient
+    else:
+        fun, jac = (lambda x: (_quadratic_with_offset(x), incomplete_gradient(x))), True
+    with pytest.raises(ValueError, match=r"gradient.*1.*2"):
+        minimize(fun, np.zeros(2), jac=jac, method="filtersqp")
+
+
+def test_scalar_gradient_of_one_variable_is_accepted():
+    """A scalar gradient is valid for a single variable."""
+    res = minimize(lambda x: (x[0] - 1.0) ** 2, np.zeros(1), jac=lambda x: 2.0 * (x[0] - 1.0), method="filtersqp")
+    assert res.success
+    assert res.x == pytest.approx([1.0], abs=1e-6)
+
+
+def test_constraint_values_of_wrong_size_are_rejected():
+    """A constraint function whose output size differs from its registered size is an error."""
+    calls = []
+
+    def changing_constraint(x):
+        calls.append(None)
+        # 2 values at the registration, then a single value
+        return np.array([x[0], x[1]]) if len(calls) == 1 else np.array([x[0]])
+
+    with pytest.raises(ValueError, match=r"constraint.*1.*2"):
+        minimize(
+            _quadratic_with_offset,
+            np.zeros(2),
+            constraints=NonlinearConstraint(changing_constraint, [-1.0, -1.0], [1.0, 1.0], jac=lambda x: np.eye(2)),
+            method="filtersqp",
+        )
 
 
 def _finite_difference_blocks_constraints(method, kind):
@@ -1980,6 +2101,40 @@ def test_lagrangian_hessian_matrix():
     hessian.evaluate_matrix(x0, 0.0, np.array([3.0, 4.0]), values)
     assert values.tolist() == [0.0, 3.0, 0.0, 0.0, 4.0, 0.0]
     assert hessian.evaluations == evaluations
+
+
+def test_dense_hessian_pattern_is_built_without_gathering_its_entries():
+    """A dense term makes the pattern the full lower triangle: it is built directly.
+
+    Gathering, concatenating, deduplicating and splitting the entries of a dense
+    Hessian of 2000 variables used about 78 MiB (Python allocations).
+    """
+    import tracemalloc
+
+    n = 2000
+    hess_matrix = np.eye(n)
+    hessian = _LagrangianHessianOperator(lambda x: hess_matrix, (), [])
+    x0 = np.zeros(n)
+    tracemalloc.start()
+    try:
+        assert hessian.create_sparsity_pattern(x0)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    number_entries = n * (n + 1) // 2
+    assert len(hessian.hessian_rows) == len(hessian.hessian_columns) == number_entries
+    # the row and column indices themselves (2 x 8 bytes per entry), and nothing of the same size besides
+    assert peak < 2.5 * 8 * number_entries, f"peak traced allocation {peak / 2**20:.1f} MiB"
+
+
+def test_dense_hessian_pattern_values():
+    """The values of a full lower-triangle pattern, with dense and sparse terms."""
+    x0 = np.ones(3)
+    hessian, is_matrix = _create_hessian_matrix(_bilinear_hess, x0)
+    assert is_matrix
+    values = np.empty(6)
+    hessian.evaluate_matrix(x0, 2.0, np.array([3.0, 4.0]), values)
+    assert values.tolist() == [2.0, 3.0, 4.0, 0.0, 4.0, 6.0]
 
 
 def test_lagrangian_hessian_matrix_cancelling_components():

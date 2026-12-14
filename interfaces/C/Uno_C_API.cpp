@@ -86,6 +86,10 @@ public:
             static_cast<double>(user_model.optimization_sense), static_cast<double>(user_model.lagrangian_sign_convention),
             user_model.base_indexing),
          user_model(user_model),
+         jacobian_sparsity(this->user_model.jacobian_row_indices, this->user_model.jacobian_column_indices,
+            static_cast<size_t>(this->user_model.number_jacobian_nonzeros)),
+         user_jacobian_values(this->jacobian_sparsity.has_duplicates() ?
+            static_cast<size_t>(this->user_model.number_jacobian_nonzeros) : 0),
          nonlinear_constraints(this->number_constraints),
          variables_lower_bounds(normalize_infinite_bounds(user_model.variables_lower_bounds)),
          variables_upper_bounds(normalize_infinite_bounds(user_model.variables_upper_bounds)),
@@ -161,12 +165,13 @@ public:
    }
 
    // sparsity patterns of Jacobian and Hessian
+   // the duplicate entries of the user Jacobian are merged
    View<const uno_int> get_jacobian_row_indices() const override {
-      return view(this->user_model.jacobian_row_indices.data(), this->number_jacobian_nonzeros());
+      return view(this->jacobian_sparsity.row_indices.data(), this->number_jacobian_nonzeros());
    }
 
    View<const uno_int> get_jacobian_column_indices() const override {
-      return view(this->user_model.jacobian_column_indices.data(), this->number_jacobian_nonzeros());
+      return view(this->jacobian_sparsity.column_indices.data(), this->number_jacobian_nonzeros());
    }
 
    void compute_hessian_sparsity(View<uno_int> row_indices, View<uno_int> column_indices, uno_int solver_indexing) const override {
@@ -190,13 +195,19 @@ public:
    // numerical evaluations of Jacobian and Hessian
    void evaluate_jacobian(const Vector<double>& x, double* jacobian_values) const override {
       if (this->user_model.jacobian != nullptr) {
+         // the user callback fills one value per declared entry (duplicates included)
+         const bool has_duplicates = this->jacobian_sparsity.has_duplicates();
+         double* user_values = has_duplicates ? this->user_jacobian_values.data() : jacobian_values;
          const uno_int return_code = this->user_model.jacobian(this->user_model.number_variables,
             this->user_model.number_constraints, this->user_model.number_jacobian_nonzeros, x.data(),
-            this->is_new_point(x.data()), jacobian_values,
+            this->is_new_point(x.data()), user_values,
             this->user_model.user_data);
          throw_if_user_termination(return_code);
          if (0 < return_code) {
             throw JacobianEvaluationError();
+         }
+         if (has_duplicates) {
+            this->jacobian_sparsity.merge(user_values, jacobian_values);
          }
          ++this->number_model_evaluations.jacobian;
       }
@@ -324,11 +335,11 @@ public:
    }
 
    void initial_dual_point(Vector<double>& multipliers) const override {
-      // copy the initial dual point
+      // copy the initial dual point, given in the user's conventions (as the multipliers of the result)
       for (size_t constraint_index: Range(static_cast<size_t>(this->user_model.number_constraints))) {
          multipliers[constraint_index] = this->user_model.initial_dual_iterate[constraint_index];
       }
-      if (this->user_model.lagrangian_sign_convention == UNO_MULTIPLIER_POSITIVE) {
+      if (this->has_opposite_multiplier_signs()) {
          multipliers.scale(-1.);
       }
    }
@@ -338,7 +349,7 @@ public:
    }
 
    [[nodiscard]] size_t number_jacobian_nonzeros() const override {
-      return static_cast<size_t>(this->user_model.number_jacobian_nonzeros);
+      return this->jacobian_sparsity.number_unique_entries();
    }
 
    [[nodiscard]] size_t number_hessian_nonzeros() const override {
@@ -378,6 +389,9 @@ protected:
    // a copy of the user model, taken when the optimization starts: the user model may be modified or destroyed during
    // the optimization (e.g. from a callback) without affecting it
    const CUserModel user_model;
+   // the Jacobian sparsity with merged duplicate entries, and the values of the user entries (if duplicates exist)
+   const MergedSparsity jacobian_sparsity;
+   mutable std::vector<double> user_jacobian_values;
    // the point of the previous evaluation, to compute the "new_x" flag of the callbacks
    mutable std::vector<double> previous_evaluation_point{};
    mutable bool has_previous_evaluation_point{false};
@@ -445,6 +459,14 @@ public:
    // without callbacks, Uno does not map the iterates to the space of the model
    [[nodiscard]] bool is_active() const override {
       return (this->notify_acceptable_iterate_callback != nullptr || this->termination_callback != nullptr);
+   }
+
+   [[nodiscard]] bool is_notification_active() const override {
+      return (this->notify_acceptable_iterate_callback != nullptr);
+   }
+
+   [[nodiscard]] bool is_termination_active() const override {
+      return (this->termination_callback != nullptr);
    }
 
 private:
@@ -1771,16 +1793,23 @@ namespace {
       });
    }
 
-   // copies a vector of the result, whose size is "size". A null pointer is allowed for an empty vector
-   uno_int get_result_vector(const uno_solver* solver, double* values, Vector<double> Result::* vector,
-         const size_t Result::* size) noexcept {
+   // copies a vector of the result (of dimension "dimension") into an array of size "array_size", which must equal the
+   // dimension: an array allocated for another model is rejected before anything is written. A null pointer is allowed
+   // for an empty vector
+   uno_int get_result_vector(const uno_solver* solver, uno_int array_size, double* values, Vector<double> Result::* vector,
+         const size_t Result::* dimension) noexcept {
       return with_solver(solver, UNO_STATUS_INVALID_ARGUMENT, [&](const uno_solver& solver_data) -> uno_int {
          const Result* result{nullptr};
          const uno_int status = get_result(solver_data, true, result);
          if (status != UNO_STATUS_SUCCESS) {
             return status;
          }
-         const size_t number_values = result->*size;
+         const size_t number_values = result->*dimension;
+         if (array_size < 0 || static_cast<size_t>(array_size) != number_values) {
+            report_error("The size of the array differs from the dimension of the result (see "
+               "uno_get_solution_number_variables and uno_get_solution_number_constraints).");
+            return UNO_STATUS_INVALID_ARGUMENT;
+         }
          if (values == nullptr && 0 < number_values) {
             report_error("Please specify a valid pointer to the values.");
             return UNO_STATUS_INVALID_ARGUMENT;
@@ -1837,27 +1866,35 @@ uno_int uno_get_upper_bound_dual_solution_component(const uno_solver* solver, un
       &Result::number_variables);
 }
 
-uno_int uno_get_primal_solution(const uno_solver* solver, double* primal_solution) UNO_NOEXCEPT {
-   return get_result_vector(solver, primal_solution, &Result::primal_solution, &Result::number_variables);
+uno_int uno_get_solution_number_variables(const uno_solver* solver, uno_int* number_variables) UNO_NOEXCEPT {
+   return get_result_value(solver, number_variables, &Result::number_variables);
 }
 
-uno_int uno_get_constraint_dual_solution(const uno_solver* solver, double* constraint_dual_solution) UNO_NOEXCEPT {
-   return get_result_vector(solver, constraint_dual_solution, &Result::constraint_dual_solution,
+uno_int uno_get_solution_number_constraints(const uno_solver* solver, uno_int* number_constraints) UNO_NOEXCEPT {
+   return get_result_value(solver, number_constraints, &Result::number_constraints);
+}
+
+uno_int uno_get_primal_solution(const uno_solver* solver, uno_int size, double* primal_solution) UNO_NOEXCEPT {
+   return get_result_vector(solver, size, primal_solution, &Result::primal_solution, &Result::number_variables);
+}
+
+uno_int uno_get_constraint_dual_solution(const uno_solver* solver, uno_int size, double* constraint_dual_solution) UNO_NOEXCEPT {
+   return get_result_vector(solver, size, constraint_dual_solution, &Result::constraint_dual_solution,
       &Result::number_constraints);
 }
 
-uno_int uno_get_lower_bound_dual_solution(const uno_solver* solver, double* lower_bound_dual_solution) UNO_NOEXCEPT {
-   return get_result_vector(solver, lower_bound_dual_solution, &Result::lower_bound_dual_solution,
+uno_int uno_get_lower_bound_dual_solution(const uno_solver* solver, uno_int size, double* lower_bound_dual_solution) UNO_NOEXCEPT {
+   return get_result_vector(solver, size, lower_bound_dual_solution, &Result::lower_bound_dual_solution,
       &Result::number_variables);
 }
 
-uno_int uno_get_upper_bound_dual_solution(const uno_solver* solver, double* upper_bound_dual_solution) UNO_NOEXCEPT {
-   return get_result_vector(solver, upper_bound_dual_solution, &Result::upper_bound_dual_solution,
+uno_int uno_get_upper_bound_dual_solution(const uno_solver* solver, uno_int size, double* upper_bound_dual_solution) UNO_NOEXCEPT {
+   return get_result_vector(solver, size, upper_bound_dual_solution, &Result::upper_bound_dual_solution,
       &Result::number_variables);
 }
 
-uno_int uno_get_solution_constraints(const uno_solver* solver, double* constraint_values) UNO_NOEXCEPT {
-   return get_result_vector(solver, constraint_values, &Result::constraint_values, &Result::number_constraints);
+uno_int uno_get_solution_constraints(const uno_solver* solver, uno_int size, double* constraint_values) UNO_NOEXCEPT {
+   return get_result_vector(solver, size, constraint_values, &Result::constraint_values, &Result::number_constraints);
 }
 
 uno_int uno_get_solution_primal_feasibility(const uno_solver* solver, double* primal_feasibility) UNO_NOEXCEPT {

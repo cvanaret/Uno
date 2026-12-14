@@ -111,15 +111,22 @@ target_sources(compiled_uno_files PRIVATE ${UNO_SOURCE_FILES})
 file(GLOB TESTS CONFIGURE_DEPENDS
    unotest/unotest.cpp
    unotest/functional_tests/BacktrackingTerminationTests.cpp
+   unotest/functional_tests/InnerLoopTimeLimitTests.cpp
+   unotest/functional_tests/FixedVariableMultipliersTests.cpp
+   unotest/functional_tests/UserTerminationFixedVariablesTests.cpp
+   unotest/functional_tests/PreprocessingResidualTests.cpp
    unotest/functional_tests/SecondLevelRestorationTests.cpp
    unotest/functional_tests/SoftRestorationTests.cpp
    unotest/functional_tests/BarrierProblemTests.cpp
    unotest/functional_tests/BLASTests.cpp
    unotest/functional_tests/CAPICallbackSignatureTests.cpp
    unotest/functional_tests/CAPICallbackTests.cpp
+   unotest/functional_tests/CAPIInitialDualSignTests.cpp
+   unotest/functional_tests/CAPIDuplicateJacobianTests.cpp
    unotest/functional_tests/CAPIHandleTests.cpp
    unotest/functional_tests/CAPIModelTests.cpp
    unotest/functional_tests/CAPIModelLifetimeTests.cpp
+   unotest/functional_tests/CAPIResultSizeTests.cpp
    unotest/functional_tests/CAPIOptionsTests.cpp
    unotest/functional_tests/CAPILoggerTests.cpp
    unotest/functional_tests/CAPIStatusCodeTests.cpp
@@ -196,7 +203,8 @@ if(HSL_RUNTIME_LOADING)
       # stub HSL library (MA27 only) to test the runtime loading without the real libhsl
       add_library(uno_hsl_stub SHARED EXCLUDE_FROM_ALL unotest/hsl_stub/hsl_stub.c)
       add_dependencies(run_unotest uno_hsl_stub)
-      target_sources(run_unotest PRIVATE unotest/functional_tests/HSLRuntimeLoadingTests.cpp)
+      target_sources(run_unotest PRIVATE unotest/functional_tests/HSLRuntimeLoadingTests.cpp
+         unotest/functional_tests/HSLLoadAttemptsTests.cpp)
       target_compile_definitions(run_unotest PRIVATE UNO_TEST_HSL_STUB_PATH="$<TARGET_FILE:uno_hsl_stub>")
    endif()
 else()

@@ -52,8 +52,11 @@ namespace uno {
          iterate.multipliers.upper_bounds, evaluations, iterate.scaled_residuals.lagrangian_gradient.view());
       iterate.scaled_residuals.stationarity = norm(this->residual_norm, iterate.scaled_residuals.lagrangian_gradient);
 
-      // primal infeasibility (constraint violation of the model, possibly with additional residuals of the reformulation)
-      iterate.scaled_residuals.primal_infeasibility = problem.primal_infeasibility(iterate, evaluations, this->residual_norm);
+      // primal infeasibility (constraint violation of the model, possibly with additional residuals of the reformulation,
+      // and the constant violation of the constraints removed by the preprocessing)
+      iterate.scaled_residuals.primal_infeasibility = norm_of_concatenation(this->residual_norm,
+         problem.primal_infeasibility(iterate, evaluations, this->residual_norm),
+         problem.model.removed_constraints_violation(this->residual_norm));
       assert(evaluations.are_constraints_computed);
 
       // complementarity error

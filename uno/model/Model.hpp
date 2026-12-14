@@ -37,6 +37,13 @@ namespace uno {
       const size_t number_constraints; /*!< Number of constraints */
       const double optimization_sense; /*!< 1: minimization, -1: maximization */
       const double lagrangian_sign_convention;
+
+      // whether the multipliers in the user's conventions (optimization sense and Lagrangian sign convention) have the
+      // opposite sign of Uno's multipliers (minimization, Lagrangian f - y^T c): the mapping is its own inverse and
+      // applies in both directions (initial multipliers, multipliers of the result and of the callbacks)
+      [[nodiscard]] bool has_opposite_multiplier_signs() const {
+         return 0. < this->optimization_sense * this->lagrangian_sign_convention;
+      }
       const uno_int base_indexing; // 0 for C-style indexing, 1 for Fortran-style indexing
 
       [[nodiscard]] virtual ProblemType get_problem_type() const = 0;
@@ -113,6 +120,10 @@ namespace uno {
       [[nodiscard]] virtual double constraint_violation(double constraint_value, double lower_bound, double upper_bound) const;
       template <typename Array>
       double constraint_violation(const Array& constraints, Norm residual_norm) const;
+
+      // violation of the constraints removed by a reduction of the model (e.g. the constraints of fixed variables only).
+      // It is constant and is part of the primal infeasibility of the model
+      [[nodiscard]] virtual double removed_constraints_violation(Norm residual_norm) const;
 
       [[nodiscard]] double complementarity_error(const Vector<double>& primals, const Vector<double>& constraints,
          const Multipliers& multipliers, Norm residual_norm) const;

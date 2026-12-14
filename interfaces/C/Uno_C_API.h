@@ -314,6 +314,8 @@ extern "C" {
    // upper bounds of size "number_constraints" (NULL means -inf for the lower bounds, +inf for the upper bounds), the
    // number of nonzero elements of the Jacobian, two arrays of row and column indices for the constraint Jacobian in
    // COOrdinate format, and a function pointer of the constraint Jacobian.
+   // An entry may appear several times: the values of its duplicates are summed. The Jacobian callback still fills one
+   // value per declared entry ("number_jacobian_nonzeros" values).
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT,
    // UNO_STATUS_INVALID_INDEX (a Jacobian entry outside the matrix) or UNO_STATUS_ERROR.
    uno_int uno_set_constraints(uno_model* model, uno_int number_constraints, uno_constraints_callback constraint_functions,
@@ -400,7 +402,9 @@ extern "C" {
    uno_int uno_set_initial_primal_iterate_component(uno_model* model, uno_int index, double initial_primal_component) UNO_NOEXCEPT;
 
    // [optional]
-   // sets one component of the initial dual iterate for a given model.
+   // sets one component of the initial dual iterate for a given model. The initial multipliers follow the same
+   // conventions (optimization sense and Lagrangian sign convention) as the multipliers of the result: a multiplier of a
+   // result can be passed back as an initial multiplier.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT, UNO_STATUS_INVALID_INDEX
    // or UNO_STATUS_ERROR.
    uno_int uno_set_initial_dual_iterate_component(uno_model* model, uno_int index, double initial_dual_component) UNO_NOEXCEPT;
@@ -598,20 +602,36 @@ extern "C" {
    // gets one component of the upper bound dual solution
    uno_int uno_get_upper_bound_dual_solution_component(const uno_solver* solver, uno_int index, double* upper_bound_dual_component) UNO_NOEXCEPT;
 
+   // gets the number of variables of the solved model (the size of the primal solution and of the bound dual solutions)
+   uno_int uno_get_solution_number_variables(const uno_solver* solver, uno_int* number_variables) UNO_NOEXCEPT;
+
+   // gets the number of constraints of the solved model (the size of the constraint dual solution and of the constraint
+   // values)
+   uno_int uno_get_solution_number_constraints(const uno_solver* solver, uno_int* number_constraints) UNO_NOEXCEPT;
+
+   // The following vector getters copy a vector of the result into an array of size "size". The size must equal the
+   // dimension of the result (uno_get_solution_number_variables or uno_get_solution_number_constraints), otherwise
+   // UNO_STATUS_INVALID_ARGUMENT is returned and nothing is written: this catches an array allocated for another model
+   // (e.g. when a solver is reused). An array of size 0 may be NULL.
+
    // gets the primal solution (array of size "number_variables")
-   uno_int uno_get_primal_solution(const uno_solver* solver, double* primal_solution) UNO_NOEXCEPT;
+   uno_int uno_get_primal_solution(const uno_solver* solver, uno_int size, double* primal_solution) UNO_NOEXCEPT;
+
+   // A multiplier that could not be computed is NaN (e.g. the bound multiplier of a variable fixed by the preprocessing,
+   // recovered from the derivatives at the solution, when a derivative cannot be evaluated or after a termination
+   // request): a solve that would otherwise succeed then returns UNO_OPTIMIZATION_EVALUATION_ERROR.
 
    // gets the dual solution associated with the constraints (array of size "number_constraints")
-   uno_int uno_get_constraint_dual_solution(const uno_solver* solver, double* constraint_dual_solution) UNO_NOEXCEPT;
+   uno_int uno_get_constraint_dual_solution(const uno_solver* solver, uno_int size, double* constraint_dual_solution) UNO_NOEXCEPT;
 
    // gets the dual solution associated with the lower bounds (array of size "number_variables")
-   uno_int uno_get_lower_bound_dual_solution(const uno_solver* solver, double* lower_bound_dual_solution) UNO_NOEXCEPT;
+   uno_int uno_get_lower_bound_dual_solution(const uno_solver* solver, uno_int size, double* lower_bound_dual_solution) UNO_NOEXCEPT;
 
    // gets the dual solution associated with the upper bounds (array of size "number_variables")
-   uno_int uno_get_upper_bound_dual_solution(const uno_solver* solver, double* upper_bound_dual_solution) UNO_NOEXCEPT;
+   uno_int uno_get_upper_bound_dual_solution(const uno_solver* solver, uno_int size, double* upper_bound_dual_solution) UNO_NOEXCEPT;
 
    // gets the values of the constraints at the solution (array of size "number_constraints")
-   uno_int uno_get_solution_constraints(const uno_solver* solver, double* constraint_values) UNO_NOEXCEPT;
+   uno_int uno_get_solution_constraints(const uno_solver* solver, uno_int size, double* constraint_values) UNO_NOEXCEPT;
 
    // gets the primal feasibility residual at the solution
    uno_int uno_get_solution_primal_feasibility(const uno_solver* solver, double* primal_feasibility) UNO_NOEXCEPT;

@@ -395,28 +395,38 @@ function uno_get_upper_bound_dual_solution_component(solver, index,
                                                               upper_bound_dual_component::Ptr{Cdouble})::Int32
 end
 
-function uno_get_primal_solution(solver, primal_solution)
-    @ccall libuno.uno_get_primal_solution(solver::Ptr{Cvoid},
+function uno_get_solution_number_variables(solver, number_variables)
+    @ccall libuno.uno_get_solution_number_variables(solver::Ptr{Cvoid},
+                                                    number_variables::Ptr{Int32})::Int32
+end
+
+function uno_get_solution_number_constraints(solver, number_constraints)
+    @ccall libuno.uno_get_solution_number_constraints(solver::Ptr{Cvoid},
+                                                      number_constraints::Ptr{Int32})::Int32
+end
+
+function uno_get_primal_solution(solver, size, primal_solution)
+    @ccall libuno.uno_get_primal_solution(solver::Ptr{Cvoid}, size::Int32,
                                           primal_solution::Ptr{Cdouble})::Int32
 end
 
-function uno_get_constraint_dual_solution(solver, constraint_dual_solution)
-    @ccall libuno.uno_get_constraint_dual_solution(solver::Ptr{Cvoid},
+function uno_get_constraint_dual_solution(solver, size, constraint_dual_solution)
+    @ccall libuno.uno_get_constraint_dual_solution(solver::Ptr{Cvoid}, size::Int32,
                                                    constraint_dual_solution::Ptr{Cdouble})::Int32
 end
 
-function uno_get_lower_bound_dual_solution(solver, lower_bound_dual_solution)
-    @ccall libuno.uno_get_lower_bound_dual_solution(solver::Ptr{Cvoid},
+function uno_get_lower_bound_dual_solution(solver, size, lower_bound_dual_solution)
+    @ccall libuno.uno_get_lower_bound_dual_solution(solver::Ptr{Cvoid}, size::Int32,
                                                     lower_bound_dual_solution::Ptr{Cdouble})::Int32
 end
 
-function uno_get_upper_bound_dual_solution(solver, upper_bound_dual_solution)
-    @ccall libuno.uno_get_upper_bound_dual_solution(solver::Ptr{Cvoid},
+function uno_get_upper_bound_dual_solution(solver, size, upper_bound_dual_solution)
+    @ccall libuno.uno_get_upper_bound_dual_solution(solver::Ptr{Cvoid}, size::Int32,
                                                     upper_bound_dual_solution::Ptr{Cdouble})::Int32
 end
 
-function uno_get_solution_constraints(solver, constraint_values)
-    @ccall libuno.uno_get_solution_constraints(solver::Ptr{Cvoid},
+function uno_get_solution_constraints(solver, size, constraint_values)
+    @ccall libuno.uno_get_solution_constraints(solver::Ptr{Cvoid}, size::Int32,
                                                constraint_values::Ptr{Cdouble})::Int32
 end
 

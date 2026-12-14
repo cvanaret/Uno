@@ -1018,14 +1018,43 @@ interface
 end interface
 
 !---------------------------------------------
+! uno_get_solution_number_variables
+!---------------------------------------------
+interface
+   function uno_get_solution_number_variables(solver, number_variables) &
+      result(status) &
+      bind(C, name="uno_get_solution_number_variables")
+      import :: c_ptr, uno_int
+      type(c_ptr), value :: solver
+      integer(uno_int) :: number_variables
+      integer(uno_int) :: status
+   end function uno_get_solution_number_variables
+end interface
+
+!---------------------------------------------
+! uno_get_solution_number_constraints
+!---------------------------------------------
+interface
+   function uno_get_solution_number_constraints(solver, number_constraints) &
+      result(status) &
+      bind(C, name="uno_get_solution_number_constraints")
+      import :: c_ptr, uno_int
+      type(c_ptr), value :: solver
+      integer(uno_int) :: number_constraints
+      integer(uno_int) :: status
+   end function uno_get_solution_number_constraints
+end interface
+
+!---------------------------------------------
 ! uno_get_primal_solution
 !---------------------------------------------
 interface
-   function uno_get_primal_solution(solver, primal_solution) &
+   function uno_get_primal_solution(solver, size, primal_solution) &
       result(status) &
       bind(C, name="uno_get_primal_solution")
-      import :: c_ptr, c_double, uno_int
+      import :: c_ptr, uno_int, c_double
       type(c_ptr), value :: solver
+      integer(uno_int), value :: size
       real(c_double) :: primal_solution(*)
       integer(uno_int) :: status
    end function uno_get_primal_solution
@@ -1035,11 +1064,12 @@ end interface
 ! uno_get_constraint_dual_solution
 !---------------------------------------------
 interface
-   function uno_get_constraint_dual_solution(solver, constraint_dual_solution) &
+   function uno_get_constraint_dual_solution(solver, size, constraint_dual_solution) &
       result(status) &
       bind(C, name="uno_get_constraint_dual_solution")
-      import :: c_ptr, c_double, uno_int
+      import :: c_ptr, uno_int, c_double
       type(c_ptr), value :: solver
+      integer(uno_int), value :: size
       real(c_double) :: constraint_dual_solution(*)
       integer(uno_int) :: status
    end function uno_get_constraint_dual_solution
@@ -1049,11 +1079,12 @@ end interface
 ! uno_get_lower_bound_dual_solution
 !---------------------------------------------
 interface
-   function uno_get_lower_bound_dual_solution(solver, lower_bound_dual_solution) &
+   function uno_get_lower_bound_dual_solution(solver, size, lower_bound_dual_solution) &
       result(status) &
       bind(C, name="uno_get_lower_bound_dual_solution")
-      import :: c_ptr, c_double, uno_int
+      import :: c_ptr, uno_int, c_double
       type(c_ptr), value :: solver
+      integer(uno_int), value :: size
       real(c_double) :: lower_bound_dual_solution(*)
       integer(uno_int) :: status
    end function uno_get_lower_bound_dual_solution
@@ -1063,11 +1094,12 @@ end interface
 ! uno_get_upper_bound_dual_solution
 !---------------------------------------------
 interface
-   function uno_get_upper_bound_dual_solution(solver, upper_bound_dual_solution) &
+   function uno_get_upper_bound_dual_solution(solver, size, upper_bound_dual_solution) &
       result(status) &
       bind(C, name="uno_get_upper_bound_dual_solution")
-      import :: c_ptr, c_double, uno_int
+      import :: c_ptr, uno_int, c_double
       type(c_ptr), value :: solver
+      integer(uno_int), value :: size
       real(c_double) :: upper_bound_dual_solution(*)
       integer(uno_int) :: status
    end function uno_get_upper_bound_dual_solution
@@ -1077,11 +1109,12 @@ end interface
 ! uno_get_solution_constraints
 !---------------------------------------------
 interface
-   function uno_get_solution_constraints(solver, constraint_values) &
+   function uno_get_solution_constraints(solver, size, constraint_values) &
       result(status) &
       bind(C, name="uno_get_solution_constraints")
-      import :: c_ptr, c_double, uno_int
+      import :: c_ptr, uno_int, c_double
       type(c_ptr), value :: solver
+      integer(uno_int), value :: size
       real(c_double) :: constraint_values(*)
       integer(uno_int) :: status
    end function uno_get_solution_constraints

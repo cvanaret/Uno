@@ -250,23 +250,23 @@ program example_uno
     call check_status(status, UNO_STATUS_SUCCESS, "uno_get_solution_objective")
     print *, 'Solution objective = ', solution_objective
 
-    status = uno_get_primal_solution(solver, primal_solution)
+    status = uno_get_primal_solution(solver, number_variables, primal_solution)
     call check_status(status, UNO_STATUS_SUCCESS, "uno_get_primal_solution")
     print *, 'Primal solution = ', primal_solution
 
-    status = uno_get_constraint_dual_solution(solver, constraint_dual_solution)
+    status = uno_get_constraint_dual_solution(solver, number_constraints, constraint_dual_solution)
     call check_status(status, UNO_STATUS_SUCCESS, "uno_get_constraint_dual_solution")
     print *, 'Constraint dual solution = ', constraint_dual_solution
 
-    status = uno_get_lower_bound_dual_solution(solver, lower_bound_dual_solution)
+    status = uno_get_lower_bound_dual_solution(solver, number_variables, lower_bound_dual_solution)
     call check_status(status, UNO_STATUS_SUCCESS, "uno_get_lower_bound_dual_solution")
     print *, 'Lower bound dual solution = ', lower_bound_dual_solution
 
-    status = uno_get_upper_bound_dual_solution(solver, upper_bound_dual_solution)
+    status = uno_get_upper_bound_dual_solution(solver, number_variables, upper_bound_dual_solution)
     call check_status(status, UNO_STATUS_SUCCESS, "uno_get_upper_bound_dual_solution")
     print *, 'Upper bound dual solution = ', upper_bound_dual_solution
     
-    status = uno_get_solution_constraints(solver, solution_constraints)
+    status = uno_get_solution_constraints(solver, number_constraints, solution_constraints)
     call check_status(status, UNO_STATUS_SUCCESS, "uno_get_solution_constraints")
     print *, 'Solution constraints = ', solution_constraints
 

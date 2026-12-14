@@ -29,7 +29,8 @@ static_assert(noexcept(uno_reset_logger_stream()));
 static_assert(noexcept(uno_get_method_description(nullptr, nullptr)));
 static_assert(noexcept(uno_get_optimization_status(nullptr, nullptr)));
 static_assert(noexcept(uno_get_primal_solution_component(nullptr, 0, nullptr)));
-static_assert(noexcept(uno_get_primal_solution(nullptr, nullptr)));
+static_assert(noexcept(uno_get_primal_solution(nullptr, 0, nullptr)));
+static_assert(noexcept(uno_get_solution_number_variables(nullptr, nullptr)));
 static_assert(noexcept(uno_get_number_iterations(nullptr, nullptr)));
 static_assert(noexcept(uno_destroy_model(nullptr)));
 static_assert(noexcept(uno_destroy_solver(nullptr)));
@@ -73,11 +74,11 @@ namespace {
          EXPECT_EQ(uno_get_constraint_dual_solution_component(this->solver, 0, &double_value), expected_status);
          EXPECT_EQ(uno_get_lower_bound_dual_solution_component(this->solver, 0, &double_value), expected_status);
          EXPECT_EQ(uno_get_upper_bound_dual_solution_component(this->solver, 0, &double_value), expected_status);
-         EXPECT_EQ(uno_get_primal_solution(this->solver, vector.data()), expected_status);
-         EXPECT_EQ(uno_get_constraint_dual_solution(this->solver, vector.data()), expected_status);
-         EXPECT_EQ(uno_get_lower_bound_dual_solution(this->solver, vector.data()), expected_status);
-         EXPECT_EQ(uno_get_upper_bound_dual_solution(this->solver, vector.data()), expected_status);
-         EXPECT_EQ(uno_get_solution_constraints(this->solver, vector.data()), expected_status);
+         EXPECT_EQ(uno_get_primal_solution(this->solver, 2, vector.data()), expected_status);
+         EXPECT_EQ(uno_get_constraint_dual_solution(this->solver, 2, vector.data()), expected_status);
+         EXPECT_EQ(uno_get_lower_bound_dual_solution(this->solver, 2, vector.data()), expected_status);
+         EXPECT_EQ(uno_get_upper_bound_dual_solution(this->solver, 2, vector.data()), expected_status);
+         EXPECT_EQ(uno_get_solution_constraints(this->solver, 2, vector.data()), expected_status);
          EXPECT_EQ(uno_get_solution_primal_feasibility(this->solver, &double_value), expected_status);
          EXPECT_EQ(uno_get_solution_stationarity(this->solver, &double_value), expected_status);
          EXPECT_EQ(uno_get_solution_complementarity(this->solver, &double_value), expected_status);
@@ -130,8 +131,8 @@ TEST_F(CAPIResultTests, NullArgumentsAreInvalid) {
    EXPECT_EQ(uno_get_solution_objective(this->solver, nullptr), UNO_STATUS_INVALID_ARGUMENT);
    EXPECT_EQ(uno_get_primal_solution_component(nullptr, 0, &double_value), UNO_STATUS_INVALID_ARGUMENT);
    EXPECT_EQ(uno_get_primal_solution_component(this->solver, 0, nullptr), UNO_STATUS_INVALID_ARGUMENT);
-   EXPECT_EQ(uno_get_primal_solution(nullptr, &double_value), UNO_STATUS_INVALID_ARGUMENT);
-   EXPECT_EQ(uno_get_primal_solution(this->solver, nullptr), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_get_primal_solution(nullptr, 1, &double_value), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_get_primal_solution(this->solver, number_variables, nullptr), UNO_STATUS_INVALID_ARGUMENT);
    EXPECT_EQ(uno_get_number_iterations(this->solver, nullptr), UNO_STATUS_INVALID_ARGUMENT);
    EXPECT_EQ(integer_value, -1);
    EXPECT_EQ(double_value, -1.);
@@ -151,7 +152,7 @@ TEST_F(CAPIResultTests, SolutionValues) {
 
    // the vectors and their components agree
    std::vector<double> primal_solution(number_variables);
-   ASSERT_EQ(uno_get_primal_solution(this->solver, primal_solution.data()), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_get_primal_solution(this->solver, number_variables, primal_solution.data()), UNO_STATUS_SUCCESS);
    EXPECT_NEAR(primal_solution[0], 0.5, 1e-6);
    EXPECT_NEAR(primal_solution[1], 2., 1e-6);
    for (uno_int index = 0; index < number_variables; ++index) {
@@ -160,7 +161,7 @@ TEST_F(CAPIResultTests, SolutionValues) {
       EXPECT_EQ(component, primal_solution[static_cast<size_t>(index)]);
    }
    std::vector<double> constraint_dual_solution(number_constraints);
-   ASSERT_EQ(uno_get_constraint_dual_solution(this->solver, constraint_dual_solution.data()), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_get_constraint_dual_solution(this->solver, number_constraints, constraint_dual_solution.data()), UNO_STATUS_SUCCESS);
    for (uno_int index = 0; index < number_constraints; ++index) {
       double component{};
       EXPECT_EQ(uno_get_constraint_dual_solution_component(this->solver, index, &component), UNO_STATUS_SUCCESS);

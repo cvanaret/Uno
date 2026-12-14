@@ -105,6 +105,17 @@ namespace uno {
    bool ma86_symbols_available();
    // whether MA57 or MA27 is available
    bool hsl_library_is_functional();
+
+   // the HSL solvers provided by the library
+   struct HSLAvailability {
+      bool ma57{false};
+      bool ma27{false};
+      bool ma86{false};
+   };
+   // loads the HSL library (as load_hsl_library, which may throw for an explicit library name) and inspects all the
+   // groups of symbols under a single lock: the library is searched for at most once. A failed search is not cached: a
+   // later call honors a new libhsl_path or UNO_HSL_LIBRARY. Thread-safe
+   HSLAvailability hsl_availability(const std::string& user_library_name = "");
 } // namespace
 
 #endif // UNO_HSLLOADER_H
