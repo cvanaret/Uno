@@ -1088,7 +1088,7 @@ def test_finite_differences_of_function_reusing_its_output(method):
 
 @pytest.mark.parametrize("jac", ["2-point", "3-point"])
 def test_finite_difference_constraint_reusing_its_output(jac):
-    """Check a constraint whose function returns the same array at every call (review H6)."""
+    """Check a constraint whose function returns the same array at every call."""
     buffer = np.empty(1)
 
     def constraint(x):
@@ -1112,7 +1112,7 @@ def _quadratic_with_offset(x):
 
 @pytest.mark.parametrize("jac_kind", ["callable", "jac=True"])
 def test_gradient_of_wrong_size_is_rejected(jac_kind):
-    """A gradient with fewer components than variables is an error, not broadcast to every component (review M7)."""
+    """A gradient with fewer components than variables is an error, not broadcast to every component."""
 
     def incomplete_gradient(x):
         return np.array([2.0 * x[0]])
@@ -2104,7 +2104,7 @@ def test_lagrangian_hessian_matrix():
 
 
 def test_dense_hessian_pattern_is_built_without_gathering_its_entries():
-    """A dense term makes the pattern the full lower triangle: it is built directly (review M10).
+    """A dense term makes the pattern the full lower triangle: it is built directly.
 
     Gathering, concatenating, deduplicating and splitting the entries of a dense
     Hessian of 2000 variables used about 78 MiB (Python allocations).
