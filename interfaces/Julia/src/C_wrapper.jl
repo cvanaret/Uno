@@ -32,9 +32,10 @@ _uno_is_evaluation_error(exception) = exception isa Union{EvaluationError, Domai
 Evaluation context of a point, passed to the evaluation callbacks as their last argument. Uno evaluates the current
 and trial iterates in different contexts: the callbacks can keep the quantities computed at a point (e.g. a
 simulation, or subexpressions shared by several functions) in `context.workspace` (`nothing` in a new context), and
-those of the current iterate are preserved while trial iterates are evaluated in another context. A context may be
-reused for another point: the stored quantities are valid only if they were computed at `x`. The context is valid
-only during the optimization.
+the evaluation of a trial iterate does not overwrite those of the current iterate. A context is not bound to a point
+(it may be reused for another point, and a point copied by Uno may be evaluated in another context): the callbacks
+must check whether `x` is new, since the stored quantities are valid only if they were computed at `x`. Uno no longer
+uses the context once the optimization is over.
 """
 mutable struct EvaluationContext
   workspace::Any

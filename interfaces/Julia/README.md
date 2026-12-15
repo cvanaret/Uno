@@ -95,10 +95,30 @@ stats = uno_statistics(solver, model)
 
 The evaluation callbacks passed to `uno_model` receive the evaluation context of the evaluated point
 (`UnoSolver.EvaluationContext`) as their last argument, e.g. `eval_objective(user_model, x, context)` or
-`eval_gradient(user_model, g, x, context)`. Uno evaluates the current and trial iterates in different contexts: a
-callback can keep the quantities computed at a point (e.g. a simulation, or subexpressions shared by several functions)
-in `context.workspace` (`nothing` in a new context). A context may be reused for another point: the stored quantities
-are valid only if they were computed at `x`.
+`eval_gradient(user_model, g, x, context)`. The points that Uno holds at the same time (e.g. the current iterate and
+the trial iterate) are evaluated in different contexts: a callback can keep the quantities computed at a point (e.g. a
+simulation, or subexpressions shared by several functions) in `context.workspace` (`nothing` in a new context), and the
+evaluation of a trial iterate does not overwrite those of the current iterate.
+
+**The callbacks must check whether `x` is new.** A context is not bound to a point: it may be reused for another point
+(e.g. the next trial iterate), and a point copied by Uno (e.g. an accepted trial iterate, or an iterate to which Uno
+reverts) may be evaluated in a context that holds the quantities of another point. Store the point with the quantities,
+compare `x` with it, and recompute the quantities if `x` is new (`x` is owned by Uno: store a copy). The order of the
+callbacks is not specified either: mark all the stored quantities invalid when `x` is new, and mark each one valid once
+it is computed successfully. The other inputs (the multipliers, the vector of the operators) may change while `x` does
+not:
+```julia
+function eval_objective(user_model, x, context)
+  if isnothing(context.workspace) || context.workspace.x != x
+    context.workspace = (x = copy(x), objective = Ref{Union{Nothing, Float64}}(nothing))
+  end
+  if isnothing(context.workspace.objective[])
+    context.workspace.objective[] = expensive_objective(x) # user function
+  end
+  return context.workspace.objective[]
+end
+```
+Uno destroys its contexts before `uno_optimize` returns: the Julia contexts are then no longer used by Uno.
 
 ## Exceptions thrown by the callbacks
 

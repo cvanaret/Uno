@@ -144,22 +144,28 @@ extern "C" {
    typedef struct uno_evaluation_context uno_evaluation_context;
 
    // Evaluation contexts
-   // Uno evaluates the model in evaluation contexts, one per point it holds (e.g. the current iterate and the trial
-   // iterate): the evaluation callbacks receive the context of the evaluated point right before "user_data". The callbacks can
-   // keep the quantities computed at a point in its context (e.g. a simulation, or subexpressions common to several
-   // functions): those of the current iterate are preserved while trial iterates are evaluated in another context.
+   // Uno evaluates the model in evaluation contexts: the points it holds at the same time (e.g. the current iterate and
+   // the trial iterate) are evaluated in different contexts, and the evaluation callbacks receive the context of the
+   // evaluated point right before "user_data". The callbacks can keep the quantities computed at a point in its context
+   // (e.g. a simulation, or subexpressions common to several functions), so that the evaluation of a trial iterate does
+   // not overwrite those of the current iterate.
    // - a workspace (any object of the user) can be attached to a context with uno_evaluation_context_set_workspace and
    //   retrieved with uno_evaluation_context_get_workspace. It is NULL in a new context: e.g. allocate it at the first
    //   evaluation in the context.
-   // - a context may be reused for another point (e.g. the next trial iterate): the quantities stored in the workspace
-   //   are valid only if "x" is the point at which they were computed (compare "x" with the stored point). The order in
-   //   which the callbacks are called is not specified: a given quantity (e.g. the Jacobian) may not be computed yet.
-   //   A robust pattern is to mark all the stored quantities invalid when "x" differs from the stored point, and to mark
-   //   each one valid once it is computed successfully.
+   // - the callbacks must check whether "x" is new: a context is not bound to a point. It may be reused for another
+   //   point (e.g. the next trial iterate), and a point copied by Uno (e.g. an accepted trial iterate, or an iterate to
+   //   which Uno reverts) may be evaluated in a context that holds the quantities of another point. The quantities
+   //   stored in the workspace are therefore valid only if "x" is the point at which they were computed: compare "x"
+   //   with the point stored in the workspace, and recompute the quantities if "x" is new. The order in which the
+   //   callbacks are called is not specified: a given quantity (e.g. the Jacobian) may not be computed yet. A robust
+   //   pattern is to mark all the stored quantities invalid when "x" differs from the stored point, and to mark each
+   //   one valid once it is computed successfully.
    // - the other inputs (the objective multiplier, the multipliers, or the vector of the operators) may change while
    //   "x" does not.
    // - Uno destroys its contexts before uno_optimize returns: the workspace of a context (if not NULL) is then passed to
-   //   the workspace destructor of the model (uno_set_evaluation_workspace_destructor), if any.
+   //   the workspace destructor of the model (uno_set_evaluation_workspace_destructor), if any, with the user data. Since
+   //   the optimization works on a copy of the model, the destructor and the user data are those of the model when
+   //   uno_optimize was called.
    // "x" and the context are owned by Uno and are valid only during the call: copy "x" if needed.
 
    // - takes as inputs a vector "x" of size "number_variables", the evaluation context "context" and an object
@@ -169,22 +175,22 @@ extern "C" {
    typedef uno_int (*uno_objective_callback)(uno_int number_variables, const double* x, double* objective_value,
       uno_evaluation_context* context, void* user_data);
 
-   // - takes as inputs a vector "x" of size "number_variables" and an object "user_data", and stores the constraint
-   // values at "x" in the vector "constraint_values" of size "number_constraints".
+   // - takes as inputs a vector "x" of size "number_variables", the evaluation context "context" and an object
+   // "user_data", and stores the constraint values at "x" in the vector "constraint_values" of size "number_constraints".
    // - returns 0 if the evaluations succeeded, a positive integer if they failed (Uno may then try another point), or a
    // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_constraints_callback)(uno_int number_variables, uno_int number_constraints, const double* x,
       double* constraint_values, uno_evaluation_context* context, void* user_data);
 
-   // - takes as inputs a vector "x" of size "number_variables" and an object "user_data", and stores the dense objective
-   // gradient at "x" in the vector "gradient" of size "number_variables".
+   // - takes as inputs a vector "x" of size "number_variables", the evaluation context "context" and an object
+   // "user_data", and stores the dense objective gradient at "x" in the vector "gradient" of size "number_variables".
    // - returns 0 if the evaluations succeeded, a positive integer if they failed (Uno may then try another point), or a
    // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_objective_gradient_callback)(uno_int number_variables, const double* x, double* gradient,
       uno_evaluation_context* context, void* user_data);
 
-   // - takes as inputs a vector "x" of size "number_variables" and an object "user_data", and stores the entries of the
-   // sparse constraint Jacobian (with "number_constraints" rows) in the vector "jacobian_values" of size
+   // - takes as inputs a vector "x" of size "number_variables", the evaluation context "context" and an object
+   // "user_data", and stores the entries of the sparse constraint Jacobian (with "number_constraints" rows) in the vector "jacobian_values" of size
    // "number_jacobian_nonzeros". The values should be in the same order as the Jacobian indices passed to
    // uno_set_constraints.
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
@@ -193,8 +199,8 @@ extern "C" {
       uno_int number_jacobian_nonzeros, const double* x, double* jacobian_values, uno_evaluation_context* context, void* user_data);
 
    // - takes as inputs a vector "x" of size "number_variables", an objective multiplier, a vector "multipliers" of
-   // Lagrange multipliers of size "number_constraints", and an object "user_data", and stores the entries of the
-   // sparse Lagrangian Hessian in the vector "hessian_values" of size "number_hessian_nonzeros". The values should be
+   // Lagrange multipliers of size "number_constraints", the evaluation context "context" and an object "user_data", and
+   // stores the entries of the sparse Lagrangian Hessian in the vector "hessian_values" of size "number_hessian_nonzeros". The values should be
    // in the same order as the Hessian indices passed to uno_set_lagrangian_hessian.
    // Only one triangular part of the symmetric Lagrangian Hessian is provided: the entries are those passed to
    // uno_set_lagrangian_hessian, in the triangle declared there (UNO_LOWER_TRIANGLE or UNO_UPPER_TRIANGLE).
@@ -204,16 +210,16 @@ extern "C" {
       uno_int number_hessian_nonzeros, const double* x, double objective_multiplier, const double* multipliers,
       double* hessian_values, uno_evaluation_context* context, void* user_data);
 
-   // - takes as inputs a vector "x" of size "number_variables", a vector "vector" of size "number_variables" and an
-   // object "user_data", and stores the product of the Jacobian at "x" with "vector" in the vector "result" of size
+   // - takes as inputs a vector "x" of size "number_variables", a vector "vector" of size "number_variables", the
+   // evaluation context "context" and an object "user_data", and stores the product of the Jacobian at "x" with "vector" in the vector "result" of size
    // "number_constraints".
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
    // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
    typedef uno_int (*uno_constraints_jacobian_operator_callback)(uno_int number_variables, uno_int number_constraints, const double* x,
       const double* vector, double* result, uno_evaluation_context* context, void* user_data);
 
-   // - takes as inputs a vector "x" of size "number_variables", a vector "vector" of size "number_constraints" and an
-   // object "user_data", and stores the product of the transposed Jacobian at "x" with "vector" in the vector "result"
+   // - takes as inputs a vector "x" of size "number_variables", a vector "vector" of size "number_constraints", the
+   // evaluation context "context" and an object "user_data", and stores the product of the transposed Jacobian at "x" with "vector" in the vector "result"
    // of size "number_variables".
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
    // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).
@@ -221,8 +227,8 @@ extern "C" {
       const double* x, const double* vector, double* result, uno_evaluation_context* context, void* user_data);
 
    // - takes as inputs a vector "x" of size "number_variables", an objective multiplier, a vector "multipliers" of
-   // Lagrange multipliers of size "number_constraints", a vector "vector" of size "number_variables", and an object
-   // "user_data", and stores the product of the Lagrangian Hessian at "x" with "vector" in the vector "result" of size
+   // Lagrange multipliers of size "number_constraints", a vector "vector" of size "number_variables", the evaluation
+   // context "context" and an object "user_data", and stores the product of the Lagrangian Hessian at "x" with "vector" in the vector "result" of size
    // "number_variables".
    // - returns 0 if the evaluation succeeded, a positive integer if it failed (Uno may then try another point), or a
    // negative integer to stop the optimization (UNO_OPTIMIZATION_USER_TERMINATION).

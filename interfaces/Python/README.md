@@ -12,6 +12,12 @@ pip install unopy
 ```
 
 unopy allows you to solve an optimization model described by callback functions.
+Each callback receives the evaluation context of the evaluated point as its last argument (e.g. `objective(x, context)`
+or `objective_gradient(x, gradient, context)`), to which it may attach any object (`context.workspace`) to keep the
+quantities computed at the point. **The callbacks must check whether `x` is new**: a context may be reused for another
+point, so the stored quantities are valid only if they were computed at `x` (compare `x` with the stored point, and
+recompute the quantities if it is new). See the
+[documentation](https://unosolver.readthedocs.io/en/latest/interfaces/python/#evaluation-callbacks-and-evaluation-contexts).
 An example of the Hock-Schittkowski model [hs015](https://vanderbei.princeton.edu/ampl/nlmodels/hs/hs015.mod) is available in the file [example_hs015.py](https://github.com/cvanaret/Uno/blob/main/interfaces/Python/examples/example_hs015.py).
 
 ## SciPy and GEMSEO interfaces

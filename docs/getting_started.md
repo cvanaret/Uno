@@ -99,7 +99,7 @@ In Python, the bounds are attached via the functions `set_variables_lower_bounds
 
 We then attach an objective function. The Python interface expects callback of the objective and its gradient. The derivatives are computed automatically via AD by the JuMP backend.
 
-Every Python callback receives the evaluation context `context` of the point `x` as its last argument. Uno evaluates the current and trial iterates in different contexts: a callback may attach any object to `context.workspace` (`None` in a new context) to keep the quantities computed at a point, e.g. subexpressions shared by several functions. A context may be reused for another point: the stored quantities are valid only if they were computed at `x`.
+Every Python callback receives the evaluation context `context` of the point `x` as its last argument. The current and trial iterates are evaluated in different contexts: a callback may attach any object to `context.workspace` (`None` in a new context) to keep the quantities computed at a point, e.g. subexpressions shared by several functions. A context is not bound to a point: it may be reused for another point, so **the callbacks must check whether `x` is new** (compare `x` with the point at which the stored quantities were computed, and recompute them if `x` is new). The callbacks below store nothing and ignore the context.
 
 === "Python"
 

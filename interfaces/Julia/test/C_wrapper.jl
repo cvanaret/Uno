@@ -937,8 +937,10 @@ end
     return g
   end
   function hessian(userdata, hvals, x, multipliers, objective_multiplier, context)
-    # the Hessian is evaluated at the current iterate, in its context: the point of the previous evaluation in the
-    # context is the same, even when trial iterates were evaluated in between (in another context)
+    # on this problem, the Hessian is evaluated at the current iterate in the context in which it was evaluated: the
+    # point of the previous evaluation in the context is the same, even when trial iterates were evaluated in between
+    # (in another context). This is the expected behavior here, not a guarantee of the API: the callbacks must still
+    # check x
     hessian_evaluations[] += 1
     if !isnothing(context.workspace) && context.workspace[] == x
       hessian_evaluations_at_last_point[] += 1

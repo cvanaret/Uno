@@ -3,9 +3,10 @@
 
 // Signatures of the evaluation callbacks of the C API and evaluation contexts:
 // - the callbacks that depend on the constraints all receive number_variables and number_constraints first;
-// - every callback receives the evaluation context of the evaluated point right before "user_data". A workspace can be attached
-// to a context: Uno evaluates the current and trial points in different contexts, so that the workspace of the current
-// point is preserved while trial points are evaluated, and destroys the contexts before uno_optimize returns.
+// - every callback receives the evaluation context of the evaluated point right before "user_data". A workspace can be
+// attached to a context: Uno evaluates the current and trial points in different contexts, so that the evaluation of a
+// trial point does not overwrite the workspace of the current point, and destroys the contexts before uno_optimize
+// returns. A context is not bound to a point: the callbacks check whether x is new.
 
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -187,8 +188,9 @@ TEST_F(CAPIEvaluationContextTests, WorkspacesAreAttachedToContextsAndDestroyed) 
    uno_destroy_model(model);
 }
 
-// the Hessian is evaluated at the current iterate, in its context: the point of the previous evaluation in the context
-// is the same, even when trial iterates were evaluated in between (in another context)
+// on hs015 with the preset, the Hessian is evaluated at the current iterate in the context in which it was evaluated:
+// the point of the previous evaluation in the context is the same, even when trial iterates were evaluated in between (in
+// another context). This is the expected behavior here, not a guarantee of the API: the callbacks must still check x
 TEST_F(CAPIEvaluationContextTests, HessianIsEvaluatedInTheContextOfItsPoint) {
    WorkspaceLog log;
    uno_model* model = create_logged_hs015_model(log);

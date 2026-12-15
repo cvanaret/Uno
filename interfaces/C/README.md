@@ -150,11 +150,18 @@ uno_set_initial_dual_iterate(model, initial_dual_iterate);
 `UNO_STATUS_INVALID_VALUE` (e.g. invalid optimization sense or sign convention) or `UNO_STATUS_ERROR`.*
 
 Each evaluation callback (objective, constraints, gradient, Jacobian, Hessian and operators) receives the evaluation
-context of the evaluated point right before `user_data`. Uno evaluates the model in one context per point it holds (e.g. the
-current iterate and the trial iterate), so the callbacks can keep the quantities computed at a point (e.g. a
-simulation, or subexpressions shared by several functions) in its context: those of the current iterate are preserved
-while trial iterates are evaluated in another context. A workspace (any object) can be attached to a context; it is
-`NULL` in a new context:
+context of the evaluated point right before `user_data`. The points that Uno holds at the same time (e.g. the current
+iterate and the trial iterate) are evaluated in different contexts, so the callbacks can keep the quantities computed at
+a point (e.g. a simulation, or subexpressions shared by several functions) in its context: the evaluation of a trial
+iterate does not overwrite those of the current iterate. A workspace (any object) can be attached to a context; it is
+`NULL` in a new context.
+
+**The callbacks must check whether `x` is new.** A context is not bound to a point: it may be reused for another point
+(e.g. the next trial iterate), and a point copied by Uno (e.g. an accepted trial iterate, or an iterate to which Uno
+reverts) may be evaluated in a context that holds the quantities of another point. Store the point with the quantities,
+compare `x` with it, and recompute the quantities if `x` is new. The order of the callbacks is not specified either: mark
+all the stored quantities invalid when `x` is new, and mark each one valid once it is computed successfully. The other
+inputs (the multipliers, the vector of the operators) may change while `x` does not:
 ```c
 uno_int objective(uno_int number_variables, const double* x, double* objective_value, uno_evaluation_context* context,
       void* user_data) {
@@ -164,13 +171,16 @@ uno_int objective(uno_int number_variables, const double* x, double* objective_v
       workspace = create_workspace(number_variables); // user function
       uno_evaluation_context_set_workspace(context, workspace);
    }
-   // a context may be reused for another point: the quantities in the workspace are valid only if they were computed
-   // at x (compare x with the point stored in the workspace)
+   if (is_new_point(workspace, number_variables, x)) { // user function: compares x with the stored point
+      store_point(workspace, number_variables, x);     // user function: stores x, marks the quantities invalid
+   }
+   // reuse the quantities of the workspace computed at x, compute (and mark valid) the others
    ...
 }
 ```
 Uno destroys its contexts before `uno_optimize` returns, and passes each workspace (if not `NULL`) to the destructor
-of the model, if any:
+of the model, if any, with the user data. Since the optimization works on a copy of the model, the destructor and the
+user data are those of the model when `uno_optimize` was called:
 ```c
 void destroy_workspace(void* workspace, void* user_data);
 uno_set_evaluation_workspace_destructor(model, destroy_workspace);

@@ -86,8 +86,10 @@ def test_current_and_trial_points_have_their_own_contexts(solver):
 
 
 def test_hessian_is_evaluated_in_the_context_of_its_point(solver):
-	"""The Hessian is evaluated at the current iterate, in its context: the point of the previous evaluation in the
-	context is the same, even when trial iterates were evaluated in between (in another context)"""
+	"""On this problem with the ipopt preset, the Hessian is evaluated at the current iterate in the context in which it
+	was evaluated: the point of the previous evaluation in the context is the same, even when trial iterates were
+	evaluated in between (in another context). This is the expected behavior here, not a guarantee of the API: the
+	callbacks must still check x"""
 	solver.set_preset("ipopt")
 	log = ContextLog()
 	result = solver.optimize(logged_hs015(log))
