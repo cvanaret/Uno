@@ -25,6 +25,8 @@ case "$ARCH_NAME" in
     *) echo "Unknown architecture '$ARCH_NAME'."; exit 1;;
 esac
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # change directory
 cd dependencies
 
@@ -135,6 +137,11 @@ if [[ "$OS" == "w64-mingw32" && "${UNO_TOOLCHAIN:-mingw}" == "mingw" ]]; then
 	fi
 	rm -rf "${BUILD_ROOT}"
 	fi # HiGHS cache
+fi
+
+# build the ASL2 (AMPL Solver Library) on the fly, if requested: lib/libasl2.a and include/asl2
+if [[ "${UNO_BUILD_ASL2:-0}" == "1" ]]; then
+	bash "${SCRIPT_DIR}/build_asl2.sh" "$PWD"
 fi
 
 # delete unwanted directories

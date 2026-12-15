@@ -75,12 +75,16 @@ jobs:
         #make -f makefile.u clean
         #make -f makefile.u CC=gcc CFLAGS="-O2 -fPIC"
 
+    # the ASL2 (AMPL Solver Library), built on the fly: dependencies/lib/libasl2.a
+    - name: Build the ASL2
+      run: bash dependencies/scripts/build_asl2.sh ${{github.workspace}}/dependencies
+
     - name: Configure CMake -- Uno
       run: |
         LIBBLAS_PATH="/usr/lib/x86_64-linux-gnu/libblas.so"
         LIBLAPACK_PATH="/usr/lib/x86_64-linux-gnu/liblapack.so"
         LIBHSL_PATH="$HOME/libhsl/builddir/libhsl.so"
-        LIBAMPL_PATH="$HOME/ampl/amplsolver.a"
+        LIBAMPL_PATH="${{github.workspace}}/dependencies/lib/libasl2.a"
         cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} \
                                              -DBLAS_LIBRARIES=${LIBBLAS_PATH} \
                                              -DLAPACK_LIBRARIES=${LIBLAPACK_PATH} \

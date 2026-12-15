@@ -34,26 +34,19 @@ jobs:
           sudo apt update
           sudo apt install -y gfortran cmake
 
+      # with the ASL2 (AMPL Solver Library), built on the fly: dependencies/lib/libasl2.a
       - name: Download Uno dependencies
+        env:
+          UNO_BUILD_ASL2: 1
         shell: bash
         run: bash dependencies/scripts/download_dependencies.sh
 
-      # Builds amplsolver.a next to its headers (asl.h, arith.h): Uno's CMake
-      # takes the include directory from the library's directory.
-      - name: Build the AMPL Solver Library
-        run: |
-          set -euo pipefail
-          git clone --depth 1 https://github.com/ampl/asl.git ${{ runner.temp }}/asl
-          cd ${{ runner.temp }}/asl/src/solvers
-          sh ./configurehere
-          make -j"$(nproc)" CFLAGS="-O2 -fPIC"
-          test -f amplsolver.a
 
       - name: Configure Uno
         run: |
           DEPS=${{ github.workspace }}/dependencies
           cmake -B ${{ github.workspace }}/build -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} \
-                -DAMPLSOLVER=${{ runner.temp }}/asl/src/solvers/amplsolver.a \
+                -DAMPLSOLVER=${DEPS}/lib/libasl2.a \
                 -DBQPD=${DEPS}/lib/libbqpd.a \
                 -DMETIS_INCLUDE_DIR=${DEPS}/include \
                 -DSPRAL_INCLUDE_DIR=${DEPS}/include \
