@@ -888,12 +888,12 @@ end interface
 !---------------------------------------------
 interface
    function uno_evaluation_context_set_workspace(context, workspace) &
-      result(evaluation_context_set_workspace) &
+      result(status) &
       bind(C, name="uno_evaluation_context_set_workspace")
       import :: c_ptr, uno_int
       type(c_ptr), value :: context
       type(c_ptr), value :: workspace
-      integer(uno_int) :: evaluation_context_set_workspace
+      integer(uno_int) :: status
    end function uno_evaluation_context_set_workspace
 end interface
 
