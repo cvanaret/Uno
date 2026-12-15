@@ -104,3 +104,34 @@ def test_each_solve_has_its_own_contexts(solver):
 	number_workspaces_first_solve = len(log.workspaces)
 	solver.optimize(model)
 	assert number_workspaces_first_solve < len(log.workspaces)
+
+
+def test_context_kept_after_optimize_raises(solver):
+	"""A context kept by a callback remains a valid Python object after optimize returns, but Uno has destroyed it:
+	accessing its workspace raises a RuntimeError (instead of reading freed memory)"""
+	solver.set_preset("ipopt")
+	kept = []
+
+	def objective(x, context):
+		kept.append(context)
+		if context.workspace is None:
+			context.workspace = [0.] * 1000
+		return (x[0] - 1.)**2 + (x[1] - 2.)**2
+
+	def gradient(x, g, _context):
+		g[:] = [2.*(x[0] - 1.), 2.*(x[1] - 2.)]
+
+	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2, [-Inf, -Inf], [Inf, Inf])
+	model.set_objective(unopy.MINIMIZE, objective, gradient)
+	model.set_initial_primal_iterate([0., 0.])
+	solver.optimize(model)
+	assert kept
+	# the same Python object for all the evaluations in a context
+	assert len({id(context) for context in kept}) < len(kept)
+	junk = [bytearray(64) for _ in range(10000)]
+	for context in set(kept):
+		with pytest.raises(RuntimeError, match="destroyed"):
+			context.workspace
+		with pytest.raises(RuntimeError, match="destroyed"):
+			context.workspace = None
+	del junk

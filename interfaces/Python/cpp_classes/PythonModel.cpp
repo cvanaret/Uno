@@ -15,11 +15,11 @@
 
 namespace uno {
    namespace {
-      // the Python object of an evaluation context (a reference: the context is owned by Uno). The model receives only
-      // the contexts it created
+      // the Python object of an evaluation context: its state, shared with Python (the same Python object for all the
+      // evaluations in the context). The model receives only the contexts it created
       py::object python_context(EvaluationContext& context) {
          assert(dynamic_cast<PythonEvaluationContext*>(&context) != nullptr);
-         return py::cast(static_cast<PythonEvaluationContext*>(&context), py::return_value_policy::reference);
+         return py::cast(static_cast<PythonEvaluationContext&>(context).get_state());
       }
    } // namespace
 

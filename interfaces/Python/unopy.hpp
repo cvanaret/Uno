@@ -8,6 +8,7 @@
 #include <cstring>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -152,20 +153,59 @@ namespace pybind11::detail {
 } // namespace pybind11::detail
 
 namespace uno {
-   // evaluation context of a point (see EvaluationContext), passed to the evaluation callbacks as their last argument
-   // (as a unopy.EvaluationContext). The callbacks may attach any Python object to it as workspace (None in a new context), in
-   // which they keep the quantities computed at its point. It is owned by Uno and valid only during the call
-   class PythonEvaluationContext final: public EvaluationContext {
+   // the Python object of an evaluation context (unopy.EvaluationContext), passed to the evaluation callbacks as their
+   // last argument. The callbacks may attach any Python object to it as workspace (None in a new context), in which they
+   // keep the quantities computed at its point. It is shared by the context of Uno and by Python: it remains a valid Python
+   // object if the callbacks keep it, but once Uno has destroyed the context (before optimize returns), accessing its
+   // workspace raises a RuntimeError
+   class PythonEvaluationContextState {
    public:
-      PythonEvaluationContext() = default;
-
-      ~PythonEvaluationContext() override {
-         // the workspace is released with the GIL
-         py::gil_scoped_acquire gil;
-         this->workspace = py::object{};
+      [[nodiscard]] const py::object& get_workspace() const {
+         this->check_valid();
+         return this->workspace;
       }
 
+      void set_workspace(py::object new_workspace) {
+         this->check_valid();
+         this->workspace = std::move(new_workspace);
+      }
+
+      // called with the GIL held
+      void invalidate() {
+         this->valid = false;
+         this->workspace = py::none();
+      }
+
+   private:
+      bool valid{true};
       py::object workspace{py::none()};
+
+      void check_valid() const {
+         if (!this->valid) {
+            throw std::runtime_error("The evaluation context was destroyed by Uno: it may be used only during the "
+               "optimization");
+         }
+      }
+   };
+
+   // evaluation context of a point (see EvaluationContext) of a Python model
+   class PythonEvaluationContext final: public EvaluationContext {
+   public:
+      PythonEvaluationContext(): state(std::make_shared<PythonEvaluationContextState>()) { }
+
+      ~PythonEvaluationContext() override {
+         // the workspace (and the state, if Python does not hold it) are released with the GIL
+         py::gil_scoped_acquire gil;
+         this->state->invalidate();
+         this->state.reset();
+      }
+
+      [[nodiscard]] const std::shared_ptr<PythonEvaluationContextState>& get_state() const {
+         return this->state;
+      }
+
+   private:
+      std::shared_ptr<PythonEvaluationContextState> state;
    };
 
    // the evaluation callbacks take the evaluation context of the point x (unopy.EvaluationContext) as their last argument

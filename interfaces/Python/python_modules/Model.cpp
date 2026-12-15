@@ -52,11 +52,16 @@ namespace uno {
    } // namespace
 
    void define_Model(py::module& module) {
-      // evaluation context of a point, passed to the evaluation callbacks as their last argument. It is owned by Uno (not
-      // constructible from Python) and valid only during the call
-      py::class_<PythonEvaluationContext, std::unique_ptr<PythonEvaluationContext, py::nodelete>>(module, "EvaluationContext",
-         "Evaluation context of a point, passed to the evaluation callbacks as their last argument. Uno evaluates the current and " "trial iterates in different contexts: the callbacks can keep the quantities computed at a point in the workspace " "of its context. A context may be reused for another point: the quantities are valid only if they were computed " "at x. The context is valid only during the call.")
-         .def_readwrite("workspace", &PythonEvaluationContext::workspace,
+      // evaluation context of a point, passed to the evaluation callbacks as their last argument. It is created by Uno
+      // (not constructible from Python)
+      py::class_<PythonEvaluationContextState, std::shared_ptr<PythonEvaluationContextState>>(module, "EvaluationContext",
+         "Evaluation context of a point, passed to the evaluation callbacks as their last argument. Uno evaluates "
+         "different points (e.g. the current and trial iterates) in different contexts: the callbacks can keep the "
+         "quantities computed at a point in the workspace of its context. A context may be reused for another point: "
+         "the callbacks must compare x with the point at which the stored quantities were computed, and recompute them "
+         "if x is new. Uno destroys its contexts before optimize returns: the workspace can no longer be accessed then.")
+         .def_property("workspace", &PythonEvaluationContextState::get_workspace,
+            &PythonEvaluationContextState::set_workspace,
             "Any object attached to the context by the callbacks (None in a new context)");
 
       py::class_<PythonUserModel>(module, "Model")
