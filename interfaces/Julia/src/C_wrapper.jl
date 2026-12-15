@@ -55,10 +55,21 @@ function _uno_context(model, context::Ptr{Cvoid})
   return unsafe_pointer_to_objref(workspace[])::EvaluationContext
 end
 
-# called by Uno when it destroys a context: the Julia context is no longer rooted
+# called by Uno when it destroys a context: the Julia context is no longer rooted. No Julia exception may cross the C
+# code of Uno (see _uno_callback): an exception is kept in the model (if none was) and rethrown by uno_optimize
 function _uno_destroy_context(workspace::Ptr{Cvoid}, user_data::Ptr{Cvoid})
-  model = unsafe_pointer_to_objref(user_data)::Model
-  delete!(model.contexts, workspace)
+  try
+    model = unsafe_pointer_to_objref(user_data)::Model
+    try
+      delete!(model.contexts, workspace)
+    catch exception
+      if isnothing(model.callback_error)
+        model.callback_error = exception
+      end
+    end
+  catch
+    # the model cannot be recovered: nothing can be reported
+  end
   return nothing
 end
 
