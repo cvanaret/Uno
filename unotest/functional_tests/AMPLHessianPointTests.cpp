@@ -1,12 +1,14 @@
 // Copyright (c) 2026 Charlie Vanaret
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
-// The second-order routines of the classic ASL (sphes, hvcomp) work at the most recently evaluated point, not at the
-// point passed as argument, and the ASL is a single evaluation workspace shared by the evaluation contexts. AMPLModel
-// must nevertheless evaluate the Lagrangian Hessian and the Hessian-vector products at the requested point, also after
-// evaluations at another (trial) point in another context, and without side effects on later evaluations. As in Uno,
-// the current and trial points are evaluated in their own contexts. The model is hs015, whose derivatives are known
-// analytically
+// The second-order routines of the ASL (sphes, hvcomp) work at the most recently evaluated point of their evaluation
+// workspace, not at the point passed as argument. With the classic ASL ("solvers"), the ASL is a single evaluation
+// workspace shared by the evaluation contexts; with the ASL2 ("solvers2"), each context has its own workspace, recycled
+// when the context is destroyed. In both cases, AMPLModel must evaluate the Lagrangian Hessian and the Hessian-vector
+// products at the requested point, also after evaluations at another (trial) point in another context, in a fresh context
+// or in a recycled workspace, and without side effects on later evaluations. As in Uno, the current and trial points are
+// evaluated in their own contexts. The model is hs015, whose derivatives are known analytically. The tests run with the
+// ASL the tests are linked against
 
 #include <array>
 #include <cmath>
@@ -241,3 +243,103 @@ TEST_F(AMPLHessianPointTests, ContextReusedForAnotherPoint) {
    this->expect_hessian(this->model_lagrangian_hessian(next_trial_point, *this->trial_context), next_trial_point,
       "Hessian at the next trial point");
 }
+
+// the Hessian and the Hessian-vector product in a context that has never evaluated anything (with the ASL2: a fresh
+// evaluation workspace)
+TEST_F(AMPLHessianPointTests, SecondOrderEvaluationsInFreshContexts) {
+   this->evaluate_functions_and_first_derivatives(this->current_point, *this->current_context);
+   const std::unique_ptr<EvaluationContext> context = this->model.create_evaluation_context();
+   this->expect_hessian(this->model_lagrangian_hessian(this->trial_point, *context), this->trial_point,
+      "Hessian in a fresh context");
+   const std::unique_ptr<EvaluationContext> other_context = this->model.create_evaluation_context();
+   this->expect_hessian_vector_product(this->model_hessian_vector_product(this->trial_point, *other_context), this->trial_point,
+      "Hessian-vector product in a fresh context");
+}
+
+// a context created after the destruction of another (with the ASL2: the recycled workspace of the destroyed context,
+// which holds the point of its last evaluation)
+TEST_F(AMPLHessianPointTests, SecondOrderEvaluationsInContextCreatedAfterDestructionOfAnother) {
+   {
+      const std::unique_ptr<EvaluationContext> context = this->model.create_evaluation_context();
+      this->evaluate_functions_and_first_derivatives(this->trial_point, *context);
+      [[maybe_unused]] const DenseMatrix hessian = this->model_lagrangian_hessian(this->trial_point, *context);
+   }
+   const std::unique_ptr<EvaluationContext> context = this->model.create_evaluation_context();
+   this->expect_hessian(this->model_lagrangian_hessian(this->current_point, *context), this->current_point,
+      "Hessian in a context created after the destruction of another");
+   this->expect_hessian_vector_product(this->model_hessian_vector_product(this->current_point, *context), this->current_point,
+      "Hessian-vector product in a context created after the destruction of another");
+   this->expect_functions(this->current_point, "functions in a context created after the destruction of another", *context);
+}
+
+// the evaluation workspaces of the destroyed contexts are reused: their number is bounded by the maximum number of
+// simultaneous contexts (Uno creates and destroys contexts during the solve, e.g. in the scaling of the model)
+TEST_F(AMPLHessianPointTests, EvaluationWorkspacesAreRecycled) {
+   const size_t initial_number_workspaces = this->model.number_evaluation_workspaces();
+   size_t number_workspaces_after_first_round = 0;
+   for (size_t round = 0; round < 10; ++round) {
+      {
+         const std::unique_ptr<EvaluationContext> first_context = this->model.create_evaluation_context();
+         const std::unique_ptr<EvaluationContext> second_context = this->model.create_evaluation_context();
+         this->evaluate_functions(this->current_point, *first_context);
+         this->evaluate_functions(this->trial_point, *second_context);
+      }
+      if (round == 0) {
+         number_workspaces_after_first_round = this->model.number_evaluation_workspaces();
+      }
+      else {
+         EXPECT_EQ(this->model.number_evaluation_workspaces(), number_workspaces_after_first_round) << "round " << round;
+      }
+   }
+#ifdef _ASL_EW_
+   // the contexts of the current and trial points (fixture) are alive: two more workspaces for the two contexts
+   EXPECT_EQ(number_workspaces_after_first_round, initial_number_workspaces + 2);
+#else
+   // the ASL object is the single workspace
+   EXPECT_EQ(initial_number_workspaces, size_t{1});
+   EXPECT_EQ(number_workspaces_after_first_round, size_t{1});
+#endif
+}
+
+// a context created outside a solve (Uno destroys its contexts before the solve returns) may outlive the model: its
+// destruction does not access the freed ASL
+TEST(AMPLEvaluationContextTests, ContextMayOutliveTheModel) {
+   auto model = std::make_unique<AMPLModel>(UNO_TEST_HS015_PATH);
+   std::unique_ptr<EvaluationContext> context = model->create_evaluation_context();
+   const Vector<double> x{-2., 1.};
+   expect_near_relative(model->evaluate_objective(x, *context), hs015_objective(x), "objective");
+   model.reset();
+   context.reset();
+}
+
+#ifdef _ASL_EW_
+// the AMPL model evaluates only in its own contexts (EvaluationContext::downcast_context): a context created elsewhere
+// (e.g. by a model wrapper that does not forward create_evaluation_context) is rejected
+TEST_F(AMPLHessianPointTests, ContextNotCreatedByTheModelIsRejected) {
+   EvaluationContext foreign_context;
+   EXPECT_THROW(static_cast<void>(this->model.evaluate_objective(this->current_point, foreign_context)), std::logic_error);
+}
+
+// the benefit of the ASL2: the current and trial points are evaluated in independent workspaces, and going back to the
+// current point (Hessian, Hessian-vector products, first derivatives) recomputes nothing there. The ASL2 counts the
+// distinct points of each workspace (stats.newx)
+TEST_F(AMPLHessianPointTests, CurrentPointNotRecomputedAfterTrialEvaluations) {
+   const EvalWorkspace* current_workspace = static_cast<const AMPLEvaluationContext&>(*this->current_context).workspace;
+   const EvalWorkspace* trial_workspace = static_cast<const AMPLEvaluationContext&>(*this->trial_context).workspace;
+   ASSERT_NE(current_workspace, trial_workspace);
+
+   this->evaluate_functions(this->current_point, *this->current_context);
+   const int number_current_points = current_workspace->stats.newx;
+   this->evaluate_functions(this->trial_point, *this->trial_context);
+   this->model.evaluate_objective_gradient(this->current_point, this->gradient, *this->current_context);
+   this->model.evaluate_jacobian(this->current_point, this->jacobian.data(), *this->current_context);
+   this->evaluate_functions(this->trial_point, *this->trial_context);
+   this->expect_hessian(this->model_lagrangian_hessian(this->current_point, *this->current_context), this->current_point,
+      "Hessian at the current point after evaluations at a trial point");
+   const Vector<double> next_trial_point{-1., 1.5};
+   this->evaluate_functions(next_trial_point, *this->trial_context);
+   this->expect_hessian_vector_product(this->model_hessian_vector_product(this->current_point, *this->current_context),
+      this->current_point, "Hessian-vector product at the current point after evaluations at a trial point");
+   EXPECT_EQ(current_workspace->stats.newx, number_current_points) << "the current point was recomputed";
+}
+#endif
