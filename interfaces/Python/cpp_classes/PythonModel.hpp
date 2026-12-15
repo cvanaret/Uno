@@ -30,11 +30,11 @@ namespace uno {
       [[nodiscard]] bool has_hessian_matrix() const override;
 
       // function evaluations
-      [[nodiscard]] double evaluate_objective(const Vector<double>& x, EvaluationContext& /*context*/) const override;
-      void evaluate_constraints(const Vector<double>& x, Vector<double>& constraints, EvaluationContext& /*context*/) const override;
+      [[nodiscard]] double evaluate_objective(const Vector<double>& x, EvaluationContext& context) const override;
+      void evaluate_constraints(const Vector<double>& x, Vector<double>& constraints, EvaluationContext& context) const override;
 
       // dense objective gradient
-      void evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient, EvaluationContext& /*context*/) const override;
+      void evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient, EvaluationContext& context) const override;
 
       // sparsity patterns of Jacobian and Hessian
       [[nodiscard]] View<const uno_int> get_jacobian_row_indices() const override;
@@ -42,17 +42,17 @@ namespace uno {
       void compute_hessian_sparsity(View<uno_int> row_indices, View<uno_int> column_indices, uno_int solver_indexing) const override;
 
       // numerical evaluations of Jacobian and Hessian
-      void evaluate_jacobian(const Vector<double>& x, double* jacobian_values, EvaluationContext& /*context*/) const override;
+      void evaluate_jacobian(const Vector<double>& x, double* jacobian_values, EvaluationContext& context) const override;
       void evaluate_lagrangian_hessian(const Vector<double>& x, double objective_multiplier, const Vector<double>& multipliers,
-         View<double> hessian_values, EvaluationContext& /*context*/) const override;
+         View<double> hessian_values, EvaluationContext& context) const override;
 
       // linear operators for Jacobian-, Jacobian^T-, and Hessian-vector products
       void compute_jacobian_vector_product(const double* x, const double* vector, double* result,
-         EvaluationContext& /*context*/) const override;
+         EvaluationContext& context) const override;
       void compute_jacobian_transposed_vector_product(const double* x, const double* vector, double* result,
-         EvaluationContext& /*context*/) const override;
+         EvaluationContext& context) const override;
       void compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
-         const Vector<double>& multipliers, View<double> result, EvaluationContext& /*context*/) const override;
+         const Vector<double>& multipliers, View<double> result, EvaluationContext& context) const override;
 
       // purely functions
       [[nodiscard]] const std::vector<double>& get_variables_lower_bounds() const override;

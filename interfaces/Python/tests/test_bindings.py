@@ -657,25 +657,25 @@ LARGE_INDICES = [
 def test_large_numpy_jacobian_indices_are_rejected(make_indices):
 	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 1)
 	with pytest.raises((IndexError, TypeError, ValueError, OverflowError)):
-		model.set_constraints(1, lambda x, c: None, [0.], [1.], 1, make_indices(), np.array([0]), lambda x, j: None)
+		model.set_constraints(1, lambda x, c, context: None, [0.], [1.], 1, make_indices(), np.array([0]), lambda x, j, context: None)
 	with pytest.raises((IndexError, TypeError, ValueError, OverflowError)):
-		model.set_constraints(1, lambda x, c: None, [0.], [1.], 1, np.array([0]), make_indices(), lambda x, j: None)
+		model.set_constraints(1, lambda x, c, context: None, [0.], [1.], 1, np.array([0]), make_indices(), lambda x, j, context: None)
 
 
 @pytest.mark.parametrize("make_indices", LARGE_INDICES)
 def test_large_numpy_hessian_indices_are_rejected(make_indices):
 	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 1)
 	with pytest.raises((IndexError, TypeError, ValueError, OverflowError)):
-		model.set_lagrangian_hessian(1, unopy.LOWER_TRIANGLE, make_indices(), np.array([0]), lambda x, rho, y, h: None)
+		model.set_lagrangian_hessian(1, unopy.LOWER_TRIANGLE, make_indices(), np.array([0]), lambda x, rho, y, h, context: None)
 
 
 @pytest.mark.parametrize("dtype", [np.int32, np.int64, np.uint32, np.uint64])
 def test_numpy_indices_that_fit_are_accepted(dtype):
 	model = unopy.Model(unopy.PROBLEM_NONLINEAR, 2)
-	model.set_constraints(1, lambda x, c: None, [0.], [1.], 2, np.array([0, 0], dtype=dtype),
-		np.array([0, 1], dtype=dtype), lambda x, j: None)
+	model.set_constraints(1, lambda x, c, context: None, [0.], [1.], 2, np.array([0, 0], dtype=dtype),
+		np.array([0, 1], dtype=dtype), lambda x, j, context: None)
 	model.set_lagrangian_hessian(2, unopy.LOWER_TRIANGLE, np.array([0, 1], dtype=dtype),
-		np.array([0, 1], dtype=dtype), lambda x, rho, y, h: None)
+		np.array([0, 1], dtype=dtype), lambda x, rho, y, h, context: None)
 	# empty arrays
 	model.set_lagrangian_hessian(0, unopy.LOWER_TRIANGLE, np.array([], dtype=dtype), np.array([], dtype=dtype),
-		lambda x, rho, y, h: None)
+		lambda x, rho, y, h, context: None)
