@@ -285,6 +285,12 @@ namespace uno {
       UserSpaceCallbacks user_callbacks(callbacks, user_model, model, this->globalization_mechanism);
       // drop the ingredients of a previous solve: they must not postprocess the iterate of this solve
       this->globalization_mechanism.reset();
+      // the ingredients hold evaluations (e.g. the watchdog iterate of the line search) whose evaluation contexts must be
+      // destroyed before the solve returns (see EvaluationContext): the ingredients are destroyed on every exit path
+      struct IngredientsReset {
+         std::unique_ptr<GlobalizationMechanism>& globalization_mechanism;
+         ~IngredientsReset() { this->globalization_mechanism.reset(); }
+      } ingredients_reset{this->globalization_mechanism};
       this->method_description = "strategy combination not initialized";
       Statistics statistics = create_statistics(model, options.get_bool("print_extended_statistics"));
       statistics.timers.solve.start();

@@ -216,6 +216,20 @@ TEST_F(CAPIEvaluationContextTests, EachSolveHasItsOwnContexts) {
    EXPECT_EQ(log.destroyed, log.created);
 }
 
+// the ingredients of the solve (e.g. the watchdog iterate of the line search, triggered after each shortened step) do not
+// keep contexts after uno_optimize returns
+TEST_F(CAPIEvaluationContextTests, WatchdogContextsAreDestroyedBeforeReturn) {
+   ASSERT_EQ(uno_set_solver_string_option(this->solver, "globalization_mechanism", "LS"), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_set_solver_integer_option(this->solver, "LS_watchdog_shortened_iterations_trigger", 1), UNO_STATUS_SUCCESS);
+   WorkspaceLog log;
+   uno_model* model = create_logged_hs015_model(log);
+   ASSERT_EQ(uno_set_evaluation_workspace_destructor(model, destroy_workspace), UNO_STATUS_SUCCESS);
+   uno_optimize(this->solver, model);
+   // checked before the solver and the model are destroyed
+   EXPECT_EQ(log.destroyed, log.created);
+   uno_destroy_model(model);
+}
+
 // without a workspace destructor, Uno does not destroy the workspaces: the user does
 TEST_F(CAPIEvaluationContextTests, WorkspacesAreNotDestroyedWithoutDestructor) {
    WorkspaceLog log;
