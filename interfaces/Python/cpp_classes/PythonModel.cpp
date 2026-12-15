@@ -3,7 +3,6 @@
 
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
-#include <cassert>
 #include <functional>
 #include <memory>
 #include "PythonModel.hpp"
@@ -18,8 +17,7 @@ namespace uno {
       // the Python object of an evaluation context: its state, shared with Python (the same Python object for all the
       // evaluations in the context). The model receives only the contexts it created
       py::object python_context(EvaluationContext& context) {
-         assert(dynamic_cast<PythonEvaluationContext*>(&context) != nullptr);
-         return py::cast(static_cast<PythonEvaluationContext&>(context).get_state());
+         return py::cast(downcast_context<PythonEvaluationContext>(context).get_state());
       }
    } // namespace
 

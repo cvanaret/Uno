@@ -419,10 +419,9 @@ protected:
    mutable std::vector<double> user_jacobian_values;
    const uno_evaluation_workspace_destructor workspace_destructor;
 
-   // the model receives only the contexts it created
+   // the model receives only the contexts it created (checked)
    static uno_evaluation_context* c_context(EvaluationContext& context) {
-      assert(dynamic_cast<uno_evaluation_context*>(&context) != nullptr);
-      return static_cast<uno_evaluation_context*>(&context);
+      return &downcast_context<uno_evaluation_context>(context);
    }
    mutable NumberModelEvaluations number_model_evaluations{};
    const IntegerRange linear_constraints{0};

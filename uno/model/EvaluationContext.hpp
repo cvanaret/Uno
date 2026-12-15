@@ -4,6 +4,8 @@
 #ifndef UNO_EVALUATIONCONTEXT_H
 #define UNO_EVALUATIONCONTEXT_H
 
+#include <stdexcept>
+
 namespace uno {
    // Workspace in which a model evaluates its functions and derivatives (like the EvalWorkspace of ASL2).
    // Uno keeps one context per point it holds (e.g. the current and the trial iterates, see Evaluations) and evaluates
@@ -25,6 +27,18 @@ namespace uno {
       EvaluationContext(EvaluationContext&&) = delete;
       EvaluationContext& operator=(EvaluationContext&&) = delete;
    };
+
+   // the context of a model, downcast to its type. A model receives only the contexts it created: a context of another
+   // type means that a model wrapper does not forward create_evaluation_context to the model it wraps
+   template <typename ModelContext>
+   ModelContext& downcast_context(EvaluationContext& context) {
+      auto* model_context = dynamic_cast<ModelContext*>(&context);
+      if (model_context == nullptr) {
+         throw std::logic_error("The evaluation context was not created by the model: a model wrapper does not forward "
+            "create_evaluation_context to the model it wraps");
+      }
+      return *model_context;
+   }
 } // namespace
 
 #endif // UNO_EVALUATIONCONTEXT_H
