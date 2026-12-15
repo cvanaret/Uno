@@ -23,7 +23,8 @@ namespace uno {
       is_objective_computed(other.is_objective_computed),
       are_constraints_computed(other.are_constraints_computed),
       is_objective_gradient_computed(other.is_objective_gradient_computed),
-      is_jacobian_computed(other.is_jacobian_computed) {
+      is_jacobian_computed(other.is_jacobian_computed),
+      may_call_user_functions(other.may_call_user_functions) {
    }
 
    Evaluations& Evaluations::operator=(const Evaluations& other) {
@@ -42,6 +43,7 @@ namespace uno {
       this->are_constraints_computed = other.are_constraints_computed;
       this->is_objective_gradient_computed = other.is_objective_gradient_computed;
       this->is_jacobian_computed = other.is_jacobian_computed;
+      this->may_call_user_functions = other.may_call_user_functions;
    }
 
    EvaluationContext& Evaluations::get_context(const Model& model) {

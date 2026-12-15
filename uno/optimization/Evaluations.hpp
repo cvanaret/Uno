@@ -31,8 +31,8 @@ namespace uno {
       bool may_call_user_functions{true};
 
       explicit Evaluations(const Model& model);
-      // the values are copied, but not the context: each Evaluations object keeps its own context. Since a context may
-      // be reused for another point, evaluating the copied point in it is correct
+      // the values and the flags are copied, but not the context: each Evaluations object keeps its own context. Since a
+      // context may be reused for another point, evaluating the copied point in it is correct
       Evaluations(const Evaluations& other);
       Evaluations(Evaluations&& other) noexcept = default;
       Evaluations& operator=(const Evaluations& other);
