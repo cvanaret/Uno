@@ -298,7 +298,10 @@ jobs:
       # ----------------------------------------------------------------
       # 2) Build uno_ampl (same configuration as the Mittelmann benchmark)
       # ----------------------------------------------------------------
+      # with the ASL2 (AMPL Solver Library), built on the fly: dependencies/lib/libasl2.a
       - name: Download Uno solver dependencies
+        env:
+          UNO_BUILD_ASL2: 1
         run: bash dependencies/scripts/download_dependencies.sh
 
       - name: Configure Uno (ASL + libhsl [+ MUMPS, SPRAL or HiGHS])
@@ -307,7 +310,7 @@ jobs:
           LIBBLAS_PATH="/usr/lib/x86_64-linux-gnu/libblas.so"
           LIBLAPACK_PATH="/usr/lib/x86_64-linux-gnu/liblapack.so"
           LIBHSL_PATH="$HOME/libhsl/builddir/libhsl.so"
-          LIBAMPL_PATH="$HOME/ampl/amplsolver.a"
+          LIBAMPL_PATH="${{ github.workspace }}/dependencies/lib/libasl2.a"
           DEPS="${{ github.workspace }}/dependencies"
 
           # MUMPS, SPRAL and HiGHS (static, from UnoUtils) are only linked when requested

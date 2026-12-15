@@ -94,7 +94,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # with the ASL2 (AMPL Solver Library), built on the fly: dependencies/lib/libasl2.a
       - name: Download dependencies
+        env:
+          UNO_BUILD_ASL2: 1
         run: bash dependencies/scripts/download_dependencies.sh
 
       # same setup as the "Unit tests HSL" workflow, except that libhsl is not linked (-DHSL) but dlopen'd
@@ -108,7 +111,7 @@ jobs:
 
           LIBBLAS_PATH="/usr/lib/x86_64-linux-gnu/libblas.so"
           LIBLAPACK_PATH="/usr/lib/x86_64-linux-gnu/liblapack.so"
-          LIBAMPL_PATH="$HOME/ampl/amplsolver.a"
+          LIBAMPL_PATH="${{ github.workspace }}/dependencies/lib/libasl2.a"
 
           cmake -B build \
             -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \

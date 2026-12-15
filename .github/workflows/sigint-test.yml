@@ -56,20 +56,13 @@ jobs:
           echo "LIBGFORTRAN_FOLDER=$LIBGFORTRAN_FOLDER" >> $GITHUB_ENV
           echo "OPENMP_LIB=$(brew --prefix libomp)/lib/libomp.dylib" >> $GITHUB_ENV
 
+      # with the ASL2 (AMPL Solver Library), built on the fly: dependencies/lib/libasl2.a
       - name: Download Uno dependencies
+        env:
+          UNO_BUILD_ASL2: 1
         shell: bash
         run: bash dependencies/scripts/download_dependencies.sh
 
-      # Builds amplsolver.a next to its headers (asl.h, arith.h): Uno's CMake
-      # takes the include directory from the library's directory.
-      - name: Build the AMPL Solver Library
-        run: |
-          set -euo pipefail
-          git clone --depth 1 https://github.com/ampl/asl.git ${{ runner.temp }}/asl
-          cd ${{ runner.temp }}/asl/src/solvers
-          sh ./configurehere
-          make -j4 CFLAGS="-O2 -fPIC"
-          test -f amplsolver.a
 
       # =========================================================
       # CONFIGURE AND BUILD
@@ -84,7 +77,7 @@ jobs:
             -DCMAKE_C_COMPILER=gcc \
             -DCMAKE_CXX_COMPILER=g++ \
             -DCMAKE_Fortran_COMPILER=gfortran \
-            -DAMPLSOLVER=${{ runner.temp }}/asl/src/solvers/amplsolver.a \
+            -DAMPLSOLVER=${DEPS}/lib/libasl2.a \
             -DMUMPS_INCLUDE_DIR=${DEPS}/include \
             -DMETIS_INCLUDE_DIR=${DEPS}/include \
             -DHIGHS_INCLUDE_DIR=${DEPS}/include/highs \
@@ -119,7 +112,7 @@ jobs:
             -DOpenMP_CXX_FLAGS="-Xpreprocessor -fopenmp" \
             -DOpenMP_CXX_LIB_NAMES="omp" \
             -DOpenMP_omp_LIBRARY=${{ env.OPENMP_LIB }} \
-            -DAMPLSOLVER=${{ runner.temp }}/asl/src/solvers/amplsolver.a \
+            -DAMPLSOLVER=${DEPS}/lib/libasl2.a \
             -DMUMPS_INCLUDE_DIR=${DEPS}/include \
             -DMETIS_INCLUDE_DIR=${DEPS}/include \
             -DHIGHS_INCLUDE_DIR=${DEPS}/include/highs \
