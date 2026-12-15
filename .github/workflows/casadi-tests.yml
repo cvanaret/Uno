@@ -89,7 +89,7 @@ jobs:
           git -C "$CASADI_SRC" checkout -q FETCH_HEAD
 
       # CasADi's "uno" plugin is written for the C API of Uno 2.x. Until it is updated for the C API of Uno 3.0
-      # (creation functions and result getters that return a status, "new_x" flag in the evaluation callbacks, opaque
+      # (creation functions and result getters that return a status, evaluation context in the evaluation callbacks, opaque
       # iterate in the termination callback that returns 0 to continue, renamed status codes), compile CasADi with the
       # adapted plugin in .github/CasADi.
       - name: Use the adapted CasADi plugin

@@ -92,7 +92,6 @@ class _LagrangianHessianOperator:
         cache: tuple[np.ndarray, np.ndarray | None, Any] | None,
         x: np.ndarray,
         multipliers: np.ndarray | None,
-        new_x: bool,
     ) -> bool:
         """Return whether a cached term can be reused.
 
@@ -100,32 +99,28 @@ class _LagrangianHessianOperator:
             cache: The cached ``(x, multipliers, term)``, if any.
             x: The point.
             multipliers: The multipliers of the term, if any.
-            new_x: Whether the point may have changed since the last call;
-                if ``False``, the point is not compared with the cached one,
-                but the multipliers still are.
 
         Returns:
             Whether the cached term can be reused.
         """
         if cache is None:
             return False
-        if new_x and not np.array_equal(x, cache[0]):
+        if not np.array_equal(x, cache[0]):
             return False
         return multipliers is None or np.array_equal(multipliers, cache[1])
 
-    def _get_objective_term(self, x: np.ndarray, new_x: bool) -> Any:
+    def _get_objective_term(self, x: np.ndarray) -> Any:
         """Return the Hessian of the objective, computed once per point.
 
         A term is cached only once computed, so that a failed evaluation is not cached.
 
         Args:
             x: The point, owned by the caller.
-            new_x: Whether the point may have changed since the last call.
 
         Returns:
             The Hessian of the objective.
         """
-        if not self._is_cached(self._objective_cache, x, None, new_x):
+        if not self._is_cached(self._objective_cache, x, None):
             self.evaluations += 1
             term = _as_hessian_operator(self._hess(x, *self._args))
             self._objective_cache = (x, None, term)
@@ -136,7 +131,6 @@ class _LagrangianHessianOperator:
         index: int,
         x: np.ndarray,
         multipliers: np.ndarray,
-        new_x: bool,
     ) -> Any:
         """Return the Hessian of a constraint, computed once per point and multipliers.
 
@@ -144,13 +138,12 @@ class _LagrangianHessianOperator:
             index: The index of the constraint.
             x: The point, owned by the caller.
             multipliers: The multipliers of the constraint, owned by the caller.
-            new_x: Whether the point may have changed since the last call.
 
         Returns:
             The Hessian of the constraint weighted by its multipliers.
         """
         cache = self._constraint_caches[index]
-        if not self._is_cached(cache, x, multipliers, new_x):
+        if not self._is_cached(cache, x, multipliers):
             hessian = self._constraints[index].hessian
             term = _as_hessian_operator(hessian(x, multipliers))
             cache = self._constraint_caches[index] = (x, multipliers, term)
@@ -159,7 +152,6 @@ class _LagrangianHessianOperator:
     def _iterate_terms(
         self,
         x: np.ndarray,
-        new_x: bool,
         obj_mult: float,
         multipliers: np.ndarray,
     ) -> Iterator[tuple[float, Any]]:
@@ -170,7 +162,6 @@ class _LagrangianHessianOperator:
 
         Args:
             x: The point.
-            new_x: Whether the point may have changed since the last call.
             obj_mult: The objective multiplier.
             multipliers: The constraint multipliers.
 
@@ -184,22 +175,19 @@ class _LagrangianHessianOperator:
         multipliers = np.array(multipliers, dtype=float)
         obj_mult = float(obj_mult)
         if obj_mult != 0.0:
-            yield obj_mult, self._get_objective_term(x, new_x)
+            yield obj_mult, self._get_objective_term(x)
 
         offset = 0
         for index, constraint in enumerate(self._constraints):
             size = constraint.size
             multipliers_i = multipliers[offset:offset + size]
             if constraint.hessian is not None and np.any(multipliers_i):
-                yield 1.0, self._get_constraint_term(
-                    index, x, multipliers_i, new_x
-                )
+                yield 1.0, self._get_constraint_term(index, x, multipliers_i)
             offset += size
 
     def __call__(
         self,
         x: np.ndarray,
-        new_x: bool,
         obj_mult: float,
         multipliers: np.ndarray,
         vector: np.ndarray,
@@ -209,7 +197,6 @@ class _LagrangianHessianOperator:
 
         Args:
             x: The point.
-            new_x: Whether the point may have changed since the last call.
             obj_mult: The objective multiplier.
             multipliers: The constraint multipliers.
             vector: The vector.
@@ -217,9 +204,7 @@ class _LagrangianHessianOperator:
         """
         vector = np.asarray(vector, dtype=float)
         product = np.zeros(len(vector))
-        for weight, term in self._iterate_terms(
-            x, new_x, obj_mult, multipliers
-        ):
+        for weight, term in self._iterate_terms(x, obj_mult, multipliers):
             product += weight * np.asarray(term @ vector, dtype=float).ravel()
         result[:] = product
 
@@ -240,12 +225,12 @@ class _LagrangianHessianOperator:
             i.e. whether no term is a ``LinearOperator``.
         """
         x0 = np.array(x0, dtype=float)
-        terms = [self._get_objective_term(x0, True)]
+        terms = [self._get_objective_term(x0)]
         generator = np.random.default_rng(0)
         for index, constraint in enumerate(self._constraints):
             if constraint.hessian is not None:
                 multipliers = generator.uniform(1.0, 2.0, constraint.size)
-                terms.append(self._get_constraint_term(index, x0, multipliers, True))
+                terms.append(self._get_constraint_term(index, x0, multipliers))
         if any(isinstance(term, LinearOperator) for term in terms):
             return False
 
@@ -332,7 +317,7 @@ class _LagrangianHessianOperator:
             )
             return
         values = np.zeros(len(self._hessian_keys))
-        for weight, term in self._iterate_terms(x, True, obj_mult, multipliers):
+        for weight, term in self._iterate_terms(x, obj_mult, multipliers):
             keys, data = self._get_lower_triangle(term, n)
             positions = np.searchsorted(self._hessian_keys, keys)
             in_pattern = positions < len(self._hessian_keys)
@@ -368,7 +353,7 @@ class _LagrangianHessianOperator:
             The values of the lower triangle, in the order of the sparsity pattern.
         """
         values = np.zeros(n * (n + 1) // 2)
-        for weight, term in self._iterate_terms(x, True, obj_mult, multipliers):
+        for weight, term in self._iterate_terms(x, obj_mult, multipliers):
             if sp.issparse(term):
                 keys, data = self._get_lower_triangle(term, n)
                 rows, columns = np.divmod(keys, n)

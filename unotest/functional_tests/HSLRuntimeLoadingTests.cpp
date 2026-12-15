@@ -265,7 +265,8 @@ namespace {
    // available): min sum_i (x_i - 1)^2 s.t. 0 <= x <= 0.5
    constexpr uno_int large_number_variables = 2000;
 
-   uno_int large_objective(uno_int number_variables, const double* x, bool /*new_x*/, double* objective_value, void* /*user_data*/) {
+   uno_int large_objective(uno_int number_variables, const double* x, double* objective_value, uno_evaluation_context* /*context*/,
+         void* /*user_data*/) {
       *objective_value = 0.;
       for (uno_int index = 0; index < number_variables; ++index) {
          *objective_value += (x[index] - 1.) * (x[index] - 1.);
@@ -273,7 +274,8 @@ namespace {
       return 0;
    }
 
-   uno_int large_gradient(uno_int number_variables, const double* x, bool /*new_x*/, double* gradient, void* /*user_data*/) {
+   uno_int large_gradient(uno_int number_variables, const double* x, double* gradient, uno_evaluation_context* /*context*/,
+         void* /*user_data*/) {
       for (uno_int index = 0; index < number_variables; ++index) {
          gradient[index] = 2. * (x[index] - 1.);
       }
@@ -281,8 +283,8 @@ namespace {
    }
 
    uno_int large_hessian(uno_int /*number_variables*/, uno_int /*number_constraints*/, uno_int number_hessian_nonzeros,
-         const double* /*x*/, bool /*new_x*/, double objective_multiplier, const double* /*multipliers*/,
-         double* hessian_values, void* /*user_data*/) {
+         const double* /*x*/, double objective_multiplier, const double* /*multipliers*/, double* hessian_values,
+         uno_evaluation_context* /*context*/, void* /*user_data*/) {
       for (uno_int index = 0; index < number_hessian_nonzeros; ++index) {
          hessian_values[index] = 2. * objective_multiplier;
       }

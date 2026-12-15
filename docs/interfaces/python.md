@@ -118,6 +118,46 @@ model.set_initial_dual_iterate(initial_dual_iterate)
 
 *Each of these functions throws an exception upon failure.*
 
+## Evaluation callbacks and evaluation contexts
+
+The model functions are Python callables that write their results into the NumPy arrays they receive (except the
+objective, which returns its value). Each one receives the evaluation context of the evaluated point
+(`unopy.EvaluationContext`) as its last argument:
+```python
+def objective(x, context): ...                                     # returns the objective value
+def objective_gradient(x, gradient, context): ...
+def constraints(x, constraint_values, context): ...
+def jacobian(x, jacobian_values, context): ...
+def lagrangian_hessian(x, objective_multiplier, multipliers, hessian_values, context): ...
+def jacobian_operator(x, vector, result, context): ...
+def jacobian_transposed_operator(x, vector, result, context): ...
+def lagrangian_hessian_operator(x, objective_multiplier, multipliers, vector, result, context): ...
+```
+
+The points that Uno holds at the same time (e.g. the current iterate and the trial iterate) are evaluated in different
+contexts: a callback may attach any object to `context.workspace` (`None` in a new context) to keep the quantities
+computed at a point (e.g. a simulation, or subexpressions shared by several functions), and the evaluation of a trial
+iterate does not overwrite those of the current iterate.
+
+**The callbacks must check whether `x` is new.** A context is not bound to a point: it may be reused for another point
+(e.g. the next trial iterate), and a point copied by Uno (e.g. an accepted trial iterate, or an iterate to which Uno
+reverts) may be evaluated in a context that holds the quantities of another point. Store the point with the quantities,
+compare `x` with it, and recompute the quantities if `x` is new (`x` is owned by Uno: store a copy). The order of the
+callbacks is not specified either: mark all the stored quantities invalid when `x` is new, and mark each one valid once
+it is computed successfully. The other inputs (the multipliers, the vector of the operators) may change while `x` does
+not:
+```python
+def objective(x, context):
+    if context.workspace is None or not np.array_equal(context.workspace["x"], x):
+        context.workspace = {"x": x.copy()}
+    if "objective" not in context.workspace:
+        context.workspace["objective"] = expensive_objective(x)  # user function
+    return context.workspace["objective"]
+```
+
+Uno destroys its contexts before `optimize` returns. A context kept by a callback remains a valid Python object, but
+accessing its workspace afterwards raises a `RuntimeError`.
+
 ## Creating an instance of the Uno solver
 
 Create an instance of the Uno solver with a simple function call:
@@ -161,7 +201,7 @@ uno_solver.set_termination_callback(termination_callback)
 The termination callback is checked once per iteration. To stop Uno immediately from any callback (a model function or a
 solver callback), raise `unopy.UserTermination` (or a subclass):
 ```python
-def objective(x):
+def objective(x, context):
     if out_of_budget():
         raise unopy.UserTermination("evaluation budget exhausted")
     return ...

@@ -26,6 +26,54 @@ end
 # exceptions handled by Uno as evaluation errors
 _uno_is_evaluation_error(exception) = exception isa Union{EvaluationError, DomainError, OverflowError, DivideError}
 
+"""
+    UnoSolver.EvaluationContext
+
+Evaluation context of a point, passed to the evaluation callbacks as their last argument. Uno evaluates the current
+and trial iterates in different contexts: the callbacks can keep the quantities computed at a point (e.g. a
+simulation, or subexpressions shared by several functions) in `context.workspace` (`nothing` in a new context), and
+the evaluation of a trial iterate does not overwrite those of the current iterate. A context is not bound to a point
+(it may be reused for another point, and a point copied by Uno may be evaluated in another context): the callbacks
+must check whether `x` is new, since the stored quantities are valid only if they were computed at `x`. Uno no longer
+uses the context once the optimization is over.
+"""
+mutable struct EvaluationContext
+  workspace::Any
+end
+
+# the Julia context attached (as workspace) to a context of Uno, created upon the first evaluation in the context. It
+# is rooted in the model until Uno destroys the context
+function _uno_context(model, context::Ptr{Cvoid})
+  workspace = Ref{Ptr{Cvoid}}(C_NULL)
+  uno_evaluation_context_get_workspace(context, workspace)
+  if workspace[] == C_NULL
+    julia_context = EvaluationContext(nothing)
+    pointer = pointer_from_objref(julia_context)
+    model.contexts[pointer] = julia_context
+    uno_evaluation_context_set_workspace(context, pointer)
+    return julia_context
+  end
+  return unsafe_pointer_to_objref(workspace[])::EvaluationContext
+end
+
+# called by Uno when it destroys a context: the Julia context is no longer rooted. No Julia exception may cross the C
+# code of Uno (see _uno_callback): an exception is kept in the model (if none was) and rethrown by uno_optimize
+function _uno_destroy_context(workspace::Ptr{Cvoid}, user_data::Ptr{Cvoid})
+  try
+    model = unsafe_pointer_to_objref(user_data)::Model
+    try
+      delete!(model.contexts, workspace)
+    catch exception
+      if isnothing(model.callback_error)
+        model.callback_error = exception
+      end
+    end
+  catch
+    # the model cannot be recovered: nothing can be reported
+  end
+  return nothing
+end
+
 # Runs the body of an evaluation callback called by Uno. No Julia exception may cross the C code of Uno (an exception
 # would unwind through C++ frames: undefined behavior that leaves the solver in use and the logger of the thread
 # dangling). An evaluation error returns 1 (Uno recovers, e.g. by backtracking); any other exception is kept in the
@@ -44,72 +92,72 @@ function _uno_callback(evaluate::F, user_data::Ptr{Cvoid}) where {F}
   end
 end
 
-function uno_objective(number_variables::Cint, x::Ptr{Float64}, new_x::Bool, objective_value::Ptr{Float64}, user_data::Ptr{Cvoid})
+function uno_objective(number_variables::Cint, x::Ptr{Float64}, objective_value::Ptr{Float64}, context::Ptr{Cvoid}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   return _uno_callback(user_data) do model
-    _f = model.eval_objective(model.user_model, _x)::Float64
+    _f = model.eval_objective(model.user_model, _x, _uno_context(model, context))::Float64
     unsafe_store!(objective_value, _f)
   end
 end
 
-function uno_constraints(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, new_x::Bool, constraint_values::Ptr{Float64}, user_data::Ptr{Cvoid})
+function uno_constraints(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, constraint_values::Ptr{Float64}, context::Ptr{Cvoid}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _c = unsafe_wrap(Array, constraint_values, number_constraints)
   return _uno_callback(user_data) do model
-    model.eval_constraints(model.user_model, _c, _x)
+    model.eval_constraints(model.user_model, _c, _x, _uno_context(model, context))
   end
 end
 
-function uno_objective_gradient(number_variables::Cint, x::Ptr{Float64}, new_x::Bool, gradient::Ptr{Float64}, user_data::Ptr{Cvoid})
+function uno_objective_gradient(number_variables::Cint, x::Ptr{Float64}, gradient::Ptr{Float64}, context::Ptr{Cvoid}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _g = unsafe_wrap(Array, gradient, number_variables)
   return _uno_callback(user_data) do model
-    model.eval_gradient(model.user_model, _g, _x)
+    model.eval_gradient(model.user_model, _g, _x, _uno_context(model, context))
   end
 end
 
-function uno_jacobian(number_variables::Cint, number_constraints::Cint, number_jacobian_nonzeros::Cint, x::Ptr{Float64}, new_x::Bool, jacobian_nonzeros::Ptr{Float64}, user_data::Ptr{Cvoid})
+function uno_jacobian(number_variables::Cint, number_constraints::Cint, number_jacobian_nonzeros::Cint, x::Ptr{Float64}, jacobian_nonzeros::Ptr{Float64}, context::Ptr{Cvoid}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _jvals = unsafe_wrap(Array, jacobian_nonzeros, number_jacobian_nonzeros)
   return _uno_callback(user_data) do model
-    model.eval_jacobian(model.user_model, _jvals, _x)
+    model.eval_jacobian(model.user_model, _jvals, _x, _uno_context(model, context))
   end
 end
 
-function uno_lagrangian_hessian(number_variables::Cint, number_constraints::Cint, number_hessian_nonzeros::Cint, x::Ptr{Float64}, new_x::Bool, objective_multiplier::Float64, multipliers::Ptr{Float64}, hessian_nonzeros::Ptr{Float64}, user_data::Ptr{Cvoid})
+function uno_lagrangian_hessian(number_variables::Cint, number_constraints::Cint, number_hessian_nonzeros::Cint, x::Ptr{Float64}, objective_multiplier::Float64, multipliers::Ptr{Float64}, hessian_nonzeros::Ptr{Float64}, context::Ptr{Cvoid}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _multipliers = unsafe_wrap(Array, multipliers, number_constraints)
   _hvals = unsafe_wrap(Array, hessian_nonzeros, number_hessian_nonzeros)
   return _uno_callback(user_data) do model
-    model.eval_hessian(model.user_model, _hvals, _x, _multipliers, objective_multiplier)
+    model.eval_hessian(model.user_model, _hvals, _x, _multipliers, objective_multiplier, _uno_context(model, context))
   end
 end
 
-function uno_jacobian_operator(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, new_x::Bool, vector::Ptr{Float64}, result::Ptr{Float64}, user_data::Ptr{Cvoid})
+function uno_jacobian_operator(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, vector::Ptr{Float64}, result::Ptr{Float64}, context::Ptr{Cvoid}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _v = unsafe_wrap(Array, vector, number_variables)
   _Jv = unsafe_wrap(Array, result, number_constraints)
   return _uno_callback(user_data) do model
-    model.eval_Jv(model.user_model, _Jv, _x, _v, true)
+    model.eval_Jv(model.user_model, _Jv, _x, _v, _uno_context(model, context))
   end
 end
 
-function uno_jacobian_transposed_operator(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, new_x::Bool, vector::Ptr{Float64}, result::Ptr{Float64}, user_data::Ptr{Cvoid})
+function uno_jacobian_transposed_operator(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, vector::Ptr{Float64}, result::Ptr{Float64}, context::Ptr{Cvoid}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _v = unsafe_wrap(Array, vector, number_constraints)
   _Jtv = unsafe_wrap(Array, result, number_variables)
   return _uno_callback(user_data) do model
-    model.eval_Jtv(model.user_model, _Jtv, _x, _v, true)
+    model.eval_Jtv(model.user_model, _Jtv, _x, _v, _uno_context(model, context))
   end
 end
 
-function uno_lagrangian_hessian_operator(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, new_x::Bool, objective_multiplier::Float64, multipliers::Ptr{Float64}, vector::Ptr{Float64}, result::Ptr{Float64}, user_data::Ptr{Cvoid})
+function uno_lagrangian_hessian_operator(number_variables::Cint, number_constraints::Cint, x::Ptr{Float64}, objective_multiplier::Float64, multipliers::Ptr{Float64}, vector::Ptr{Float64}, result::Ptr{Float64}, context::Ptr{Cvoid}, user_data::Ptr{Cvoid})
   _x = unsafe_wrap(Array, x, number_variables)
   _multipliers = unsafe_wrap(Array, multipliers, number_constraints)
   _v = unsafe_wrap(Array, vector, number_variables)
   _Hv = unsafe_wrap(Array, result, number_variables)
   return _uno_callback(user_data) do model
-    model.eval_Hv(model.user_model, _Hv, _x, objective_multiplier, _multipliers, _v, true)
+    model.eval_Hv(model.user_model, _Hv, _x, objective_multiplier, _multipliers, _v, _uno_context(model, context))
   end
 end
 
@@ -134,6 +182,8 @@ mutable struct Model{M}
   # The first exception (other than an evaluation error) thrown by a callback during the optimization, rethrown by
   # uno_optimize
   callback_error::Any
+  # The evaluation contexts of the optimization (EvaluationContext), rooted until Uno destroys them
+  contexts::Dict{Ptr{Cvoid},EvaluationContext}
 end
 
 Base.unsafe_convert(::Type{Ptr{Cvoid}}, model::Model) = model.c_model
@@ -323,7 +373,8 @@ function uno_model(
   c_model = c_model_ref[]
   Threads.atomic_add!(_uno_live_models, 1)
   model = Model(c_model, nvar, ncon, eval_objective, eval_constraints, eval_gradient,
-                eval_jacobian, eval_hessian, eval_Jv, eval_Jtv, eval_Hv, user_model, nothing)
+                eval_jacobian, eval_hessian, eval_Jv, eval_Jtv, eval_Hv, user_model, nothing,
+                Dict{Ptr{Cvoid},EvaluationContext}())
   # the Julia model owns the C model from now on: it is destroyed by the finalizer, or immediately if the construction
   # fails below
   finalizer(uno_destroy_model, model)
@@ -351,19 +402,23 @@ function _uno_configure_model(model, c_model, name, optimization_sense, ncon, lc
   flag = uno_set_user_data(c_model, user_data)
   flag == UNO_STATUS_SUCCESS || error("Failed to set user data via uno_set_user_data.")
 
-  eval_objective_c = @cfunction(uno_objective, Cint, (Cint, Ptr{Float64}, Bool, Ptr{Float64}, Ptr{Cvoid}))
-  eval_gradient_c = @cfunction(uno_objective_gradient, Cint, (Cint, Ptr{Float64}, Bool, Ptr{Float64}, Ptr{Cvoid}))
+  destroy_context_c = @cfunction(_uno_destroy_context, Cvoid, (Ptr{Cvoid}, Ptr{Cvoid}))
+  flag = uno_set_evaluation_workspace_destructor(c_model, destroy_context_c)
+  flag == UNO_STATUS_SUCCESS || error("Failed to set the workspace destructor via uno_set_evaluation_workspace_destructor.")
+
+  eval_objective_c = @cfunction(uno_objective, Cint, (Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}, Ptr{Cvoid}))
+  eval_gradient_c = @cfunction(uno_objective_gradient, Cint, (Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}, Ptr{Cvoid}))
   flag = uno_set_objective(c_model, optimization_sense, eval_objective_c, eval_gradient_c)
   flag == UNO_STATUS_SUCCESS || error("Failed to set objective and gradient via uno_set_objective.")
 
   if !isnothing(eval_hessian)
-    eval_hessian_c = @cfunction(uno_lagrangian_hessian, Cint, (Cint, Cint, Cint, Ptr{Float64}, Bool, Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}))
+    eval_hessian_c = @cfunction(uno_lagrangian_hessian, Cint, (Cint, Cint, Cint, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}, Ptr{Cvoid}))
     flag = uno_set_lagrangian_hessian(c_model, Cint(nnzh), Cint(hessian_triangle), hrows, hcols, eval_hessian_c)
     flag == UNO_STATUS_SUCCESS || error("Failed to set Lagrangian Hessian via uno_set_lagrangian_hessian.")
   end
 
   if !isnothing(eval_Hv)
-    eval_Hv_c = @cfunction(uno_lagrangian_hessian_operator, Cint, (Cint, Cint, Ptr{Float64}, Bool, Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}))
+    eval_Hv_c = @cfunction(uno_lagrangian_hessian_operator, Cint, (Cint, Cint, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}, Ptr{Cvoid}))
     flag = uno_set_lagrangian_hessian_operator(c_model, eval_Hv_c)
     flag == UNO_STATUS_SUCCESS || error("Failed to set Hessian operator via uno_set_lagrangian_hessian_operator.")
   end
@@ -373,19 +428,19 @@ function _uno_configure_model(model, c_model, name, optimization_sense, ncon, lc
 
   if ncon > 0
     @assert !isnothing(eval_constraints) && !isnothing(eval_jacobian)
-    eval_constraints_c = @cfunction(uno_constraints, Cint, (Cint, Cint, Ptr{Float64}, Bool, Ptr{Float64}, Ptr{Cvoid}))
-    eval_jacobian_c = @cfunction(uno_jacobian, Cint, (Cint, Cint, Cint, Ptr{Float64}, Bool, Ptr{Float64}, Ptr{Cvoid}))
+    eval_constraints_c = @cfunction(uno_constraints, Cint, (Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}, Ptr{Cvoid}))
+    eval_jacobian_c = @cfunction(uno_jacobian, Cint, (Cint, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}, Ptr{Cvoid}))
     flag = uno_set_constraints(c_model, Cint(ncon), eval_constraints_c, lcon, ucon, Cint(nnzj), jrows, jcols, eval_jacobian_c)
     flag == UNO_STATUS_SUCCESS || error("Failed to set constraints and Jacobian via uno_set_constraints.")
 
     if !isnothing(eval_Jv)
-      eval_Jv_c = @cfunction(uno_jacobian_operator, Cint, (Cint, Cint, Ptr{Float64}, Bool, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}))
+      eval_Jv_c = @cfunction(uno_jacobian_operator, Cint, (Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}, Ptr{Cvoid}))
       flag = uno_set_jacobian_operator(c_model, eval_Jv_c)
       flag == UNO_STATUS_SUCCESS || error("Failed to set Jacobian operator via uno_set_jacobian_operator.")
     end
 
     if !isnothing(eval_Jtv)
-      eval_Jtv_c = @cfunction(uno_jacobian_transposed_operator, Cint, (Cint, Cint, Ptr{Float64}, Bool, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}))
+      eval_Jtv_c = @cfunction(uno_jacobian_transposed_operator, Cint, (Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}, Ptr{Cvoid}))
       flag = uno_set_jacobian_transposed_operator(c_model, eval_Jtv_c)
       flag == UNO_STATUS_SUCCESS || error("Failed to set transposed Jacobian operator via uno_set_jacobian_transposed_operator.")
     end

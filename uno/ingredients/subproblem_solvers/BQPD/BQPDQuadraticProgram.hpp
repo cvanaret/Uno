@@ -72,7 +72,7 @@ namespace uno {
          const Vector<uno_int>& hessian_column_indices, const Vector<double>& hessian_values);
 
       [[nodiscard]] double compute_hessian_quadratic_form(const Subproblem& subproblem, const Iterate& current_iterate,
-         const Vector<double>& vector) const override;
+         const Vector<double>& vector, Evaluations& current_evaluations) const override;
 
       void evaluate_functions(const OptimizationProblem& problem, const Iterate& current_iterate, Evaluations& current_evaluations,
          const WarmstartInformation& warmstart_information);

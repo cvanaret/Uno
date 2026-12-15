@@ -104,16 +104,17 @@ TEST(ReducedModel, ReducesDimensionsSparsityAndEvaluations) {
    // evaluations at (x0, x2, x3) = (0.5, 1.5, -0.25), with x1 = 2
    Vector<double> x(3);
    x[0] = 0.5; x[1] = 1.5; x[2] = -0.25;
-   EXPECT_DOUBLE_EQ(reduced_model.evaluate_objective(x), 6.25 + 1. + 2.25 + 0.0625 + 1.);
+   const auto context = reduced_model.create_evaluation_context();
+   EXPECT_DOUBLE_EQ(reduced_model.evaluate_objective(x, *context), 6.25 + 1. + 2.25 + 0.0625 + 1.);
    Vector<double> constraints(4), gradient(3), jacobian(5), multipliers(4), hessian(3);
-   reduced_model.evaluate_constraints(x, constraints);
+   reduced_model.evaluate_constraints(x, constraints, *context);
    expect_near(to_vector(constraints, 4), {2.5, -3., 0.25, 0.0625});
-   reduced_model.evaluate_objective_gradient(x, gradient);
+   reduced_model.evaluate_objective_gradient(x, gradient, *context);
    expect_near(to_vector(gradient, 3), {-3., -3., -0.5});
-   reduced_model.evaluate_jacobian(x, jacobian.data());
+   reduced_model.evaluate_jacobian(x, jacobian.data(), *context);
    expect_near(to_vector(jacobian, 5), {1., -2., 1., 1., -0.5});
    multipliers[3] = 3.;
-   reduced_model.evaluate_lagrangian_hessian(x, 1., multipliers, hessian.view());
+   reduced_model.evaluate_lagrangian_hessian(x, 1., multipliers, hessian.view(), *context);
    expect_near(to_vector(hessian, 3), {2., 2., -4.});
    Vector<double> initial_point(3);
    reduced_model.initial_primal_point(initial_point);

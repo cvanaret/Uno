@@ -6,18 +6,18 @@
 # Start at (1, 5, 5, 1)
 # End at (1.000..., 4.743..., 3.821..., 1.379...)
 
-function c_objective_hs71(userdata::Nothing, x::Vector{Float64})
+function c_objective_hs71(userdata::Nothing, x::Vector{Float64}, _context)
   f = x[1] * x[4] * (x[1] + x[2] + x[3]) + x[3]
   return f
 end
 
-function c_constraints_hs71(userdata::Nothing, c::Vector{Float64}, x::Vector{Float64})
+function c_constraints_hs71(userdata::Nothing, c::Vector{Float64}, x::Vector{Float64}, _context)
   c[1] = x[1] * x[2] * x[3] * x[4]
   c[2] = x[1]^2 + x[2]^2 + x[3]^2 + x[4]^2
   return c
 end
 
-function c_objective_gradient_hs71(userdata::Nothing, g::Vector{Float64}, x::Vector{Float64})
+function c_objective_gradient_hs71(userdata::Nothing, g::Vector{Float64}, x::Vector{Float64}, _context)
   g[1] = x[1] * x[4] + x[4] * (x[1] + x[2] + x[3])
   g[2] = x[1] * x[4]
   g[3] = x[1] * x[4] + 1
@@ -25,7 +25,7 @@ function c_objective_gradient_hs71(userdata::Nothing, g::Vector{Float64}, x::Vec
   return g
 end
 
-function c_jacobian_hs71(userdata::Nothing, jvals::Vector{Float64}, x::Vector{Float64})
+function c_jacobian_hs71(userdata::Nothing, jvals::Vector{Float64}, x::Vector{Float64}, _context)
   # Constraint (row) 1
   jvals[1] = x[2] * x[3] * x[4]  # 1,1
   jvals[2] = x[1] * x[3] * x[4]  # 1,2
@@ -45,6 +45,7 @@ function c_lagrangian_hessian_hs71(
   x::Vector{Float64},
   multipliers::Vector{Float64},
   objective_multiplier::Float64,
+  _context,
 )
   # Only store the lower triangle part of the Hessian of the Lagrangian
   # Objective
@@ -80,7 +81,7 @@ function c_jacobian_operator_hs71(
   Jv::Vector{Float64},
   x::Vector{Float64},
   v::Vector{Float64},
-  new_x::Bool,
+  _context,
 )
   Jv[1] = (x[2] * x[3] * x[4]) * v[1] + (x[1] * x[3] * x[4]) * v[2] + (x[1] * x[2] * x[4]) * v[3] + (x[1] * x[2] * x[3]) * v[4]
   Jv[2] = 2 * (x[1] * v[1] + x[2] * v[2] + x[3] * v[3] + x[4] * v[4])
@@ -92,7 +93,7 @@ function c_jacobian_transposed_operator_hs71(
   Jtv::Vector{Float64},
   x::Vector{Float64},
   v::Vector{Float64},
-  new_x::Bool,
+  _context,
 )
   Jtv[1] = (x[2] * x[3] * x[4]) * v[1] + 2 * x[1] * v[2]
   Jtv[2] = (x[1] * x[3] * x[4]) * v[1] + 2 * x[2] * v[2]
@@ -108,7 +109,7 @@ function c_lagrangian_hessian_operator_hs71(
   objective_multiplier::Float64,
   multipliers::Vector{Float64},
   v::Vector{Float64},
-  new_x::Bool,
+  _context,
 )
   # Objective
   Hv[1] = objective_multiplier * (2*x[4]*v[1] + x[4]*v[2] + x[4]*v[3] + (2*x[1] + x[2] + x[3])*v[4])
@@ -408,12 +409,12 @@ end
 # Start at (0, 0)
 # End at (-0.547..., -1.547...)
 
-function c_objective_hs5(userdata::Nothing, x::Vector{Float64})
+function c_objective_hs5(userdata::Nothing, x::Vector{Float64}, _context)
   f = sin(x[1] + x[2]) + (x[1] - x[2])^2 - 1.5 * x[1] + 2.5 * x[2] + 1.0
   return f
 end
 
-function c_objective_gradient_hs5(userdata::Nothing, g::Vector{Float64}, x::Vector{Float64})
+function c_objective_gradient_hs5(userdata::Nothing, g::Vector{Float64}, x::Vector{Float64}, _context)
   g[1] = cos(x[1] + x[2]) + 2 * (x[1] - x[2]) - 1.5
   g[2] = cos(x[1] + x[2]) - 2 * (x[1] - x[2]) + 2.5
   return g
@@ -425,6 +426,7 @@ function c_objective_hessian_hs5(
   x::Vector{Float64},
   multipliers::Vector{Float64}, # ignored
   objective_multiplier::Float64,
+  _context,
 )
   # Only store the upper triangle part of the Hessian of the objective
   # Objective
@@ -441,7 +443,7 @@ function c_objective_hessian_operator_hs5(
   objective_multiplier::Float64,
   multipliers::Vector{Float64}, # ignored
   v::Vector{Float64},
-  new_x::Bool,
+  _context,
 )
   # Objective
   Hv[1] = (-sin(x[1] + x[2]) * (v[1] + v[2]) + 2 * (v[1] - v[2])) * objective_multiplier
@@ -678,8 +680,8 @@ end
   @test 0 < length(message) < 300
 
   # the model name is checked before the C model is created
-  objective(userdata, x) = (x[1] - 1.0)^2
-  function gradient(userdata, g, x)
+  objective(userdata, x, _context) = (x[1] - 1.0)^2
+  function gradient(userdata, g, x, _context)
     g[1] = 2.0 * (x[1] - 1.0)
     return g
   end
@@ -755,13 +757,13 @@ end
 
 @testset "Result -- status codes" begin
   # min (x1 - 1)^2 + (x2 - 2)^2
-  objective(userdata, x) = (x[1] - 1.0)^2 + (x[2] - 2.0)^2
-  function gradient(userdata, g, x)
+  objective(userdata, x, _context) = (x[1] - 1.0)^2 + (x[2] - 2.0)^2
+  function gradient(userdata, g, x, _context)
     g[1] = 2.0 * (x[1] - 1.0)
     g[2] = 2.0 * (x[2] - 2.0)
     return g
   end
-  function hessian(userdata, hvals, x, multipliers, objective_multiplier)
+  function hessian(userdata, hvals, x, multipliers, objective_multiplier, _context)
     hvals[1] = 2.0 * objective_multiplier
     hvals[2] = 2.0 * objective_multiplier
     return hvals
@@ -808,25 +810,25 @@ end
 @testset "Result -- array sizes" begin
   # a solver reused for models of different dimensions: the vector getters check the size of the destination array
   # against the dimensions of the result, and uno_statistics allocates from the result
-  objective2(userdata, x) = (x[1] - 1.0)^2 + (x[2] - 2.0)^2
-  function gradient2(userdata, g, x)
+  objective2(userdata, x, _context) = (x[1] - 1.0)^2 + (x[2] - 2.0)^2
+  function gradient2(userdata, g, x, _context)
     g[1] = 2.0 * (x[1] - 1.0)
     g[2] = 2.0 * (x[2] - 2.0)
     return g
   end
-  function hessian2(userdata, hvals, x, multipliers, objective_multiplier)
+  function hessian2(userdata, hvals, x, multipliers, objective_multiplier, _context)
     hvals[1] = 2.0 * objective_multiplier
     hvals[2] = 2.0 * objective_multiplier
     return hvals
   end
   model2 = uno_model("NLP", true, 2, [-Inf, -Inf], [Inf, Inf], Cint[1, 2], Cint[1, 2], 2, objective2, gradient2,
                      hessian2, nothing)
-  objective1(userdata, x) = (x[1] - 3.0)^2
-  function gradient1(userdata, g, x)
+  objective1(userdata, x, _context) = (x[1] - 3.0)^2
+  function gradient1(userdata, g, x, _context)
     g[1] = 2.0 * (x[1] - 3.0)
     return g
   end
-  function hessian1(userdata, hvals, x, multipliers, objective_multiplier)
+  function hessian1(userdata, hvals, x, multipliers, objective_multiplier, _context)
     hvals[1] = 2.0 * objective_multiplier
     return hvals
   end
@@ -861,12 +863,12 @@ end
 @testset "Model -- no native model leaked by a failed construction" begin
   # the C model is created before the callbacks, the derivatives and the sign convention are set: a failure in between
   # must destroy it
-  objective(userdata, x) = (x[1] - 1.0)^2
-  function gradient(userdata, g, x)
+  objective(userdata, x, _context) = (x[1] - 1.0)^2
+  function gradient(userdata, g, x, _context)
     g[1] = 2.0 * (x[1] - 1.0)
     return g
   end
-  function hessian(userdata, hvals, x, multipliers, objective_multiplier)
+  function hessian(userdata, hvals, x, multipliers, objective_multiplier, _context)
     hvals[1] = 2.0 * objective_multiplier
     return hvals
   end
@@ -910,10 +912,62 @@ function _terminate_iterate(iterate::Ptr{Cvoid}, user_data::Ptr{Cvoid})::Cint
   return (counts[2] == counts[3]) ? Cint(1) : Cint(0)
 end
 
+@testset "Evaluation contexts" begin
+  # Rosenbrock function with exact Hessian: the callbacks attach a workspace (the last point) to their context
+  workspaces = Ref(0)
+  hessian_evaluations = Ref(0)
+  hessian_evaluations_at_last_point = Ref(0)
+  function record(x, context)
+    @test context isa UnoSolver.EvaluationContext
+    if isnothing(context.workspace)
+      context.workspace = Ref(Float64[])
+      workspaces[] += 1
+    end
+    context.workspace[] = copy(x)
+    return
+  end
+  function objective(userdata, x, context)
+    record(x, context)
+    return (1.0 - x[1])^2 + 100.0 * (x[2] - x[1]^2)^2
+  end
+  function gradient(userdata, g, x, context)
+    record(x, context)
+    g[1] = -2.0 * (1.0 - x[1]) - 400.0 * x[1] * (x[2] - x[1]^2)
+    g[2] = 200.0 * (x[2] - x[1]^2)
+    return g
+  end
+  function hessian(userdata, hvals, x, multipliers, objective_multiplier, context)
+    # on this problem, the Hessian is evaluated at the current iterate in the context in which it was evaluated: the
+    # point of the previous evaluation in the context is the same, even when trial iterates were evaluated in between
+    # (in another context). This is the expected behavior here, not a guarantee of the API: the callbacks must still
+    # check x
+    hessian_evaluations[] += 1
+    if !isnothing(context.workspace) && context.workspace[] == x
+      hessian_evaluations_at_last_point[] += 1
+    end
+    record(x, context)
+    hvals[1] = objective_multiplier * (2.0 - 400.0 * x[2] + 1200.0 * x[1]^2)
+    hvals[2] = objective_multiplier * (-400.0 * x[1])
+    hvals[3] = objective_multiplier * 200.0
+    return hvals
+  end
+  model = uno_model("NLP", true, 2, [-Inf, -Inf], [Inf, Inf], Cint[1, 2, 2], Cint[1, 1, 2], 3, objective, gradient,
+                    hessian, nothing, nothing, 'L', 1, [-1.2, 1.0])
+  solver = uno_solver(logger="SILENT", preset="filtersqp")
+  @test uno_optimize(solver, model) == UnoSolver.UNO_STATUS_SUCCESS
+  @test UnoSolver.uno_get_optimization_status(solver) == UnoSolver.UNO_OPTIMIZATION_SUCCESS
+  # at least the contexts of the current and the trial iterates
+  @test workspaces[] >= 2
+  @test hessian_evaluations[] > 0
+  @test hessian_evaluations_at_last_point[] == hessian_evaluations[]
+  # the Julia contexts are released when Uno destroys its contexts (before uno_optimize returns)
+  @test isempty(model.contexts)
+end
+
 @testset "Solver callbacks" begin
   # Rosenbrock function without Hessian (L-BFGS): several iterations
-  objective(userdata, x) = (1.0 - x[1])^2 + 100.0 * (x[2] - x[1]^2)^2
-  function gradient(userdata, g, x)
+  objective(userdata, x, _context) = (1.0 - x[1])^2 + 100.0 * (x[2] - x[1]^2)^2
+  function gradient(userdata, g, x, _context)
     g[1] = -2.0 * (1.0 - x[1]) - 400.0 * x[1] * (x[2] - x[1]^2)
     g[2] = 200.0 * (x[2] - x[1]^2)
     return g
@@ -952,12 +1006,12 @@ end
   # Rosenbrock function without Hessian (L-BFGS). The objective throws "exception" at its "fail_at"-th call
   function rosenbrock_model(exception, fail_at)
     calls = Ref(0)
-    function objective(userdata, x)
+    function objective(userdata, x, _context)
       calls[] += 1
       calls[] == fail_at && throw(exception)
       return (1.0 - x[1])^2 + 100.0 * (x[2] - x[1]^2)^2
     end
-    function gradient(userdata, g, x)
+    function gradient(userdata, g, x, _context)
       g[1] = -2.0 * (1.0 - x[1]) - 400.0 * x[1] * (x[2] - x[1]^2)
       g[2] = 200.0 * (x[2] - x[1]^2)
       return g

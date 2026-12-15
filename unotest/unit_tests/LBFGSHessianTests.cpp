@@ -69,7 +69,8 @@ namespace {
          Vector<double> vector(v.size()), result(v.size());
          for (size_t i = 0; i < v.size(); ++i) vector[i] = v[i];
          const Vector<double> x(model.number_variables);
-         hessian.compute_hessian_vector_product(x.view(), vector.view(), 1., Vector<double>{}, result.view());
+         Evaluations evaluations(model);
+         hessian.compute_hessian_vector_product(x.view(), vector.view(), 1., Vector<double>{}, result.view(), evaluations);
          return result;
       }
    };

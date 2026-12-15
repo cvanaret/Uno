@@ -6,6 +6,7 @@
 
 namespace uno {
    // forward declarations
+   class Evaluations;
    class Iterate;
    class Subproblem;
    template <typename ElementType>
@@ -17,7 +18,7 @@ namespace uno {
       virtual ~SolverWorkspace() = default;
 
       [[nodiscard]] virtual double compute_hessian_quadratic_form(const Subproblem& subproblem, const Iterate& current_iterate,
-         const Vector<double>& vector) const = 0;
+         const Vector<double>& vector, Evaluations& current_evaluations) const = 0;
    };
 } // namespace
 

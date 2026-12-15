@@ -307,10 +307,12 @@ namespace uno {
       }
    }
 
-   void PrimalDualInteriorPointProblem::evaluate_lagrangian_hessian(Statistics& statistics, HessianModel& hessian_model, const Vector<double>& primal_variables,
-         const Multipliers& multipliers, View<double> hessian_values) const {
+   void PrimalDualInteriorPointProblem::evaluate_lagrangian_hessian(Statistics& statistics, HessianModel& hessian_model,
+         const Vector<double>& primal_variables, const Multipliers& multipliers, View<double> hessian_values,
+         Evaluations& evaluations) const {
       // original Lagrangian Hessian
-      this->unslacked_problem.evaluate_lagrangian_hessian(statistics, hessian_model, primal_variables, multipliers, hessian_values);
+      this->unslacked_problem.evaluate_lagrangian_hessian(statistics, hessian_model, primal_variables, multipliers, hessian_values,
+         evaluations);
 
       // barrier terms
       size_t nonzero_index = this->unslacked_problem.number_hessian_nonzeros(hessian_model);
@@ -354,9 +356,9 @@ namespace uno {
    }
 
    void PrimalDualInteriorPointProblem::compute_hessian_vector_product(HessianModel& hessian_model, View<const double> x,
-         View<const double> vector, const Multipliers& multipliers, View<double> result) const {
+         View<const double> vector, const Multipliers& multipliers, View<double> result, Evaluations& evaluations) const {
       // original Lagrangian Hessian
-      this->unslacked_problem.compute_hessian_vector_product(hessian_model, x, vector, multipliers, result);
+      this->unslacked_problem.compute_hessian_vector_product(hessian_model, x, vector, multipliers, result, evaluations);
 
       // barrier terms
       for (size_t variable_index: Range(this->number_variables)) {

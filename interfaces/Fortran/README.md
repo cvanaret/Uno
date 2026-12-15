@@ -226,6 +226,60 @@ The memory for the model is allocated by Uno and must be freed with:
 call uno_destroy_model(model)
 ```
 
+### Evaluation callbacks and evaluation contexts
+
+The evaluation callbacks have the interfaces declared in `uno_c.f90` (e.g. `uno_objective_callback`). Each one receives
+the evaluation context of the evaluated point (a `type(c_ptr)` passed by value) right before `user_data`, and returns
+0 if the evaluation succeeded, a positive integer if it failed (Uno then tries another point, e.g. by backtracking), or
+a negative integer to stop the optimization (`UNO_OPTIMIZATION_USER_TERMINATION`):
+
+```fortran
+function objective(number_variables, x, objective_value, context, user_data) result(res) bind(C)
+    integer(uno_int), value :: number_variables
+    real(c_double), intent(in) :: x(*)
+    real(c_double), intent(out) :: objective_value
+    type(c_ptr), value :: context
+    type(c_ptr), value :: user_data
+    integer(uno_int) :: res
+    ...
+end function objective
+```
+
+The points that Uno holds at the same time (e.g. the current iterate and the trial iterate) are evaluated in different
+contexts, so the callbacks can keep the quantities computed at a point (e.g. a simulation, or subexpressions shared by
+several functions) in its context: the evaluation of a trial iterate does not overwrite those of the current iterate.
+A workspace (any `type(c_ptr)`, e.g. the `c_loc` of a derived type) can be attached to a context; it is `c_null_ptr`
+in a new context:
+
+```fortran
+type(c_ptr) :: workspace
+integer(uno_int) :: status
+status = uno_evaluation_context_get_workspace(context, workspace)
+status = uno_evaluation_context_set_workspace(context, workspace)
+```
+
+**The callbacks must check whether `x` is new.** A context is not bound to a point: it may be reused for another point
+(e.g. the next trial iterate), and a point copied by Uno (e.g. an accepted trial iterate, or an iterate to which Uno
+reverts) may be evaluated in a context that holds the quantities of another point. Store the point with the quantities,
+compare `x` with it, and recompute the quantities if `x` is new. The order of the callbacks is not specified either: mark
+all the stored quantities invalid when `x` is new, and mark each one valid once it is computed successfully. The other
+inputs (the multipliers, the vector of the operators) may change while `x` does not.
+
+Uno destroys its contexts before `uno_optimize` returns, and passes each workspace (if not `c_null_ptr`) to the
+workspace destructor of the model, if any, with the user data. Since the optimization works on a copy of the model, the
+destructor and the user data are those of the model when `uno_optimize` was called:
+
+```fortran
+subroutine destroy_workspace(workspace, user_data) bind(C)
+    type(c_ptr), value :: workspace
+    type(c_ptr), value :: user_data
+    ...
+end subroutine destroy_workspace
+
+integer(uno_int) :: status
+status = uno_set_evaluation_workspace_destructor(model, c_funloc(destroy_workspace))
+```
+
 ### Creating an instance of the Uno solver
 
 Create a solver instance with:

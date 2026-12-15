@@ -74,7 +74,7 @@ struct casadi_uno_data {
 
 // SYMBOL "uno_obj_wrapper"
 template<typename T1>
-uno_int casadi_uno_obj_wrapper(uno_int n, const T1* x, bool new_x, T1* fval, void* user_data) {
+uno_int casadi_uno_obj_wrapper(uno_int n, const T1* x, T1* fval, uno_evaluation_context* context, void* user_data) {
   casadi_uno_data<T1>* d = static_cast< casadi_uno_data<T1>* >(user_data);
   casadi_oracle_data<T1>* d_oracle = d->nlp.oracle;
   d_oracle->arg[0] = x;
@@ -86,7 +86,7 @@ uno_int casadi_uno_obj_wrapper(uno_int n, const T1* x, bool new_x, T1* fval, voi
 
 // SYMBOL "uno_obj_grad_wrapper"
 template<typename T1>
-uno_int casadi_uno_obj_grad_wrapper(uno_int n, const T1* x, bool new_x, T1* grad, void* user_data) {
+uno_int casadi_uno_obj_grad_wrapper(uno_int n, const T1* x, T1* grad, uno_evaluation_context* context, void* user_data) {
   casadi_uno_data<T1>* d = static_cast< casadi_uno_data<T1>* >(user_data);
   casadi_oracle_data<T1>* d_oracle = d->nlp.oracle;
   d_oracle->arg[0] = x;
@@ -98,7 +98,7 @@ uno_int casadi_uno_obj_grad_wrapper(uno_int n, const T1* x, bool new_x, T1* grad
 
 // SYMBOL "uno_constr_wrapper"
 template<typename T1>
-uno_int casadi_uno_constr_wrapper(uno_int n, uno_int ng, const T1* x, bool new_x, T1* gval, void* user_data) {
+uno_int casadi_uno_constr_wrapper(uno_int n, uno_int ng, const T1* x, T1* gval, uno_evaluation_context* context, void* user_data) {
   casadi_uno_data<T1>* d = static_cast< casadi_uno_data<T1>* >(user_data);
   casadi_oracle_data<T1>* d_oracle = d->nlp.oracle;
   d_oracle->arg[0] = x;
@@ -110,7 +110,7 @@ uno_int casadi_uno_constr_wrapper(uno_int n, uno_int ng, const T1* x, bool new_x
 
 // SYMBOL "uno_jac_wrapper"
 template<typename T1>
-uno_int casadi_uno_jac_wrapper(uno_int n, uno_int ng, uno_int nnz, const T1* x, bool new_x, T1* jvals, void* user_data) {
+uno_int casadi_uno_jac_wrapper(uno_int n, uno_int ng, uno_int nnz, const T1* x, T1* jvals, uno_evaluation_context* context, void* user_data) {
   casadi_uno_data<T1>* d = static_cast< casadi_uno_data<T1>* >(user_data);
   casadi_oracle_data<T1>* d_oracle = d->nlp.oracle;
   d_oracle->arg[0] = x;
@@ -123,7 +123,7 @@ uno_int casadi_uno_jac_wrapper(uno_int n, uno_int ng, uno_int nnz, const T1* x, 
 // SYMBOL "uno_hess_wrapper"
 template<typename T1>
 uno_int casadi_uno_hess_wrapper(uno_int n, uno_int ng, uno_int nnz,
-    const T1* x, bool new_x, T1 obj_mult, const T1* mults, T1* hvals, void* user_data) {
+    const T1* x, T1 obj_mult, const T1* mults, T1* hvals, uno_evaluation_context* context, void* user_data) {
   casadi_uno_data<T1>* d = static_cast< casadi_uno_data<T1>* >(user_data);
   casadi_oracle_data<T1>* d_oracle = d->nlp.oracle;
   d_oracle->arg[0] = x;
@@ -138,8 +138,8 @@ uno_int casadi_uno_hess_wrapper(uno_int n, uno_int ng, uno_int nnz,
 // SYMBOL "uno_hess_prod_wrapper"
 template<typename T1>
 uno_int casadi_uno_hess_prod_wrapper(uno_int n, uno_int ng, const T1* x,
-    bool new_x, T1 obj_mult, const T1* mults, const T1* vec,
-    T1* result, void* user_data) {
+    T1 obj_mult, const T1* mults, const T1* vec, T1* result,
+    uno_evaluation_context* context, void* user_data) {
   casadi_uno_data<T1>* d = static_cast< casadi_uno_data<T1>* >(user_data);
   casadi_oracle_data<T1>* d_oracle = d->nlp.oracle;
   d_oracle->arg[0] = x;          // x

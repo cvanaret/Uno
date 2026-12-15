@@ -123,9 +123,10 @@ namespace uno {
    }
 
    void OptimizationProblem::evaluate_lagrangian_hessian(Statistics& statistics, HessianModel& hessian_model,
-         const Vector<double>& primal_variables, const Multipliers& multipliers, View<double> hessian_values) const {
-      hessian_model.evaluate_hessian(statistics, primal_variables, this->get_objective_multiplier(),
-         multipliers.constraints, hessian_values);
+         const Vector<double>& primal_variables, const Multipliers& multipliers, View<double> hessian_values,
+         Evaluations& evaluations) const {
+      hessian_model.evaluate_hessian(statistics, primal_variables, this->get_objective_multiplier(), multipliers.constraints,
+         hessian_values, evaluations);
    }
 
    void OptimizationProblem::add_jacobian_vector_product(View<const double> vector, View<double> result,
@@ -138,9 +139,10 @@ namespace uno {
       evaluations.add_jacobian_transposed_vector_product(this->model, vector, result);
    }
 
-   void OptimizationProblem::compute_hessian_vector_product(HessianModel& hessian_model, View<const double> x,
-         View<const double> vector, const Multipliers& multipliers, View<double> result) const {
-      hessian_model.compute_hessian_vector_product(x, vector, this->get_objective_multiplier(), multipliers.constraints, result);
+   void OptimizationProblem::compute_hessian_vector_product(HessianModel& hessian_model, View<const double> x, View<const double> vector,
+         const Multipliers& multipliers, View<double> result, Evaluations& evaluations) const {
+      hessian_model.compute_hessian_vector_product(x, vector, this->get_objective_multiplier(), multipliers.constraints, result,
+         evaluations);
    }
 
    size_t OptimizationProblem::get_number_original_variables() const {

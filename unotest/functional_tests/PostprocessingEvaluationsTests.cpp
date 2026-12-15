@@ -32,18 +32,18 @@ namespace {
       bool has_hessian_operator() const override { return false; }
       bool has_hessian_matrix() const override { return true; }
 
-      double evaluate_objective(const Vector<double>& x) const override {
+      double evaluate_objective(const Vector<double>& x, EvaluationContext& /*context*/) const override {
          ++this->number_objective_evaluations;
          return 100. * std::pow(x[1] - x[0] * x[0], 2) + std::pow(1. - x[0], 2);
       }
 
-      void evaluate_constraints(const Vector<double>& x, Vector<double>& constraints) const override {
+      void evaluate_constraints(const Vector<double>& x, Vector<double>& constraints, EvaluationContext& /*context*/) const override {
          ++this->number_constraint_evaluations;
          constraints[0] = x[0] * x[1];
          constraints[1] = x[0] + x[1] * x[1];
       }
 
-      void evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient) const override {
+      void evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient, EvaluationContext& /*context*/) const override {
          ++this->number_gradient_evaluations;
          gradient[0] = -400. * x[0] * (x[1] - x[0] * x[0]) - 2. * (1. - x[0]);
          gradient[1] = 200. * (x[1] - x[0] * x[0]);
@@ -57,7 +57,7 @@ namespace {
          return view(this->jacobian_columns.data(), this->jacobian_columns.size());
       }
 
-      void evaluate_jacobian(const Vector<double>& x, double* jacobian_values) const override {
+      void evaluate_jacobian(const Vector<double>& x, double* jacobian_values, EvaluationContext& /*context*/) const override {
          ++this->number_jacobian_evaluations;
          jacobian_values[0] = x[1];
          jacobian_values[1] = x[0];
@@ -77,21 +77,22 @@ namespace {
 
       // Lagrangian rho f(x) - y^T c(x)
       void evaluate_lagrangian_hessian(const Vector<double>& x, double objective_multiplier, const Vector<double>& multipliers,
-            View<double> hessian_values) const override {
+            View<double> hessian_values, EvaluationContext& /*context*/) const override {
          ++this->number_hessian_evaluations;
          hessian_values[0] = objective_multiplier * (1200. * x[0] * x[0] - 400. * x[1] + 2.);
          hessian_values[1] = objective_multiplier * (-400. * x[0]) - multipliers[0];
          hessian_values[2] = objective_multiplier * 200. - multipliers[1] * 2.;
       }
 
-      void compute_jacobian_vector_product(const double*, const double*, double*) const override {
+      void compute_jacobian_vector_product(const double*, const double*, double*, EvaluationContext& /*context*/) const override {
          throw std::runtime_error("not implemented");
       }
-      void compute_jacobian_transposed_vector_product(const double*, const double*, double*) const override {
+      void compute_jacobian_transposed_vector_product(const double*, const double*, double*,
+            EvaluationContext& /*context*/) const override {
          throw std::runtime_error("not implemented");
       }
       void compute_hessian_vector_product(View<const double>, View<const double>, double, const Vector<double>&,
-            View<double>) const override {
+            View<double>, EvaluationContext& /*context*/) const override {
          throw std::runtime_error("not implemented");
       }
 
@@ -184,9 +185,10 @@ TEST(Postprocessing, NoUserEvaluationAfterLastAcceptedIterate) {
    EXPECT_EQ(model.number_constraint_evaluations, callbacks.constraint_evaluations_at_last_notification);
 
    // the cached values must still be reported in the units of the original model
-   EXPECT_NEAR(result.solution_objective, model.evaluate_objective(result.primal_solution), 1e-10);
+   const auto context = model.create_evaluation_context();
+   EXPECT_NEAR(result.solution_objective, model.evaluate_objective(result.primal_solution, *context), 1e-10);
    Vector<double> constraints(2);
-   model.evaluate_constraints(result.primal_solution, constraints);
+   model.evaluate_constraints(result.primal_solution, constraints, *context);
    EXPECT_NEAR(result.constraint_values[0], constraints[0], 1e-10);
    EXPECT_NEAR(result.constraint_values[1], constraints[1], 1e-10);
    EXPECT_NEAR(result.solution_objective, 306.5, 1e-3); // HS15 optimum (0.5, 2)

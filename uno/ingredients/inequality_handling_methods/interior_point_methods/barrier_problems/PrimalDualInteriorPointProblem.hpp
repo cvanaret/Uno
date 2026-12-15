@@ -47,13 +47,13 @@ namespace uno {
          const Vector<double>& lower_bound_multipliers, const Vector<double>& upper_bound_multipliers, Evaluations& evaluations,
          View<double> lagrangian_gradient) const override;
       void evaluate_lagrangian_hessian(Statistics& statistics, HessianModel& hessian_model, const Vector<double>& primal_variables,
-         const Multipliers& multipliers, View<double> hessian_values) const override;
+         const Multipliers& multipliers, View<double> hessian_values, Evaluations& evaluations) const override;
 
       // linear operators
       void add_jacobian_vector_product(View<const double> vector, View<double> result, const Evaluations& evaluations) const override;
       void add_jacobian_transposed_vector_product(View<const double> vector, View<double> result, const Evaluations& evaluations) const override;
       void compute_hessian_vector_product(HessianModel& hessian_model, View<const double> x, View<const double> vector,
-         const Multipliers& multipliers, View<double> result) const override;
+         const Multipliers& multipliers, View<double> result, Evaluations& evaluations) const override;
 
       [[nodiscard]] const std::vector<double>& get_variables_lower_bounds() const override;
       [[nodiscard]] const std::vector<double>& get_variables_upper_bounds() const override;

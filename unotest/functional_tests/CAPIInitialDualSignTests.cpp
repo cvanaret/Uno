@@ -14,23 +14,23 @@ using namespace uno::capi_test;
 
 namespace {
    // optimize x s.t. x = 2 (the multiplier of the constraint is nonzero)
-   uno_int linear_objective(uno_int /*n*/, const double* x, bool /*new_x*/, double* objective_value, void* /*user_data*/) {
+   uno_int linear_objective(uno_int /*n*/, const double* x, double* objective_value, uno_evaluation_context* /*context*/, void* /*user_data*/) {
       *objective_value = x[0];
       return 0;
    }
 
-   uno_int linear_objective_gradient(uno_int /*n*/, const double* /*x*/, bool /*new_x*/, double* gradient, void* /*user_data*/) {
+   uno_int linear_objective_gradient(uno_int /*n*/, const double* /*x*/, double* gradient, uno_evaluation_context* /*context*/, void* /*user_data*/) {
       gradient[0] = 1.;
       return 0;
    }
 
-   uno_int identity_constraint(uno_int /*n*/, uno_int /*m*/, const double* x, bool /*new_x*/, double* values, void* /*user_data*/) {
+   uno_int identity_constraint(uno_int /*n*/, uno_int /*m*/, const double* x, double* values, uno_evaluation_context* /*context*/, void* /*user_data*/) {
       values[0] = x[0];
       return 0;
    }
 
-   uno_int identity_jacobian(uno_int /*n*/, uno_int /*m*/, uno_int /*nnz*/, const double* /*x*/, bool /*new_x*/,
-         double* values, void* /*user_data*/) {
+   uno_int identity_jacobian(uno_int /*n*/, uno_int /*m*/, uno_int /*nnz*/, const double* /*x*/, double* values,
+         uno_evaluation_context* /*context*/, void* /*user_data*/) {
       values[0] = 1.;
       return 0;
    }

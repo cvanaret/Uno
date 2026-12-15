@@ -43,12 +43,12 @@ namespace {
    size_t nested_objective_evaluations{0};
    Outcome nested_outcome{};
 
-   uno_int objective_with_nested_solve(uno_int number_variables, const double* x, bool new_x, double* objective_value,
-         void* user_data) {
+   uno_int objective_with_nested_solve(uno_int number_variables, const double* x, double* objective_value,
+         uno_evaluation_context* context, void* user_data) {
       if (++nested_objective_evaluations == 5) {
          nested_outcome = solve_hs015_with_bqpd();
       }
-      return objective_function(number_variables, x, new_x, objective_value, user_data);
+      return objective_function(number_variables, x, objective_value, context, user_data);
    }
 } // namespace
 

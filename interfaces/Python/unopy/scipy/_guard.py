@@ -39,17 +39,20 @@ class _EvaluationErrorGuard:
 
     def wrap_objective(
         self, callback: Callable[[Any], float]
-    ) -> Callable[[Any], float]:
+    ) -> Callable[[Any, Any], float]:
         """Wrap a callback returning the objective value.
 
         Args:
             callback: The callback ``callback(x) -> float``.
 
         Returns:
-            The callback returning 0.0 instead of raising an exception.
+            The model callback ``(x, context) -> float``
+            returning 0.0 instead of raising an exception.
+            The evaluation context is not used:
+            the user functions cache their values by comparing the points.
         """
 
-        def guarded_callback(x: Any) -> float:
+        def guarded_callback(x: Any, _context: Any) -> float:
             if self.exception is None:
                 try:
                     return callback(x)
@@ -63,20 +66,24 @@ class _EvaluationErrorGuard:
         """Wrap a callback writing its result in its last argument.
 
         Args:
-            callback: The callback ``callback(*inputs, output) -> None``.
+            callback: The callback ``callback(x, *inputs, output) -> None``.
 
         Returns:
-            The callback filling the output with zeros instead of raising an exception.
+            The model callback ``(x, *inputs, output, context) -> None``
+            filling the output with zeros instead of raising an exception.
+            The evaluation context is not used:
+            the user functions cache their values by comparing the points.
         """
 
         def guarded_callback(*arguments: Any) -> None:
+            # the last argument is the evaluation context
             if self.exception is None:
                 try:
-                    callback(*arguments)
+                    callback(*arguments[:-1])
                     return
                 except BaseException as exception:
                     self.exception = exception
-            arguments[-1][:] = 0.0
+            arguments[-2][:] = 0.0
 
         return guarded_callback
 

@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 #include "../DenseTestModel.hpp"
 #include "ingredients/hessian_models/ExactHessian.hpp"
+#include "optimization/Evaluations.hpp"
 
 using namespace uno;
 
@@ -36,7 +37,8 @@ namespace {
    void evaluate(HessianBuffer& buffer, const Model& model, Vector<double>& hessian_values) {
       const Vector<double> x{1., 1.};
       const Vector<double> multipliers(0);
-      buffer.evaluate_hessian(model, x, 1., multipliers, hessian_values.view());
+      Evaluations evaluations(model);
+      buffer.evaluate_hessian(model, x, 1., multipliers, hessian_values.view(), evaluations);
    }
 } // namespace
 

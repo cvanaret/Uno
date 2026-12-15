@@ -44,7 +44,8 @@ namespace {
       EXPECT_EQ(hessian.get_correction_rank(), 0u);
       const Vector<double> vector{1., 0.};
       Vector<double> product(2);
-      hessian.compute_hessian_vector_product({}, vector.view(), 1., Vector<double>(1), product.view());
+      Evaluations evaluations(quadratic_model());
+      hessian.compute_hessian_vector_product({}, vector.view(), 1., Vector<double>(1), product.view(), evaluations);
       EXPECT_EQ(product[1], 0.);
       return product[0];
    }
@@ -53,7 +54,8 @@ namespace {
    void multiply(LBFGSHessian& hessian) {
       const Vector<double> vector{1., 0.};
       Vector<double> product(2);
-      hessian.compute_hessian_vector_product({}, vector.view(), 1., Vector<double>(1), product.view());
+      Evaluations evaluations(quadratic_model());
+      hessian.compute_hessian_vector_product({}, vector.view(), 1., Vector<double>(1), product.view(), evaluations);
    }
 
    // an accepted pair with curvature 3 (δ = 3 once the representation is recomputed), then two consecutive pairs

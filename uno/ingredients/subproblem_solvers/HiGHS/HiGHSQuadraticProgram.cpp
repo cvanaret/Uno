@@ -98,7 +98,7 @@ namespace uno {
    }
 
    double HiGHSQuadraticProgram::compute_hessian_quadratic_form(const Subproblem& /*subproblem*/, const Iterate& /*current_iterate*/,
-         const Vector<double>& vector) const {
+         const Vector<double>& vector, Evaluations& /*current_evaluations*/) const {
       double quadratic_product = 0.;
       const size_t number_hessian_nonzeros = this->hessian_values.size();
       for (size_t nonzero_index: Range(number_hessian_nonzeros)) {
@@ -189,7 +189,7 @@ namespace uno {
          this->evaluate_jacobian(subproblem.problem, current_iterate.primals, current_evaluations);
          // evaluate the Hessian and regularize it. The regularization operates on the COO layout (Hessian values followed
          // by the regularization slots): it must be performed before the values are permuted into HiGHS' CSC layout
-         subproblem.evaluate_lagrangian_hessian(statistics, current_iterate, this->hessian_values.view());
+         subproblem.evaluate_lagrangian_hessian(statistics, current_iterate, this->hessian_values.view(), current_evaluations);
          subproblem.regularize_lagrangian_hessian(statistics, this->hessian_values.view());
          this->scatter_hessian_values(); // copy the Hessian with permutation into this->model.hessian_.value_
       }

@@ -20,11 +20,12 @@ function main_julia()
                "uno_lagrangian_hessian_operator_callback",
                "uno_notify_acceptable_iterate_callback",
                "uno_termination_callback",
-               "uno_logger_stream_callback"]
+               "uno_logger_stream_callback",
+               "uno_evaluation_workspace_destructor"]
 
 
-  # the opaque handles uno_model, uno_solver and uno_iterate are passed as Ptr{Cvoid}
-  handles = ["uno_model", "uno_solver", "uno_iterate"]
+  # the opaque handles uno_model, uno_solver, uno_iterate and uno_evaluation_context are passed as Ptr{Cvoid}
+  handles = ["uno_model", "uno_solver", "uno_iterate", "uno_evaluation_context"]
   # the constants (enumerators and version macros) are defined in the prologue, as Cint
   constants = ["uno_optimization_sense", "uno_multiplier_sign_convention", "uno_problem_type", "uno_base_indexing",
                "uno_triangular_part",

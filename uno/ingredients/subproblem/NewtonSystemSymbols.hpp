@@ -58,7 +58,7 @@ namespace uno {
 
       void evaluate(const NewtonSystemContext& context, View<double> values) const {
          this->problem.evaluate_lagrangian_hessian(context.statistics, this->hessian_model, context.iterate.primals,
-            context.iterate.multipliers, values);
+            context.iterate.multipliers, values, context.evaluations);
       }
 
       // y += ∇²L x (Hessian-vector product of the problem)
@@ -66,7 +66,7 @@ namespace uno {
          const size_t number_variables = this->problem.number_variables;
          this->product.resize(number_variables);
          this->problem.compute_hessian_vector_product(this->hessian_model, view(context.iterate.primals.data(), number_variables),
-            view(x.data(), number_variables), context.iterate.multipliers, this->product.view());
+            view(x.data(), number_variables), context.iterate.multipliers, this->product.view(), context.evaluations);
          for (size_t variable_index: Range(number_variables)) {
             y[variable_index] += this->product[variable_index];
          }

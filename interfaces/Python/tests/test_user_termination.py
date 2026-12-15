@@ -41,17 +41,17 @@ def interruptible_hs015(fail_at, exception):
 	calls = [0]
 	objective = None
 
-	def capture_objective(x):
+	def capture_objective(x, context):
 		return 100.*(x[1] - x[0]**2)**2 + (1. - x[0])**2
 
-	def objective_gradient(x, gradient):
+	def objective_gradient(x, gradient, context):
 		gradient[:] = [400.*x[0]**3 - 400.*x[0]*x[1] + 2.*x[0] - 2., 200.*(x[1] - x[0]**2)]
 
-	def interruptible_objective(x):
+	def interruptible_objective(x, context):
 		calls[0] += 1
 		if fail_at is not None and fail_at <= calls[0]:
 			raise exception
-		return capture_objective(x)
+		return capture_objective(x, context)
 
 	model.set_objective(unopy.MINIMIZE, interruptible_objective, objective_gradient)
 	return model, calls
@@ -107,7 +107,7 @@ def test_evaluation_error_is_handled_by_backtracking(preset, option, subproblem_
 	fail_at = reference_accepted[1][1] + 1
 	failures = []
 
-	def failing_once_objective(x):
+	def failing_once_objective(x, context):
 		calls[0] += 1
 		if calls[0] == fail_at:
 			failures.append(calls[0])
@@ -116,7 +116,7 @@ def test_evaluation_error_is_handled_by_backtracking(preset, option, subproblem_
 
 	model, calls = interruptible_hs015(None, None)
 	model.set_objective(unopy.MINIMIZE, failing_once_objective,
-		lambda x, g: g.__setitem__(slice(None), [400.*x[0]**3 - 400.*x[0]*x[1] + 2.*x[0] - 2., 200.*(x[1] - x[0]**2)]))
+		lambda x, g, context: g.__setitem__(slice(None), [400.*x[0]**3 - 400.*x[0]*x[1] + 2.*x[0] - 2., 200.*(x[1] - x[0]**2)]))
 	result = make_solver(preset, option, subproblem_solver).optimize(model)
 	assert failures == [fail_at]
 	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
@@ -130,7 +130,7 @@ def test_other_exception_stops_uno_and_is_raised_by_optimize(preset, option, sub
 	optimize: it is not mistaken for an evaluation error"""
 	calls = []
 
-	def failing_objective(x):
+	def failing_objective(x, context):
 		calls.append(1)
 		if len(calls) == 3:
 			raise exception("not an evaluation error")
@@ -138,7 +138,7 @@ def test_other_exception_stops_uno_and_is_raised_by_optimize(preset, option, sub
 
 	model, _ = interruptible_hs015(None, None)
 	model.set_objective(unopy.MINIMIZE, failing_objective,
-		lambda x, g: g.__setitem__(slice(None), [400.*x[0]**3 - 400.*x[0]*x[1] + 2.*x[0] - 2., 200.*(x[1] - x[0]**2)]))
+		lambda x, g, context: g.__setitem__(slice(None), [400.*x[0]**3 - 400.*x[0]*x[1] + 2.*x[0] - 2., 200.*(x[1] - x[0]**2)]))
 	with pytest.raises(exception, match="not an evaluation error"):
 		make_solver(preset, option, subproblem_solver).optimize(model)
 	# no evaluation after the failure
@@ -148,7 +148,7 @@ def test_other_exception_stops_uno_and_is_raised_by_optimize(preset, option, sub
 def test_invalid_return_value_is_raised_by_optimize(solver):
 	"""A callback that returns a value of the wrong type is a bug: it is raised by optimize"""
 	model, _ = interruptible_hs015(None, None)
-	model.set_objective(unopy.MINIMIZE, lambda x: "not a number", lambda x, g: None)
+	model.set_objective(unopy.MINIMIZE, lambda x, context: "not a number", lambda x, g, context: None)
 	with pytest.raises(Exception):
 		solver.optimize(model)
 
@@ -159,7 +159,7 @@ def test_ctrl_c_handled_by_python(solver):
 	callback, which stops the optimization and is raised by optimize"""
 	calls = []
 
-	def objective(x):
+	def objective(x, context):
 		calls.append(1)
 		if len(calls) == 3:
 			os.kill(os.getpid(), signal.SIGINT)
@@ -167,7 +167,7 @@ def test_ctrl_c_handled_by_python(solver):
 
 	model, _ = interruptible_hs015(None, None)
 	model.set_objective(unopy.MINIMIZE, objective,
-		lambda x, g: g.__setitem__(slice(None), [400.*x[0]**3 - 400.*x[0]*x[1] + 2.*x[0] - 2., 200.*(x[1] - x[0]**2)]))
+		lambda x, g, context: g.__setitem__(slice(None), [400.*x[0]**3 - 400.*x[0]*x[1] + 2.*x[0] - 2., 200.*(x[1] - x[0]**2)]))
 	solver.set_option("handle_interrupts", False)
 	handler = signal.getsignal(signal.SIGINT)
 	with pytest.raises(KeyboardInterrupt):

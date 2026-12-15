@@ -6,14 +6,14 @@
 import unopy
 Inf = float("inf")
 
-def objective(x):
+def objective(x, context):
 	return 100.*(x[1] - x[0]**2)**2 + (1. - x[0])**2
 
-def objective_gradient(x, gradient):
+def objective_gradient(x, gradient, context):
 	gradient[:] = [-400.*x[0]*(x[1] - x[0]**2) - 2.*(1. - x[0]),
 				   200.*(x[1] - x[0]**2)]
 
-def lagrangian_hessian(x, objective_multiplier, multipliers, hessian_values):
+def lagrangian_hessian(x, objective_multiplier, multipliers, hessian_values, context):
 	# lower triangle of the Hessian of the objective (no general constraints: the multipliers array is empty)
 	hessian_values[:] = [objective_multiplier*(1200.*x[0]**2 - 400.*x[1] + 2.),
 						 -400.*objective_multiplier*x[0],

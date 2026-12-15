@@ -8,6 +8,7 @@
 #include <cstring>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -17,6 +18,7 @@
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
 #include "../UserModel.hpp"
+#include "model/EvaluationContext.hpp"
 #include "optimization/UserTermination.hpp"
 
 namespace py = pybind11;
@@ -151,22 +153,77 @@ namespace pybind11::detail {
 } // namespace pybind11::detail
 
 namespace uno {
-   using Objective = std::function<double(ndarray<double>)>;
+   // the Python object of an evaluation context (unopy.EvaluationContext), passed to the evaluation callbacks as their
+   // last argument. The callbacks may attach any Python object to it as workspace (None in a new context), in which they
+   // keep the quantities computed at its point. It is shared by the context of Uno and by Python: it remains a valid Python
+   // object if the callbacks keep it, but once Uno has destroyed the context (before optimize returns), accessing its
+   // workspace raises a RuntimeError
+   class PythonEvaluationContextState {
+   public:
+      [[nodiscard]] const py::object& get_workspace() const {
+         this->check_valid();
+         return this->workspace;
+      }
 
-   using Constraints = std::function<void(ndarray<double>, ndarray<double>)>;
+      void set_workspace(py::object new_workspace) {
+         this->check_valid();
+         this->workspace = std::move(new_workspace);
+      }
 
-   using ObjectiveGradient = std::function<void(ndarray<double>, ndarray<double>)>;
+      // called with the GIL held
+      void invalidate() {
+         this->valid = false;
+         this->workspace = py::none();
+      }
 
-   using Jacobian = std::function<void(ndarray<double>, ndarray<double>)>;
+   private:
+      bool valid{true};
+      py::object workspace{py::none()};
 
-   using Hessian = std::function<void(ndarray<double>, double, ndarray<double>, ndarray<double>)>;
+      void check_valid() const {
+         if (!this->valid) {
+            throw std::runtime_error("The evaluation context was destroyed by Uno: it may be used only during the "
+               "optimization");
+         }
+      }
+   };
 
-   using JacobianOperator = std::function<void(ndarray<double>, bool, ndarray<double>, ndarray<double>)>;
+   // evaluation context of a point (see EvaluationContext) of a Python model
+   class PythonEvaluationContext final: public EvaluationContext {
+   public:
+      PythonEvaluationContext(): state(std::make_shared<PythonEvaluationContextState>()) { }
 
-   using JacobianTransposedOperator = std::function<void(ndarray<double>, bool, ndarray<double>, ndarray<double>)>;
+      ~PythonEvaluationContext() override {
+         // the workspace (and the state, if Python does not hold it) are released with the GIL
+         py::gil_scoped_acquire gil;
+         this->state->invalidate();
+         this->state.reset();
+      }
 
-   using HessianOperator = std::function<void(ndarray<double>, bool, double, ndarray<double>,
-      ndarray<double>, ndarray<double>)>;
+      [[nodiscard]] const std::shared_ptr<PythonEvaluationContextState>& get_state() const {
+         return this->state;
+      }
+
+   private:
+      std::shared_ptr<PythonEvaluationContextState> state;
+   };
+
+   // the evaluation callbacks take the evaluation context of the point x (unopy.EvaluationContext) as their last argument
+   using Objective = std::function<double(ndarray<double>, py::object)>;
+
+   using Constraints = std::function<void(ndarray<double>, ndarray<double>, py::object)>;
+
+   using ObjectiveGradient = std::function<void(ndarray<double>, ndarray<double>, py::object)>;
+
+   using Jacobian = std::function<void(ndarray<double>, ndarray<double>, py::object)>;
+
+   using Hessian = std::function<void(ndarray<double>, double, ndarray<double>, ndarray<double>, py::object)>;
+
+   using JacobianOperator = std::function<void(ndarray<double>, ndarray<double>, ndarray<double>, py::object)>;
+
+   using JacobianTransposedOperator = std::function<void(ndarray<double>, ndarray<double>, ndarray<double>, py::object)>;
+
+   using HessianOperator = std::function<void(ndarray<double>, double, ndarray<double>, ndarray<double>, ndarray<double>, py::object)>;
 
    using NotifyAcceptableIterateCallback = std::function<void(ndarray<double> /*primals*/,
       ndarray<double> /*lower_bound_multipliers*/, ndarray<double> /*upper_bound_multipliers*/,
