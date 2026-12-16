@@ -44,7 +44,7 @@ jobs:
           echo "OMP_PROC_BIND=TRUE"    >> "$GITHUB_ENV"
 
       - name: Symlink gfortran (macOS)
-        if: matrix.os == 'macOS'
+        if: runner.os == 'macOS'
         run: |
           gfbin=$(ls "$(brew --prefix)"/bin/gfortran-* | sort -V | tail -1)
           ln -sf "$gfbin" "$(brew --prefix)/bin/gfortran"
