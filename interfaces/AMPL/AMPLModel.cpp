@@ -393,9 +393,12 @@ namespace uno {
    // initial dual point
    void AMPLModel::initial_dual_point(Vector<double>& multipliers) const {
       assert(multipliers.size() >= this->number_constraints);
+      // lagscale_ASL (see generate_asl) rescaled the initial duals pi0 in place: they were multiplied by the (negative)
+      // Lagrangian sign convention. Since AMPL's multipliers of a minimization problem have Uno's signs, the signs must be
+      // flipped back for a minimization problem, and are already those of Uno for a maximization problem
+      static_assert(AMPLModel::lagrangian_sign_convention == -1.);
       std::copy_n(this->asl->i.pi0_, this->number_constraints, multipliers.begin());
-      // the initial duals are in the conventions of the duals returned to AMPL (see Uno::postprocess_multipliers_signs)
-      if (this->has_opposite_multiplier_signs()) {
+      if (!this->has_opposite_multiplier_signs()) {
          for (size_t constraint_index: Range(this->number_constraints)) {
             multipliers[constraint_index] = -multipliers[constraint_index];
          }
@@ -465,7 +468,8 @@ namespace uno {
       }
       message.append(solution_status_to_message(result.solution_status));
 
-      // flip the signs of the constraint multipliers (different Lagrangian convention between ASL and Uno)
+      // flip the signs of the constraint multipliers: write_sol_ASL scales them by the Lagrangian sign convention set with
+      // lagscale_ASL (see generate_asl), which flips them back
       Vector<double> ampl_dual_solution = -result.constraint_dual_solution;
       write_sol_ASL(this->asl.get(), message.data(), result.primal_solution.data(), ampl_dual_solution.data(), &option_info);
    }

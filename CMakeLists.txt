@@ -681,12 +681,14 @@ if(ENABLE_TESTS)
 
    # tests of AMPLModel against the ASL2 (built only if the ASL2 is found)
    if(AMPLSOLVER)
-      target_sources(run_unotest PRIVATE interfaces/AMPL/AMPLModel.cpp unotest/functional_tests/AMPLHessianPointTests.cpp)
+      target_sources(run_unotest PRIVATE interfaces/AMPL/AMPLModel.cpp unotest/functional_tests/AMPLHessianPointTests.cpp
+         unotest/functional_tests/AMPLInitialDualTests.cpp)
       target_include_directories(run_unotest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/interfaces/AMPL)
       target_include_directories(run_unotest SYSTEM PRIVATE ${amplsolver_include_directories})
       target_link_libraries(run_unotest PRIVATE ${AMPLSOLVER})
       target_compile_definitions(run_unotest PRIVATE
-         UNO_TEST_HS015_PATH="${CMAKE_CURRENT_SOURCE_DIR}/interfaces/AMPL/examples/hs015.nl")
+         UNO_TEST_HS015_PATH="${CMAKE_CURRENT_SOURCE_DIR}/interfaces/AMPL/examples/hs015.nl"
+         UNO_TEST_DATA_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/unotest/data")
    endif()
 
    include(GoogleTest)
