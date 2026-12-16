@@ -26,6 +26,9 @@ tolerances and `time_limit`). The initial values `TR_radius`, `barrier_initial_p
 | `globalization_mechanism`          | `TR`, `LS`                                                                            |
 | `globalization_strategy`           | `merit_function`, `fletcher_filter_method`, `waechter_filter_method`, `funnel_method` |
 
+The `LSR1` Hessian model may be indefinite: it cannot be used without a trust region when the subproblems have no inequality
+constraints, in particular with the `interior_point` inequality handling method (the `ipopt` preset).
+
 ## Subproblem solver
 
 | Ingredient      | Available strategies                                    |

@@ -142,6 +142,7 @@ file(GLOB TESTS CONFIGURE_DEPENDS
    unotest/functional_tests/IterativeRefinementTests.cpp
    unotest/functional_tests/LAPACKTests.cpp
    unotest/functional_tests/LBFGSTests.cpp
+   unotest/functional_tests/LSR1Tests.cpp
    unotest/functional_tests/NewtonSystemTests.cpp
    unotest/functional_tests/PostprocessingEvaluationsTests.cpp
    unotest/functional_tests/PreprocessingTests.cpp
