@@ -422,6 +422,32 @@ def test_exception_of_a_solver_callback_is_raised_by_optimize(callback_setter):
 	getattr(solver, callback_setter)(lambda *arguments: None)
 	assert solver.optimize(hs015()).optimization_status == unopy.OptimizationStatus.SUCCESS
 
+
+# a value that cannot be converted to a bool (e.g. an array) used to end the optimization with ALGORITHMIC_ERROR, without
+# any exception
+@pytest.mark.parametrize("value", ["yes", np.array([True, False]), object()], ids=["str", "array", "object"])
+def test_invalid_return_value_of_the_termination_callback_is_raised_by_optimize(value):
+	solver = unopy.UnoSolver()
+	solver.set_preset("ipopt")
+	solver.set_option("linear_solver", "MUMPS")
+	solver.set_option("logger", "SILENT")
+	calls = []
+
+	def termination(*arguments):
+		calls.append(None)
+		return value
+
+	solver.set_termination_callback(termination)
+	with pytest.raises((RuntimeError, TypeError, ValueError)):
+		solver.optimize(hs015())
+	# stopped at the first call
+	assert len(calls) == 1
+	# the values that can be converted to a bool remain valid
+	for valid_value, status in [(None, "SUCCESS"), (False, "SUCCESS"), (np.False_, "SUCCESS"), (np.True_, "USER_TERMINATION")]:
+		solver.set_termination_callback(lambda *arguments: valid_value)
+		assert solver.optimize(hs015()).optimization_status == getattr(unopy.OptimizationStatus, status)
+
+
 # https://github.com/cvanaret/Uno/issues/1070: a misspelled option value is rejected when it is set
 @pytest.mark.parametrize("option, value", [("logger", "SOLENT"), ("hessian_model", "BFGS"), ("linear_solver", "MA97")])
 def test_invalid_string_option_value(solver, option, value):

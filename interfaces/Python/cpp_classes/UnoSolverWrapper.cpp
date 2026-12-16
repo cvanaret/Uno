@@ -34,12 +34,8 @@ namespace uno {
                constraint_multipliers_py, objective_multiplier, primal_feasibility_residual, stationarity_residual,
                complementarity_residual);
          }
-         catch (const py::error_already_set&) {
-            // raised by optimize (the first one)
-            if (!this->callback_error) {
-               this->callback_error = std::current_exception();
-            }
-            throw UserTermination();
+         catch (...) {
+            this->stop_optimization();
          }
       }
    }
@@ -57,15 +53,28 @@ namespace uno {
                constraint_multipliers_py, objective_multiplier, primal_feasibility_residual, stationarity_residual,
                complementarity_residual);
          }
-         catch (const py::error_already_set&) {
-            // raised by optimize (the first one)
-            if (!this->callback_error) {
-               this->callback_error = std::current_exception();
-            }
-            throw UserTermination();
+         catch (...) {
+            this->stop_optimization();
          }
       }
       return false;
+   }
+
+   // an exception raised by a callback, or a conversion error of the value that it returns, stops the optimization and is
+   // raised by optimize (the first one). To be called in a catch block
+   void UnopyUserCallbacks::stop_optimization() const {
+      try {
+         throw;
+      }
+      catch (const UserTermination&) {
+         throw;
+      }
+      catch (...) {
+         if (!this->callback_error) {
+            this->callback_error = std::current_exception();
+         }
+         throw UserTermination();
+      }
    }
 
    UnoSolverWrapper::UnoSolverWrapper() {
