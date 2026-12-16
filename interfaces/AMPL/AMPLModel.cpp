@@ -16,64 +16,21 @@
 #include "tools/Infinity.hpp"
 #include "Uno.hpp"
 
-#ifndef _ASL_EW_
-// exported by the ASL (pshvprod.c), but not declared in its headers
-extern "C" void hvpcompe_ASL(ASL* asl, real* hv, const real* p, int nobj, const real* ow, const real* y, fint* nerror);
-#endif
-
 namespace uno {
    namespace {
       // Evaluation contexts and evaluation workspaces of the ASL
-      // An evaluation workspace of the ASL holds one point at a time, with the function values and partials computed
-      // there. When the workspace switches to another point, the stale values and partials are recomputed lazily (nxval
-      // stamps); nothing is recomputed when the point is unchanged. The second-order routines (sphes, hvcomp) work at the
-      // last point of the workspace, not at a point passed as argument.
-      // - the classic ASL ("solvers") has a single evaluation workspace, the ASL object, shared by the contexts. The
-      //   contexts have no state of their own: the only state of a point, the point held by the ASL, is tracked by the
-      //   ASL itself. After an evaluation at a trial point, the first evaluation at the current point recomputes there.
-      // - the ASL2 ("solvers2") has one evaluation workspace (EvalWorkspace) per context. The workspaces of the current
-      //   and trial points are independent: going back to the current point recomputes nothing.
-      // In both cases, an evaluation makes the workspace of its context hold the evaluated point (KnownPointGuard), so that
-      // every routine works at the requested point: a context may be reused for another point, and a workspace of the
-      // ASL2 may have been used by a destroyed context.
-#ifdef _ASL_EW_
-      using Workspace = EvalWorkspace;
-
-      Workspace* evaluation_workspace(ASL* /*asl*/, EvaluationContext& context) {
+      // An evaluation workspace of the ASL (EvalWorkspace) holds one point at a time, with the function values and partials
+      // computed there. When the workspace switches to another point, the stale values and partials are recomputed lazily
+      // (nxval stamps); nothing is recomputed when the point is unchanged. The second-order routines (sphes, hvcomp) work
+      // at the last point of the workspace, not at a point passed as argument.
+      // There is one evaluation workspace per context. The workspaces of the current and trial points are independent:
+      // going back to the current point recomputes nothing.
+      // An evaluation makes the workspace of its context hold the evaluated point (KnownPointGuard), so that every routine
+      // works at the requested point: a context may be reused for another point, and a workspace may have been used by a
+      // destroyed context.
+      EvalWorkspace* evaluation_workspace(EvaluationContext& context) {
          return downcast_context<AMPLEvaluationContext>(context).workspace;
       }
-
-      // the workspace in which the ASL computes the sparsity of the Hessian
-      Workspace* default_workspace(ASL* asl) {
-         return asl->i.Ew0;
-      }
-
-      const SputInfo* hessian_sparsity(ASL* asl) {
-         return asl->i.Ew0->Sputinfo;
-      }
-
-      void leave_known_point(Workspace* workspace) {
-         xunknown_ASL(workspace);
-      }
-#else
-      using Workspace = ASL;
-
-      Workspace* evaluation_workspace(ASL* asl, EvaluationContext& /*context*/) {
-         return asl;
-      }
-
-      Workspace* default_workspace(ASL* asl) {
-         return asl;
-      }
-
-      const SputInfo* hessian_sparsity(ASL* asl) {
-         return asl->i.sputinfo_;
-      }
-
-      void leave_known_point(Workspace* asl) {
-         asl->i.x_known = 0; // xunknown()
-      }
-#endif
 
       // registers x as the point of the workspace for its lifetime (xknown). Leaving the known-point mode (xunknown) is
       // required: while x is known, the ASL skips its checks of the point, and a later evaluation at another point would
@@ -82,30 +39,29 @@ namespace uno {
       template <typename EvaluationErrorType>
       class KnownPointGuard {
       public:
-         KnownPointGuard(ASL* asl, Workspace* workspace, const double* x): workspace(workspace) {
+         KnownPointGuard(ASL* asl, EvalWorkspace* workspace, const double* x): workspace(workspace) {
             fint error_flag = 0;
             asl->p.Xknown(this->workspace, x, &error_flag);
             if (0 < error_flag) {
                // the destructor is not called if the constructor throws
-               leave_known_point(this->workspace);
+               xunknown_ASL(this->workspace);
                throw EvaluationErrorType();
             }
          }
 
          ~KnownPointGuard() {
-            leave_known_point(this->workspace);
+            xunknown_ASL(this->workspace);
          }
 
          KnownPointGuard(const KnownPointGuard&) = delete;
          KnownPointGuard& operator=(const KnownPointGuard&) = delete;
 
       private:
-         Workspace* const workspace;
+         EvalWorkspace* const workspace;
       };
    } // namespace
 
-#ifdef _ASL_EW_
-   // the evaluation workspaces of the ASL2 are allocated in the memory of the ASL (ewalloc) and freed with it: there is no
+   // the evaluation workspaces are allocated in the memory of the ASL (ewalloc) and freed with it: there is no
    // way to free a single workspace. The workspaces of the destroyed contexts are therefore recycled: the pool holds the
    // available workspaces, and allocates a workspace only when none is available. The default workspace of the ASL (Ew0),
    // in which the Hessian sparsity was computed, is the first available workspace.
@@ -157,7 +113,6 @@ namespace uno {
    AMPLEvaluationContext::~AMPLEvaluationContext() {
       this->workspace_pool->release(this->workspace);
    }
-#endif
 
    ASLPointer generate_asl(const std::string& file_name) {
       ASLPointer asl{ASL_alloc(ASL_read_pfgh)};
@@ -184,14 +139,6 @@ namespace uno {
       if (read_error != 0) {
          throw std::runtime_error("pfgh_read_ASL was to able to read the ASL");
       }
-#ifndef _ASL_EW_
-      // ASL before ampl/asl 95d2466 (2026-10-29): pfgh_read does not install hvcompe, and the slot keeps the default stub,
-      // which aborts ("hvcompe called before pfgh_read"). Install it only if the slot still holds the stub: with an
-      // objective adjustment (obj_adj.c), pfgh_read installed hvcompe_adj, which must be kept
-      if (asl->p.Hvcompe == edagpars_ASL.Hvcompe) {
-         asl->p.Hvcompe = asl->p.Hvcompe_nomap = hvpcompe_ASL;
-      }
-#endif
 
       // set the sign convention for the Lagrangian: Uno uses ∇²L(x, y) = ∇²f(x) - \sum_j y_j ∇²c_j(x)
       fint error_flag{0};
@@ -215,9 +162,7 @@ namespace uno {
          objective_weights(static_cast<size_t>(this->asl->i.n_obj_), 0.),
          // compute sparsity pattern and number of nonzeros of Lagrangian Hessian
          number_asl_hessian_nonzeros(this->compute_lagrangian_hessian_sparsity()),
-#ifdef _ASL_EW_
          workspace_pool(std::make_shared<AMPLWorkspacePool>(this->asl.get(), this->number_asl_hessian_nonzeros)),
-#endif
          variables_lower_bounds(this->number_variables, -Inf),
          variables_upper_bounds(this->number_variables, Inf),
          constraints_lower_bounds(this->number_constraints, -Inf),
@@ -256,20 +201,11 @@ namespace uno {
    AMPLModel::~AMPLModel() = default;
 
    std::unique_ptr<EvaluationContext> AMPLModel::create_evaluation_context() const {
-#ifdef _ASL_EW_
       return std::make_unique<AMPLEvaluationContext>(this->workspace_pool);
-#else
-      // the contexts have no state of their own
-      return Model::create_evaluation_context();
-#endif
    }
 
    size_t AMPLModel::number_evaluation_workspaces() const {
-#ifdef _ASL_EW_
       return this->workspace_pool->number_workspaces();
-#else
-      return 1;
-#endif
    }
 
    ProblemType AMPLModel::get_problem_type() const {
@@ -285,10 +221,9 @@ namespace uno {
    }
 
    bool AMPLModel::has_hessian_operator() const {
-      // The Hessian-vector products are computed at the correct point. With the classic ASL (a single evaluation workspace),
-      // the first product at the current iterate after each evaluation at a trial iterate recomputes the function values
-      // and partials there; the ASL2 (one evaluation workspace per context) recomputes nothing. Until the operator is
-      // benchmarked against the explicit Hessian, we form the explicit Hessian with both libraries
+      // The Hessian-vector products are computed at the correct point, and recompute nothing at the current iterate after an
+      // evaluation at a trial iterate (one evaluation workspace per context). Until the operator is benchmarked against the
+      // explicit Hessian, we form the explicit Hessian
       return false;
    }
 
@@ -303,7 +238,7 @@ namespace uno {
          ++this->number_model_evaluations.objective;
          return 0.;
       }
-      Workspace* const workspace = evaluation_workspace(this->asl.get(), context);
+      EvalWorkspace* const workspace = evaluation_workspace(context);
       const KnownPointGuard<FunctionEvaluationError> known_point_guard(this->asl.get(), workspace, x.data());
       const double result = this->optimization_sense * this->asl->p.Objval(workspace, 0, x.data(), &error_flag);
       if (0 < error_flag) {
@@ -314,7 +249,7 @@ namespace uno {
    }
 
    void AMPLModel::evaluate_constraints(const Vector<double>& x, Vector<double>& constraints, EvaluationContext& context) const {
-      Workspace* const workspace = evaluation_workspace(this->asl.get(), context);
+      EvalWorkspace* const workspace = evaluation_workspace(context);
       const KnownPointGuard<FunctionEvaluationError> known_point_guard(this->asl.get(), workspace, x.data());
       fint error_flag = 0;
       this->asl->p.Conval(workspace, x.data(), constraints.data(), &error_flag);
@@ -332,7 +267,7 @@ namespace uno {
          ++this->number_model_evaluations.objective_gradient;
          return;
       }
-      Workspace* const workspace = evaluation_workspace(this->asl.get(), context);
+      EvalWorkspace* const workspace = evaluation_workspace(context);
       const KnownPointGuard<GradientEvaluationError> known_point_guard(this->asl.get(), workspace, x.data());
       fint error_flag = 0;
       this->asl->p.Objgrd(workspace, 0, x.data(), gradient.data(), &error_flag);
@@ -354,7 +289,8 @@ namespace uno {
    }
 
    void AMPLModel::compute_hessian_sparsity(View<uno_int> row_indices, View<uno_int> column_indices, uno_int solver_indexing) const {
-      const SputInfo* sparsity = hessian_sparsity(this->asl.get());
+      // the sparsity was computed in the default workspace
+      const SputInfo* sparsity = this->asl->i.Ew0->Sputinfo;
       const fint* asl_column_start = sparsity->hcolstarts;
       const fint* asl_row_index = sparsity->hrownos;
       size_t current_index = 0;
@@ -369,7 +305,7 @@ namespace uno {
    }
 
    void AMPLModel::evaluate_jacobian(const Vector<double>& x, double* jacobian_values, EvaluationContext& context) const {
-      Workspace* const workspace = evaluation_workspace(this->asl.get(), context);
+      EvalWorkspace* const workspace = evaluation_workspace(context);
       const KnownPointGuard<JacobianEvaluationError> known_point_guard(this->asl.get(), workspace, x.data());
       fint error_flag = 0;
       this->asl->p.Jacval(workspace, x.data(), jacobian_values, &error_flag);
@@ -381,7 +317,7 @@ namespace uno {
 
    void AMPLModel::evaluate_lagrangian_hessian(const Vector<double>& x, double objective_multiplier, const Vector<double>& multipliers,
          View<double> hessian_values, EvaluationContext& context) const {
-      Workspace* const workspace = evaluation_workspace(this->asl.get(), context);
+      EvalWorkspace* const workspace = evaluation_workspace(context);
       const KnownPointGuard<HessianEvaluationError> known_point_guard(this->asl.get(), workspace, x.data());
       fint error_flag = 0;
       this->asl->p.Sphese(workspace, nullptr, hessian_values.data(), -1,
@@ -404,7 +340,7 @@ namespace uno {
 
    void AMPLModel::compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
          const Vector<double>& multipliers, View<double> result, EvaluationContext& context) const {
-      Workspace* const workspace = evaluation_workspace(this->asl.get(), context);
+      EvalWorkspace* const workspace = evaluation_workspace(context);
       const KnownPointGuard<HessianEvaluationError> known_point_guard(this->asl.get(), workspace, x.data());
 
       // compute the Hessian-vector product
@@ -608,10 +544,10 @@ namespace uno {
 
    size_t AMPLModel::compute_lagrangian_hessian_sparsity() const {
       // compute the maximum number of nonzero elements, provided that all multipliers are non-zero
-      // int (*Sphset) (ASL*, SputInfo**, int nobj, int ow, int y, int uptri);
+      // fint (*Sphset) (EvalWorkspace*, SputInfo**, int nobj, int ow, int y, int uptri);
       // store in lower-triangular part
       constexpr int triangular = 2;
-      return static_cast<size_t>(this->asl->p.Sphset(default_workspace(this->asl.get()), nullptr, -1, 1, 1, triangular));
+      return static_cast<size_t>(this->asl->p.Sphset(this->asl->i.Ew0, nullptr, -1, 1, 1, triangular));
    }
 
    ProblemType AMPLModel::determine_problem_type() const {

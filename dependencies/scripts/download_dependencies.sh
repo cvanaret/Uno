@@ -25,8 +25,6 @@ case "$ARCH_NAME" in
     *) echo "Unknown architecture '$ARCH_NAME'."; exit 1;;
 esac
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
 # change directory
 cd dependencies
 
@@ -38,6 +36,17 @@ ASSET_URL="${REPO}/${ASSET_NAME}"
 echo "Downloading: ${ASSET_URL}"
 curl -L -o BQPD.tar.gz "$ASSET_URL"
 tar -xzf BQPD.tar.gz
+pwd
+
+# download the ASL2 (AMPL Solver Library): shared library (lib/libasl2.so on Linux, lib/libasl2.dylib on macOS,
+# bin/libasl2.dll and its import library lib/libasl2.dll.a on Windows) and headers (include/asl2)
+VERSION="2025.11.21"
+REPO="https://github.com/JuliaBinaryWrappers/ASL2_jll.jl/releases/download/ASL2-v${VERSION}%2B0"
+ASSET_NAME="ASL2.v${VERSION}.${ARCH}-${OS}.tar.gz"
+ASSET_URL="${REPO}/${ASSET_NAME}"
+echo "Downloading: ${ASSET_URL}"
+curl -L -o ASL2.tar.gz "$ASSET_URL"
+tar -xzf ASL2.tar.gz
 pwd
 
 # download UnoUtils: MUMPS (+ METIS, BLAS and LAPACK) and HiGHS
@@ -137,11 +146,6 @@ if [[ "$OS" == "w64-mingw32" && "${UNO_TOOLCHAIN:-mingw}" == "mingw" ]]; then
 	fi
 	rm -rf "${BUILD_ROOT}"
 	fi # HiGHS cache
-fi
-
-# build the ASL2 (AMPL Solver Library) on the fly, if requested: lib/libasl2.a and include/asl2
-if [[ "${UNO_BUILD_ASL2:-0}" == "1" ]]; then
-	bash "${SCRIPT_DIR}/build_asl2.sh" "$PWD"
 fi
 
 # delete unwanted directories

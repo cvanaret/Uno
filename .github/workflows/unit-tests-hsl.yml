@@ -34,10 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # with the ASL2 (AMPL Solver Library), built on the fly: dependencies/lib/libasl2.a
       - name: Download dependencies
-        env:
-          UNO_BUILD_ASL2: 1
         run: bash dependencies/scripts/download_dependencies.sh
 
       - name: Configure (with ASan + UBSan)
@@ -50,7 +47,7 @@ jobs:
           LIBBLAS_PATH="/usr/lib/x86_64-linux-gnu/libblas.so"
           LIBLAPACK_PATH="/usr/lib/x86_64-linux-gnu/liblapack.so"
           LIBHSL_PATH="$HOME/libhsl/builddir/libhsl.so"
-          LIBAMPL_PATH="${{ github.workspace }}/dependencies/lib/libasl2.a"
+          LIBAMPL_PATH="${{ github.workspace }}/dependencies/lib/libasl2.so"
           # end-to-end iterative refinement check on Mittelmann's NARX_CFy (skipped if the instance is not found).
           # The instance directory is specific to the self-hosted runner and can be overridden with UNO_MITTELMANN_DIR
           MITTELMANN_DIR="${UNO_MITTELMANN_DIR:-/scratch/local/opt-008547/cvanaret/Mittelmann}"

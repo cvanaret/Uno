@@ -50,10 +50,7 @@ jobs:
           sudo apt update
           sudo apt install -y gfortran cmake python3-numpy
 
-      # with the ASL2 (AMPL Solver Library), built on the fly: dependencies/lib/libasl2.a
       - name: Download Uno dependencies
-        env:
-          UNO_BUILD_ASL2: 1
         run: bash dependencies/scripts/download_dependencies.sh
 
 
@@ -61,7 +58,7 @@ jobs:
         run: |
           DEPS=${{ github.workspace }}/dependencies
           cmake -B ${{ github.workspace }}/build -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} \
-                -DAMPLSOLVER=${DEPS}/lib/libasl2.a \
+                -DAMPLSOLVER=${DEPS}/lib/libasl2.so \
                 -DBQPD=${DEPS}/lib/libbqpd.a \
                 -DMETIS_INCLUDE_DIR=${DEPS}/include \
                 -DSPRAL_INCLUDE_DIR=${DEPS}/include \

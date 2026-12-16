@@ -56,10 +56,7 @@ jobs:
           echo "LIBGFORTRAN_FOLDER=$LIBGFORTRAN_FOLDER" >> $GITHUB_ENV
           echo "OPENMP_LIB=$(brew --prefix libomp)/lib/libomp.dylib" >> $GITHUB_ENV
 
-      # with the ASL2 (AMPL Solver Library), built on the fly: dependencies/lib/libasl2.a
       - name: Download Uno dependencies
-        env:
-          UNO_BUILD_ASL2: 1
         shell: bash
         run: bash dependencies/scripts/download_dependencies.sh
 
@@ -77,7 +74,7 @@ jobs:
             -DCMAKE_C_COMPILER=gcc \
             -DCMAKE_CXX_COMPILER=g++ \
             -DCMAKE_Fortran_COMPILER=gfortran \
-            -DAMPLSOLVER=${DEPS}/lib/libasl2.a \
+            -DAMPLSOLVER=${DEPS}/lib/libasl2.so \
             -DMUMPS_INCLUDE_DIR=${DEPS}/include \
             -DMETIS_INCLUDE_DIR=${DEPS}/include \
             -DHIGHS_INCLUDE_DIR=${DEPS}/include/highs \
@@ -112,7 +109,7 @@ jobs:
             -DOpenMP_CXX_FLAGS="-Xpreprocessor -fopenmp" \
             -DOpenMP_CXX_LIB_NAMES="omp" \
             -DOpenMP_omp_LIBRARY=${{ env.OPENMP_LIB }} \
-            -DAMPLSOLVER=${DEPS}/lib/libasl2.a \
+            -DAMPLSOLVER=${DEPS}/lib/libasl2.dylib \
             -DMUMPS_INCLUDE_DIR=${DEPS}/include \
             -DMETIS_INCLUDE_DIR=${DEPS}/include \
             -DHIGHS_INCLUDE_DIR=${DEPS}/include/highs \

@@ -75,16 +75,15 @@ jobs:
         #make -f makefile.u clean
         #make -f makefile.u CC=gcc CFLAGS="-O2 -fPIC"
 
-    # the ASL2 (AMPL Solver Library), built on the fly: dependencies/lib/libasl2.a
-    - name: Build the ASL2
-      run: bash dependencies/scripts/build_asl2.sh ${{github.workspace}}/dependencies
+    - name: Download dependencies
+      run: bash dependencies/scripts/download_dependencies.sh
 
     - name: Configure CMake -- Uno
       run: |
         LIBBLAS_PATH="/usr/lib/x86_64-linux-gnu/libblas.so"
         LIBLAPACK_PATH="/usr/lib/x86_64-linux-gnu/liblapack.so"
         LIBHSL_PATH="$HOME/libhsl/builddir/libhsl.so"
-        LIBAMPL_PATH="${{github.workspace}}/dependencies/lib/libasl2.a"
+        LIBAMPL_PATH="${{github.workspace}}/dependencies/lib/libasl2.so"
         cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} \
                                              -DBLAS_LIBRARIES=${LIBBLAS_PATH} \
                                              -DLAPACK_LIBRARIES=${LIBLAPACK_PATH} \
@@ -119,6 +118,8 @@ jobs:
         rm -f "$STAGING"/override/lib/libuno.so*
         cp -L ${{github.workspace}}/build/libuno.so "$STAGING/override/lib/$SONAME"
         ln -s "$SONAME" "$STAGING/override/lib/libuno.so"
+        # uno_ampl also loads the ASL2
+        cp -L ${{github.workspace}}/dependencies/lib/libasl2.so "$STAGING/override/lib/"
         ${{env.VENV}}/bin/patchelf --set-rpath '$ORIGIN/../lib' "$STAGING/override/bin/uno_ampl"
         LIB="$STAGING/override/lib/$SONAME"
         RPATH=$(${{env.VENV}}/bin/patchelf --print-rpath "$LIB")
