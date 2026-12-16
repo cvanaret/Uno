@@ -8,15 +8,14 @@
 // Uno solves it with its own box LP solver: no third-party solver is required.
 
 #include <math.h>
-#include <stdbool.h>
 #include <stdio.h>
 #include "uno/Uno_C_API.h"
 
 static const double costs[] = {1., -2., 0.5};
 
-static uno_int objective(uno_int number_variables, const double* x, bool new_x, double* objective_value,
-      void* user_data) {
-   (void)new_x; (void)user_data;
+static uno_int objective(uno_int number_variables, const double* x, double* objective_value,
+      uno_evaluation_context* context, void* user_data) {
+   (void)context; (void)user_data;
    double value = 0.;
    for (uno_int index = 0; index < number_variables; ++index) {
       value += costs[index]*x[index];
@@ -25,9 +24,9 @@ static uno_int objective(uno_int number_variables, const double* x, bool new_x, 
    return 0;
 }
 
-static uno_int objective_gradient(uno_int number_variables, const double* x, bool new_x, double* gradient,
-      void* user_data) {
-   (void)x; (void)new_x; (void)user_data;
+static uno_int objective_gradient(uno_int number_variables, const double* x, double* gradient,
+      uno_evaluation_context* context, void* user_data) {
+   (void)x; (void)context; (void)user_data;
    for (uno_int index = 0; index < number_variables; ++index) {
       gradient[index] = costs[index];
    }
@@ -76,7 +75,7 @@ int main(void) {
          !check(uno_get_optimization_status(solver, &optimization_status), "uno_get_optimization_status") ||
          !check(uno_get_solution_status(solver, &solution_status), "uno_get_solution_status") ||
          !check(uno_get_solution_objective(solver, &solution_objective), "uno_get_solution_objective") ||
-         !check(uno_get_primal_solution(solver, primal_solution), "uno_get_primal_solution")) {
+         !check(uno_get_primal_solution(solver, 3, primal_solution), "uno_get_primal_solution")) {
       return 1;
    }
    printf("Method used: %s\n", method_description);
