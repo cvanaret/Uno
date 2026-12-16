@@ -173,7 +173,7 @@ namespace uno {
       [[nodiscard]] double damping_term(size_t variable_index) const;
       void evaluate_damped_objective_gradient(const Iterate& iterate, View<double> objective_gradient, Evaluations& evaluations) const;
       [[nodiscard]] auto complementarity_blocks(const Vector<double>& primals, const Multipliers& multipliers) const;
-      void set_bound_dual_direction(Multipliers& direction_multipliers) const;
+      [[nodiscard]] bool set_bound_dual_direction(Multipliers& direction_multipliers) const;
    };
 } // namespace
 

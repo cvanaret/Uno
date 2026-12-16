@@ -506,7 +506,12 @@ namespace uno {
 
       // recover the condensed bound duals + fraction-to-boundary
       newton_system.back_substitute(solution.view(), this->bound_dual_direction_buffer.view());
-      this->set_bound_dual_direction(direction.multipliers);
+      if (!this->set_bound_dual_direction(direction.multipliers)) {
+         // as for a non-finite solution of the linear system, the globalization mechanism handles the failure
+         DEBUG << "The bound dual direction has non-finite components\n";
+         direction.status = SubproblemStatus::ERROR;
+         return;
+      }
       direction.bound_dual_step_length = dual_fraction_to_boundary(current_iterate.multipliers, direction.multipliers, tau);
 
       DEBUG << "Fraction-to-boundary rules:\n";
@@ -898,29 +903,37 @@ namespace uno {
          view(this->bound_dual_direction_buffer.data(), number_lower_bounds), z_L);
       back_substitute_block(Z_U, S_U, mu_U, direction_primals.view(),
          view(this->bound_dual_direction_buffer.data() + number_lower_bounds, this->upper_bounded_variables.size()), z_U);
-      this->set_bound_dual_direction(direction_multipliers);
+      if (!this->set_bound_dual_direction(direction_multipliers)) {
+         // the bound duals are kept
+         DEBUG << "The bound dual direction has non-finite components, discarding it\n";
+         direction_multipliers.lower_bounds.fill(0.);
+         direction_multipliers.upper_bounds.fill(0.);
+         bound_dual_step_length = 1.;
+         return;
+      }
       // fraction to boundary
       const double tau = std::max(this->parameters.tau_min, 1. - this->barrier_parameter);
       bound_dual_step_length = dual_fraction_to_boundary(current_multipliers, direction_multipliers, tau);
    }
 
-   // copy the condensed bound duals (lower-bounded, then upper-bounded variables) into the direction and check their finiteness
-   void PrimalDualInteriorPointProblem::set_bound_dual_direction(Multipliers& direction_multipliers) const {
+   // copy the condensed bound duals (lower-bounded, then upper-bounded variables) into the direction. Return whether they are finite
+   bool PrimalDualInteriorPointProblem::set_bound_dual_direction(Multipliers& direction_multipliers) const {
       direction_multipliers.lower_bounds.fill(0.);
       direction_multipliers.upper_bounds.fill(0.);
       size_t index = 0;
       for (const size_t variable_index: this->lower_bounded_variables) {
          direction_multipliers.lower_bounds[variable_index] = this->bound_dual_direction_buffer[index++];
          if (!std::isfinite(direction_multipliers.lower_bounds[variable_index])) {
-            throw std::runtime_error("The lower bound dual direction is not finite");
+            return false;
          }
       }
       for (const size_t variable_index: this->upper_bounded_variables) {
          direction_multipliers.upper_bounds[variable_index] = this->bound_dual_direction_buffer[index++];
          if (!std::isfinite(direction_multipliers.upper_bounds[variable_index])) {
-            throw std::runtime_error("The upper bound dual direction is not finite");
+            return false;
          }
       }
+      return true;
    }
 
    // damping of the barrier terms of the variables with a single finite bound
