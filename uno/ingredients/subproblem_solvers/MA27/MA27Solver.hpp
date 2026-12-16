@@ -26,6 +26,12 @@ namespace uno {
       static constexpr double pivoting_threshold_increase_exponent = 0.75;
       static constexpr int liw_init_factor = 5;
       static constexpr int la_init_factor = 5;
+
+      // workspace sizes, clamped to the largest size MA27 (32-bit integers) can address
+      // initial size: required_size (computed by the analysis) with a safety factor
+      [[nodiscard]] static int initial_workspace_size(int required_size, int safety_factor);
+      // size_estimate (a size that may suffice) + 50%, and at least current_size + 1
+      [[nodiscard]] static int larger_workspace_size(size_t current_size, int size_estimate);
    };
 
    struct MA27Workspace {
