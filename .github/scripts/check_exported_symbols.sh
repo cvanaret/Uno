@@ -40,6 +40,14 @@ echo "${library} exports $(echo "${exported}" | wc -l) symbols; ${header} declar
 unexpected=$(comm -13 <(echo "${expected}") <(echo "${exported}"))
 missing=$(comm -23 <(echo "${expected}") <(echo "${exported}"))
 status=0
+# the functions declared without UNO_API: they are hidden in the shared library
+without_uno_api=$(grep -vE '^[[:space:]]*(//|typedef|UNO_API)' "${header}" | grep -oE '[[:space:]*]uno_[a-z_]+\(' | \
+   grep -oE 'uno_[a-z_]+' | sort -u || true)
+if [[ -n "${without_uno_api}" ]]; then
+   echo "::error::${header} declares these functions without UNO_API:"
+   echo "${without_uno_api}"
+   status=1
+fi
 if [[ -n "${unexpected}" ]]; then
    echo "::error::${library} exports symbols that are not functions of the C API:"
    echo "${unexpected}" | head -n 50
