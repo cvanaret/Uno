@@ -267,15 +267,15 @@ See [Linear system scaling](methods.md#linear-system-scaling) for how and when t
 | `barrier_initial_parameter`            | double | 0.1     | Initial value of the barrier parameter                                     |
 | `barrier_default_multiplier`           | double | 1       | Initial value of the bound multipliers                                     |
 | `barrier_tau_min`                      | double | 0.99    | Coefficient of the fraction-to-boundary rule                               |
-| `barrier_k_sigma`                      | double | 1e10    | Safeguard parameter for rescaling the bound multipliers                    |
+| `barrier_k_sigma`                      | double | 1e10    | Safeguard parameter for rescaling the bound multipliers (finite, >= 1)     |
 | `barrier_k_mu`                         | double | 0.2     | Coefficient for multiplicative update of the barrier parameter             |
 | `barrier_theta_mu`                     | double | 1.5     | Coefficient for geometric update of the barrier parameter                  |
 | `barrier_k_epsilon`                    | double | 10      | Scaling factor of the barrier parameter in the barrier update rule         |
 | `barrier_update_fraction`              | double | 10      | Fraction in the barrier update rule                                        |
 | `barrier_regularization_exponent`      | double | 0.25    | Exponent of the barrier parameter in the dual inertia correction parameter |
 | `barrier_small_direction_factor`       | double | 10.0    | Multiple of the machine epsilon in the small step condition                |
-| `barrier_push_variable_to_interior_k1` | double | 1e-2    | Coefficient for the perturbation of the initial bounds                     |
-| `barrier_push_variable_to_interior_k2` | double | 1e-2    | Coefficient for the perturbation of the initial bounds                     |
+| `barrier_push_variable_to_interior_k1` | double | 1e-2    | Coefficient for the perturbation of the initial bounds (positive, finite)  |
+| `barrier_push_variable_to_interior_k2` | double | 1e-2    | Coefficient for the perturbation of the initial bounds, in (0, 0.5]        |
 | `barrier_damping_factor`               | double | 1e-5    | Damping coefficient for single bounds                                      |
 | `barrier_small_infeasibility_factor`   | double | 1e-4    | Factor in the small infeasibility test (also the threshold below which the trust region bounds h-type steps) |
 | `least_squares_multipliers_max_norm`     | double | 1e3     | Maximum accepted norm of the least-squares multipliers                      |

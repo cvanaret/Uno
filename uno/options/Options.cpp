@@ -281,6 +281,11 @@ namespace uno {
             // sizes and initial values (finite: an infinite value is never updated to a finite one)
             {"TR_radius", positive_finite},
             {"barrier_initial_parameter", positive_finite},
+            // the initial point is pushed into the interior of the bounds: at most to the middle of two bounds
+            {"barrier_push_variable_to_interior_k1", positive_finite},
+            {"barrier_push_variable_to_interior_k2", Range{0., false, 0.5, true}},
+            // the bound multipliers are reset into [mu/(k_sigma slack), k_sigma mu/slack]
+            {"barrier_k_sigma", Range{1., true, Inf, false}},
             {"primal_regularization_initial_factor", positive_finite},
             {"function_scaling_threshold", positive_finite},
             {"quasi_newton_memory_size", Range{1., true, Inf, true}},
