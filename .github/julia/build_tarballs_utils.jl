@@ -5,7 +5,7 @@
 using BinaryBuilder, Pkg
 
 name = "UnoUtils"
-version = v"2026.11.12"
+version = v"2026.12.16"
 
 # Collection of sources
 sources = [
@@ -28,9 +28,9 @@ sources = [
     # OpenBLAS v0.3.31
     # ArchiveSource("https://github.com/OpenMathLib/OpenBLAS/releases/download/v0.3.31/OpenBLAS-0.3.31.tar.gz",
     #               "6dd2a63ac9d32643b7cc636eab57bf4e57d0ed1fff926dfbc5d3d97f2d2be3a6"),
-    # MUMPS v5.9.1
-    ArchiveSource("https://mumps-solver.org/MUMPS_5.9.1.tar.gz",
-                  "659c9b57646b5a003ac618baa1faf9dd2044e46c732b3daaccbc7158003e1b46"),
+    # MUMPS v5.9.2
+    ArchiveSource("https://mumps-solver.org/MUMPS_5.9.2.tar.gz",
+                  "652d28a91c7ff886b4a5ea122df4e5d014bdb2eba0545e581be4d8fa50c0ff19"),
     # HiGHS v1.16.0
     GitSource("https://github.com/ERGO-Code/HiGHS.git",
               "f3f113d230429a8c0014b12ab0dd1a3847e58c55"),
