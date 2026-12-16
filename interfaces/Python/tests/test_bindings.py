@@ -8,6 +8,7 @@ import io
 import os
 import subprocess
 import sys
+import time
 import numpy as np
 import pytest
 import unopy
@@ -340,6 +341,7 @@ def test_solver_with_pending_log_output_is_destroyed_at_exit(tmp_path):
 	script = tmp_path / "script.py"
 	script.write_text("""
 import sys
+import time
 import unopy
 from problems import hs015
 
@@ -472,6 +474,24 @@ def test_invalid_return_value_of_the_termination_callback_is_raised_by_optimize(
 def test_invalid_string_option_value(solver, option, value):
 	with pytest.raises(ValueError, match=value):
 		solver.set_option(option, value)
+
+
+def test_solve_time_is_a_wall_clock_time(solver):
+	"""The time spent sleeping (no CPU time) is part of the solve time. cpu_time is the deprecated name"""
+	solver.set_preset("filtersqp")
+	slept = []
+
+	def termination(*arguments):
+		if not slept:
+			time.sleep(0.2)
+			slept.append(None)
+		return False
+
+	solver.set_termination_callback(termination)
+	result = solver.optimize(hs015())
+	assert slept and 0.19 <= result.solve_time
+	with pytest.warns(DeprecationWarning, match="solve_time"):
+		assert result.cpu_time == result.solve_time
 
 
 def test_strings_have_a_bounded_length():
