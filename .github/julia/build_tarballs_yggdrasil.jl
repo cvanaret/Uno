@@ -88,8 +88,6 @@ platforms = expand_cxxstring_abis(platforms)
 platforms = expand_gfortran_versions(platforms)
 
 products = [
-    # This LibraryProduct may be useful once Uno provides a C API. We omit it for now.
-    # LibraryProduct("libuno", :libuno),
     # We call this amplexe to match the convention of other JLL packages (like Ipopt_jll) that provide AMPL wrappers
     ExecutableProduct("uno_ampl", :amplexe),
     LibraryProduct("libuno", :libuno),
