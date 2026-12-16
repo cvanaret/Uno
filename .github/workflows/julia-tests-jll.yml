@@ -26,7 +26,7 @@ jobs:
             arch: 'arm64'
             version: '1'
             allow_failure: false
-          - os: macos-15
+          - os: macos-26
             arch: 'arm64'
             version: '1'
             allow_failure: false
@@ -41,7 +41,7 @@ jobs:
           echo "OMP_PROC_BIND=TRUE"    >> "$GITHUB_ENV"
 
       - name: Symlink gfortran (macOS)
-        if: matrix.os == 'macos-15'
+        if: matrix.os == 'macOS'
         run: |
           gfbin=$(ls "$(brew --prefix)"/bin/gfortran-* | sort -V | tail -1)
           ln -sf "$gfbin" "$(brew --prefix)/bin/gfortran"

@@ -82,12 +82,12 @@ jobs:
             shell: bash
 
           # ---------- MACOS ----------
-          - os: macos-15
+          - os: macos-26
             toolchain: gcc
             build_type: Debug
             shell: bash
 
-          - os: macos-15
+          - os: macos-26
             toolchain: gcc
             build_type: Release
             shell: bash
