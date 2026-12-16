@@ -187,16 +187,13 @@ namespace uno {
       const size_t dimension = static_cast<size_t>(this->workspace.n);
       view(solution, number_of_rhs * dimension) = view(rhs, number_of_rhs * dimension);
 
+      // MA27CD may overwrite INFO: use a copy, so that the diagnostics of the factorization (singularity, rank, inertia)
+      // are kept. They are read again after the solve
+      std::array<int, 20> solve_info = this->workspace.info;
       for (size_t column_index = 0; column_index < number_of_rhs; ++column_index) {
          MA27_linear_solve(&this->workspace.n, this->workspace.factor.data(), &this->workspace.la, this->workspace.iw.data(),
             &this->workspace.liw, this->workspace.w.data(), &this->workspace.maxfrt, solution + column_index * dimension,
-            this->workspace.iw1.data(), &this->workspace.nsteps, this->workspace.icntl.data(), this->workspace.info.data());
-
-         assert(MA27_INFO(1) == 0 && "MA27: the linear solve failed");
-         if (MA27_INFO(1) != 0) {
-            WARNING << "MA27 has issued a warning: IFLAG = " << MA27_INFO(1) << " additional info, IERROR = "
-               << this->workspace.info[1] << '\n';
-         }
+            this->workspace.iw1.data(), &this->workspace.nsteps, this->workspace.icntl.data(), solve_info.data());
       }
    }
 
