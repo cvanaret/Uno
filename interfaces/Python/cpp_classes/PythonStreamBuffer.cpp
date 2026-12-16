@@ -18,7 +18,8 @@ namespace uno {
 
    PythonStreamBuffer::PythonStreamBuffer(const pybind11::object& stream):
          write_function(stream.attr("write")),
-         flush_function(stream.attr("flush")) {
+         // flush is optional: an object with a write method is a valid stream
+         flush_function(pybind11::getattr(stream, "flush", pybind11::none())) {
    }
 
    PythonStreamBuffer::~PythonStreamBuffer() {
@@ -54,7 +55,9 @@ namespace uno {
    int PythonStreamBuffer::sync() {
       this->write_pending_text();
       pybind11::gil_scoped_acquire gil;
-      this->flush_function();
+      if (!this->flush_function.is_none()) {
+         this->flush_function();
+      }
       return 0;
    }
 

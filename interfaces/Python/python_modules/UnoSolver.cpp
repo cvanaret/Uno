@@ -109,7 +109,8 @@ Example:
         print(option_name, solver.get_option(option_name)))doc")
 
       .def("set_logger_stream", &UnoSolverWrapper::set_logger_stream, py::arg("stream"),
-         "Redirects the output of the optimizations of this solver to a stream (an object with a write method). Each "
+         "Redirects the output of the optimizations of this solver to a stream (an object with a write method, "
+         "and optionally a flush method). Each "
          "solver has its own stream: the output of solvers that have their own streams and are used concurrently does "
          "not get mixed up. Raises RuntimeError during the optimization of this solver (e.g. from a callback).")
 

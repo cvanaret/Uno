@@ -296,6 +296,25 @@ def test_logger_stream(ipopt):
 	assert stream.getvalue() == ""
 
 
+def test_logger_stream_without_flush(ipopt):
+	"""An object with a write method is a valid logger stream: flush is optional"""
+	class WriteOnlyStream:
+		def __init__(self):
+			self.text = ""
+
+		def write(self, text):
+			self.text += text
+
+	stream = WriteOnlyStream()
+	ipopt.set_option("logger", "INFO")
+	ipopt.set_logger_stream(stream)
+	result = ipopt.optimize(hs015())
+	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
+	assert "Optimization status" in stream.text
+	with pytest.raises(AttributeError, match="write"):
+		ipopt.set_logger_stream(object())
+
+
 def test_solver_with_pending_log_output_is_destroyed_at_exit(tmp_path):
 	"""A solver destroyed during the finalization of the interpreter, with log output that could not be written, does not
 	write it (the GIL cannot be acquired anymore)"""
