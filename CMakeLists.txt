@@ -748,9 +748,6 @@ endif()
 if(TARGET uno_shared)
    list(APPEND INSTALL_TARGETS uno_shared)
 endif()
-if(TARGET uno_ampl)
-   list(APPEND INSTALL_TARGETS uno_ampl)
-endif()
 install(TARGETS ${INSTALL_TARGETS}
    COMPONENT libuno
    EXPORT UnoTargets
@@ -759,6 +756,15 @@ install(TARGETS ${INSTALL_TARGETS}
    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}  # shared libraries
    PUBLIC_HEADER DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/uno # headers
 )
+# uno_ampl is not part of the default build (EXCLUDE_FROM_ALL): it is installed only if it was built. For the same reason,
+# it is not exported: find_package(Uno) fails if an exported target is not installed
+if(TARGET uno_ampl)
+   install(TARGETS uno_ampl
+      COMPONENT libuno
+      RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+      OPTIONAL
+   )
+endif()
 
 #################
 # CMake package #
