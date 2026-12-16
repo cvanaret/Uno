@@ -8,6 +8,7 @@ import io
 import os
 import subprocess
 import sys
+import time
 import numpy as np
 import pytest
 import unopy
@@ -281,6 +282,25 @@ def test_result_arrays_are_copies(ipopt):
 	assert np.array_equal(result.primal_solution, solution)
 
 
+def test_set_constraints_resets_the_initial_dual_iterate(solver):
+	"""The initial multipliers of the previous constraints do not apply to the new constraints (as in the C API)"""
+	def set_constraint(model):
+		model.set_constraints(1, lambda x, values, context: values.__setitem__(0, x[0]), [2.], [2.], 1, [0], [0],
+			lambda x, values, context: values.__setitem__(0, 1.))
+
+	model = unopy.Model(unopy.PROBLEM_LINEAR, 1)
+	model.set_objective(unopy.MINIMIZE, lambda x, context: x[0], lambda x, gradient, context: gradient.__setitem__(0, 1.))
+	model.set_initial_primal_iterate([2.])
+	set_constraint(model)
+	model.set_initial_dual_iterate([5.])
+	# no iteration: the initial multiplier is returned
+	solver.set_preset("filtersqp")
+	solver.set_option("max_iterations", 0)
+	assert solver.optimize(model).constraint_dual_solution[0] == 5.
+	set_constraint(model)
+	assert solver.optimize(model).constraint_dual_solution[0] == 0.
+
+
 def test_logger_stream(ipopt):
 	stream = io.StringIO()
 	ipopt.set_option("logger", "INFO")
@@ -296,12 +316,32 @@ def test_logger_stream(ipopt):
 	assert stream.getvalue() == ""
 
 
+def test_logger_stream_without_flush(ipopt):
+	"""An object with a write method is a valid logger stream: flush is optional"""
+	class WriteOnlyStream:
+		def __init__(self):
+			self.text = ""
+
+		def write(self, text):
+			self.text += text
+
+	stream = WriteOnlyStream()
+	ipopt.set_option("logger", "INFO")
+	ipopt.set_logger_stream(stream)
+	result = ipopt.optimize(hs015())
+	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
+	assert "Optimization status" in stream.text
+	with pytest.raises(AttributeError, match="write"):
+		ipopt.set_logger_stream(object())
+
+
 def test_solver_with_pending_log_output_is_destroyed_at_exit(tmp_path):
 	"""A solver destroyed during the finalization of the interpreter, with log output that could not be written, does not
 	write it (the GIL cannot be acquired anymore)"""
 	script = tmp_path / "script.py"
 	script.write_text("""
 import sys
+import time
 import unopy
 from problems import hs015
 
@@ -403,11 +443,55 @@ def test_exception_of_a_solver_callback_is_raised_by_optimize(callback_setter):
 	getattr(solver, callback_setter)(lambda *arguments: None)
 	assert solver.optimize(hs015()).optimization_status == unopy.OptimizationStatus.SUCCESS
 
+
+# a value that cannot be converted to a bool (e.g. an array) used to end the optimization with ALGORITHMIC_ERROR, without
+# any exception
+@pytest.mark.parametrize("value", ["yes", np.array([True, False]), object()], ids=["str", "array", "object"])
+def test_invalid_return_value_of_the_termination_callback_is_raised_by_optimize(value):
+	solver = unopy.UnoSolver()
+	solver.set_preset("ipopt")
+	solver.set_option("linear_solver", "MUMPS")
+	solver.set_option("logger", "SILENT")
+	calls = []
+
+	def termination(*arguments):
+		calls.append(None)
+		return value
+
+	solver.set_termination_callback(termination)
+	with pytest.raises((RuntimeError, TypeError, ValueError)):
+		solver.optimize(hs015())
+	# stopped at the first call
+	assert len(calls) == 1
+	# the values that can be converted to a bool remain valid
+	for valid_value, status in [(None, "SUCCESS"), (False, "SUCCESS"), (np.False_, "SUCCESS"), (np.True_, "USER_TERMINATION")]:
+		solver.set_termination_callback(lambda *arguments: valid_value)
+		assert solver.optimize(hs015()).optimization_status == getattr(unopy.OptimizationStatus, status)
+
+
 # https://github.com/cvanaret/Uno/issues/1070: a misspelled option value is rejected when it is set
 @pytest.mark.parametrize("option, value", [("logger", "SOLENT"), ("hessian_model", "BFGS"), ("linear_solver", "MA97")])
 def test_invalid_string_option_value(solver, option, value):
 	with pytest.raises(ValueError, match=value):
 		solver.set_option(option, value)
+
+
+def test_solve_time_is_a_wall_clock_time(solver):
+	"""The time spent sleeping (no CPU time) is part of the solve time. cpu_time is the deprecated name"""
+	solver.set_preset("filtersqp")
+	slept = []
+
+	def termination(*arguments):
+		if not slept:
+			time.sleep(0.2)
+			slept.append(None)
+		return False
+
+	solver.set_termination_callback(termination)
+	result = solver.optimize(hs015())
+	assert slept and 0.19 <= result.solve_time
+	with pytest.warns(DeprecationWarning, match="solve_time"):
+		assert result.cpu_time == result.solve_time
 
 
 def test_strings_have_a_bounded_length():

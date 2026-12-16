@@ -42,6 +42,8 @@ namespace uno {
       std::optional<NotifyAcceptableIterateCallback>& notify_acceptable_iterate_callback;
       std::optional<TerminationCallback>& termination_callback;
       std::exception_ptr& callback_error;
+
+      [[noreturn]] void stop_optimization() const;
    };
 
    class UnoSolverWrapper {

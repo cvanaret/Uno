@@ -389,6 +389,31 @@ TEST(Options, ValuesThatPreventTerminationAreRejected) {
    options.set_double("time_limit", inf);
 }
 
+// these parameters of the interior-point method were only checked by assertions: in Release mode, an invalid value placed
+// the initial point outside of the bounds, or emptied the interval into which the bound multipliers are reset
+TEST(Options, InteriorPointSafeguardsAreValidated) {
+   Options options;
+   const double inf = std::numeric_limits<double>::infinity();
+   EXPECT_THROW(options.set_double("barrier_push_variable_to_interior_k1", 0.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("barrier_push_variable_to_interior_k1", -1.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("barrier_push_variable_to_interior_k1", inf), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("barrier_push_variable_to_interior_k2", 0.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("barrier_push_variable_to_interior_k2", -1.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("barrier_push_variable_to_interior_k2", 0.6), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("barrier_k_sigma", -1.), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("barrier_k_sigma", 0.5), InvalidOptionValue);
+   EXPECT_THROW(options.set_double("barrier_k_sigma", inf), InvalidOptionValue);
+   EXPECT_FALSE(options.contains("barrier_push_variable_to_interior_k1"));
+   EXPECT_FALSE(options.contains("barrier_push_variable_to_interior_k2"));
+   EXPECT_FALSE(options.contains("barrier_k_sigma"));
+
+   // valid values (including the limits of the closed ranges)
+   options.set_double("barrier_push_variable_to_interior_k1", 1e-2);
+   options.set_double("barrier_push_variable_to_interior_k2", 0.5);
+   options.set_double("barrier_k_sigma", 1.);
+   options.set_double("barrier_k_sigma", 1e10);
+}
+
 // the residuals are compared with tolerances expressed in a norm: the squared L2 norm is not a valid residual norm (its
 // unscaling by the objective scaling was also wrong: a squared residual scales with the square of the factor). It
 // remains a valid norm of the progress measures (review H5)

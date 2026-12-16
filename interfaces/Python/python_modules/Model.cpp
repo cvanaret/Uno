@@ -158,7 +158,8 @@ namespace uno {
          user_model.jacobian_row_indices = std::move(row_indices);
          user_model.jacobian_column_indices = std::move(column_indices);
          user_model.jacobian = optional_callback(std::move(jacobian));
-         user_model.initial_dual_iterate.resize(static_cast<size_t>(number_constraints), 0.);
+         // as in the C API, the initial multipliers of the previous constraints (if any) are discarded
+         user_model.initial_dual_iterate.assign(m, 0.);
       })
 
       .def("set_constraints_lower_bounds", [](PythonUserModel& user_model, ArrayLike<double> constraints_lower_bounds) {

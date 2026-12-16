@@ -5,15 +5,21 @@
 
 #include <cmath>
 #include <limits>
+#include <memory>
+#include <tuple>
 #include <gtest/gtest.h>
 #include "BoundActiveModel.hpp"
 #include "ingredients/globalization_strategies/PredictedReductionModels.hpp"
+#include "ingredients/hessian_models/ExactHessian.hpp"
 #include "ingredients/inequality_handling_methods/interior_point_methods/InteriorPointParameters.hpp"
 #include "ingredients/inequality_handling_methods/interior_point_methods/barrier_problems/PrimalDualInteriorPointProblem.hpp"
+#include "ingredients/subproblem/NewtonSystem.hpp"
 #include "linear_algebra/Norm.hpp"
+#include "optimization/Direction.hpp"
 #include "optimization/Evaluations.hpp"
 #include "optimization/Iterate.hpp"
 #include "optimization/OptimizationProblem.hpp"
+#include "tools/Statistics.hpp"
 
 using namespace uno;
 using uno::test::BoundActiveModel;
@@ -83,4 +89,51 @@ TEST(BarrierProblem, PredictedInfeasibilityReductionIsNotOverwritten) {
    EXPECT_DOUBLE_EQ(infeasibility_pred(0.5), reduction);
    // c - s = -2 and J d = 0.1 + 0.2 + 1 (slack column -1): |-2 + 0.5 * 1.3| = 1.35
    EXPECT_DOUBLE_EQ(reduction, 2. - 1.35);
+}
+
+// the bound duals are recovered from the primal direction: dz = μ/s - z - (z/s) dx, which overflows when z/s is huge. The
+// direction is then an error, which the line search handles (it used to be an exception, which stopped the solve)
+TEST(BarrierProblem, NonFiniteBoundDualDirectionIsASolverError) {
+   BarrierScenario scenario;
+   ExactHessian hessian_model(scenario.model);
+   const std::unique_ptr<NewtonSystem> newton_system = scenario.barrier_problem.create_newton_system(hessian_model, true);
+   Iterate iterate = scenario.make_iterate(0.5, 0.5, 3.);
+   Evaluations evaluations(scenario.model);
+   Statistics statistics{};
+   Vector<double> matrix_values(newton_system->number_nonzeros());
+   Vector<double> rhs(newton_system->dimension());
+   Vector<double> solution(newton_system->dimension());
+   solution.fill(0.);
+   Direction direction(scenario.barrier_problem.number_variables, scenario.barrier_problem.number_constraints);
+
+   // variable x0 >= 0: s = 0.5
+   for (const auto& [multiplier, primal_direction, status]: {
+         std::tuple{1., 1e3, SubproblemStatus::OPTIMAL}, std::tuple{1e300, 1e10, SubproblemStatus::ERROR}}) {
+      iterate.multipliers.lower_bounds[0] = multiplier;
+      solution[0] = primal_direction;
+      newton_system->evaluate({statistics, iterate, evaluations}, matrix_values.view());
+      newton_system->assemble_rhs({statistics, iterate, evaluations}, rhs.view());
+      direction.reset();
+      ASSERT_NO_THROW(scenario.barrier_problem.assemble_primal_dual_direction(iterate, *newton_system, solution, direction));
+      EXPECT_EQ(direction.status, status) << "multiplier " << multiplier;
+   }
+}
+
+// same overflow when the bound duals are updated at the end of the feasibility restoration: they are kept
+TEST(BarrierProblem, NonFiniteBoundDualDirectionIsDiscarded) {
+   BarrierScenario scenario;
+   const size_t number_variables = scenario.barrier_problem.number_variables;
+   Iterate iterate = scenario.make_iterate(0.5, 0.5, 3.);
+   iterate.multipliers.lower_bounds[0] = 1e300;
+   iterate.multipliers.lower_bounds[2] = 1.;
+   const Vector<double> primal_direction{1e10, 0., 1.};
+   Multipliers direction_multipliers(number_variables, 0);
+   double step_length = 0.;
+   ASSERT_NO_THROW(scenario.barrier_problem.compute_bound_dual_direction(iterate.primals, iterate.multipliers, primal_direction,
+      direction_multipliers, step_length));
+   EXPECT_EQ(step_length, 1.);
+   for (size_t variable_index = 0; variable_index < number_variables; ++variable_index) {
+      EXPECT_EQ(direction_multipliers.lower_bounds[variable_index], 0.);
+      EXPECT_EQ(direction_multipliers.upper_bounds[variable_index], 0.);
+   }
 }

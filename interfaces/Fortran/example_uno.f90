@@ -427,8 +427,8 @@ contains
         type(c_ptr), value :: user_data
         integer(uno_int) :: res
 
-        result(1) = x(2) * vector(1) + 1.0d0 * vector(2)
-        result(2) = x(1) * vector(1) + 2.0d0 * x(2) * vector(2)
+        result(1) = x(2) * vector(1) + x(1) * vector(2)
+        result(2) = 1.0d0 * vector(1) + 2.0d0 * x(2) * vector(2)
         res = 0
     end function jacobian_operator_hs15
 
@@ -444,8 +444,8 @@ contains
         type(c_ptr), value :: user_data
         integer(uno_int) :: res
 
-        result(1) = x(2) * vector(1) + x(1) * vector(2)
-        result(2) = 1.0d0 * vector(1) + 2.0d0 * x(2) * vector(2)
+        result(1) = x(2) * vector(1) + 1.0d0 * vector(2)
+        result(2) = x(1) * vector(1) + 2.0d0 * x(2) * vector(2)
         res = 0
     end function jacobian_transposed_operator_hs15
 

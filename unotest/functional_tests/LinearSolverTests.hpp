@@ -82,6 +82,36 @@ TYPED_TEST_P(LinearSolverTest, SingularMatrix) {
    ASSERT_TRUE(solver.matrix_is_singular());
 }
 
+// the diagnostics of the factorization of a singular matrix are still available after a solve: the solution of a singular
+// system is computed, then rejected
+TYPED_TEST_P(LinearSolverTest, SingularityIsKeptAfterSolve) {
+   TypeParam solver;
+   COOLinearSystem& linear_system = solver.get_coo_linear_system();
+   constexpr size_t dimension = 4;
+   linear_system.dimension = dimension;
+   linear_system.number_nonzeros = 7;
+   linear_system.matrix_row_indices = {1, 1, 1, 2, 2, 3, 4};
+   linear_system.matrix_column_indices = {1, 1, 2, 2, 2, 3, 4};
+   linear_system.matrix_values = {-0.0198, 0.625075, -0.277512, -0.624975, 0.625075, 0., 0.};
+   // consistent system
+   linear_system.rhs = {1., 1., 0., 0.};
+   solver.initialize_memory();
+   solver.do_symbolic_analysis();
+   solver.do_numerical_factorization(false);
+   ASSERT_TRUE(solver.matrix_is_singular());
+   const size_t rank = solver.rank();
+   const auto inertia = solver.get_inertia();
+
+   Vector<double> result(dimension);
+   solver.solve_indefinite_system(result.data());
+   EXPECT_TRUE(solver.matrix_is_singular());
+   EXPECT_EQ(solver.rank(), rank);
+   const auto inertia_after_solve = solver.get_inertia();
+   EXPECT_EQ(inertia_after_solve.positive, inertia.positive);
+   EXPECT_EQ(inertia_after_solve.negative, inertia.negative);
+   EXPECT_EQ(inertia_after_solve.zero, inertia.zero);
+}
+
 TYPED_TEST_P(LinearSolverTest, MultipleRHS) {
    TypeParam solver;
    COOLinearSystem& linear_system = solver.get_coo_linear_system();
@@ -189,7 +219,7 @@ TYPED_TEST_P(LinearSolverTest, PivotingToleranceIncrease) {
 }
 
 REGISTER_TYPED_TEST_SUITE_P(LinearSolverTest,
-   SystemSize5, Inertia, SingularMatrix, MultipleRHS, SplitSolves, MatrixVectorProduct, PivotingToleranceIncrease);
+   SystemSize5, Inertia, SingularMatrix, SingularityIsKeptAfterSolve, MultipleRHS, SplitSolves, MatrixVectorProduct, PivotingToleranceIncrease);
 
 } // namespace uno
 

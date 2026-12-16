@@ -48,6 +48,10 @@ namespace uno {
       if (!has_linear_solver) {
          return Preset::FILTERSQP;
       }
+      // the L-SR1 Hessian model may be indefinite: it requires a trust region
+      if (user_options.get_string_optional("hessian_model") == "LSR1") {
+         return Preset::FILTERSQP;
+      }
 
       const size_t total_dimension = model.number_variables + model.number_constraints;
       size_t total_nonzeros = model.number_jacobian_nonzeros();

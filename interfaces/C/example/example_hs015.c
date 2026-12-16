@@ -35,15 +35,15 @@ uno_int jacobian(uno_int /*number_variables*/, uno_int /*number_constraints*/, u
 
 uno_int jacobian_operator(uno_int /*number_variables*/, uno_int /*number_constraints*/, const double* x, const double* vector,
       double* result, uno_evaluation_context* /*context*/, void* /*user_data*/) {
-   result[0] = x[1]*vector[0] + 1.*vector[1];
-   result[1] = x[0]*vector[0] + 2.*x[1]*vector[1];
+   result[0] = x[1]*vector[0] + x[0]*vector[1];
+   result[1] = 1.*vector[0] + 2.*x[1]*vector[1];
    return 0;
 }
 
 uno_int jacobian_transposed_operator(uno_int /*number_variables*/, uno_int /*number_constraints*/, const double* x, const double* vector,
       double* result, uno_evaluation_context* /*context*/, void* /*user_data*/) {
-   result[0] = x[1]*vector[0] + x[0]*vector[1];
-   result[1] = 1.*vector[0] + 2.*x[1]*vector[1];
+   result[0] = x[1]*vector[0] + 1.*vector[1];
+   result[1] = x[0]*vector[0] + 2.*x[1]*vector[1];
    return 0;
 }
 
@@ -183,9 +183,9 @@ int main() {
       constraints_lower_bounds, constraints_upper_bounds, number_jacobian_nonzeros,
       jacobian_row_indices, jacobian_column_indices, jacobian);
 /*
-   uno_set_jacobian_operator(model, jacobian_operator));
-   uno_set_jacobian_transposed_operator(model, jacobian_transposed_operator));
-   uno_set_lagrangian_hessian_operator(model, lagrangian_hessian_operator));
+   uno_set_jacobian_operator(model, jacobian_operator);
+   uno_set_jacobian_transposed_operator(model, jacobian_transposed_operator);
+   uno_set_lagrangian_hessian_operator(model, lagrangian_hessian_operator);
 */
    uno_set_initial_primal_iterate(model, x0);
 
