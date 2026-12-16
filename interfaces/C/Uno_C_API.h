@@ -432,7 +432,7 @@ extern "C" {
    // contexts"). When Uno destroys a context, it calls the destructor with the workspace of the context (if not NULL)
    // and the user data. If not set, the workspaces are not destroyed by Uno.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
-   uno_int uno_set_evaluation_workspace_destructor(uno_model* model, uno_evaluation_workspace_destructor workspace_destructor) UNO_NOEXCEPT;
+   UNO_API uno_int uno_set_evaluation_workspace_destructor(uno_model* model, uno_evaluation_workspace_destructor workspace_destructor) UNO_NOEXCEPT;
 
    // [optional]
    // sets one component of the initial primal iterate for a given model.
@@ -548,10 +548,10 @@ extern "C" {
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT.
 
    // gets the workspace attached to the evaluation context (NULL if none)
-   uno_int uno_evaluation_context_get_workspace(const uno_evaluation_context* context, void** workspace) UNO_NOEXCEPT;
+   UNO_API uno_int uno_evaluation_context_get_workspace(const uno_evaluation_context* context, void** workspace) UNO_NOEXCEPT;
 
    // attaches a workspace to the evaluation context. A workspace previously attached is replaced, but not destroyed
-   uno_int uno_evaluation_context_set_workspace(uno_evaluation_context* context, void* workspace) UNO_NOEXCEPT;
+   UNO_API uno_int uno_evaluation_context_set_workspace(uno_evaluation_context* context, void* workspace) UNO_NOEXCEPT;
 
    // [optional]
    // sets the default logger stream callback, shared by all the solvers that have no logger stream of their own
@@ -652,11 +652,11 @@ extern "C" {
    UNO_API uno_int uno_get_upper_bound_dual_solution_component(const uno_solver* solver, uno_int index, double* upper_bound_dual_component) UNO_NOEXCEPT;
 
    // gets the number of variables of the solved model (the size of the primal solution and of the bound dual solutions)
-   uno_int uno_get_solution_number_variables(const uno_solver* solver, uno_int* number_variables) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_solution_number_variables(const uno_solver* solver, uno_int* number_variables) UNO_NOEXCEPT;
 
    // gets the number of constraints of the solved model (the size of the constraint dual solution and of the constraint
    // values)
-   uno_int uno_get_solution_number_constraints(const uno_solver* solver, uno_int* number_constraints) UNO_NOEXCEPT;
+   UNO_API uno_int uno_get_solution_number_constraints(const uno_solver* solver, uno_int* number_constraints) UNO_NOEXCEPT;
 
    // The following vector getters copy a vector of the result into an array of size "size". The size must equal the
    // dimension of the result (uno_get_solution_number_variables or uno_get_solution_number_constraints), otherwise
