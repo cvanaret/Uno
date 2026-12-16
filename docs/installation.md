@@ -65,7 +65,7 @@ sudo apt install cmake
 sudo apt install libblas-dev liblapack-dev
 ```
 
-* **(optional)** download the [AMPL solver library](http://www.netlib.org/ampl/solvers/) (ASL)
+* **(optional)** get the ASL2 ([AMPL solver library](https://github.com/ampl/asl), `src/solvers2`): download a [precompiled binary](https://github.com/JuliaBinaryWrappers/ASL2_jll.jl/releases) for your architecture or compile it from source. The classic ASL (`src/solvers`) is not supported
 
 * **(optional)** download  solvers:
     * BQPD (null-space active set solver for nonconvex quadratic programming): get a [precompiled binary](https://github.com/leyffer/BQPD_jll.jl/releases) for your architecture or [get in touch with Sven Leyffer](https://www.mcs.anl.gov/~leyffer/solvers.html) to apply for an academic license
@@ -146,7 +146,7 @@ You can pass the following options as `-DOPTION=value`:
 | `BUILD_SHARED_LIBS`    | build the Uno shared library                                                                               | `ON`, `OFF`                 |
 | `LAPACK_LIBRARIES`     | path(s) to the LAPACK library, separated by `;`                                                            | `paths`                     |
 | `BLAS_LIBRARIES`       | path(s) to the BLAS library, separated by `;`                                                              | `paths`                     |
-| `AMPLSOLVER`           | path(s) to the ASL library                                                                                 | `path_to_libamplsolver`     |
+| `AMPLSOLVER`           | path to the ASL2 library                                                                                   | `path_to_libasl2`           |
 | `BQPD`                 | path to the BQPD library                                                                                   | `path_to_libbqpd`           |
 | `MA27`                 | path to the MA27 library                                                                                   | `path_to_libma27`           |
 | `MA57`                 | path to the MA57 library                                                                                   | `path_to_libma57`           |

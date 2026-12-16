@@ -14,11 +14,14 @@
 #include "symbolic/CollectionAdapter.hpp"
 #include "symbolic/IntegerRange.hpp"
 #include "tools/NumberModelEvaluations.hpp"
-// include the AMPL Solver Library: the classic ASL ("solvers") or the ASL2 ("solvers2", whose asl.h defines _ASL_EW_)
+// include the AMPL Solver Library: the ASL2 ("solvers2"), whose asl.h defines _ASL_EW_
 extern "C" {
 #include <asl_pfgh.h>
 #include <getstub.h>
 }
+#ifndef _ASL_EW_
+#error "Uno requires the ASL2 (src/solvers2 of https://github.com/ampl/asl). The classic ASL is not supported"
+#endif
 
 namespace uno {
    // forward declaration
@@ -32,10 +35,9 @@ namespace uno {
    };
    using ASLPointer = std::unique_ptr<ASL, ASLDeleter>;
 
-#ifdef _ASL_EW_
    class AMPLWorkspacePool;
 
-   // ASL2: the evaluation context of a point is an evaluation workspace of the ASL (EvalWorkspace), which holds its own
+   // the evaluation context of a point is an evaluation workspace of the ASL (EvalWorkspace), which holds its own
    // point, function values and partials. The workspace is borrowed from the workspace pool of the model for the lifetime
    // of the context
    class AMPLEvaluationContext final: public EvaluationContext {
@@ -49,19 +51,17 @@ namespace uno {
    public:
       EvalWorkspace* const workspace;
    };
-#endif
 
-   // AMPL model evaluated with the ASL. With the classic ASL, the ASL object is a single evaluation workspace, shared by
-   // the evaluation contexts (which have no state of their own). With the ASL2, each context has its own evaluation
-   // workspace. In both cases, each evaluation makes the workspace hold the evaluated point (see AMPLModel.cpp)
+   // AMPL model evaluated with the ASL2. Each evaluation context has its own evaluation workspace. Each evaluation makes
+   // the workspace hold the evaluated point (see AMPLModel.cpp)
    class AMPLModel: public Model {
    public:
       explicit AMPLModel(const std::string& file_name);
       ~AMPLModel() override;
 
       [[nodiscard]] std::unique_ptr<EvaluationContext> create_evaluation_context() const override;
-      // number of evaluation workspaces allocated in the ASL: 1 with the classic ASL, the maximum number of simultaneous
-      // evaluation contexts with the ASL2 (the workspaces of destroyed contexts are reused)
+      // number of evaluation workspaces allocated in the ASL: the maximum number of simultaneous evaluation contexts (the
+      // workspaces of destroyed contexts are reused)
       [[nodiscard]] size_t number_evaluation_workspaces() const;
 
       static constexpr double lagrangian_sign_convention{-1.};
@@ -138,11 +138,9 @@ namespace uno {
       // Empty for a feasibility problem (no objective)
       mutable std::vector<double> objective_weights;
       const size_t number_asl_hessian_nonzeros; /*!< Number of nonzero elements in the Hessian */
-#ifdef _ASL_EW_
       // the evaluation workspaces of the contexts. Shared with the contexts: Uno destroys its contexts before the solve
       // returns, but a context created outside a solve may outlive the model
       const std::shared_ptr<AMPLWorkspacePool> workspace_pool;
-#endif
 
       // bounds
       std::vector<double> variables_lower_bounds;
