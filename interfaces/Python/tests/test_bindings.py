@@ -281,6 +281,25 @@ def test_result_arrays_are_copies(ipopt):
 	assert np.array_equal(result.primal_solution, solution)
 
 
+def test_set_constraints_resets_the_initial_dual_iterate(solver):
+	"""The initial multipliers of the previous constraints do not apply to the new constraints (as in the C API)"""
+	def set_constraint(model):
+		model.set_constraints(1, lambda x, values, context: values.__setitem__(0, x[0]), [2.], [2.], 1, [0], [0],
+			lambda x, values, context: values.__setitem__(0, 1.))
+
+	model = unopy.Model(unopy.PROBLEM_LINEAR, 1)
+	model.set_objective(unopy.MINIMIZE, lambda x, context: x[0], lambda x, gradient, context: gradient.__setitem__(0, 1.))
+	model.set_initial_primal_iterate([2.])
+	set_constraint(model)
+	model.set_initial_dual_iterate([5.])
+	# no iteration: the initial multiplier is returned
+	solver.set_preset("filtersqp")
+	solver.set_option("max_iterations", 0)
+	assert solver.optimize(model).constraint_dual_solution[0] == 5.
+	set_constraint(model)
+	assert solver.optimize(model).constraint_dual_solution[0] == 0.
+
+
 def test_logger_stream(ipopt):
 	stream = io.StringIO()
 	ipopt.set_option("logger", "INFO")
