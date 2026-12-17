@@ -143,6 +143,88 @@ TEST(SymmetricMatrixScaling, RuizEquilibratesRows) {
    EXPECT_LT(row_norm_spread(matrix, scaling), 1.5);
 }
 
+TEST(SymmetricMatrixScaling, RuizWarmStartsForTheSamePatternAndResetsOnInitializationOrMethodChange) {
+   COOMatrix matrix{2};
+   matrix.add(0, 0, 16.);
+   matrix.add(1, 0, 0.);
+   matrix.add(1, 1, 1.);
+   SymmetricMatrixScaling method;
+   auto scaling = compute_scaling(matrix, LinearSystemScalingMethod::RUIZ, method);
+   ASSERT_EQ(scaling, (std::vector<double>{0.25, 1.}));
+   matrix.values = {0., 4., 0.};
+   // Every positive pair with product 1/4 equilibrates this matrix; retaining the previous pair proves warm starting.
+   method.compute(LinearSystemScalingMethod::RUIZ, matrix.values.data(), scaling);
+   EXPECT_EQ(scaling, (std::vector<double>{0.25, 1.}));
+   EXPECT_DOUBLE_EQ(max_scaled_entry(matrix, scaling), 1.);
+   method.compute(LinearSystemScalingMethod::NONE, matrix.values.data(), scaling);
+   EXPECT_EQ(scaling, unit_scaling(2));
+   method.compute(LinearSystemScalingMethod::RUIZ, matrix.values.data(), scaling);
+   EXPECT_EQ(scaling, (std::vector<double>{0.5, 0.5}));
+   scaling = {0.25, 1.};
+   method.initialize(2, matrix.rows.data(), matrix.columns.data(), matrix.values.size(), 0);
+   method.compute(LinearSystemScalingMethod::RUIZ, matrix.values.data(), scaling);
+   EXPECT_EQ(scaling, (std::vector<double>{0.5, 0.5}));
+}
+
+TEST(SymmetricMatrixScaling, RuizDiscardsInvalidOrStaleWarmStarts) {
+   COOMatrix matrix{2};
+   matrix.add(0, 0, 16.);
+   matrix.add(1, 0, 4.);
+   matrix.add(1, 1, 1.);
+   SymmetricMatrixScaling method;
+   auto scaling = compute_scaling(matrix, LinearSystemScalingMethod::RUIZ, method);
+   const auto cold = scaling;
+   for (const std::vector<double>& invalid: std::vector<std::vector<double>>{
+         {}, {1.}, {-1., 1.}, {0., 1.}, {1e300, 1e300}, {1e-300, 1e-300},
+         {std::numeric_limits<double>::quiet_NaN(), 1.}, {std::numeric_limits<double>::infinity(), 1.}}) {
+      scaling = invalid;
+      method.compute(LinearSystemScalingMethod::RUIZ, matrix.values.data(), scaling);
+      EXPECT_EQ(scaling, cold);
+   }
+   matrix.values[0] = std::numeric_limits<double>::quiet_NaN();
+   method.compute(LinearSystemScalingMethod::RUIZ, matrix.values.data(), scaling);
+   EXPECT_EQ(scaling, unit_scaling(2));
+   matrix.values = {0., 4., 0.};
+   scaling = {0.25, 1.};
+   method.compute(LinearSystemScalingMethod::RUIZ, matrix.values.data(), scaling);
+   EXPECT_EQ(scaling, (std::vector<double>{0.5, 0.5}));
+}
+
+TEST(SymmetricMatrixScaling, RuizWarmStartKeepsOriginalDuplicateEntriesFiniteAndZeroRowsUnscaled) {
+   for (const double initial: {1e-200, 1e-100}) {
+      COOMatrix matrix{2};
+      matrix.add(0, 0, initial);
+      matrix.add(0, 0, 0.);
+      matrix.add(1, 0, 0.);
+      matrix.add(1, 1, 1. / initial);
+      SymmetricMatrixScaling method;
+      auto scaling = compute_scaling(matrix, LinearSystemScalingMethod::RUIZ, method);
+      // Duplicate cancellation must not hide overflow when the original COO entries are scaled.
+      matrix.values = {1e200, -1e200, initial == 1e-200 ? 4. : 1e-100, 0.};
+      const auto cold = compute_scaling(matrix, LinearSystemScalingMethod::RUIZ);
+      method.compute(LinearSystemScalingMethod::RUIZ, matrix.values.data(), scaling);
+      EXPECT_EQ(scaling, cold);
+      for (size_t entry = 0; entry < matrix.values.size(); ++entry) {
+         EXPECT_TRUE(std::isfinite(matrix.values[entry] * (scaling[matrix.rows[entry]] * scaling[matrix.columns[entry]])));
+      }
+      matrix.values = {0., 0., 0., 1.};
+      method.compute(LinearSystemScalingMethod::RUIZ, matrix.values.data(), scaling);
+      EXPECT_EQ(scaling, unit_scaling(2));
+   }
+
+   COOMatrix matrix{2};
+   matrix.add(0, 0, 1e150);
+   matrix.add(0, 0, 0.);
+   matrix.add(1, 0, 0.);
+   matrix.add(1, 1, 1e200);
+   SymmetricMatrixScaling method;
+   auto scaling = compute_scaling(matrix, LinearSystemScalingMethod::RUIZ, method);
+   matrix.values = {1e150, -1e150, 1e-148, 0.};
+   // This guess passes the initial bound, but a warm pass would overflow the original duplicate entries.
+   method.compute(LinearSystemScalingMethod::RUIZ, matrix.values.data(), scaling);
+   EXPECT_EQ(scaling, compute_scaling(matrix, LinearSystemScalingMethod::RUIZ));
+}
+
 // the duplicates are summed, and either triangle may be given
 TEST(SymmetricMatrixScaling, DuplicatesAndTriangles) {
    const COOMatrix reference = badly_scaled_kkt();

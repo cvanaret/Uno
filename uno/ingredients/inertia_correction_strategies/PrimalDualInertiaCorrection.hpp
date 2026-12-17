@@ -55,7 +55,7 @@ namespace uno {
       const size_t primal_regularization_fast_increase_trigger;
       const bool regularize_all_variables;
 
-      void regularize_until_correct_inertia(Statistics& statistics, double dual_regularization_parameter,
+      void regularize_until_correct_inertia(Statistics& statistics, const Subproblem& subproblem, double dual_regularization_parameter,
          const Inertia& expected_inertia, DirectSymmetricIndefiniteLinearSolver<double>& linear_solver,
          BlockAugmentedMatrix& block_augmented_matrix, Range<> primal_regularization_variables, bool assume_singular);
       [[nodiscard]] bool increase_primal_regularization(size_t number_attempts);

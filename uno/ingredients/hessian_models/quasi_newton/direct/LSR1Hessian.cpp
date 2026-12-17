@@ -19,7 +19,8 @@ namespace uno {
          LD(this->memory_size, this->memory_size),
          N(this->memory_size, this->memory_size),
          U(this->model.number_variables, this->memory_size),
-         correction_scaling(this->memory_size) {
+         correction_scaling(this->memory_size),
+         product_coefficients(this->memory_size) {
    }
 
    bool LSR1Hessian::is_positive_definite() const {
@@ -60,17 +61,24 @@ namespace uno {
          result[variable_index] = this->delta * vector[variable_index];
       }
 
-      // rank-1 contribution: U in R^{n x m}
-      // work on each column of U (P⁻¹ (Uᵀ v))
+      this->add_correction_matrix_vector_product(vector, result, this->product_coefficients.view());
+   }
+
+   void LSR1Hessian::add_correction_matrix_vector_product(View<const double> vector, View<double> result,
+         View<double> coefficients) const {
+      const size_t n = this->model.number_variables;
+      const size_t m = this->number_entries_in_memory;
+      assert(m <= coefficients.size());
+      assert(n <= vector.size() && n <= result.size());
+      if (m == 0) return;
+
       DEBUG3 << "U = " << this->U << '\n';
-      for (size_t column_index: Range(this->number_entries_in_memory)) {
-         const auto current_U_column = this->U.column(column_index);
-         double U_coefficient = dot(current_U_column, view(vector.data(), this->model.number_variables)) *
-            this->get_correction_column_scaling(column_index);
-         assert(!std::isnan(U_coefficient));
-         // result += coefficient * column(P⁻¹) * current_column
-         blas1::add(this->model.number_variables, U_coefficient, current_U_column.data(), result.data());
+      blas2::matrix_vector_product('T', n, m, 1., this->U.data(), this->U.leading_dimension, vector.data(), 0., coefficients.data());
+      for (size_t column_index: Range(m)) {
+         coefficients[column_index] *= this->get_correction_column_scaling(column_index);
+         assert(!std::isnan(coefficients[column_index]));
       }
+      blas2::matrix_vector_product('N', n, m, 1., this->U.data(), this->U.leading_dimension, coefficients.data(), 1., result.data());
    }
 
    size_t LSR1Hessian::get_correction_rank() const {

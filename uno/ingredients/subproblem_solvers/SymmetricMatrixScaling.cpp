@@ -26,6 +26,7 @@ namespace uno {
    void SymmetricMatrixScaling::initialize(size_t dimension, const uno_int* row_indices, const uno_int* column_indices,
          size_t number_nonzeros, int indexing) {
       this->dimension = dimension;
+      this->ruiz_scaling_available = false;
       this->previous_column_duals.clear(); // new pattern: no warm start
       this->coo_rows.resize(number_nonzeros);
       this->coo_columns.resize(number_nonzeros);
@@ -68,12 +69,29 @@ namespace uno {
       if (!this->initialized) {
          throw std::logic_error("SymmetricMatrixScaling::compute: the pattern was not initialized");
       }
-      scaling.assign(this->dimension, 1.);
       this->assemble_entry_values(coo_values);
       // non-finite values: the scaling would be meaningless, leave the matrix unscaled
       if (!std::all_of(this->entry_values.begin(), this->entry_values.end(), [](double value) { return std::isfinite(value); })) {
+         scaling.assign(this->dimension, 1.);
+         this->ruiz_scaling_available = false;
          return;
       }
+      const auto scaled_entries_are_valid = [&](double maximum) {
+         // Check the original COO entries: duplicate cancellation can hide overflow in the assembled matrix.
+         for (size_t entry = 0; entry < this->coo_rows.size(); ++entry) {
+            const double factor = scaling[this->coo_rows[entry]] * scaling[this->coo_columns[entry]];
+            const double value = coo_values[entry] * factor;
+            if (!std::isfinite(value) || maximum < std::abs(value) || (value == 0. && coo_values[entry] != 0.)) {
+               return false;
+            }
+         }
+         return true;
+      };
+      const bool warm_start = method == LinearSystemScalingMethod::RUIZ && this->ruiz_scaling_available &&
+         scaling.size() == this->dimension && std::all_of(scaling.begin(), scaling.end(),
+            [](double value) { return std::isfinite(value) && 0. < value; }) && scaled_entries_are_valid(10.);
+      if (!warm_start) scaling.assign(this->dimension, 1.);
+      this->ruiz_scaling_available = method == LinearSystemScalingMethod::RUIZ;
       if (method == LinearSystemScalingMethod::RUIZ) {
          this->compute_ruiz_scaling(scaling);
       }
@@ -82,6 +100,13 @@ namespace uno {
       }
       for (double& factor: scaling) {
          factor = std::clamp(factor, min_scaling, max_scaling);
+      }
+      if (warm_start && !scaled_entries_are_valid(std::numeric_limits<double>::infinity())) {
+         scaling.assign(this->dimension, 1.);
+         this->compute_ruiz_scaling(scaling);
+         for (double& factor: scaling) {
+            factor = std::clamp(factor, min_scaling, max_scaling);
+         }
       }
    }
 
@@ -125,6 +150,7 @@ namespace uno {
          }
          for (size_t index = 0; index < this->dimension; ++index) {
             if (active[index] && row_norms[index] == 0.) {
+               scaling[index] = 1.;
                active[index] = false; // zero row
             }
             else if (active[index]) {

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include "COOLinearSystem.hpp"
+#include "linear_algebra/CompensatedSum.hpp"
 #include "ingredients/subproblem/NewtonSystem.hpp"
 #include "ingredients/subproblem/Subproblem.hpp"
 #include "symbolic/Range.hpp"
@@ -60,7 +61,14 @@ namespace uno {
    // the triangular COO representation stores each off-diagonal entry once; duplicate entries are summed
    void COOLinearSystem::compute_matrix_vector_product(const double* vector, double* result, size_t excluded_begin,
          size_t excluded_end) const {
+      this->compute_matrix_vector_product(vector, result, excluded_begin, excluded_end, {});
+   }
+
+   void COOLinearSystem::compute_matrix_vector_product(const double* vector, double* result, size_t excluded_begin,
+         size_t excluded_end, View<double> compensation) const {
+      assert(compensation.empty() || this->dimension <= compensation.size());
       std::fill(result, result + this->dimension, 0.);
+      compensation.fill(0.);
       for (size_t nonzero_index: Range(this->number_nonzeros)) {
          if (excluded_begin <= nonzero_index && nonzero_index < excluded_end) {
             continue;
@@ -68,9 +76,15 @@ namespace uno {
          const size_t row_index = static_cast<size_t>(this->matrix_row_indices[nonzero_index] - this->solver_indexing);
          const size_t column_index = static_cast<size_t>(this->matrix_column_indices[nonzero_index] - this->solver_indexing);
          const double entry = this->matrix_values[nonzero_index];
-         result[row_index] += entry * vector[column_index];
-         if (row_index != column_index) {
-            result[column_index] += entry * vector[row_index];
+         if (compensation.empty()) {
+            result[row_index] += entry * vector[column_index];
+            if (row_index != column_index) result[column_index] += entry * vector[row_index];
+         }
+         else {
+            compensated_add_product(result[row_index], compensation[row_index], entry, vector[column_index]);
+            if (row_index != column_index) {
+               compensated_add_product(result[column_index], compensation[column_index], entry, vector[row_index]);
+            }
          }
       }
    }

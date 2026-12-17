@@ -132,8 +132,9 @@ namespace uno {
          this->condensation.expand_solution(uncondensed_rhs, condensed_solution, uncondensed_solution);
       }
 
-      void complete_uncondensed_product(View<const double> vector, View<double> product) const override {
-         this->condensation.complete_uncondensed_product(vector, product);
+      void complete_uncondensed_product(View<const double> vector, View<double> product,
+            View<double> compensation = {}) const override {
+         this->condensation.complete_uncondensed_product(vector, product, compensation);
       }
 
    protected:

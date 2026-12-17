@@ -13,6 +13,8 @@
 #include "DirectSymmetricIndefiniteLinearSolver.hpp"
 #include "SymmetricIndefiniteLinearSolverFactory.hpp"
 #include "LinearSystem.hpp"
+#include "COOLinearSystem.hpp"
+#include "linear_algebra/CompensatedSum.hpp"
 #include "ingredients/subproblem/Subproblem.hpp"
 #include "optimization/Direction.hpp"
 #include "optimization/Evaluations.hpp"
@@ -84,16 +86,14 @@ namespace uno {
       this->uncondensed_rhs.resize(uncondensed_dimension);
       this->uncondensed_solution.resize(uncondensed_dimension);
       this->uncondensed_residual.resize(uncondensed_dimension);
+      this->residual_compensation.resize(uncondensed_dimension);
       this->uncondensed_correction.resize(uncondensed_dimension);
       this->condensed_rhs_buffer.resize(linear_system.dimension);
-      this->condensed_solution_buffer.resize(linear_system.dimension);
    }
 
    template <typename LowRankCorrection>
    void EQPSolver<LowRankCorrection>::initialize_statistics(Statistics& statistics) {
-      if constexpr (LowRankCorrection::uses_explicit_hessian_matrix) {
-         statistics.add_column("IR", Statistics::int_width, 0, /* is_extended = */ true);
-      }
+      statistics.add_column("IR", Statistics::int_width, 0, /* is_extended = */ true);
    }
 
    template <typename LowRankCorrection>
@@ -118,16 +118,15 @@ namespace uno {
       // set up the linear system (this overwrites the augmented matrix and its factorization)
       this->factorization_holds_least_squares_system = true;
       this->low_rank_correction.invalidate();
-      auto [hessian, primal_inertia_correction, jacobian, dual_inertia_correction] =
-         this->newton_system->block_augmented_matrix(linear_system.matrix_values.view());
-      hessian.fill(0.); // no Hessian contribution
-      primal_inertia_correction.fill(1.); // Identity block
-      subproblem.evaluate_jacobian(iterate, jacobian, evaluations);
+      auto blocks = this->newton_system->block_augmented_matrix(linear_system.matrix_values.view());
+      blocks.hessian.fill(0.); // no Hessian contribution
+      blocks.primal_inertia_correction.fill(1.); // Identity block
+      subproblem.evaluate_jacobian(iterate, blocks.jacobian, evaluations);
       // more constraints than variables: the Jacobian is structurally rank deficient and the system singular. Regularize it
       // upfront (the unregularized factorization may be very expensive, with many delayed pivots)
       const bool structurally_singular = (subproblem.number_variables < subproblem.number_constraints) &&
-         !dual_inertia_correction.empty();
-      dual_inertia_correction.fill(structurally_singular ? -least_squares_dual_regularization : 0.);
+         !blocks.dual_inertia_correction.empty();
+      blocks.dual_inertia_correction.fill(structurally_singular ? -least_squares_dual_regularization : 0.);
 
       // perform the symbolic analysis once and for all
       if (!this->analysis_performed) {
@@ -142,9 +141,9 @@ namespace uno {
       this->linear_solver->begin_new_matrix(false);
       this->linear_solver->do_numerical_factorization(false);
       this->pivoting_tolerance_increased_for_current_matrix = false;
-      if (!structurally_singular && this->linear_solver->matrix_is_singular() && !dual_inertia_correction.empty()) {
+      if (!structurally_singular && this->linear_solver->matrix_is_singular() && !blocks.dual_inertia_correction.empty()) {
          DEBUG << "The least-squares system is singular, regularizing it\n";
-         dual_inertia_correction.fill(-least_squares_dual_regularization);
+         blocks.dual_inertia_correction.fill(-least_squares_dual_regularization);
          this->linear_solver->do_numerical_factorization(false);
       }
       // otherwise, the (consistent) singular system is solved anyway: a non-finite solution is rejected below
@@ -190,7 +189,7 @@ namespace uno {
       if (warmstart_information.new_iterate || this->factorization_holds_least_squares_system) {
          this->factorization_holds_least_squares_system = false;
          // evaluate the Newton system (all the blocks except the regularization)
-         auto block_augmented_matrix = this->newton_system->block_augmented_matrix(linear_system.matrix_values.view());
+         auto block_augmented_matrix = this->get_block_augmented_matrix();
          this->newton_system->evaluate({statistics, current_iterate, current_evaluations}, linear_system.matrix_values.view());
 
          // perform the symbolic analysis once and for all
@@ -207,12 +206,6 @@ namespace uno {
          subproblem.regularize_augmented_matrix(statistics, subproblem.dual_regularization_factor(), *this->linear_solver,
             block_augmented_matrix);
          this->pivoting_tolerance_increased_for_current_matrix = false;
-         if (!this->linear_solver->matrix_is_singular()) {
-            this->low_rank_correction.update(subproblem, *this->linear_solver);
-         }
-         else {
-            this->low_rank_correction.invalidate();
-         }
 
          // assemble the RHS
          this->newton_system->assemble_rhs({statistics, current_iterate, current_evaluations}, linear_system.rhs.view());
@@ -318,6 +311,16 @@ namespace uno {
       this->constraints_SOC += this->constraints_buffer_SOC;
    }
 
+   template <typename LowRankCorrection>
+   BlockAugmentedMatrix EQPSolver<LowRankCorrection>::get_block_augmented_matrix() {
+      auto& linear_system = this->linear_solver->get_linear_system();
+      auto blocks = this->newton_system->block_augmented_matrix(linear_system.matrix_values.view());
+      if constexpr (!LowRankCorrection::uses_explicit_hessian_matrix) {
+         blocks.low_rank_correction = &this->low_rank_correction;
+      }
+      return blocks;
+   }
+
    // solve the condensed system with the current factorization (RHS: linear_system.rhs, solution: linear_system.solution)
    // and refine the solution iteratively wrt the uncondensed Newton system, following IPOPT's PDFullSpaceSolver::Solve.
    // If the refined solution is not accurate:
@@ -330,7 +333,7 @@ namespace uno {
    //    regularization.
    // allow_refactorization == false: the factorization must not be modified (e.g. second-order corrections) and the
    // refined solution is accepted whatever its residual ratio.
-   // max_steps = 0 (or a low-rank Hessian correction) disables the mechanism. Without refinement step, the solution is
+   // max_steps = 0 disables the mechanism. Without a refinement step, the solution is
    // that of the plain solve (bitwise)
    template <typename LowRankCorrection>
    void EQPSolver<LowRankCorrection>::solve_with_iterative_refinement(Statistics& statistics, const Subproblem& subproblem,
@@ -338,8 +341,7 @@ namespace uno {
       auto& linear_system = this->linear_solver->get_linear_system();
       this->number_refinement_steps = 0;
       this->matrix_deemed_singular = false;
-      // the residuals require the full Hessian in the condensed matrix (not available with low-rank corrections)
-      if (!LowRankCorrection::uses_explicit_hessian_matrix || this->iterative_refinement.max_steps == 0) {
+      if (this->iterative_refinement.max_steps == 0) {
          this->residual_ratio = std::numeric_limits<double>::quiet_NaN(); // not computed
          this->low_rank_correction.solve(*this->linear_solver, linear_system.rhs, linear_system.solution);
          return;
@@ -348,7 +350,7 @@ namespace uno {
 
       while (true) {
          // solve the condensed system, recover the uncondensed solution and refine it
-         this->linear_solver->solve_indefinite_system(linear_system.solution.data());
+         this->low_rank_correction.solve(*this->linear_solver, linear_system.rhs, linear_system.solution);
          this->newton_system->expand_solution(this->uncondensed_rhs.view(), linear_system.solution.view(), this->uncondensed_solution.view());
          this->residual_ratio = this->compute_uncondensed_residual_ratio();
          DEBUG2 << "Residual ratio: " << this->residual_ratio << '\n';
@@ -362,7 +364,7 @@ namespace uno {
          if (!allow_refactorization || this->matrix_deemed_singular) {
             break;
          }
-         const BlockAugmentedMatrix block_augmented_matrix = this->newton_system->block_augmented_matrix(linear_system.matrix_values.view());
+         const BlockAugmentedMatrix block_augmented_matrix = this->get_block_augmented_matrix();
          // 2a. improve the quality of the factorization: switch on the linear system scaling (on demand, kept until the end)
          if (this->linear_solver->activate_scaling()) {
             this->iteration_refinement_flags.emplace_back("scal");
@@ -446,16 +448,22 @@ namespace uno {
    // complement (no cancellation), completed by the condensed blocks
    template <typename LowRankCorrection>
    double EQPSolver<LowRankCorrection>::compute_uncondensed_residual_ratio() {
-      const auto& linear_system = this->linear_solver->get_linear_system();
+      const auto& linear_system = this->linear_solver->get_coo_linear_system();
       const auto [schur_begin, schur_end] = this->newton_system->schur_complement_nonzeros();
       linear_system.compute_matrix_vector_product(this->uncondensed_solution.data(), this->uncondensed_residual.data(), schur_begin,
-         schur_end);
-      this->newton_system->complete_uncondensed_product(this->uncondensed_solution.view(), this->uncondensed_residual.view());
-      this->uncondensed_residual -= this->uncondensed_rhs;
-
-      const double rhs_norm = norm_inf(this->uncondensed_rhs);
-      const double solution_norm = norm_inf(this->uncondensed_solution);
-      const double residual_norm = norm_inf(this->uncondensed_residual);
+         schur_end, this->residual_compensation.view());
+      this->newton_system->complete_uncondensed_product(this->uncondensed_solution.view(), this->uncondensed_residual.view(),
+         this->residual_compensation.view());
+      this->low_rank_correction.add_matrix_vector_product(this->uncondensed_solution.view(), this->uncondensed_residual.view(),
+         this->residual_compensation.view());
+      double rhs_norm = 0., solution_norm = 0., residual_norm = 0.;
+      for (size_t index: Range(this->uncondensed_residual.size())) {
+         compensated_add(this->uncondensed_residual[index], this->residual_compensation[index], -this->uncondensed_rhs[index]);
+         this->uncondensed_residual[index] += this->residual_compensation[index];
+         rhs_norm = nan_max(rhs_norm, std::abs(this->uncondensed_rhs[index]));
+         solution_norm = nan_max(solution_norm, std::abs(this->uncondensed_solution[index]));
+         residual_norm = nan_max(residual_norm, std::abs(this->uncondensed_residual[index]));
+      }
       DEBUG3 << "||rhs|| = " << rhs_norm << ", ||solution|| = " << solution_norm << ", ||residual|| = " << residual_norm << '\n';
       if (rhs_norm + solution_norm == 0.) {
          return residual_norm;
@@ -468,8 +476,8 @@ namespace uno {
    template <typename LowRankCorrection>
    void EQPSolver<LowRankCorrection>::compute_iterative_refinement_correction() {
       this->newton_system->condense_rhs(this->uncondensed_residual.view(), this->condensed_rhs_buffer.view());
-      this->linear_solver->solve_indefinite_system(this->condensed_rhs_buffer.data(), this->condensed_solution_buffer.data(), 1);
-      this->newton_system->expand_solution(this->uncondensed_residual.view(), this->condensed_solution_buffer.view(),
+      this->low_rank_correction.solve(*this->linear_solver, this->condensed_rhs_buffer, this->condensed_rhs_buffer);
+      this->newton_system->expand_solution(this->uncondensed_residual.view(), this->condensed_rhs_buffer.view(),
          this->uncondensed_correction.view());
    }
 

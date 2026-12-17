@@ -36,7 +36,8 @@ namespace uno {
          return this->dimension == dimension && this->coo_rows.size() == number_nonzeros;
       }
 
-      // compute the scaling vector (of size dimension) from the COO values
+      // Compute the scaling vector (of size dimension) from the COO values. Ruiz may use the previous vector as an
+      // initial guess for the same pattern; it still performs equilibration and checks convergence.
       void compute(LinearSystemScalingMethod method, const double* coo_values, std::vector<double>& scaling);
 
       // scaling factors of the COO entries: s_row * s_column
@@ -51,6 +52,7 @@ namespace uno {
 
    protected:
       bool initialized{false};
+      bool ruiz_scaling_available{false};
       size_t dimension{0};
       // COO entries (0-based) and the index of the compressed entry they contribute to
       std::vector<size_t> coo_rows{};
