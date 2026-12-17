@@ -1,2 +1,3 @@
 preset ipopt
 max_iterations 20000
+print_extended_statistics true
