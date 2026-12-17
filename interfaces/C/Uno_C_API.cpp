@@ -1220,6 +1220,26 @@ uno_int uno_set_initial_dual_iterate(uno_model* model, const double* initial_dua
    });
 }
 
+namespace {
+   // gets a dimension of the model
+   uno_int get_model_dimension(const uno_model* model, uno_int* dimension, const uno_int CUserModel::* member) noexcept {
+      if (model == nullptr || dimension == nullptr) {
+         report_error("Please specify a valid model and a valid pointer to the value.");
+         return UNO_STATUS_INVALID_ARGUMENT;
+      }
+      *dimension = model->*member;
+      return UNO_STATUS_SUCCESS;
+   }
+} // namespace
+
+uno_int uno_get_model_number_variables(const uno_model* model, uno_int* number_variables) UNO_NOEXCEPT {
+   return get_model_dimension(model, number_variables, &CUserModel::number_variables);
+}
+
+uno_int uno_get_model_number_constraints(const uno_model* model, uno_int* number_constraints) UNO_NOEXCEPT {
+   return get_model_dimension(model, number_constraints, &CUserModel::number_constraints);
+}
+
 uno_int uno_create_solver(uno_solver** solver) UNO_NOEXCEPT {
    if (solver == nullptr) {
       report_error("Please specify a valid pointer to the solver.");
@@ -1441,15 +1461,22 @@ namespace {
       return UNO_STATUS_SUCCESS;
    }
 
-   // copies a vector of the iterate. A null pointer is allowed for an empty vector
+   // copies a vector of the iterate into an array of size "array_size", which must equal the size of the vector: nothing
+   // is written otherwise. A null pointer is allowed for an empty vector
    template <typename Vector>
-   uno_int get_iterate_vector(const uno_iterate* iterate, double* values, const Vector& (*vector)(const uno_iterate&)) noexcept {
+   uno_int get_iterate_vector(const uno_iterate* iterate, uno_int array_size, double* values,
+         const Vector& (*vector)(const uno_iterate&)) noexcept {
       if (iterate == nullptr) {
          report_error("Please specify a valid iterate.");
          return UNO_STATUS_INVALID_ARGUMENT;
       }
       const Vector& iterate_vector = vector(*iterate);
       const size_t number_values = iterate_vector.size();
+      if (array_size < 0 || static_cast<size_t>(array_size) != number_values) {
+         report_error("The size of the array differs from the dimension of the iterate (see "
+            "uno_get_model_number_variables and uno_get_model_number_constraints).");
+         return UNO_STATUS_INVALID_ARGUMENT;
+      }
       if (values == nullptr && 0 < number_values) {
          report_error("Please specify a valid pointer to the values.");
          return UNO_STATUS_INVALID_ARGUMENT;
@@ -1461,33 +1488,23 @@ namespace {
    }
 } // namespace
 
-uno_int uno_iterate_get_number_variables(const uno_iterate* iterate, uno_int* number_variables) UNO_NOEXCEPT {
-   return get_iterate_value(iterate, number_variables,
-      [](const uno_iterate& data) { return static_cast<uno_int>(data.primals.size()); });
-}
-
-uno_int uno_iterate_get_number_constraints(const uno_iterate* iterate, uno_int* number_constraints) UNO_NOEXCEPT {
-   return get_iterate_value(iterate, number_constraints,
-      [](const uno_iterate& data) { return static_cast<uno_int>(data.multipliers.constraints.size()); });
-}
-
-uno_int uno_iterate_get_primals(const uno_iterate* iterate, double* primals) UNO_NOEXCEPT {
-   return get_iterate_vector(iterate, primals,
+uno_int uno_iterate_get_primals(const uno_iterate* iterate, uno_int size, double* primals) UNO_NOEXCEPT {
+   return get_iterate_vector(iterate, size, primals,
       +[](const uno_iterate& data) -> const Vector<double>& { return data.primals; });
 }
 
-uno_int uno_iterate_get_constraint_multipliers(const uno_iterate* iterate, double* constraint_multipliers) UNO_NOEXCEPT {
-   return get_iterate_vector(iterate, constraint_multipliers,
+uno_int uno_iterate_get_constraint_multipliers(const uno_iterate* iterate, uno_int size, double* constraint_multipliers) UNO_NOEXCEPT {
+   return get_iterate_vector(iterate, size, constraint_multipliers,
       +[](const uno_iterate& data) -> const Vector<double>& { return data.multipliers.constraints; });
 }
 
-uno_int uno_iterate_get_lower_bound_multipliers(const uno_iterate* iterate, double* lower_bound_multipliers) UNO_NOEXCEPT {
-   return get_iterate_vector(iterate, lower_bound_multipliers,
+uno_int uno_iterate_get_lower_bound_multipliers(const uno_iterate* iterate, uno_int size, double* lower_bound_multipliers) UNO_NOEXCEPT {
+   return get_iterate_vector(iterate, size, lower_bound_multipliers,
       +[](const uno_iterate& data) -> const Vector<double>& { return data.multipliers.lower_bounds; });
 }
 
-uno_int uno_iterate_get_upper_bound_multipliers(const uno_iterate* iterate, double* upper_bound_multipliers) UNO_NOEXCEPT {
-   return get_iterate_vector(iterate, upper_bound_multipliers,
+uno_int uno_iterate_get_upper_bound_multipliers(const uno_iterate* iterate, uno_int size, double* upper_bound_multipliers) UNO_NOEXCEPT {
+   return get_iterate_vector(iterate, size, upper_bound_multipliers,
       +[](const uno_iterate& data) -> const Vector<double>& { return data.multipliers.upper_bounds; });
 }
 
@@ -1859,7 +1876,7 @@ namespace {
          const size_t number_values = result->*dimension;
          if (array_size < 0 || static_cast<size_t>(array_size) != number_values) {
             report_error("The size of the array differs from the dimension of the result (see "
-               "uno_get_solution_number_variables and uno_get_solution_number_constraints).");
+               "uno_get_model_number_variables and uno_get_model_number_constraints).");
             return UNO_STATUS_INVALID_ARGUMENT;
          }
          if (values == nullptr && 0 < number_values) {
@@ -1916,14 +1933,6 @@ uno_int uno_get_lower_bound_dual_solution_component(const uno_solver* solver, un
 uno_int uno_get_upper_bound_dual_solution_component(const uno_solver* solver, uno_int index, double* upper_bound_dual_component) UNO_NOEXCEPT {
    return get_result_component(solver, index, upper_bound_dual_component, &Result::upper_bound_dual_solution,
       &Result::number_variables);
-}
-
-uno_int uno_get_solution_number_variables(const uno_solver* solver, uno_int* number_variables) UNO_NOEXCEPT {
-   return get_result_value(solver, number_variables, &Result::number_variables);
-}
-
-uno_int uno_get_solution_number_constraints(const uno_solver* solver, uno_int* number_constraints) UNO_NOEXCEPT {
-   return get_result_value(solver, number_constraints, &Result::number_constraints);
 }
 
 uno_int uno_get_primal_solution(const uno_solver* solver, uno_int size, double* primal_solution) UNO_NOEXCEPT {

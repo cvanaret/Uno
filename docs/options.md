@@ -74,7 +74,7 @@ If not provided, the solver is chosen automatically from the available solvers (
 ### String options
 | Option          | Possible values                                                      | Default | Description                         |
 |:----------------|:---------------------------------------------------------------------|:--------|:------------------------------------|
-| `preset`        | `filtersqp`, `ipopt`, `auto`                                         | `auto`  | Uno preset                          |
+| `preset`        | `auto`, `filtersqp`, `ipopt`                                         | `auto`  | Uno preset                          |
 | `logger`        | `SILENT`, `DISCRETE`, `WARNING`, `INFO`, `DEBUG`, `DEBUG2`, `DEBUG3` | `INFO`  | Verbosity level of the logger       |
 | `progress_norm` | `L1`, `L2`, `L2_squared`, `INF`                                      | `L1`    | Norm used for the progress measures |
 | `residual_norm` | `L1`, `L2`, `INF`                                                    | `INF`   | Norm used for the residuals         |
@@ -159,7 +159,7 @@ For each dumped iteration, two files are written to `dump_kkt_path`:
 | `funnel_gamma`                                  | double  | 0.001   | Slope in the objective sufficient reduction condition                                  |
 | `funnel_ubd`                                    | double  | 1.0     | Minimum value for the initial upper bound on the infeasibility                         |
 | `funnel_fact`                                   | double  | 1.5     | Multiple of the initial infeasibility for the initial upper bound on the infeasibility |
-| `funnel_update_strategy`                        | string  | standard | Rule for the funnel update: `standard`, `relaxed` (preset funnelsqp) or `margin`      |
+| `funnel_update_strategy`                        | string  | standard | Rule for the funnel update: `standard`, `relaxed` or `margin`                         |
 | `funnel_require_acceptance_wrt_current_iterate` | bool    | `false` | Whether the trial iterate should improve upon the current iterate                      |
 
 ## Line search options

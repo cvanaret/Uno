@@ -34,6 +34,7 @@ or (for an unconstrained model):
 ```python
 model = unopy.Model(problem_type, number_variables)
 ```
+where `problem_type` is `unopy.PROBLEM_LINEAR`, `unopy.PROBLEM_QUADRATIC` or `unopy.PROBLEM_NONLINEAR`.
 
 The following optional elements can be added or set to the model separately:
 - a name for the model (used in Uno's logs and outputs):
@@ -102,10 +103,6 @@ model.set_lagrangian_hessian_operator(lagrangian_hessian_operator)
 - a Lagrangian sign convention (default is `unopy.MULTIPLIER_NEGATIVE`);
 ```python
 model.set_lagrangian_sign_convention(lagrangian_sign_convention)
-```
-- user data of an arbitrary type;
-```python
-model.set_user_data(user_data)
 ```
 - an initial primal point;
 ```python
@@ -220,6 +217,11 @@ By default, a Ctrl+C interrupts the optimization, which returns the current iter
 `uno_solver.set_option("handle_interrupts", False)`, Uno leaves Python's handler in place: a Ctrl+C then raises
 `KeyboardInterrupt` in the next Python callback, which stops the optimization and is raised by `optimize`.
 
+The output of Uno can be redirected to a Python stream:
+```python
+uno_solver.set_logger_stream(stream)
+```
+
 Uno mimics the state-of-the-art solvers filterSQP and IPOPT via presets:
 ```python
 uno_solver.set_preset("filtersqp")
@@ -250,6 +252,7 @@ To inspect the result of the optimization, read the attributes of the `result` o
 - the dual solution associated with the general constraints: `result.constraint_dual_solution`
 - the dual solution associated with the lower bounds: `result.lower_bound_dual_solution`
 - the dual solution associated with the upper bounds: `result.upper_bound_dual_solution`
+- the constraint values at the solution: `result.solution_constraints`
 - the primal feasibility residual at the solution: `result.solution_primal_feasibility`
 - the stationarity residual at the solution: `result.solution_stationarity`
 - the complementarity residual at the solution: `result.solution_complementarity`
@@ -261,3 +264,5 @@ To inspect the result of the optimization, read the attributes of the `result` o
 - the number of Jacobian evaluations: `result.number_jacobian_evaluations`
 - the number of Hessian evaluations: `result.number_hessian_evaluations`
 - the number of subproblems solved: `result.number_subproblems_solved`
+
+The description of the method used by Uno is returned by `uno_solver.get_method_description()`.

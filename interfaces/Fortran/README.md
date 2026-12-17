@@ -4,8 +4,8 @@ Uno provides a Fortran interface built on top of the Uno C API using the module 
 
 To balance completeness and Fortran usability, the interface is split into two files:
 
-* [`uno_c.f90`](uno_c.f90)
-* [`uno_fortran.f90`](uno_fortran.f90)
+* [`uno_c.f90`](https://github.com/cvanaret/Uno/blob/main/interfaces/Fortran/uno_c.f90)
+* [`uno_fortran.f90`](https://github.com/cvanaret/Uno/blob/main/interfaces/Fortran/uno_fortran.f90)
 
 The file `uno_c.f90` defines low-level C bindings for all routines that do not involve C strings, together with all Uno constants, enumerations, and type definitions.
 Functions whose signatures contain `char *` arguments or return values are intentionally excluded.
@@ -25,8 +25,8 @@ codes `UNO_STATUS_*` (the same codes for all the functions; see the C interface)
 description of a code as a Fortran string.
 Both files must be included when using Uno from Fortran and linked against the Uno library (`libuno`).
 
-An example program is available in [`example_uno.f90`](example_uno.f90).
-The handling of `c_null_char` in the strings passed to Uno is tested in [`test_strings.f90`](test_strings.f90).
+An example program is available in [`example_uno.f90`](https://github.com/cvanaret/Uno/blob/main/interfaces/Fortran/example_uno.f90).
+The handling of `c_null_char` in the strings passed to Uno is tested in [`test_strings.f90`](https://github.com/cvanaret/Uno/blob/main/interfaces/Fortran/test_strings.f90).
 
 ### Basic usage
 
@@ -220,6 +220,14 @@ integer(uno_int) :: status
 status = uno_set_initial_dual_iterate(model, initial_dual_iterate)
 ```
 
+The dimensions of the model are the sizes of the vectors of the iterates and of the result:
+
+```fortran
+integer(uno_int) :: status, number_variables, number_constraints
+status = uno_get_model_number_variables(model, number_variables)
+status = uno_get_model_number_constraints(model, number_constraints)
+```
+
 The memory for the model is allocated by Uno and must be freed with:
 
 ```fortran
@@ -290,7 +298,7 @@ integer(uno_int) :: status
 status = uno_create_solver(solver)
 ```
 
-The memory for the solver is allocated by Uno must be freed with:
+The memory for the solver is allocated by Uno and must be freed with:
 
 ```fortran
 call uno_destroy_solver(solver)
@@ -305,7 +313,7 @@ integer(uno_int) :: status
 integer(uno_int) :: max_iterations = 1000
 real(c_double) :: primal_tolerance = 1.0d-6
 logical(c_bool) :: print_solution = .true.
-character(len=*) :: hessian_model = "exact"
+character(len=*), parameter :: hessian_model = "exact"
 
 status = uno_set_solver_integer_option(solver, "max_iterations", max_iterations)
 status = uno_set_solver_double_option(solver, "primal_tolerance", primal_tolerance)
@@ -315,11 +323,11 @@ status = uno_set_solver_string_option(solver, "hessian_model", hessian_model)
 
 The functions that set options return a status code: `UNO_STATUS_SUCCESS` if the option was set, otherwise `UNO_STATUS_INVALID_ARGUMENT`, `UNO_STATUS_NOT_FOUND` (unknown option), `UNO_STATUS_WRONG_TYPE`, `UNO_STATUS_INVALID_VALUE` (e.g. a misspelled value of a string option), `UNO_STATUS_INVALID_FILE` or `UNO_STATUS_ERROR`. If the status is not `UNO_STATUS_SUCCESS`, the options are left unchanged.
 
-Options can also be loaded from a file that contains an `option value` pair per line (the example file `uno_default.opt` in the root directory contains Uno's default options). The options are set in this particular order. Anything that follows a `#` is treated as a comment and is ignored.
+Options can also be loaded from a file that contains an `option value` pair per line (the example file `uno_default.opt` in the root directory contains Uno's default options). The options are set in this particular order. A `#` at the start of a token starts a comment; a value that contains whitespace or starts with `#` is double-quoted.
 
 ```fortran
 integer(uno_int) :: status
-character(len=*) :: option_file = "uno.opt"
+character(len=*), parameter :: option_file = "uno.opt"
 
 status = uno_load_solver_option_file(solver, option_file)
 ```
@@ -388,11 +396,19 @@ end function termination_callback
 status = uno_set_solver_callbacks(solver, c_funloc(notify_callback), c_funloc(termination_callback), user_data)
 ```
 
-The iterate is queried with `uno_iterate_get_number_variables`, `uno_iterate_get_number_constraints`,
-`uno_iterate_get_primals`, `uno_iterate_get_constraint_multipliers`, `uno_iterate_get_lower_bound_multipliers`,
-`uno_iterate_get_upper_bound_multipliers`, `uno_iterate_get_objective_multiplier`, `uno_iterate_get_primal_feasibility`,
-`uno_iterate_get_stationarity` and `uno_iterate_get_complementarity`, which return `UNO_STATUS_SUCCESS` or
-`UNO_STATUS_INVALID_ARGUMENT`.
+The iterate is queried with the following functions, which return `UNO_STATUS_SUCCESS` or `UNO_STATUS_INVALID_ARGUMENT`.
+The size passed to a vector getter must equal the corresponding dimension of the model, otherwise nothing is written:
+
+```fortran
+status = uno_iterate_get_primals(iterate, number_variables, primals)
+status = uno_iterate_get_constraint_multipliers(iterate, number_constraints, constraint_multipliers)
+status = uno_iterate_get_lower_bound_multipliers(iterate, number_variables, lower_bound_multipliers)
+status = uno_iterate_get_upper_bound_multipliers(iterate, number_variables, upper_bound_multipliers)
+status = uno_iterate_get_objective_multiplier(iterate, objective_multiplier)
+status = uno_iterate_get_primal_feasibility(iterate, primal_feasibility)
+status = uno_iterate_get_stationarity(iterate, stationarity)
+status = uno_iterate_get_complementarity(iterate, complementarity)
+```
 
 ### Solving the model
 
@@ -403,7 +419,7 @@ integer(uno_int) :: status
 status = uno_optimize(solver, model)
 ```
 
-`uno_optimize` returns `UNO_STATUS_SUCCESS` if the optimization was carried out (its outcome is given by the optimization status below), otherwise `UNO_STATUS_INVALID_ARGUMENT` (the solver or the model is not valid), `UNO_STATUS_INVALID_MODEL` (neither an objective nor constraints, or a missing callback), `UNO_STATUS_INVALID_OPTIONS` (the options cannot be resolved, e.g. the `auto` preset without any subproblem solver available), `UNO_STATUS_BUSY` (the solver is already optimizing) or `UNO_STATUS_ERROR`. An error raised during the optimization itself (e.g. a linear solver that is not available in your build) is reported by the optimization status `UNO_OPTIMIZATION_ALGORITHMIC_ERROR`.
+`uno_optimize` returns `UNO_STATUS_SUCCESS` if the optimization was carried out (its outcome is given by the optimization status below), otherwise `UNO_STATUS_INVALID_ARGUMENT` (the solver or the model is not valid), `UNO_STATUS_INVALID_MODEL` (the model is incomplete: neither an objective nor constraints, or a missing callback; or invalid, e.g. a lower bound greater than the upper bound), `UNO_STATUS_INVALID_OPTIONS` (the options cannot be resolved, e.g. the `auto` preset without any subproblem solver available), `UNO_STATUS_BUSY` (the solver is already optimizing) or `UNO_STATUS_ERROR`. An error raised during the optimization itself (e.g. a linear solver that is not available in your build) is reported by the optimization status `UNO_OPTIMIZATION_ALGORITHMIC_ERROR`.
 
 ### Inspecting the result
 
@@ -430,16 +446,9 @@ real(c_double) :: objective
 status = uno_get_solution_objective(solver, objective)
 ```
 
-* dimensions of the solved model (the size passed to a vector getter must equal the corresponding dimension, otherwise
-  `UNO_STATUS_INVALID_ARGUMENT` is returned and nothing is written):
-
-```fortran
-integer(uno_int) :: number_variables, number_constraints
-status = uno_get_solution_number_variables(solver, number_variables)
-status = uno_get_solution_number_constraints(solver, number_constraints)
-```
-
-* primal solution (or one of its components, with `uno_get_primal_solution_component(solver, index, component)`):
+* primal solution (or one of its components, with `uno_get_primal_solution_component(solver, index, component)`). The size
+  passed to a vector getter must equal the corresponding dimension of the solved model, otherwise
+  `UNO_STATUS_INVALID_ARGUMENT` is returned and nothing is written:
 
 ```fortran
 real(c_double), dimension(number_variables) :: primal_solution

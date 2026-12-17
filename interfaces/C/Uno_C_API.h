@@ -458,6 +458,18 @@ extern "C" {
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT or UNO_STATUS_ERROR.
    UNO_API uno_int uno_set_initial_dual_iterate(uno_model* model, const double* initial_dual_iterate) UNO_NOEXCEPT;
 
+   // gets the number of variables of a given model: the size of the primal and bound dual vectors of the iterates and of
+   // the result.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT. The value is written only if
+   // it succeeded.
+   UNO_API uno_int uno_get_model_number_variables(const uno_model* model, uno_int* number_variables) UNO_NOEXCEPT;
+
+   // gets the number of constraints of a given model (0 if uno_set_constraints was not called): the size of the
+   // constraint dual vectors of the iterates and of the result, and of the constraint values of the result.
+   // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT. The value is written only if
+   // it succeeded.
+   UNO_API uno_int uno_get_model_number_constraints(const uno_model* model, uno_int* number_constraints) UNO_NOEXCEPT;
+
    // creates the Uno solver.
    // the new solver is written into "solver", and must be destroyed with uno_destroy_solver.
    // returns UNO_STATUS_SUCCESS (0) if it succeeded, otherwise UNO_STATUS_INVALID_ARGUMENT (null "solver") or
@@ -519,21 +531,19 @@ extern "C" {
 
    // the following functions query the iterate passed to the solver callbacks (only during the call).
    // they write the value into their last argument and return UNO_STATUS_SUCCESS if it succeeded, otherwise
-   // UNO_STATUS_INVALID_ARGUMENT (null iterate or pointer; a null array is allowed if it is empty). The value is written
-   // only if it succeeded.
-
-   // gets the number of variables and the number of constraints of the model
-   UNO_API uno_int uno_iterate_get_number_variables(const uno_iterate* iterate, uno_int* number_variables) UNO_NOEXCEPT;
-   UNO_API uno_int uno_iterate_get_number_constraints(const uno_iterate* iterate, uno_int* number_constraints) UNO_NOEXCEPT;
+   // UNO_STATUS_INVALID_ARGUMENT (null iterate or pointer, or invalid size). The value is written only if it succeeded.
+   // The vector getters copy a vector into an array of size "size", which must equal the corresponding dimension of the
+   // optimized model (see uno_get_model_number_variables and uno_get_model_number_constraints). An array of size 0 may be
+   // NULL.
 
    // gets the primal iterate (array of size "number_variables")
-   UNO_API uno_int uno_iterate_get_primals(const uno_iterate* iterate, double* primals) UNO_NOEXCEPT;
+   UNO_API uno_int uno_iterate_get_primals(const uno_iterate* iterate, uno_int size, double* primals) UNO_NOEXCEPT;
 
    // gets the multipliers of the constraints (array of size "number_constraints"), of the lower bounds and of the upper
    // bounds (arrays of size "number_variables")
-   UNO_API uno_int uno_iterate_get_constraint_multipliers(const uno_iterate* iterate, double* constraint_multipliers) UNO_NOEXCEPT;
-   UNO_API uno_int uno_iterate_get_lower_bound_multipliers(const uno_iterate* iterate, double* lower_bound_multipliers) UNO_NOEXCEPT;
-   UNO_API uno_int uno_iterate_get_upper_bound_multipliers(const uno_iterate* iterate, double* upper_bound_multipliers) UNO_NOEXCEPT;
+   UNO_API uno_int uno_iterate_get_constraint_multipliers(const uno_iterate* iterate, uno_int size, double* constraint_multipliers) UNO_NOEXCEPT;
+   UNO_API uno_int uno_iterate_get_lower_bound_multipliers(const uno_iterate* iterate, uno_int size, double* lower_bound_multipliers) UNO_NOEXCEPT;
+   UNO_API uno_int uno_iterate_get_upper_bound_multipliers(const uno_iterate* iterate, uno_int size, double* upper_bound_multipliers) UNO_NOEXCEPT;
 
    // gets the objective multiplier
    UNO_API uno_int uno_iterate_get_objective_multiplier(const uno_iterate* iterate, double* objective_multiplier) UNO_NOEXCEPT;
@@ -651,17 +661,10 @@ extern "C" {
    // gets one component of the upper bound dual solution
    UNO_API uno_int uno_get_upper_bound_dual_solution_component(const uno_solver* solver, uno_int index, double* upper_bound_dual_component) UNO_NOEXCEPT;
 
-   // gets the number of variables of the solved model (the size of the primal solution and of the bound dual solutions)
-   UNO_API uno_int uno_get_solution_number_variables(const uno_solver* solver, uno_int* number_variables) UNO_NOEXCEPT;
-
-   // gets the number of constraints of the solved model (the size of the constraint dual solution and of the constraint
-   // values)
-   UNO_API uno_int uno_get_solution_number_constraints(const uno_solver* solver, uno_int* number_constraints) UNO_NOEXCEPT;
-
    // The following vector getters copy a vector of the result into an array of size "size". The size must equal the
-   // dimension of the result (uno_get_solution_number_variables or uno_get_solution_number_constraints), otherwise
-   // UNO_STATUS_INVALID_ARGUMENT is returned and nothing is written: this catches an array allocated for another model
-   // (e.g. when a solver is reused). An array of size 0 may be NULL.
+   // corresponding dimension of the solved model (see uno_get_model_number_variables and
+   // uno_get_model_number_constraints), otherwise UNO_STATUS_INVALID_ARGUMENT is returned and nothing is written: this
+   // catches an array allocated for another model (e.g. when a solver is reused). An array of size 0 may be NULL.
 
    // gets the primal solution (array of size "number_variables")
    UNO_API uno_int uno_get_primal_solution(const uno_solver* solver, uno_int size, double* primal_solution) UNO_NOEXCEPT;

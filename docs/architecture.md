@@ -1,6 +1,6 @@
 # Architecture
 
-We have implemented our unifying framework for nonlinearly constrained optimization within Uno, a modular solver written in C++17. A generic and flexible code, it supports a broad range of strategies that can be combined automatically and on the fly with no programming effort from the user. The code is packaged in a lightweight library (around 10,000 lines of code for the current version, excluding interfaces) available as open-source software under the MIT license at https://github.com/cvanaret/Uno. Uno is available via its C, Julia (registered package `UnoSolver.jl`), Python (the packaging of `unopy` is under development), Fortran, and AMPL interfaces.
+We have implemented our unifying framework for nonlinearly constrained optimization within Uno, a modular solver written in C++17. A generic and flexible code, it supports a broad range of strategies that can be combined automatically and on the fly with no programming effort from the user. The code is packaged in a lightweight library (around 10,000 lines of code for the current version, excluding interfaces) available as open-source software under the MIT license at https://github.com/cvanaret/Uno. Uno is available via its C, Julia (registered package `UnoSolver.jl`), Python (registered package `unopy`), Fortran, and AMPL interfaces.
 
 ## Generic architecture
 
@@ -29,7 +29,7 @@ Interfaces to the following subproblem solvers are available:
 
 - **BQPD**: a null-space active-set solver for nonconvex QPs. BQPD accepts Hessian-vector products instead of an explicit matrix;
 - **MA57**, **MA27**, **MA86**, **MUMPS**, **SSIDS**, and **HiPO** (shipped with HiGHS): direct solvers for sparse symmetric indefinite linear systems;
-- **HiGHS**: a parallel simplex implementation for linear programming.
+- **HiGHS**: a solver for linear programming and convex quadratic programming.
 
 ### Definition of the subproblem
 
@@ -65,7 +65,8 @@ Most ingredients are picked by the user via options. The following ingredients m
 
 - for inequality-constrained methods, the subproblem solver is picked depending whether the subproblems have curvature;
 - if the reformulated problem is unconstrained, the constraint relaxation strategy is set to the custom `NoRelaxation` strategy, the globalization strategy is set to `l1MeritFunction`, and if there is no curvature in the subproblem, the subproblem solver is set to the custom `BoxLPSolver`;
-- if the Hessian model is "exact" but neither an explicit Hessian matrix nor a Hessian linear operator was provided by the modeler, the Hessian model is set to "zero" and a warning message is printed.
+- if the problem is linear, the Hessian model is set to "zero";
+- if the Hessian model is "exact" but the modeler provided neither an explicit Hessian matrix nor a Hessian linear operator (or only an operator, while the subproblem solver requires a matrix), the Hessian model is set to "LBFGS" and a warning message is printed.
 
 ### Sparse matrix formats
 

@@ -836,8 +836,8 @@ end
   solver = uno_solver(logger="SILENT", preset="filtersqp")
 
   @test uno_optimize(solver, model2) == UnoSolver.UNO_STATUS_SUCCESS
-  @test UnoSolver.uno_get_solution_number_variables(solver) == 2
-  @test UnoSolver.uno_get_solution_number_constraints(solver) == 0
+  @test UnoSolver.uno_get_model_number_variables(model2) == 2
+  @test UnoSolver.uno_get_model_number_constraints(model2) == 0
   # a larger array is rejected before the copy, and left untouched
   oversized = fill(42.0, 3)
   @test_throws DimensionMismatch UnoSolver.uno_get_primal_solution(solver, oversized)
@@ -850,7 +850,7 @@ end
 
   # the solver is reused for the smaller model: a model of other dimensions is rejected by uno_statistics
   @test uno_optimize(solver, model1) == UnoSolver.UNO_STATUS_SUCCESS
-  @test UnoSolver.uno_get_solution_number_variables(solver) == 1
+  @test UnoSolver.uno_get_model_number_variables(model1) == 1
   @test_throws DimensionMismatch UnoSolver.uno_get_primal_solution(solver, zeros(2))
   @test_throws DimensionMismatch UnoSolver.uno_statistics(model2, solver)
   stats = UnoSolver.uno_statistics(model1, solver)
@@ -891,15 +891,13 @@ end
 end
 
 # the solver callbacks of the C API receive an opaque iterate that is queried with uno_iterate_get_*.
-# user_data is a vector of counters: [notify calls, termination calls, termination call at which to stop (0: never)]
+# user_data is a vector of counters: [notify calls, termination calls, termination call at which to stop (0: never)].
+# The model has 2 variables
 function _notify_iterate(iterate::Ptr{Cvoid}, user_data::Ptr{Cvoid})::Cvoid
   counts = unsafe_pointer_to_objref(user_data)::Vector{Int}
-  number_variables = Ref{Cint}(0)
-  if UnoSolver.uno_iterate_get_number_variables(iterate, number_variables) == UnoSolver.UNO_STATUS_SUCCESS
-    primals = zeros(number_variables[])
-    if UnoSolver.uno_iterate_get_primals(iterate, primals) == UnoSolver.UNO_STATUS_SUCCESS
-      counts[1] += 1
-    end
+  primals = zeros(2)
+  if UnoSolver.uno_iterate_get_primals(iterate, Cint(length(primals)), primals) == UnoSolver.UNO_STATUS_SUCCESS
+    counts[1] += 1
   end
   return nothing
 end

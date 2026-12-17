@@ -367,7 +367,7 @@ TEST_F(CAPILogger, AllWarningsOfTheSolverFunctionsGoToItsStream) {
    double value{};
    EXPECT_EQ(uno_get_primal_solution_component(solve.solver, 1000, &value), UNO_STATUS_INVALID_INDEX);
    uno_int number_variables{0};
-   EXPECT_EQ(uno_get_solution_number_variables(solve.solver, &number_variables), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_get_model_number_variables(solve.model, &number_variables), UNO_STATUS_SUCCESS);
    EXPECT_EQ(uno_get_primal_solution(solve.solver, number_variables, nullptr), UNO_STATUS_INVALID_ARGUMENT);
    for (const char* message: {"valid option value", "valid option name", "valid preset", "valid option file name",
          "The index is not valid", "valid pointer to the values"}) {

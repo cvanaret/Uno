@@ -209,6 +209,16 @@ function uno_set_initial_dual_iterate(model, initial_dual_iterate)
                                                initial_dual_iterate::Ptr{Cdouble})::Int32
 end
 
+function uno_get_model_number_variables(model, number_variables)
+    @ccall libuno.uno_get_model_number_variables(model::Ptr{Cvoid},
+                                                 number_variables::Ptr{Int32})::Int32
+end
+
+function uno_get_model_number_constraints(model, number_constraints)
+    @ccall libuno.uno_get_model_number_constraints(model::Ptr{Cvoid},
+                                                   number_constraints::Ptr{Int32})::Int32
+end
+
 function uno_create_solver(solver)
     @ccall libuno.uno_create_solver(solver::Ptr{Ptr{Cvoid}})::Int32
 end
@@ -262,32 +272,23 @@ function uno_set_solver_callbacks(solver, notify_acceptable_iterate_callback,
                                            user_data::Ptr{Cvoid})::Int32
 end
 
-function uno_iterate_get_number_variables(iterate, number_variables)
-    @ccall libuno.uno_iterate_get_number_variables(iterate::Ptr{Cvoid},
-                                                   number_variables::Ptr{Int32})::Int32
+function uno_iterate_get_primals(iterate, size, primals)
+    @ccall libuno.uno_iterate_get_primals(iterate::Ptr{Cvoid}, size::Int32,
+                                          primals::Ptr{Cdouble})::Int32
 end
 
-function uno_iterate_get_number_constraints(iterate, number_constraints)
-    @ccall libuno.uno_iterate_get_number_constraints(iterate::Ptr{Cvoid},
-                                                     number_constraints::Ptr{Int32})::Int32
-end
-
-function uno_iterate_get_primals(iterate, primals)
-    @ccall libuno.uno_iterate_get_primals(iterate::Ptr{Cvoid}, primals::Ptr{Cdouble})::Int32
-end
-
-function uno_iterate_get_constraint_multipliers(iterate, constraint_multipliers)
-    @ccall libuno.uno_iterate_get_constraint_multipliers(iterate::Ptr{Cvoid},
+function uno_iterate_get_constraint_multipliers(iterate, size, constraint_multipliers)
+    @ccall libuno.uno_iterate_get_constraint_multipliers(iterate::Ptr{Cvoid}, size::Int32,
                                                          constraint_multipliers::Ptr{Cdouble})::Int32
 end
 
-function uno_iterate_get_lower_bound_multipliers(iterate, lower_bound_multipliers)
-    @ccall libuno.uno_iterate_get_lower_bound_multipliers(iterate::Ptr{Cvoid},
+function uno_iterate_get_lower_bound_multipliers(iterate, size, lower_bound_multipliers)
+    @ccall libuno.uno_iterate_get_lower_bound_multipliers(iterate::Ptr{Cvoid}, size::Int32,
                                                           lower_bound_multipliers::Ptr{Cdouble})::Int32
 end
 
-function uno_iterate_get_upper_bound_multipliers(iterate, upper_bound_multipliers)
-    @ccall libuno.uno_iterate_get_upper_bound_multipliers(iterate::Ptr{Cvoid},
+function uno_iterate_get_upper_bound_multipliers(iterate, size, upper_bound_multipliers)
+    @ccall libuno.uno_iterate_get_upper_bound_multipliers(iterate::Ptr{Cvoid}, size::Int32,
                                                           upper_bound_multipliers::Ptr{Cdouble})::Int32
 end
 
@@ -408,16 +409,6 @@ function uno_get_upper_bound_dual_solution_component(solver, index,
     @ccall libuno.uno_get_upper_bound_dual_solution_component(solver::Ptr{Cvoid},
                                                               index::Int32,
                                                               upper_bound_dual_component::Ptr{Cdouble})::Int32
-end
-
-function uno_get_solution_number_variables(solver, number_variables)
-    @ccall libuno.uno_get_solution_number_variables(solver::Ptr{Cvoid},
-                                                    number_variables::Ptr{Int32})::Int32
-end
-
-function uno_get_solution_number_constraints(solver, number_constraints)
-    @ccall libuno.uno_get_solution_number_constraints(solver::Ptr{Cvoid},
-                                                      number_constraints::Ptr{Int32})::Int32
 end
 
 function uno_get_primal_solution(solver, size, primal_solution)

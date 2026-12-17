@@ -688,6 +688,34 @@ interface
 end interface
 
 !---------------------------------------------
+! uno_get_model_number_variables
+!---------------------------------------------
+interface
+   function uno_get_model_number_variables(model, number_variables) &
+      result(status) &
+      bind(C, name="uno_get_model_number_variables")
+      import :: c_ptr, uno_int
+      type(c_ptr), value :: model
+      integer(uno_int) :: number_variables
+      integer(uno_int) :: status
+   end function uno_get_model_number_variables
+end interface
+
+!---------------------------------------------
+! uno_get_model_number_constraints
+!---------------------------------------------
+interface
+   function uno_get_model_number_constraints(model, number_constraints) &
+      result(status) &
+      bind(C, name="uno_get_model_number_constraints")
+      import :: c_ptr, uno_int
+      type(c_ptr), value :: model
+      integer(uno_int) :: number_constraints
+      integer(uno_int) :: status
+   end function uno_get_model_number_constraints
+end interface
+
+!---------------------------------------------
 ! uno_create_solver
 !---------------------------------------------
 interface
@@ -730,42 +758,15 @@ interface
 end interface
 
 !---------------------------------------------
-! uno_iterate_get_number_variables
-!---------------------------------------------
-interface
-   function uno_iterate_get_number_variables(iterate, number_variables) &
-      result(status) &
-      bind(C, name="uno_iterate_get_number_variables")
-      import :: c_ptr, uno_int
-      type(c_ptr), value :: iterate
-      integer(uno_int) :: number_variables
-      integer(uno_int) :: status
-   end function uno_iterate_get_number_variables
-end interface
-
-!---------------------------------------------
-! uno_iterate_get_number_constraints
-!---------------------------------------------
-interface
-   function uno_iterate_get_number_constraints(iterate, number_constraints) &
-      result(status) &
-      bind(C, name="uno_iterate_get_number_constraints")
-      import :: c_ptr, uno_int
-      type(c_ptr), value :: iterate
-      integer(uno_int) :: number_constraints
-      integer(uno_int) :: status
-   end function uno_iterate_get_number_constraints
-end interface
-
-!---------------------------------------------
 ! uno_iterate_get_primals
 !---------------------------------------------
 interface
-   function uno_iterate_get_primals(iterate, primals) &
+   function uno_iterate_get_primals(iterate, size, primals) &
       result(status) &
       bind(C, name="uno_iterate_get_primals")
-      import :: c_ptr, c_double, uno_int
+      import :: c_ptr, uno_int, c_double
       type(c_ptr), value :: iterate
+      integer(uno_int), value :: size
       real(c_double) :: primals(*)
       integer(uno_int) :: status
    end function uno_iterate_get_primals
@@ -775,11 +776,13 @@ end interface
 ! uno_iterate_get_constraint_multipliers
 !---------------------------------------------
 interface
-   function uno_iterate_get_constraint_multipliers(iterate, constraint_multipliers) &
+   function uno_iterate_get_constraint_multipliers(iterate, size, &
+                                                   constraint_multipliers) &
       result(status) &
       bind(C, name="uno_iterate_get_constraint_multipliers")
-      import :: c_ptr, c_double, uno_int
+      import :: c_ptr, uno_int, c_double
       type(c_ptr), value :: iterate
+      integer(uno_int), value :: size
       real(c_double) :: constraint_multipliers(*)
       integer(uno_int) :: status
    end function uno_iterate_get_constraint_multipliers
@@ -789,11 +792,13 @@ end interface
 ! uno_iterate_get_lower_bound_multipliers
 !---------------------------------------------
 interface
-   function uno_iterate_get_lower_bound_multipliers(iterate, lower_bound_multipliers) &
+   function uno_iterate_get_lower_bound_multipliers(iterate, size, &
+                                                    lower_bound_multipliers) &
       result(status) &
       bind(C, name="uno_iterate_get_lower_bound_multipliers")
-      import :: c_ptr, c_double, uno_int
+      import :: c_ptr, uno_int, c_double
       type(c_ptr), value :: iterate
+      integer(uno_int), value :: size
       real(c_double) :: lower_bound_multipliers(*)
       integer(uno_int) :: status
    end function uno_iterate_get_lower_bound_multipliers
@@ -803,11 +808,13 @@ end interface
 ! uno_iterate_get_upper_bound_multipliers
 !---------------------------------------------
 interface
-   function uno_iterate_get_upper_bound_multipliers(iterate, upper_bound_multipliers) &
+   function uno_iterate_get_upper_bound_multipliers(iterate, size, &
+                                                    upper_bound_multipliers) &
       result(status) &
       bind(C, name="uno_iterate_get_upper_bound_multipliers")
-      import :: c_ptr, c_double, uno_int
+      import :: c_ptr, uno_int, c_double
       type(c_ptr), value :: iterate
+      integer(uno_int), value :: size
       real(c_double) :: upper_bound_multipliers(*)
       integer(uno_int) :: status
    end function uno_iterate_get_upper_bound_multipliers
@@ -1069,34 +1076,6 @@ interface
       real(c_double) :: upper_bound_dual_component
       integer(uno_int) :: status
    end function uno_get_upper_bound_dual_solution_component
-end interface
-
-!---------------------------------------------
-! uno_get_solution_number_variables
-!---------------------------------------------
-interface
-   function uno_get_solution_number_variables(solver, number_variables) &
-      result(status) &
-      bind(C, name="uno_get_solution_number_variables")
-      import :: c_ptr, uno_int
-      type(c_ptr), value :: solver
-      integer(uno_int) :: number_variables
-      integer(uno_int) :: status
-   end function uno_get_solution_number_variables
-end interface
-
-!---------------------------------------------
-! uno_get_solution_number_constraints
-!---------------------------------------------
-interface
-   function uno_get_solution_number_constraints(solver, number_constraints) &
-      result(status) &
-      bind(C, name="uno_get_solution_number_constraints")
-      import :: c_ptr, uno_int
-      type(c_ptr), value :: solver
-      integer(uno_int) :: number_constraints
-      integer(uno_int) :: status
-   end function uno_get_solution_number_constraints
 end interface
 
 !---------------------------------------------

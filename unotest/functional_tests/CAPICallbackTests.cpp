@@ -89,7 +89,7 @@ namespace {
       double value{};
       queries->null_iterate = uno_iterate_get_primal_feasibility(nullptr, &value);
       queries->null_value = uno_iterate_get_stationarity(iterate, nullptr);
-      queries->null_array = uno_iterate_get_primals(iterate, nullptr);
+      queries->null_array = uno_iterate_get_primals(iterate, 2, nullptr);
       uno_iterate_get_objective_multiplier(iterate, &queries->objective_multiplier);
       uno_iterate_get_primal_feasibility(iterate, &queries->primal_feasibility);
       uno_iterate_get_stationarity(iterate, &queries->stationarity);
@@ -257,35 +257,56 @@ namespace {
       std::vector<double> constraint_multipliers;
    };
 
+   // "number_variables" and "number_constraints" are the dimensions of the model: the callbacks receive them as user data
    struct IterateRecorder {
+      uno_int number_variables{2};
+      uno_int number_constraints{2};
       std::vector<RecordedIterate> notified;
       std::vector<RecordedIterate> termination_checks;
    };
 
-   // records the iterate through the uno_iterate_get_* functions
-   RecordedIterate record(const uno_iterate* iterate) {
+   // records the iterate through the uno_iterate_get_* functions, which succeed only if the sizes are the dimensions of
+   // the iterate: a size that differs is rejected and nothing is written
+   RecordedIterate record(const uno_iterate* iterate, const IterateRecorder& recorder) {
       RecordedIterate recorded;
-      EXPECT_EQ(uno_iterate_get_number_variables(iterate, &recorded.number_variables), UNO_STATUS_SUCCESS);
-      EXPECT_EQ(uno_iterate_get_number_constraints(iterate, &recorded.number_constraints), UNO_STATUS_SUCCESS);
+      recorded.number_variables = recorder.number_variables;
+      recorded.number_constraints = recorder.number_constraints;
       const auto n = static_cast<size_t>(recorded.number_variables);
       const auto m = static_cast<size_t>(recorded.number_constraints);
       recorded.primals.resize(n);
       recorded.lower_bound_multipliers.resize(n);
       recorded.upper_bound_multipliers.resize(n);
       recorded.constraint_multipliers.resize(m);
-      EXPECT_EQ(uno_iterate_get_primals(iterate, recorded.primals.data()), UNO_STATUS_SUCCESS);
-      EXPECT_EQ(uno_iterate_get_lower_bound_multipliers(iterate, recorded.lower_bound_multipliers.data()), UNO_STATUS_SUCCESS);
-      EXPECT_EQ(uno_iterate_get_upper_bound_multipliers(iterate, recorded.upper_bound_multipliers.data()), UNO_STATUS_SUCCESS);
-      EXPECT_EQ(uno_iterate_get_constraint_multipliers(iterate, recorded.constraint_multipliers.data()), UNO_STATUS_SUCCESS);
+      EXPECT_EQ(uno_iterate_get_primals(iterate, recorded.number_variables, recorded.primals.data()), UNO_STATUS_SUCCESS);
+      EXPECT_EQ(uno_iterate_get_lower_bound_multipliers(iterate, recorded.number_variables,
+         recorded.lower_bound_multipliers.data()), UNO_STATUS_SUCCESS);
+      EXPECT_EQ(uno_iterate_get_upper_bound_multipliers(iterate, recorded.number_variables,
+         recorded.upper_bound_multipliers.data()), UNO_STATUS_SUCCESS);
+      EXPECT_EQ(uno_iterate_get_constraint_multipliers(iterate, recorded.number_constraints,
+         recorded.constraint_multipliers.data()), UNO_STATUS_SUCCESS);
+      // the sizes are checked: these calls would write past the end of a smaller array
+      const auto expect_rejected = [&](auto getter, uno_int size) {
+         for (uno_int wrong_size: {size - 1, size + 1, uno_int(-1)}) {
+            std::vector<double> values(static_cast<size_t>(size) + 1, 42.);
+            EXPECT_EQ(getter(iterate, wrong_size, values.data()), UNO_STATUS_INVALID_ARGUMENT) << "size " << wrong_size;
+            EXPECT_EQ(values, std::vector<double>(static_cast<size_t>(size) + 1, 42.)) << "a rejected call wrote into the array";
+         }
+      };
+      expect_rejected(uno_iterate_get_primals, recorded.number_variables);
+      expect_rejected(uno_iterate_get_lower_bound_multipliers, recorded.number_variables);
+      expect_rejected(uno_iterate_get_upper_bound_multipliers, recorded.number_variables);
+      expect_rejected(uno_iterate_get_constraint_multipliers, recorded.number_constraints);
       return recorded;
    }
 
    void recording_notify(const uno_iterate* iterate, void* user_data) {
-      static_cast<IterateRecorder*>(user_data)->notified.push_back(record(iterate));
+      auto* recorder = static_cast<IterateRecorder*>(user_data);
+      recorder->notified.push_back(record(iterate, *recorder));
    }
 
    uno_int recording_termination(const uno_iterate* iterate, void* user_data) {
-      static_cast<IterateRecorder*>(user_data)->termination_checks.push_back(record(iterate));
+      auto* recorder = static_cast<IterateRecorder*>(user_data);
+      recorder->termination_checks.push_back(record(iterate, *recorder));
       return 0;
    }
 
@@ -414,6 +435,7 @@ TEST_P(CAPICallbackIterateTests, LastNotifiedIterateIsTheSolution) {
 // in the feasibility restoration phase, the elastic variables are not exposed
 TEST_P(CAPICallbackIterateTests, CallbacksReceiveUserDimensionsDuringRestoration) {
    uno_model* model = create_infeasible_model();
+   this->recorder.number_constraints = 1;
    uno_set_lagrangian_sign_convention(model, GetParam());
    ASSERT_EQ(uno_optimize(this->solver, model), UNO_STATUS_SUCCESS);
    uno_destroy_model(model);
