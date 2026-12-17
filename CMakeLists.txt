@@ -734,6 +734,16 @@ if(ENABLE_TESTS)
       # an invalid option: the .sol file is written although the solve did not start
       add_test(NAME AMPL_solve_code_invalid_option COMMAND bash ${UNO_AMPL_SOLVE_CODE_SCRIPT} $<TARGET_FILE:uno_ampl>
          ${UNO_AMPL_HS015} 503 max_iterations=-1)
+      # the installed uno_ampl finds its shared libraries
+      if(NOT WIN32)
+         foreach(library uno_static uno_shared)
+            if(TARGET ${library})
+               add_dependencies(run_unotest ${library})
+            endif()
+         endforeach()
+         add_test(NAME AMPL_installed_executable COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/unotest/scripts/check_installed_uno_ampl.sh
+            ${CMAKE_COMMAND} ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_INSTALL_BINDIR} $<CONFIG>)
+      endif()
    endif()
 
    # end-to-end check of iterative refinement (pivoting tolerance increased, or scaling switched on, at the first
@@ -772,6 +782,39 @@ endif()
 if(TARGET uno_shared)
    list(APPEND INSTALL_TARGETS uno_shared)
 endif()
+
+# CMake removes the directories of the shared dependencies (e.g. libasl2.so or libhsl.so) from the RPATH of the installed
+# files: uno_ampl could not be started. The directories of the shared libraries that are not in a default directory are
+# kept. CMAKE_INSTALL_RPATH_USE_LINK_PATH is not enough: it ignores the libraries in the source tree (dependencies/lib).
+# A user-defined CMAKE_INSTALL_RPATH is left unchanged. In a cross-compilation, the directories are those of the host
+if(NOT WIN32 AND NOT DEFINED CMAKE_INSTALL_RPATH)
+   set(shared_library_directories "")
+   if(NOT CMAKE_CROSSCOMPILING)
+      foreach(library IN LISTS UNO_DEPENDENCY_LIBRARIES AMPLSOLVER)
+         if(IS_ABSOLUTE "${library}" AND library MATCHES "\\.(so|dylib)(\\.[0-9.]+)?$")
+            get_filename_component(library_directory "${library}" DIRECTORY)
+            if(NOT library_directory IN_LIST CMAKE_CXX_IMPLICIT_LINK_DIRECTORIES)
+               list(APPEND shared_library_directories "${library_directory}")
+            endif()
+         endif()
+      endforeach()
+      list(REMOVE_DUPLICATES shared_library_directories)
+   endif()
+   if(TARGET uno_shared)
+      set_target_properties(uno_shared PROPERTIES INSTALL_RPATH "${shared_library_directories}")
+   endif()
+   if(TARGET uno_ampl)
+      # uno_ampl also loads libuno, if it is shared
+      file(RELATIVE_PATH bin_to_lib "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}")
+      if(APPLE)
+         set(uno_library_directory "@loader_path/${bin_to_lib}")
+      else()
+         set(uno_library_directory "$ORIGIN/${bin_to_lib}")
+      endif()
+      set_target_properties(uno_ampl PROPERTIES INSTALL_RPATH "${uno_library_directory};${shared_library_directories}")
+   endif()
+endif()
+
 install(TARGETS ${INSTALL_TARGETS}
    COMPONENT libuno
    EXPORT UnoTargets

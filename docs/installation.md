@@ -112,6 +112,9 @@ To install the built libraries and headers:
 cmake --install build
 ```
 
+The installed `uno_ampl` and shared library look for their shared dependencies (e.g. the ASL2 or HSL) in the directories
+given to CMake. To distribute them, set the search path with `-DCMAKE_INSTALL_RPATH=path`.
+
 The installation includes a CMake package, so that a CMake project can use the installed Uno with `find_package`
 (set `CMAKE_PREFIX_PATH` to the installation prefix if it is not a default location):
 ```cmake
