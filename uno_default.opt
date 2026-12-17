@@ -408,6 +408,9 @@ TR_h_type_step_factor 100
 # Exponent of the h-type step bound, in (1/2, 1) (double)
 TR_h_type_step_exponent 0.75
 
+# Whether a second-order correction is computed for the first rejected trial step (QP subproblems, as in filterSQP) (bool)
+TR_second_order_corrections false
+
 # --------------------------------
 ## Feasibility restoration options
 # --------------------------------
@@ -488,6 +491,9 @@ bound_relaxation_factor 1e-8
 
 # Heuristic used to pick upper bound on nullspace size (kmax) (filtersqp|minotaur)
 BQPD_kmax_heuristic filtersqp
+
+# BQPD's tolerance (common block epsc): residuals below it are considered zero (BQPD's default: 1e-12) (double)
+BQPD_tolerance 1e-12
 
 # --------------
 ## HiGHS options

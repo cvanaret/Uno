@@ -7,6 +7,7 @@
 #include <memory>
 #include "SubproblemSolver.hpp"
 #include "optimization/Direction.hpp"
+#include "linear_algebra/Vector.hpp"
 
 namespace uno {
    // forward declarations
@@ -47,6 +48,9 @@ namespace uno {
    private:
       Direction direction;
       std::unique_ptr<LPSolver> qp_solver;
+      // second-order corrections: shift s = c(x + d) - c(x) - J(x) d of the linearized constraints
+      Direction direction_SOC{};
+      Vector<double> constraints_shift_SOC{}, constraints_buffer_SOC{};
 
       static void compute_dual_direction(const Subproblem& subproblem, const Iterate& current_iterate, Multipliers& direction_multipliers);
    };

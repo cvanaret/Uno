@@ -393,4 +393,32 @@ namespace uno {
       problem.evaluate_jacobian(primals, this->jacobian_values.view(), evaluations);
       this->scatter_jacobian_values(problem.number_variables);
    }
+   void BQPDQuadraticProgram::shift_constraint_bounds(const Vector<double>& shift) {
+      this->restore_constraint_bounds();
+      this->unshifted_constraints_lower_bounds.assign(this->lower_bounds.begin() + static_cast<std::ptrdiff_t>(this->number_variables),
+         this->lower_bounds.end());
+      this->unshifted_constraints_upper_bounds.assign(this->upper_bounds.begin() + static_cast<std::ptrdiff_t>(this->number_variables),
+         this->upper_bounds.end());
+      for (size_t constraint_index: Range(this->number_constraints)) {
+         double& lower_bound = this->lower_bounds[this->number_variables + constraint_index];
+         double& upper_bound = this->upper_bounds[this->number_variables + constraint_index];
+         if (-BQPD_infinite_bound < lower_bound) {
+            lower_bound -= shift[constraint_index];
+         }
+         if (upper_bound < BQPD_infinite_bound) {
+            upper_bound -= shift[constraint_index];
+         }
+      }
+      this->constraint_bounds_shifted = true;
+   }
+
+   void BQPDQuadraticProgram::restore_constraint_bounds() {
+      if (this->constraint_bounds_shifted) {
+         std::copy(this->unshifted_constraints_lower_bounds.begin(), this->unshifted_constraints_lower_bounds.end(),
+            this->lower_bounds.begin() + static_cast<std::ptrdiff_t>(this->number_variables));
+         std::copy(this->unshifted_constraints_upper_bounds.begin(), this->unshifted_constraints_upper_bounds.end(),
+            this->upper_bounds.begin() + static_cast<std::ptrdiff_t>(this->number_variables));
+         this->constraint_bounds_shifted = false;
+      }
+   }
 } // namespace

@@ -53,6 +53,7 @@ namespace uno {
       [[nodiscard]] bool requires_hessian_matrix(const Subproblem& subproblem) const override;
 
       [[nodiscard]] QuadraticProgram& get_quadratic_program() override;
+      [[nodiscard]] bool supports_second_order_corrections() const override { return true; }
 
       void solve(Statistics& statistics, const Vector<double>& initial_point, Direction& direction,
          const WarmstartInformation& warmstart_information) override;
@@ -81,10 +82,15 @@ namespace uno {
       double fmin{-1e20};
       int peq_solution{0}, ifail{0};
 
+      const double tolerance;
+      double current_tolerance;
+      static constexpr double loosest_tolerance{1e-8};
+      static constexpr double numerical_infeasibility_threshold{1e-8};
       const bool print_subproblem;
       // whether the last BQPD run was aborted by a failing Hessian-vector product (the next run is a cold start)
       bool previous_run_aborted{false};
 
+      [[nodiscard]] bool is_null_step_almost_feasible() const;
       [[nodiscard]] size_t compute_mxws() const;
       [[nodiscard]] size_t compute_mxlws() const;
       void display_subproblem(const Vector<double>& initial_point) const;

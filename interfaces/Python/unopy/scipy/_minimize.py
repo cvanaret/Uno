@@ -450,6 +450,7 @@ def minimize(
         "iterative_refinement_improvement_factor" : float
         "TR_radius" : float
         "TR_increase_factor" : float
+        "TR_second_order_corrections" : bool
         "TR_decrease_factor" : float
         "TR_aggressive_decrease_factor" : float
         "TR_activity_tolerance" : float
@@ -480,6 +481,7 @@ def minimize(
         "constraint_violation_tolerance" : float
         "bound_relaxation_factor" : float
         "BQPD_kmax_heuristic" : str
+        "BQPD_tolerance" : float
         "HiGHS_feasibility_tolerance" : float
         "HiGHS_warm_start" : bool
         "QP_solver" : str

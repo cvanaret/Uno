@@ -15,6 +15,7 @@ namespace uno {
 
    class NoRelaxation : public ConstraintRelaxationStrategy {
    public:
+      bool reset_hessian_approximation() override;
       NoRelaxation(const Model& model, const Options& options);
       ~NoRelaxation() override;
 
@@ -35,6 +36,8 @@ namespace uno {
          Evaluations& current_evaluations, Evaluations& trial_evaluations) override;
       const Direction& compute_second_order_correction(Statistics& statistics, Iterate& current_iterate) override;
       void update_second_order_corrections(const Iterate& trial_iterate, Evaluations& trial_evaluations) override;
+      void notify_hessian_model(Statistics& statistics, const Iterate& current_iterate, const Iterate& trial_iterate,
+         Evaluations& current_evaluations, Evaluations& trial_evaluations) override;
 
       // trial iterate acceptance
       [[nodiscard]] PredictedReductionModels build_predicted_reduction_models(const Iterate& current_iterate,

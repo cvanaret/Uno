@@ -21,6 +21,7 @@
 #include "fortran_interface.h"
 
 #define WSC FC_GLOBAL(wsc, WSC)
+#define EPSC FC_GLOBAL(epsc, EPSC)
 #define BQPD FC_GLOBAL(bqpd, BQPD)
 #define hessian_vector_product FC_GLOBAL(gdotx, GDOTX)
 
@@ -32,6 +33,12 @@ extern "C" {
    extern struct {
       int kk, ll, kkk, lll, mxws, mxlws;
    } WSC;
+
+   // fortran common block used in bqpd/bqpd.f: machine precision, tolerance (hoped-for relative accuracy, also the
+   // absolute threshold below which residuals are considered zero) and emin
+   extern struct {
+      double eps, tol, emin;
+   } EPSC;
 
    extern void BQPD(const int* n, const int* m, int* k, int* kmax, double* a, int* la, double* x, double* bl, double* bu,
       double* f, double* fmin, double* g, double* r, double* w, double* e, int* ls, double* alp, int* lp, int* mlp, int* peq,
@@ -73,6 +80,8 @@ namespace uno {
          pick_kmax(options.get_string("BQPD_kmax_heuristic") == "minotaur" ? pick_kmax_minotaur : pick_kmax_filtersqp),
          alp(static_cast<size_t>(this->mlp)),
          lp(static_cast<size_t>(this->mlp)),
+         tolerance(options.get_double("BQPD_tolerance")),
+         current_tolerance(this->tolerance),
          print_subproblem(options.get_bool("print_subproblem")) {
       INFO << "Running BQPD v2011.10.05\n";
       // construct an empty BQPD-native quadratic program so that get_quadratic_program() can be used to build
@@ -280,6 +289,8 @@ namespace uno {
          mode = BQPDMode::COLD_START;
          this->previous_run_aborted = false;
       }
+      // the common block is shared by all the BQPD instances: set the tolerance before each run
+      EPSC.tol = this->current_tolerance;
       // solve the LP/QP
       bool termination = false;
       size_t number_workspace_increases = 0;
@@ -308,6 +319,28 @@ namespace uno {
             ++number_workspace_increases;
             mode = BQPDMode::COLD_START;
          }
+         // too many restarts (BQPD's refactorizations upon loss of accuracy) from an active set provided by Uno: the
+         // active set may be the cause (e.g. that of a previous, aborted run). Solve once more from a cold start
+         else if (bqpd_status == BQPDStatus::MAX_RESTARTS_REACHED && mode != BQPDMode::COLD_START) {
+            DEBUG << "BQPD max restarts reached, solving again from a cold start\n";
+            mode = BQPDMode::COLD_START;
+         }
+         // the subproblem is declared infeasible although the null step is feasible up to roundoff (1e-10): the infeasibility is
+         // numerical (BQPD's zero test on the residuals is absolute, e.g. degenerate or badly scaled linear constraints
+         // whose right-hand sides disagree at roundoff level). Loosen the tolerance of this solver for the rest of the run
+         // (by a factor 100 the first time, then 10, up to loosest_tolerance) and solve again from a cold start
+         // (on an infeasible problem, BQPD returns the sum of the constraint infeasibilities in f: a genuine (even small)
+         // inconsistency of the linearized constraints, e.g. ALLINITA (~1e-7), is not loosened)
+         else if (bqpd_status == BQPDStatus::INFEASIBLE && this->current_tolerance < BQPDSolver::loosest_tolerance &&
+               direction.subproblem_objective <= BQPDSolver::numerical_infeasibility_threshold &&
+               this->is_null_step_almost_feasible()) {
+            this->current_tolerance = std::min(BQPDSolver::loosest_tolerance, (this->current_tolerance == this->tolerance) ?
+               100. * this->current_tolerance : 10. * this->current_tolerance);
+            EPSC.tol = this->current_tolerance;
+            DEBUG << "BQPD: numerically infeasible subproblem (sum of infeasibilities " << direction.subproblem_objective <<
+               "), the tolerance is loosened to " << this->current_tolerance << '\n';
+            mode = BQPDMode::COLD_START;
+         }
          else {
             termination = true;
             direction.status = status_from_bqpd_status(bqpd_status);
@@ -321,6 +354,18 @@ namespace uno {
       }
       // gather the multipliers (the dual-displacement mapping is performed by IQPSolver)
       this->set_multipliers(quadratic_program.number_variables, direction.multipliers);
+   }
+
+   // the null step d = 0 satisfies the bounds of the subproblem up to a small violation
+   bool BQPDSolver::is_null_step_almost_feasible() const {
+      constexpr double threshold = 1e-10;
+      const BQPDQuadraticProgram& quadratic_program = *this->quadratic_program;
+      for (size_t index: Range(quadratic_program.lower_bounds.size())) {
+         if (threshold < quadratic_program.lower_bounds[index] || quadratic_program.upper_bounds[index] < -threshold) {
+            return false;
+         }
+      }
+      return true;
    }
 
    BQPDMode BQPDSolver::determine_mode(const WarmstartInformation& warmstart_information) {
