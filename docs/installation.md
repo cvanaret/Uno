@@ -112,6 +112,8 @@ To install the built libraries and headers:
 cmake --install build
 ```
 
+If the installed `uno_ampl` does not find a shared library (e.g. `libasl2.so`), add its directory to `LD_LIBRARY_PATH` (`DYLD_LIBRARY_PATH` on macOS), or configure Uno with `-DCMAKE_INSTALL_RPATH=<directory>`.
+
 The installation includes a CMake package, so that a CMake project can use the installed Uno with `find_package`
 (set `CMAKE_PREFIX_PATH` to the installation prefix if it is not a default location):
 ```cmake
