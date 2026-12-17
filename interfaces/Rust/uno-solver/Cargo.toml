@@ -1,0 +1,31 @@
+[package]
+name = "uno-solver"
+version = "0.2.0"
+description = "Rust interface to Uno, a solver for nonlinearly constrained optimization"
+readme = "../README.md"
+keywords = ["optimization", "nonlinear", "solver", "sqp", "interior-point"]
+categories = ["mathematics", "science", "api-bindings"]
+build = "build.rs"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[lib]
+name = "uno_solver"
+path = "src/lib.rs"
+
+[dependencies]
+# exact version: the safe API is written against these bindings (a newer uno-solver-sys on crates.io is not used)
+uno-solver-sys = { version = "=0.2.0", path = "../uno-solver-sys", default-features = false }
+
+[features]
+default = ["download"]
+# download the prebuilt Uno binaries of the GitHub release matching the bindings, if libuno is not found otherwise
+# (UNO_LIB_DIR, pkg-config)
+download = ["uno-solver-sys/download"]
+
+[package.metadata.docs.rs]
+no-default-features = true
