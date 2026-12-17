@@ -64,6 +64,10 @@ jobs:
           fi
 
       - name: Compile Uno_jll.jl
+        env:
+          # agree to the Xcode SDK license terms (https://images.apple.com/legal/sla/docs/xcode.pdf):
+          # the macOS SDK is needed to cross-compile for macOS
+          BINARYBUILDER_AUTOMATIC_APPLE: "true"
         run: |
           julia --color=yes -e 'using Pkg; Pkg.update(); Pkg.add("BinaryBuilder")'
           julia --color=yes .github/julia/build_tarballs_yggdrasil.jl ${{ matrix.platform }} --verbose --deploy="local"
