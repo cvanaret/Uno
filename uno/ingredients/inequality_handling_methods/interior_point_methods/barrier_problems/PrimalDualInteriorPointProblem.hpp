@@ -47,13 +47,13 @@ namespace uno {
          const Vector<double>& lower_bound_multipliers, const Vector<double>& upper_bound_multipliers, Evaluations& evaluations,
          View<double> lagrangian_gradient) const override;
       void evaluate_lagrangian_hessian(Statistics& statistics, HessianModel& hessian_model, const Vector<double>& primal_variables,
-         const Multipliers& multipliers, View<double> hessian_values) const override;
+         const Multipliers& multipliers, View<double> hessian_values, Evaluations& evaluations) const override;
 
       // linear operators
       void add_jacobian_vector_product(View<const double> vector, View<double> result, const Evaluations& evaluations) const override;
       void add_jacobian_transposed_vector_product(View<const double> vector, View<double> result, const Evaluations& evaluations) const override;
       void compute_hessian_vector_product(HessianModel& hessian_model, View<const double> x, View<const double> vector,
-         const Multipliers& multipliers, View<double> result) const override;
+         const Multipliers& multipliers, View<double> result, Evaluations& evaluations) const override;
 
       [[nodiscard]] const std::vector<double>& get_variables_lower_bounds() const override;
       [[nodiscard]] const std::vector<double>& get_variables_upper_bounds() const override;
@@ -84,6 +84,13 @@ namespace uno {
       // The primals are not modified. Returns the number of relaxed bounds
       size_t relax_bounds_around(const Iterate& iterate) const;
       [[nodiscard]] size_t get_number_bound_relaxations() const;
+      // bound relaxations made while a trial iterate is tested are provisional (IPOPT measures the trial iterate with
+      // adjusted slacks and relaxes the bounds in AcceptTrialPoint): they are recorded from
+      // begin_trial_bound_relaxations() on, and are either kept (commit) or undone (discard)
+      void begin_trial_bound_relaxations() const;
+      void commit_trial_bound_relaxations() const;
+      // returns true if relaxed bounds were restored
+      bool discard_trial_bound_relaxations() const;
       [[nodiscard]] const std::vector<double>& get_internal_variables_lower_bounds() const;
       [[nodiscard]] const std::vector<double>& get_internal_variables_upper_bounds() const;
       // (constraint index, slack index) of the slacked inequality constraints
@@ -131,6 +138,14 @@ namespace uno {
       mutable std::vector<double> variables_lower_bounds;
       mutable std::vector<double> variables_upper_bounds;
       mutable size_t number_bound_relaxations{0};
+      // provisional relaxations of the trial iterate being tested: (variable index, lower bound?, bound before relaxation)
+      struct RelaxedBound {
+         size_t variable_index;
+         bool is_lower_bound;
+         double original_bound;
+      };
+      mutable bool records_trial_bound_relaxations{false};
+      mutable std::vector<RelaxedBound> trial_bound_relaxations{};
 
       std::vector<size_t> bounded_variables; // variables with a finite (internal) lower and/or upper bound
       std::vector<size_t> lower_bounded_variables; // variables with a finite (internal) lower bound
@@ -144,6 +159,7 @@ namespace uno {
 
       Vector<uno_int> jacobian_column_indices{};
       mutable Vector<double> constraints_buffer; // scratch buffer
+      mutable Vector<double> lagrangian_gradient_buffer; // scratch buffer
       // data of the predicted infeasibility reduction model (read lazily by the model: not to be used for anything else)
       mutable Vector<double> predicted_reduction_constraints;
       mutable Vector<double> predicted_reduction_jacobian_direction;
@@ -157,7 +173,7 @@ namespace uno {
       [[nodiscard]] double damping_term(size_t variable_index) const;
       void evaluate_damped_objective_gradient(const Iterate& iterate, View<double> objective_gradient, Evaluations& evaluations) const;
       [[nodiscard]] auto complementarity_blocks(const Vector<double>& primals, const Multipliers& multipliers) const;
-      void set_bound_dual_direction(Multipliers& direction_multipliers) const;
+      [[nodiscard]] bool set_bound_dual_direction(Multipliers& direction_multipliers) const;
    };
 } // namespace
 

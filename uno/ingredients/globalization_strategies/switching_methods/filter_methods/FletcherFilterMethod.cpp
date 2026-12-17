@@ -56,7 +56,7 @@ namespace uno {
          DEBUG << "Unconstrained actual reduction = " << actual_merit_reduction << '\n';
          if (this->armijo_sufficient_decrease(merit_predicted_reduction, actual_merit_reduction)) {
             DEBUG << "Trial iterate (f-type) was accepted by satisfying the Armijo condition\n";
-            decision = Decision::accept();
+            decision = Decision::accept(AcceptanceType::F_TYPE);
          }
          else { // switching condition holds, but not Armijo condition
             DEBUG << "Trial iterate (f-type) was rejected by violating the Armijo condition\n";
@@ -78,13 +78,20 @@ namespace uno {
       // switching condition violated: predicted reduction is not promising (h-type)
       else {
          DEBUG << "Trial iterate (h-type) was accepted by violating the switching condition\n";
-         decision = Decision::accept();
-         this->filter.add(current_progress.infeasibility, current_merit);
-         DEBUG << "Current iterate was added to the filter\n";
+         decision = Decision::accept(AcceptanceType::H_TYPE);
          scenario = "h-type";
       }
       statistics.set("Status", std::string(decision.accepted ? symbols::check : symbols::fail) + " (" + scenario + ")");
       return decision;
+   }
+
+   void FletcherFilterMethod::register_accepted_iterate(Statistics& /*statistics*/, const ProgressMeasures& current_progress,
+         const ProgressMeasures& /*trial_progress*/, const ProgressMeasures& /*predicted_reductions*/,
+         double /*objective_multiplier*/, const Decision& decision) {
+      if (decision.type == AcceptanceType::H_TYPE) {
+         this->filter.add(current_progress.infeasibility, unconstrained_merit_function(current_progress));
+         DEBUG << "Current iterate was added to the filter\n";
+      }
    }
 
    bool FletcherFilterMethod::is_infeasibility_sufficiently_reduced(const Iterate& trial_iterate,

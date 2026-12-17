@@ -72,13 +72,20 @@ namespace uno {
          const Vector<uno_int>& hessian_column_indices, const Vector<double>& hessian_values);
 
       [[nodiscard]] double compute_hessian_quadratic_form(const Subproblem& subproblem, const Iterate& current_iterate,
-         const Vector<double>& vector) const override;
+         const Vector<double>& vector, Evaluations& current_evaluations) const override;
 
       void evaluate_functions(const OptimizationProblem& problem, const Iterate& current_iterate, Evaluations& current_evaluations,
          const WarmstartInformation& warmstart_information);
 
       // lower and upper bounds of variables and constraints (concatenated, length n + m)
       std::vector<double> lower_bounds{}, upper_bounds{};
+      // copies of the constraint bounds before a shift (second-order corrections)
+      std::vector<double> unshifted_constraints_lower_bounds{}, unshifted_constraints_upper_bounds{};
+      bool constraint_bounds_shifted{false};
+
+      [[nodiscard]] bool supports_constraint_bound_shifts() const override { return true; }
+      void shift_constraint_bounds(const Vector<double>& shift) override;
+      void restore_constraint_bounds() override;
       
       Vector<double> constraints{};
       Vector<double> gradients{};

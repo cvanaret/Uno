@@ -98,12 +98,16 @@ namespace uno {
 
    // Hessian-vector product where the Hessian approximation is Bk = B0 - U Uᵀ + V Vᵀ and B0 = δ I
    // Bk v = (B0 - U Uᵀ + V Vᵀ) v = δ v - U (Uᵀ v) + V (Vᵀ v)
-   void LBFGSHessian::compute_hessian_vector_product(View<const double> /*x*/, View<const double> vector,
-         double objective_multiplier, const Vector<double>& /*constraint_multipliers*/, View<double> result) {
+   void LBFGSHessian::compute_hessian_vector_product(View<const double> /*x*/, View<const double> vector, double objective_multiplier,
+         const Vector<double>& /*constraint_multipliers*/, View<double> result, Evaluations& /*evaluations*/) {
       if (objective_multiplier != this->fixed_objective_multiplier) {
          throw std::runtime_error("The quasi-Newton Hessian model was initialized with a different objective multiplier");
       }
+      this->multiply(vector, result);
+   }
 
+   // result = B vector
+   void LBFGSHessian::multiply(View<const double> vector, View<double> result) {
       // recompute the Hessian representation if the limited memory was updated
       if (this->hessian_recomputation_required) {
          this->recompute_hessian_representation();
@@ -281,7 +285,7 @@ namespace uno {
       if (this->damping_threshold == 0. || !std::isfinite(sTy)) {
          return sTy;
       }
-      this->compute_hessian_vector_product({}, this->latest_s.view(), this->fixed_objective_multiplier, Vector<double>(0), this->Bs.view());
+      this->multiply(this->latest_s.view(), this->Bs.view());
       const double sBs = dot(this->latest_s, this->Bs);
       if (!std::isfinite(sBs) || sBs <= 0. || this->damping_threshold * sBs <= sTy) {
          return sTy;

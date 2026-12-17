@@ -24,8 +24,10 @@ namespace uno {
          Vector<double> jacobian_values(this->model.number_jacobian_nonzeros());
          bool gradients_evaluated = true;
          try {
-            this->model.evaluate_objective_gradient(initial_primals, objective_gradient);
-            this->model.evaluate_jacobian(initial_primals, jacobian_values.data());
+            // a point that is not held by Uno: evaluated in its own context
+            const auto context = this->model.create_evaluation_context();
+            this->model.evaluate_objective_gradient(initial_primals, objective_gradient, *context);
+            this->model.evaluate_jacobian(initial_primals, jacobian_values.data(), *context);
          }
          // any failure of the user callbacks (not only an EvaluationError) disables the scaling. If the failure persists,
          // it is reported (and classified) by the evaluation of the initial iterate
@@ -47,8 +49,9 @@ namespace uno {
             this->constraints_upper_bounds[constraint_index] *= constraints_scaling[constraint_index];
          }
 
-         // preallocate the temporary multipliers
+         // preallocate the temporary multipliers and constraint vector
          this->scaled_multipliers.resize(this->number_constraints);
+         this->scaled_vector.resize(this->number_constraints);
       }
    }
 
@@ -56,12 +59,16 @@ namespace uno {
       return this->model.get_problem_type();
    }
 
+   std::unique_ptr<EvaluationContext> ScaledModel::create_evaluation_context() const {
+      return this->model.create_evaluation_context();
+   }
+
    bool ScaledModel::has_jacobian_operator() const {
-      return false; // this->model.has_jacobian_operator();
+      return this->model.has_jacobian_operator();
    }
 
    bool ScaledModel::has_jacobian_transposed_operator() const {
-      return false; // this->model.has_jacobian_transposed_operator();
+      return this->model.has_jacobian_transposed_operator();
    }
 
    bool ScaledModel::has_hessian_operator() const {
@@ -72,13 +79,13 @@ namespace uno {
       return this->model.has_hessian_matrix();
    }
 
-   double ScaledModel::evaluate_objective(const Vector<double>& x) const {
-      const double objective = this->model.evaluate_objective(x);
+   double ScaledModel::evaluate_objective(const Vector<double>& x, EvaluationContext& context) const {
+      const double objective = this->model.evaluate_objective(x, context);
       return this->scaling.get_objective_scaling() * objective;
    }
 
-   void ScaledModel::evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient) const {
-      this->model.evaluate_objective_gradient(x, gradient);
+   void ScaledModel::evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient, EvaluationContext& context) const {
+      this->model.evaluate_objective_gradient(x, gradient, context);
       if (this->scaling.is_objective_scaled()) {
          gradient.scale(this->scaling.get_objective_scaling());
       }
@@ -96,8 +103,8 @@ namespace uno {
       this->model.compute_hessian_sparsity(row_indices, column_indices, solver_indexing);
    }
 
-   void ScaledModel::evaluate_constraints(const Vector<double>& x, Vector<double>& constraints) const {
-      this->model.evaluate_constraints(x, constraints);
+   void ScaledModel::evaluate_constraints(const Vector<double>& x, Vector<double>& constraints, EvaluationContext& context) const {
+      this->model.evaluate_constraints(x, constraints, context);
       if (this->scaling.are_constraints_scaled()) {
          const auto& constraints_scaling = this->scaling.get_constraint_scaling();
          for (size_t constraint_index: Range(this->number_constraints)) {
@@ -106,8 +113,8 @@ namespace uno {
       }
    }
 
-   void ScaledModel::evaluate_jacobian(const Vector<double>& x, double* jacobian_values) const {
-      this->model.evaluate_jacobian(x, jacobian_values);
+   void ScaledModel::evaluate_jacobian(const Vector<double>& x, double* jacobian_values, EvaluationContext& context) const {
+      this->model.evaluate_jacobian(x, jacobian_values, context);
       // scale each term of the Jacobian, depending on which row/constraint it belongs to
       if (this->scaling.are_constraints_scaled()) {
          const auto& jacobian_row_indices = this->model.get_jacobian_row_indices();
@@ -120,7 +127,7 @@ namespace uno {
    }
 
    void ScaledModel::evaluate_lagrangian_hessian(const Vector<double>& x, double objective_multiplier, const Vector<double>& multipliers,
-         View<double> hessian_values) const {
+         View<double> hessian_values, EvaluationContext& context) const {
       // scale the objective and constraint multipliers (in a lazy way for the multipliers)
       const double scaled_objective_multiplier = objective_multiplier * this->scaling.get_objective_scaling();
       if (this->scaling.are_constraints_scaled()) {
@@ -128,23 +135,42 @@ namespace uno {
          for (size_t constraint_index: Range(this->number_constraints)) {
             this->scaled_multipliers[constraint_index] = constraints_scaling[constraint_index] * multipliers[constraint_index];
          }
-         this->model.evaluate_lagrangian_hessian(x, scaled_objective_multiplier, this->scaled_multipliers, hessian_values);
+         this->model.evaluate_lagrangian_hessian(x, scaled_objective_multiplier, this->scaled_multipliers, hessian_values, context);
       }
       else {
-         this->model.evaluate_lagrangian_hessian(x, scaled_objective_multiplier, multipliers, hessian_values);
+         this->model.evaluate_lagrangian_hessian(x, scaled_objective_multiplier, multipliers, hessian_values, context);
       }
    }
 
-   void ScaledModel::compute_jacobian_vector_product(const double* /*x*/, const double* /*vector*/, double* /*result*/) const {
-      throw std::runtime_error("ScaledModel::compute_jacobian_vector_product not implemented yet");
+   // (D J) v = D (J v), with D the constraint scaling
+   void ScaledModel::compute_jacobian_vector_product(const double* x, const double* vector, double* result,
+         EvaluationContext& context) const {
+      this->model.compute_jacobian_vector_product(x, vector, result, context);
+      if (this->scaling.are_constraints_scaled()) {
+         const auto& constraints_scaling = this->scaling.get_constraint_scaling();
+         for (size_t constraint_index: Range(this->number_constraints)) {
+            result[constraint_index] *= constraints_scaling[constraint_index];
+         }
+      }
    }
 
-   void ScaledModel::compute_jacobian_transposed_vector_product(const double* /*x*/, const double* /*vector*/, double* /*result*/) const {
-      throw std::runtime_error("ScaledModel::compute_jacobian_transposed_vector_product not implemented yet");
+   // (D J)^T v = J^T (D v), with D the constraint scaling
+   void ScaledModel::compute_jacobian_transposed_vector_product(const double* x, const double* vector, double* result,
+         EvaluationContext& context) const {
+      if (this->scaling.are_constraints_scaled()) {
+         const auto& constraints_scaling = this->scaling.get_constraint_scaling();
+         for (size_t constraint_index: Range(this->number_constraints)) {
+            this->scaled_vector[constraint_index] = constraints_scaling[constraint_index] * vector[constraint_index];
+         }
+         this->model.compute_jacobian_transposed_vector_product(x, this->scaled_vector.data(), result, context);
+      }
+      else {
+         this->model.compute_jacobian_transposed_vector_product(x, vector, result, context);
+      }
    }
 
    void ScaledModel::compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
-         const Vector<double>& multipliers, View<double> result) const {
+         const Vector<double>& multipliers, View<double> result, EvaluationContext& context) const {
       // scale the objective and constraint multipliers (in a lazy way for the multipliers)
       const double scaled_objective_multiplier = objective_multiplier * this->scaling.get_objective_scaling();
       if (this->scaling.are_constraints_scaled()) {
@@ -152,10 +178,10 @@ namespace uno {
          for (size_t constraint_index: Range(this->number_constraints)) {
             this->scaled_multipliers[constraint_index] = constraints_scaling[constraint_index] * multipliers[constraint_index];
          }
-         this->model.compute_hessian_vector_product(x, vector, scaled_objective_multiplier, this->scaled_multipliers, result);
+         this->model.compute_hessian_vector_product(x, vector, scaled_objective_multiplier, this->scaled_multipliers, result, context);
       }
       else {
-         this->model.compute_hessian_vector_product(x, vector, scaled_objective_multiplier, multipliers, result);
+         this->model.compute_hessian_vector_product(x, vector, scaled_objective_multiplier, multipliers, result, context);
       }
    }
 
@@ -271,6 +297,11 @@ namespace uno {
       return scaled_complementarity / this->scaling.get_objective_scaling();
    }
 
+   // the removed constraints are not scaled
+   double ScaledModel::removed_constraints_violation(Norm residual_norm) const {
+      return this->model.removed_constraints_violation(residual_norm);
+   }
+
    double ScaledModel::unscaled_primal_infeasibility(double /*scaled_primal_infeasibility*/,
          const Vector<double>& scaled_constraints, Norm residual_norm) const {
       const auto& constraint_scaling = this->scaling.get_constraint_scaling();
@@ -281,6 +312,7 @@ namespace uno {
          return this->constraint_violation(scaled_constraints[constraint_index],
             lower_bounds[constraint_index], upper_bounds[constraint_index]) / constraint_scaling[constraint_index];
       };
-      return norm(residual_norm, Range(this->number_constraints), constraint_violation);
+      return norm_of_concatenation(residual_norm, norm(residual_norm, Range(this->number_constraints), constraint_violation),
+         this->removed_constraints_violation(residual_norm));
    }
 } // namespace

@@ -58,6 +58,8 @@ namespace {
          const Decision decision = strategy.is_iterate_acceptable(statistics, progress(0., objective),
             progress(0., objective + 1.), progress(0., predicted_reduction), 1.);
          if (decision.accepted) {
+            strategy.register_accepted_iterate(statistics, progress(0., objective), progress(0., objective + 1.),
+               progress(0., predicted_reduction), 1., decision);
             ++number_accepted;
             objective += 1.;
          }

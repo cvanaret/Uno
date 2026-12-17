@@ -28,6 +28,6 @@ TEST(TrustRegionStrategy, AggressiveDecreaseFactorIsValidated) {
    Presets::set(options, "filtersqp");
    std::vector<OptionOverride> option_overrides;
    EXPECT_NO_THROW(TrustRegionStrategy(model, options, option_overrides));
-   options.set_double("TR_aggressive_decrease_factor", 1.);
-   EXPECT_THROW(TrustRegionStrategy(model, options, option_overrides), std::runtime_error);
+   // a factor that does not decrease the radius is rejected when the option is set
+   EXPECT_THROW(options.set_double("TR_aggressive_decrease_factor", 1.), InvalidOptionValue);
 }

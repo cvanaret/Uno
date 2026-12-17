@@ -29,7 +29,7 @@ For all platforms, the environment variable `PATH` is needed to locate the binar
 === "Linux"
 
     ```console
-    tar -xzf Uno.vX.Y.Z.linux.tar.gz
+    tar -xzf Uno_binaries.vX.Y.Z.x86_64-linux-gnu-cxx11.tar.gz
     export LD_LIBRARY_PATH=/path/to/extracted/Uno/lib:/path/to/extracted/Uno/deps:$LD_LIBRARY_PATH
     export PATH=/path/to/extracted/Uno/bin:$PATH
     ```
@@ -37,7 +37,7 @@ For all platforms, the environment variable `PATH` is needed to locate the binar
 === "macOS"
 
     ```console
-    tar -xzf Uno.vX.Y.Z.macos.tar.gz
+    tar -xzf Uno_binaries.vX.Y.Z.aarch64-apple-darwin-cxx11.tar.gz
     export DYLD_LIBRARY_PATH=/path/to/extracted/Uno/lib:/path/to/extracted/Uno/deps:$DYLD_LIBRARY_PATH
     export PATH=/path/to/extracted/Uno/bin:$PATH
     ```
@@ -45,14 +45,14 @@ For all platforms, the environment variable `PATH` is needed to locate the binar
 === "Windows (PowerShell)"
 
     ```console
-    tar -xzf Uno.vX.Y.Z.windows.zip
+    tar -xzf Uno_binaries.vX.Y.Z.x86_64-w64-mingw32-cxx11.zip
     $env:PATH="C:\path\to\extracted\Uno\bin;C:\path\to\extracted\Uno\lib;C:\path\to\extracted\Uno\deps;$env:PATH"
     ```
 
 === "Windows (Command Prompt)"
 
     ```console
-    tar -xzf Uno.vX.Y.Z.windows.zip
+    tar -xzf Uno_binaries.vX.Y.Z.x86_64-w64-mingw32-cxx11.zip
     set PATH=C:\path\to\extracted\Uno\bin;C:\path\to\extracted\Uno\lib;C:\path\to\extracted\Uno\deps;%PATH%
     ```
 
@@ -65,7 +65,7 @@ sudo apt install cmake
 sudo apt install libblas-dev liblapack-dev
 ```
 
-* **(optional)** download the [AMPL solver library](http://www.netlib.org/ampl/solvers/) (ASL)
+* **(optional)** get the ASL2 ([AMPL solver library](https://github.com/ampl/asl), `src/solvers2`): download a [precompiled binary](https://github.com/JuliaBinaryWrappers/ASL2_jll.jl/releases) for your architecture or compile it from source. The classic ASL (`src/solvers`) is not supported
 
 * **(optional)** download  solvers:
     * BQPD (null-space active set solver for nonconvex quadratic programming): get a [precompiled binary](https://github.com/leyffer/BQPD_jll.jl/releases) for your architecture or [get in touch with Sven Leyffer](https://www.mcs.anl.gov/~leyffer/solvers.html) to apply for an academic license
@@ -112,6 +112,8 @@ To install the built libraries and headers:
 cmake --install build
 ```
 
+If the installed `uno_ampl` does not find a shared library (e.g. `libasl2.so`), add its directory to `LD_LIBRARY_PATH` (`DYLD_LIBRARY_PATH` on macOS), or configure Uno with `-DCMAKE_INSTALL_RPATH=<directory>`.
+
 The installation includes a CMake package, so that a CMake project can use the installed Uno with `find_package`
 (set `CMAKE_PREFIX_PATH` to the installation prefix if it is not a default location):
 ```cmake
@@ -120,7 +122,7 @@ target_link_libraries(my_target PRIVATE Uno::uno)
 ```
 `Uno::uno` is the static library if it was built, the shared library otherwise; `Uno::uno_static` and `Uno::uno_shared` select one explicitly.
 The headers are included as `#include "uno/Uno_C_API.h"`.
-The shared library is self-contained. The static library also requires the libraries Uno was built with, which are referenced by their absolute paths at build time, and the C++ linker (enable `CXX` in your project).
+The shared library is self-contained, and exports only the functions of the C API (`uno_*`): the C++ internals are not part of its interface. The static library also requires the libraries Uno was built with, which are referenced by their absolute paths at build time, and the C++ linker (enable `CXX` in your project).
 
 With the shared library (`-DBUILD_SHARED_LIBS=ON`), the installation also includes a pkg-config file, `uno.pc` (set `PKG_CONFIG_PATH` to `<prefix>/lib/pkgconfig` if it is not a default location):
 ```console
@@ -146,7 +148,8 @@ You can pass the following options as `-DOPTION=value`:
 | `BUILD_SHARED_LIBS`    | build the Uno shared library                                                                               | `ON`, `OFF`                 |
 | `LAPACK_LIBRARIES`     | path(s) to the LAPACK library, separated by `;`                                                            | `paths`                     |
 | `BLAS_LIBRARIES`       | path(s) to the BLAS library, separated by `;`                                                              | `paths`                     |
-| `AMPLSOLVER`           | path(s) to the ASL library                                                                                 | `path_to_libamplsolver`     |
+| `AMPLSOLVER`           | path to the ASL2 library                                                                                   | `path_to_libasl2`           |
+| `AMPLSOLVER_INCLUDE_DIR` | path(s) to the ASL2 headers, separated by `;`; detected from `AMPLSOLVER` if empty                      | `paths`                     |
 | `BQPD`                 | path to the BQPD library                                                                                   | `path_to_libbqpd`           |
 | `MA27`                 | path to the MA27 library                                                                                   | `path_to_libma27`           |
 | `MA57`                 | path to the MA57 library                                                                                   | `path_to_libma57`           |
@@ -155,6 +158,8 @@ You can pass the following options as `-DOPTION=value`:
 | `HSL_RUNTIME_LOADING`  | load HSL linear solvers at runtime via `dlopen`; requires `BUILD_SHARED_LIBS=ON`                           | `ON`, `OFF`                 |
 | `HIGHS`                | path to the HiGHS libraries (typically `libhighs` and `libhighs_extras`); overrides the autodetection      | `path_to_libhighs`          |
 | `HIGHS_INCLUDE_DIR`    | path to HiGHS include directory (used together with `HIGHS`)                                               | `path_to_highs_include_dir` |
+| `HIGHS_WITH_HIPO`      | enable the HiPO linear solver; requires a HiGHS built with HiPO support                                    | `ON`, `OFF`                 |
+| `USE_OPENMP`           | link against OpenMP (used by MUMPS and SPRAL)                                                              | `ON`, `OFF`                 |
 | `METIS`                | path to the METIS library                                                                                  | `path_to_libmetis`          |
 | `MUMPS_LIBRARY`        | path to the MUMPS library                                                                                  | `path_to_libdmumps`         |
 | `MUMPS_COMMON_LIBRARY` | path to the MUMPS common library                                                                           | `path_to_libmumps_common`   |
@@ -178,4 +183,8 @@ You can pass the following options as `-DOPTION=value`:
 > 2. the `UNO_HSL_LIBRARY` environment variable;
 > 3. the platform default `libhsl.so` / `libhsl.dylib` / `libhsl.dll`.
 >
-> Since the default `linear_solver` is auto-selected before user options are parsed, use `UNO_HSL_LIBRARY` (rather than the `libhsl_path` option) if you want `MA27`/`MA57`/`MA86` to be picked automatically when the library is not on the default search path.
+> On Windows, a bare library name (e.g. the default `libhsl.dll`) is searched in the directory of the executable and in the directories of `PATH`, but not in the current directory.
+>
+> A single HSL library is used in a process. The `libhsl_path` option is never silently ignored: if the library cannot be loaded, or if another library was already loaded with `libhsl_path`, the solve fails with an error (there is no fallback to `UNO_HSL_LIBRARY` or the default library). A library loaded without `libhsl_path` (e.g. the default library, loaded when Uno checks which linear solvers are available) is replaced by the library of `libhsl_path`, unless an HSL solver is using it: the solve then fails with an error.
+>
+> If `linear_solver` is not set, the default linear solver is picked when the solve starts, once the library of `libhsl_path` (or `UNO_HSL_LIBRARY`, or the platform default) is loaded: the HSL solvers it provides (`MA57`, then `MA27`) take precedence over the other linear solvers.

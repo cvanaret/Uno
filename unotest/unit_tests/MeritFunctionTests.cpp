@@ -44,9 +44,16 @@ namespace {
          this->merit_function->initialize(this->statistics, initial_iterate);
       }
 
+      // as in the globalization mechanisms, an accepted trial iterate is registered
       Decision test(const ProgressMeasures& current, const ProgressMeasures& trial, const ProgressMeasures& predicted,
             double objective_multiplier = 1.) {
-         return this->merit_function->is_iterate_acceptable(this->statistics, current, trial, predicted, objective_multiplier);
+         const Decision decision = this->merit_function->is_iterate_acceptable(this->statistics, current, trial, predicted,
+            objective_multiplier);
+         if (decision.accepted) {
+            this->merit_function->register_accepted_iterate(this->statistics, current, trial, predicted, objective_multiplier,
+               decision);
+         }
+         return decision;
       }
    };
 } // namespace
@@ -109,4 +116,6 @@ TEST_F(MeritFunctionTest, IsMonotoneWithinPhase) {
 TEST_F(MeritFunctionTest, InsufficientActualReductionIsRejected) {
    // τ = 0.1: merit 1 -> 0.1 * 50 + 0 = 5
    EXPECT_FALSE(this->test(progress(1., 0.), progress(0., 50.), progress(1., -9.)).accepted);
+   // the trial iterate is rejected: τ is unchanged
+   EXPECT_DOUBLE_EQ(this->merit_function->get_inverse_penalty_parameter(), 1.);
 }

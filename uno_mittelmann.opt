@@ -1,3 +1,4 @@
 preset ipopt
-#MA57_use_scaling true
+linear_solver MA57
 max_iterations 20000
+print_extended_statistics true

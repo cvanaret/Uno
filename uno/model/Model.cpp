@@ -23,6 +23,10 @@ namespace uno {
          base_indexing(base_indexing) {
    }
 
+   std::unique_ptr<EvaluationContext> Model::create_evaluation_context() const {
+      return std::make_unique<EvaluationContext>();
+   }
+
    bool Model::has_inequality_constraints() const {
       const auto& constraints_lower_bounds = this->get_constraints_lower_bounds();
       const auto& constraints_upper_bounds = this->get_constraints_upper_bounds();
@@ -179,6 +183,10 @@ namespace uno {
 
    double Model::unscaled_complementarity(double scaled_complementarity) const {
       return scaled_complementarity;  // identity
+   }
+
+   double Model::removed_constraints_violation(Norm /*residual_norm*/) const {
+      return 0.; // no constraint removed
    }
 
    double Model::unscaled_primal_infeasibility(double scaled_primal_infeasibility, const Vector<double>& /*scaled_constraints*/,

@@ -31,8 +31,9 @@ TEST(BQPDSolver, LP) {
    const size_t number_constraints = 3;
 
    Options options;
-   options.set_bool("print_subproblem", false);
    options.set_string("BQPD_kmax_heuristic", "filtersqp");
+   options.set_double("BQPD_tolerance", 1e-12);
+   options.set_bool("print_subproblem", false);
    BQPDSolver solver(options);
 
    // dense objective gradient
@@ -93,8 +94,9 @@ TEST(BQPDSolver, QP) {
    const size_t number_constraints = 2;
 
    Options options;
-   options.set_bool("print_subproblem", false);
    options.set_string("BQPD_kmax_heuristic", "filtersqp");
+   options.set_double("BQPD_tolerance", 1e-12);
+   options.set_bool("print_subproblem", false);
    BQPDSolver solver(options);
 
    // dense objective gradient (linear part)

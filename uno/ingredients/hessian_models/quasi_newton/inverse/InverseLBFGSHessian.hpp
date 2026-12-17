@@ -26,10 +26,10 @@ namespace uno {
       void notify_trial_iterate(Statistics& statistics, const Iterate& current_iterate, const Iterate& trial_iterate,
          Evaluations& current_evaluations, Evaluations& trial_evaluations) override;
 
-      void evaluate_hessian(Statistics& statistics, const Vector<double>& primal_variables,
-         double objective_multiplier, const Vector<double>& constraint_multipliers, View<double> hessian_values) override;
+      void evaluate_hessian(Statistics& statistics, const Vector<double>& primal_variables, double objective_multiplier,
+         const Vector<double>& constraint_multipliers, View<double> hessian_values, Evaluations& evaluations) override;
       void compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
-         const Vector<double>& constraint_multipliers, View<double> result) override;
+         const Vector<double>& constraint_multipliers, View<double> result, Evaluations& evaluations) override;
 
       // function that can be called by NewtonSolver
       void compute_inverse_hessian_vector_product(const double* x, const double* vector, double* result);
@@ -39,6 +39,7 @@ namespace uno {
       // temporaries
       Vector<double> STv; // Sᵀv
       Vector<double> YTv; // Yᵀv
+      Vector<double> a_buffer, b_buffer, p1_buffer, p2_buffer, c_buffer, d_buffer, e_buffer;
 
       void shift_memory_entries() override;
       void recompute_hessian_representation() override;

@@ -4,6 +4,7 @@
 #ifndef UNO_NORM_H
 #define UNO_NORM_H
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
@@ -31,6 +32,19 @@ namespace uno {
          return Norm::INF;
       }
       throw std::invalid_argument("The norm " + norm_string + " is not known");
+   }
+
+   // norm of the concatenation of two vectors, given the norms of the vectors
+   inline double norm_of_concatenation(Norm norm, double first_norm, double second_norm) {
+      switch (norm) {
+         case Norm::L1:
+         case Norm::L2_SQUARED:
+            return first_norm + second_norm;
+         case Norm::L2:
+            return std::hypot(first_norm, second_norm);
+         default: // Norm::INF
+            return std::max(first_norm, second_norm);
+      }
    }
 
    //**********

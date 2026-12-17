@@ -6,18 +6,23 @@
 
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <vector>
 #include <gtest/gtest.h>
 #include "Uno.hpp"
 #include "ingredients/constraint_relaxation_strategies/NoRelaxation.hpp"
+#include "ingredients/constraint_relaxation_strategies/TrialBoundRelaxations.hpp"
 #include "ingredients/globalization_strategies/Decision.hpp"
 #include "ingredients/globalization_strategies/ProgressMeasures.hpp"
 #include "ingredients/globalization_strategies/switching_methods/filter_methods/WaechterFilterMethod.hpp"
+#include "ingredients/inequality_handling_methods/InequalityHandlingMethodFactory.hpp"
+#include "ingredients/subproblem_solvers/SymmetricIndefiniteLinearSolverFactory.hpp"
 #include "ingredients/inequality_handling_methods/interior_point_methods/InteriorPointParameters.hpp"
 #include "ingredients/inequality_handling_methods/interior_point_methods/barrier_problems/PrimalDualInteriorPointProblem.hpp"
 #include "model/Model.hpp"
 #include "optimization/Direction.hpp"
+#include "optimization/EvaluationErrors.hpp"
 #include "optimization/Evaluations.hpp"
 #include "optimization/Iterate.hpp"
 #include "optimization/OptimizationProblem.hpp"
@@ -97,6 +102,60 @@ TEST(BoundRelaxation, IterateOnLowerBoundRelaxesBoundNotIterate) {
    // the user-facing bounds of the problem (seen by the subproblem solver) are unchanged
    EXPECT_TRUE(std::isinf(scenario.barrier_problem.get_variables_lower_bounds()[0]));
    EXPECT_EQ(scenario.problem.get_variables_lower_bounds()[0], 0.);
+}
+
+// the relaxations made while a trial iterate is tested are provisional (IPOPT relaxes the bounds in AcceptTrialPoint):
+// undone if the trial iterate is rejected
+TEST(BoundRelaxation, TrialRelaxationIsUndoneUponRejection) {
+   BarrierScenario scenario(0.1);
+   // x1 slightly past its upper bound, s0 exactly on its lower bound: two relaxations
+   Iterate iterate = scenario.make_iterate(0.5, 1. + 1e-14, 1.);
+   Evaluations evaluations(scenario.model);
+   scenario.barrier_problem.begin_trial_bound_relaxations();
+   scenario.barrier_problem.postprocess_iterate(iterate, evaluations);
+   ASSERT_EQ(scenario.barrier_problem.get_number_bound_relaxations(), 2u);
+   EXPECT_TRUE(scenario.barrier_problem.discard_trial_bound_relaxations());
+   EXPECT_EQ(scenario.barrier_problem.get_number_bound_relaxations(), 0u);
+   EXPECT_EQ(scenario.barrier_problem.get_internal_variables_upper_bounds()[1], 1.);
+   EXPECT_EQ(scenario.barrier_problem.get_internal_variables_lower_bounds()[2], 1.);
+   // nothing to undo
+   scenario.barrier_problem.begin_trial_bound_relaxations();
+   EXPECT_FALSE(scenario.barrier_problem.discard_trial_bound_relaxations());
+}
+
+// a bound relaxed twice during the same test recovers its original value
+TEST(BoundRelaxation, RepeatedTrialRelaxationIsUndone) {
+   BarrierScenario scenario(0.1);
+   Evaluations evaluations(scenario.model);
+   scenario.barrier_problem.begin_trial_bound_relaxations();
+   Iterate iterate = scenario.make_iterate(0., 0.5, 1.5);
+   scenario.barrier_problem.postprocess_iterate(iterate, evaluations);
+   const double relaxed_bound = scenario.barrier_problem.get_internal_variables_lower_bounds()[0];
+   Iterate other_iterate = scenario.make_iterate(relaxed_bound, 0.5, 1.5);
+   scenario.barrier_problem.postprocess_iterate(other_iterate, evaluations);
+   ASSERT_LT(scenario.barrier_problem.get_internal_variables_lower_bounds()[0], relaxed_bound);
+   EXPECT_TRUE(scenario.barrier_problem.discard_trial_bound_relaxations());
+   EXPECT_EQ(scenario.barrier_problem.get_internal_variables_lower_bounds()[0], 0.);
+   EXPECT_EQ(scenario.barrier_problem.get_number_bound_relaxations(), 0u);
+}
+
+// kept if the trial iterate is accepted; relaxations outside of a test are not recorded
+TEST(BoundRelaxation, TrialRelaxationIsKeptUponAcceptance) {
+   BarrierScenario scenario(0.1);
+   Evaluations evaluations(scenario.model);
+   Iterate iterate = scenario.make_iterate(0., 0.5, 1.5);
+   scenario.barrier_problem.begin_trial_bound_relaxations();
+   scenario.barrier_problem.postprocess_iterate(iterate, evaluations);
+   scenario.barrier_problem.commit_trial_bound_relaxations();
+   EXPECT_DOUBLE_EQ(scenario.barrier_problem.get_internal_variables_lower_bounds()[0], -slack_move);
+   EXPECT_EQ(scenario.barrier_problem.get_number_bound_relaxations(), 1u);
+   // outside of a test: immediate
+   Iterate upper_iterate = scenario.make_iterate(0.5, 1. + 1e-14, 1.5);
+   scenario.barrier_problem.postprocess_iterate(upper_iterate, evaluations);
+   EXPECT_EQ(scenario.barrier_problem.get_number_bound_relaxations(), 2u);
+   scenario.barrier_problem.begin_trial_bound_relaxations();
+   EXPECT_FALSE(scenario.barrier_problem.discard_trial_bound_relaxations());
+   EXPECT_EQ(scenario.barrier_problem.get_number_bound_relaxations(), 2u);
 }
 
 TEST(BoundRelaxation, CenteredSlackFromMultiplier) {
@@ -309,4 +368,85 @@ TEST(TrialIterateProjection, ProjectedTrialIterateIsMeasuredAtTheProjection) {
    ASSERT_EQ(trial_iterate.primals[0], 0.);
    EXPECT_DOUBLE_EQ(scenario.trial_evaluations.objective, 3.25);
    EXPECT_DOUBLE_EQ(trial_iterate.progress.objective(1.), 3.25);
+}
+
+// the scope of the test of a trial iterate (TrialBoundRelaxations): the bounds relaxed during the test are restored if
+// the test throws (e.g. the derivatives cannot be evaluated at the accepted trial iterate) or if the trial iterate is
+// rejected, and the auxiliary measure of the current iterate (refreshed by the test) is recomputed with them
+namespace {
+   struct InteriorPointScenario {
+      InteriorPointScenario() {
+         DefaultOptions::load(this->options);
+         Presets::set(this->options, "ipopt");
+         this->method = InequalityHandlingMethodFactory::create(this->problem, false, 1., this->options, this->option_overrides);
+      }
+
+      [[nodiscard]] const PrimalDualInteriorPointProblem& barrier_problem() const {
+         return dynamic_cast<const PrimalDualInteriorPointProblem&>(this->method->reformulated_problem());
+      }
+
+      [[nodiscard]] Iterate make_iterate(double x0) const {
+         Iterate iterate(this->barrier_problem().number_variables, this->barrier_problem().number_constraints);
+         iterate.primals[0] = x0;
+         iterate.primals[1] = 0.5;
+         iterate.primals[2] = 1.5;
+         iterate.multipliers.lower_bounds.fill(1.);
+         iterate.multipliers.upper_bounds[1] = -1.;
+         return iterate;
+      }
+
+      Options options{};
+      std::vector<OptionOverride> option_overrides{};
+      const BoundActiveModel model{};
+      const OptimizationProblem problem{model, 100.};
+      std::unique_ptr<InequalityHandlingMethod> method{};
+   };
+} // namespace
+
+TEST(TrialBoundRelaxations, RelaxationsAreUndoneWhenTheTestThrows) {
+   if (SymmetricIndefiniteLinearSolverFactory::available_solvers().empty()) {
+      GTEST_SKIP() << "the interior-point method requires a linear solver";
+   }
+   Logger::set_level(SILENT);
+   InteriorPointScenario scenario;
+   const PrimalDualInteriorPointProblem& barrier_problem = scenario.barrier_problem();
+   Iterate current_iterate = scenario.make_iterate(1e-2);
+   barrier_problem.set_auxiliary_measure(current_iterate);
+   const double current_measure = current_iterate.progress.auxiliary;
+   Evaluations evaluations(scenario.model);
+   try {
+      TrialBoundRelaxations trial_bound_relaxations(*scenario.method, barrier_problem, current_iterate);
+      // the trial iterate lies on the bound of x0: the postprocessing relaxes it
+      Iterate trial_iterate = scenario.make_iterate(0.);
+      barrier_problem.postprocess_iterate(trial_iterate, evaluations);
+      ASSERT_LT(barrier_problem.get_internal_variables_lower_bounds()[0], 0.);
+      // as in the acceptance test: the current iterate is measured with the relaxed bounds
+      barrier_problem.set_auxiliary_measure(current_iterate);
+      ASSERT_NE(current_iterate.progress.auxiliary, current_measure);
+      throw GradientEvaluationError();
+   }
+   catch (const EvaluationError&) {
+   }
+   EXPECT_EQ(barrier_problem.get_internal_variables_lower_bounds()[0], 0.);
+   EXPECT_EQ(barrier_problem.get_number_bound_relaxations(), 0u);
+   EXPECT_EQ(current_iterate.progress.auxiliary, current_measure);
+}
+
+TEST(TrialBoundRelaxations, RelaxationsAreKeptUponCommit) {
+   if (SymmetricIndefiniteLinearSolverFactory::available_solvers().empty()) {
+      GTEST_SKIP() << "the interior-point method requires a linear solver";
+   }
+   Logger::set_level(SILENT);
+   InteriorPointScenario scenario;
+   const PrimalDualInteriorPointProblem& barrier_problem = scenario.barrier_problem();
+   Iterate current_iterate = scenario.make_iterate(1e-2);
+   Evaluations evaluations(scenario.model);
+   {
+      TrialBoundRelaxations trial_bound_relaxations(*scenario.method, barrier_problem, current_iterate);
+      Iterate trial_iterate = scenario.make_iterate(0.);
+      barrier_problem.postprocess_iterate(trial_iterate, evaluations);
+      trial_bound_relaxations.commit();
+   }
+   EXPECT_LT(barrier_problem.get_internal_variables_lower_bounds()[0], 0.);
+   EXPECT_EQ(barrier_problem.get_number_bound_relaxations(), 1u);
 }

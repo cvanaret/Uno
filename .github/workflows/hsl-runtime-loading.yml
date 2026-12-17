@@ -32,6 +32,7 @@ concurrency:
 
 env:
   BUILD_TYPE: Debug
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
 
 jobs:
   without-libhsl:
@@ -74,7 +75,7 @@ jobs:
             -DBUILD_SHARED_LIBS=ON
 
       - name: Build
-        run: cmake --build build --target run_unotest --parallel
+        run: cmake --build build --target run_unotest
 
       - name: Run the HSL runtime-loading tests
         working-directory: build
@@ -107,7 +108,7 @@ jobs:
 
           LIBBLAS_PATH="/usr/lib/x86_64-linux-gnu/libblas.so"
           LIBLAPACK_PATH="/usr/lib/x86_64-linux-gnu/liblapack.so"
-          LIBAMPL_PATH="$HOME/ampl/amplsolver.a"
+          LIBAMPL_PATH="${{ github.workspace }}/dependencies/lib/libasl2.so"
 
           cmake -B build \
             -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
@@ -126,8 +127,9 @@ jobs:
             -DBUILD_STATIC_LIBS=OFF \
             -DBUILD_SHARED_LIBS=ON
 
+      # run_unotest links the object files of Uno, not libuno.so: build libuno.so explicitly for the check below
       - name: Build
-        run: cmake --build build --target run_unotest --parallel
+        run: cmake --build build --target run_unotest uno_shared --parallel
 
       - name: Check that libuno does not link libhsl
         run: |
@@ -141,6 +143,12 @@ jobs:
       - name: Run the HSL solver tests through the dlopen'd libhsl
         working-directory: build
         run: UNO_HSL_LIBRARY=${LIBHSL_PATH} ctest --output-on-failure --no-tests=error -C ${BUILD_TYPE} -R '^MA(27|57|86)(/|Solver\.)'
+
+      # the loader and libhsl_path tests, end-to-end with the real libhsl (UNO_TEST_LIBHSL): libhsl_path is honored even
+      # when another library was probed when the solver was created, and is never silently replaced by another library
+      - name: Run the libhsl_path tests with the real libhsl
+        working-directory: build
+        run: UNO_TEST_LIBHSL=${LIBHSL_PATH} ctest --output-on-failure --no-tests=error -C ${BUILD_TYPE} -R '^HSL(LibraryPath|RuntimeLoading)\.'
 
       - name: Run all unit tests
         working-directory: build

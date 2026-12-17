@@ -30,7 +30,7 @@ namespace uno {
          Evaluations& current_evaluations, Evaluations& trial_evaluations) override;
 
       void compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
-         const Vector<double>& constraint_multipliers, View<double> result) override;
+         const Vector<double>& constraint_multipliers, View<double> result, Evaluations& evaluations) override;
 
       // functions that can be called by WoodburyCorrection
       [[nodiscard]] size_t get_correction_rank() const override;
@@ -59,6 +59,8 @@ namespace uno {
       const double damping_threshold;
       Vector<double> Bs; // B s for the damping
 
+      // result = B vector
+      void multiply(View<const double> vector, View<double> result);
       void shift_memory_entries() override;
       void recompute_hessian_representation() override;
       [[nodiscard]] bool compute_compact_representation();

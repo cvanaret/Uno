@@ -60,12 +60,12 @@ namespace uno {
       throw std::invalid_argument("Inequality handling method " + inequality_handling_method + " is not supported");
    }
 
-   std::vector<std::string> InequalityHandlingMethodFactory::available_strategies() {
+   std::vector<std::string> InequalityHandlingMethodFactory::available_strategies(const Options& user_options) {
       std::vector<std::string> strategies{};
       if constexpr (0 < LPSolverFactory::available_solvers.size() || 0 < QPSolverFactory::available_solvers.size()) {
          strategies.emplace_back("inequality_constrained");
       }
-      if (!SymmetricIndefiniteLinearSolverFactory::available_solvers().empty()) {
+      if (!SymmetricIndefiniteLinearSolverFactory::available_solvers(user_options).empty()) {
          strategies.emplace_back("interior_point");
       }
       return strategies;

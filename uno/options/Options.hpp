@@ -58,6 +58,11 @@ namespace uno {
 
    class Options {
    public:
+      // maximum number of characters of a string option value. Longer values (and values that contain a null character)
+      // are rejected by the setters, so that all interfaces (C, Fortran, Julia, Python, AMPL, option files) store and
+      // return strings of bounded length. Must match UNO_MAX_STRING_LENGTH in the C API
+      static constexpr size_t max_string_length = 4095;
+
       Options() = default;
 
       void set_integer(const std::string& option_name, uno_int option_value);
@@ -91,19 +96,30 @@ namespace uno {
       [[nodiscard]] static std::vector<std::pair<std::string, std::string>> get_command_line_options(int argc, char* argv[],
          size_t offset);
       static void load_option_file(Options& options, const std::string& file_name);
+      [[nodiscard]] static std::optional<std::vector<std::string>> tokenize_option_line(const std::string& line);
 
-      // print the default options
+      // all the options with their types, sorted by name (the order of uno_get_option in the C API). Built at the
+      // first call (thread-safe initialization), then never modified: the strings remain valid
+      [[nodiscard]] static const std::vector<std::pair<std::string, OptionType>>& sorted_option_types();
+      [[nodiscard]] static std::string to_string(OptionType type);
+
+      // print the default options, in the format of an option file
       static void dump_default_options();
+      // print all the options (including those without default value) with their types
+      static void list_options();
 
       void print(const std::string& header) const;
 
       static const std::unordered_map<std::string, OptionType> option_types;
+      // for an option renamed in Uno 3.0, " (renamed to <new name> in Uno 3.0)"; otherwise, an empty string
+      [[nodiscard]] static std::string renamed_option_hint(const std::string& option_name);
 
    protected:
       std::unordered_map<std::string, OptionValue> values;
 
       static std::string to_string(const OptionValue& value);
       static void check_option_type(const std::string& option_name, OptionType expected_type);
+      static void check_string_value(const std::string& option_name, const std::string& option_value);
       static void check_string_option_value(const std::string& option_name, const std::string& option_value);
 
       template <typename T>

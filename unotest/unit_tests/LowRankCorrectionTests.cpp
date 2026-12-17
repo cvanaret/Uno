@@ -41,8 +41,8 @@ namespace {
       bool is_positive_definite() const override { return this->positive_definite; }
       void initialize_statistics(Statistics&) const override { }
       void notify_trial_iterate(Statistics&, const Iterate&, const Iterate&, Evaluations&, Evaluations&) override { }
-      void compute_hessian_vector_product(View<const double>, View<const double> v, double,
-            const Vector<double>&, View<double> result) override {
+      void compute_hessian_vector_product(View<const double>, View<const double> v, double, const Vector<double>&, View<double> result,
+            Evaluations&) override {
          result = v;
          for (size_t k = 0; k < this->coefficients.size(); ++k) {
             double dot = 0.;

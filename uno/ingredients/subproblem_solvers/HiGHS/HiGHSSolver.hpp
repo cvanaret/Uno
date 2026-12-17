@@ -34,10 +34,23 @@ namespace uno {
       // HiGHS-native quadratic program (built by IQPSolver before each solve)
       std::unique_ptr<HiGHSQuadraticProgram> quadratic_program{};
       Highs highs_solver;
+      // auxiliary LP solver that computes a feasible starting point (and basis) for the active-set QP solver
+      Highs phase1_solver;
+      HighsLp phase1_lp;
 
       const bool print_subproblem;
+      // warm start the simplex method on the LP subproblems with the previous basis (option HiGHS_warm_start). The phase-1
+      // LP of the QP subproblems is always warm started
+      const bool warm_start;
+      HighsBasis previous_basis{};
+      HighsBasis previous_phase1_basis{};
+      size_t previous_number_variables{0};
+      size_t previous_number_constraints{0};
 
       void solve_subproblem(Direction& direction);
+      void hot_start_qp_solver();
+      void set_previous_basis(Highs& solver, const HighsBasis& basis) const;
+      [[nodiscard]] HighsInt compute_objective_scale() const;
    };
 } // namespace
 

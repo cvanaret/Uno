@@ -36,10 +36,13 @@ namespace uno {
       virtual void initialize_statistics(Statistics& statistics) const = 0;
       virtual void notify_trial_iterate(Statistics& statistics, const Iterate& current_iterate, const Iterate& trial_iterate,
          Evaluations& current_evaluations, Evaluations& trial_evaluations) = 0;
-      virtual void evaluate_hessian(Statistics& statistics, const Vector<double>& primal_variables,
-         double objective_multiplier, const Vector<double>& constraint_multipliers, View<double> hessian_values) = 0;
+      virtual void evaluate_hessian(Statistics& statistics, const Vector<double>& primal_variables, double objective_multiplier,
+         const Vector<double>& constraint_multipliers, View<double> hessian_values, Evaluations& evaluations) = 0;
       virtual void compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
-         const Vector<double>& constraint_multipliers, View<double> result) = 0;
+         const Vector<double>& constraint_multipliers, View<double> result, Evaluations& evaluations) = 0;
+      // discard the information accumulated by an approximation (quasi-Newton memory). Returns true if the
+      // approximation changed
+      virtual bool reset_approximation() { return false; }
    };
 } // namespace
 

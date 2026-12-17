@@ -9,6 +9,7 @@
 #include "ConstraintRelaxationStrategy.hpp"
 #include "ingredients/globalization_strategies/GlobalizationStrategy.hpp"
 #include "optimization/Direction.hpp"
+#include "optimization/EvaluationErrors.hpp"
 #include "optimization/Evaluations.hpp"
 #include "optimization/OptimizationProblem.hpp"
 #include "options/Options.hpp"
@@ -51,8 +52,11 @@ namespace uno {
          iterate.multipliers.upper_bounds, evaluations, iterate.scaled_residuals.lagrangian_gradient.view());
       iterate.scaled_residuals.stationarity = norm(this->residual_norm, iterate.scaled_residuals.lagrangian_gradient);
 
-      // primal infeasibility (constraint violation of the model, possibly with additional residuals of the reformulation)
-      iterate.scaled_residuals.primal_infeasibility = problem.primal_infeasibility(iterate, evaluations, this->residual_norm);
+      // primal infeasibility (constraint violation of the model, possibly with additional residuals of the reformulation,
+      // and the constant violation of the constraints removed by the preprocessing)
+      iterate.scaled_residuals.primal_infeasibility = norm_of_concatenation(this->residual_norm,
+         problem.primal_infeasibility(iterate, evaluations, this->residual_norm),
+         problem.model.removed_constraints_violation(this->residual_norm));
       assert(evaluations.are_constraints_computed);
 
       // complementarity error
@@ -82,7 +86,7 @@ namespace uno {
          DEBUG << "Zero step acceptable\n";
          trial_evaluations.evaluate_objective(problem.model, trial_iterate.primals);
          statistics.set("Status", "0 primal step");
-         return Decision::accept();
+         return Decision::accept(AcceptanceType::NONE);
       }
       if (is_infinite(trial_iterate.progress.auxiliary)) {
          DEBUG << "The auxiliary measure is infinite (iterate too close to the bounds), rejecting the trial iterate\n";
@@ -98,10 +102,13 @@ namespace uno {
                predicted_reductions)) {
          DEBUG << "Trial iterate accepted: feasible up to roundoff and the merit does not increase\n";
          statistics.set("Status", std::string(symbols::check) + " (feasible)");
-         decision = Decision::accept();
+         // accepted without the globalization strategy, which is not updated
+         decision = Decision::accept(AcceptanceType::NONE);
       }
       if (decision.accepted) {
-         // check that the derivatives exist at the accepted trial iterate (an exception is thrown upon evaluation failure)
+         // check that the derivatives exist at the accepted trial iterate (an exception is thrown upon evaluation failure).
+         // The globalization strategy was not updated yet: the caller registers the trial iterate once it is definitely
+         // accepted
          trial_evaluations.evaluate_objective_gradient(problem.model, trial_iterate.primals);
          trial_evaluations.evaluate_jacobian(problem.model, trial_iterate.primals);
       }
@@ -155,6 +162,18 @@ namespace uno {
          model.unscaled_complementarity(iterate.scaled_residuals.complementarity) <= complementarity_tolerance;
    }
 
+   // an infeasible stationary point must be infeasible for the original (unscaled) constraints, beyond the primal tolerance,
+   // and its infeasibility must not be at roundoff level relative to the magnitude of the constraints (e.g. constraints of
+   // magnitude 1e11 cannot be satisfied to better than ~1e-5 in double precision)
+   bool ConstraintRelaxationStrategy::is_infeasible_beyond_roundoff(const Iterate& iterate, const Evaluations& evaluations,
+         double unscaled_primal_infeasibility) const {
+      constexpr double machine_epsilon = std::numeric_limits<double>::epsilon();
+      const double constraint_magnitude = evaluations.constraints.empty() ? 0. : norm_inf(evaluations.constraints);
+      const double roundoff_infeasibility = 1e3 * machine_epsilon * std::max(1., constraint_magnitude);
+      return this->primal_tolerance < unscaled_primal_infeasibility &&
+         roundoff_infeasibility < iterate.scaled_residuals.primal_infeasibility;
+   }
+
    SolutionStatus ConstraintRelaxationStrategy::check_termination(const OptimizationProblem& problem, const Iterate& iterate,
          Evaluations& evaluations) {
       // diverging iterate
@@ -166,8 +185,18 @@ namespace uno {
       const double unscaled_primal_infeasibility = problem.model.unscaled_primal_infeasibility(iterate.scaled_residuals.primal_infeasibility,
          evaluations.constraints, this->residual_norm);
       if (unscaled_primal_infeasibility <= this->tight_unscaled_primal_infeasibility_tolerance) {
-         evaluations.evaluate_objective(problem.model, iterate.primals);
-         if (this->unbounded_objective_detector.is_unbounded(problem.model.unscaled_objective(evaluations.objective))) {
+         // the iterate is accepted: the termination test must not reject it. In the restoration phase, the objective
+         // may not have been evaluated yet, and may not be defined: the unboundedness test is then skipped
+         bool objective_evaluated = true;
+         try {
+            evaluations.evaluate_objective(problem.model, iterate.primals);
+         }
+         catch (const FunctionEvaluationError&) {
+            DEBUG << "The objective cannot be evaluated: the unboundedness test is skipped\n";
+            objective_evaluated = false;
+         }
+         if (objective_evaluated &&
+               this->unbounded_objective_detector.is_unbounded(problem.model.unscaled_objective(evaluations.objective))) {
             return SolutionStatus::UNBOUNDED_OBJECTIVE;
          }
       }
@@ -184,8 +213,11 @@ namespace uno {
          return status_tight_tolerance;
       }
       else if (status_tight_tolerance == SolutionStatus::INFEASIBLE_STATIONARY_POINT) {
-         // the point should also be infeasible for the original (unscaled) constraints
-         if (this->tight_unscaled_primal_infeasibility_tolerance < unscaled_primal_infeasibility) {
+         // the point should also be infeasible for the original (unscaled) constraints. The threshold is the primal
+         // tolerance, not the (looser) unscaled tolerance of the optimality test: a stationary point of the violation whose
+         // violation lies between the two (e.g. the least-squares solution of an inconsistent system with a small
+         // residual) is neither feasible nor infeasible otherwise, and the algorithm stalls in the restoration phase
+         if (is_infeasible_beyond_roundoff(iterate, evaluations, unscaled_primal_infeasibility)) {
             return status_tight_tolerance;
          }
       }
@@ -226,7 +258,7 @@ namespace uno {
       // acceptable infeasible stationary point (IPOPT: the restoration phase converged to an acceptable point of local
       // infeasibility). As in the tight test, the point should also be infeasible for the original (unscaled) constraints
       if (status == SolutionStatus::INFEASIBLE_STATIONARY_POINT) {
-         return (this->tight_unscaled_primal_infeasibility_tolerance < unscaled_primal_infeasibility) ? status :
+         return is_infeasible_beyond_roundoff(iterate, evaluations, unscaled_primal_infeasibility) ? status :
             SolutionStatus::NOT_OPTIMAL;
       }
       if (status != SolutionStatus::FEASIBLE_KKT_POINT) {

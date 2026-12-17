@@ -4,7 +4,11 @@
 #ifndef UNO_UNOPY_H
 #define UNO_UNOPY_H
 
+#include <algorithm>
+#include <cstring>
 #include <functional>
+#include <limits>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -14,6 +18,7 @@
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
 #include "../UserModel.hpp"
+#include "model/EvaluationContext.hpp"
 #include "optimization/UserTermination.hpp"
 
 namespace py = pybind11;
@@ -24,31 +29,50 @@ namespace uno {
    template <typename T>
    using ndarray = py::array_t<T, py::array::c_style | py::array::forcecast>;
 
-   // zero-copy numpy view of a buffer owned by C++. The array is created directly with numpy's C API: given a data
-   // pointer, numpy does not own (and never frees) the memory, and the WRITEABLE flag is set at creation. This avoids
-   // pybind11's generic constructor (heap-allocated shape/strides, copy unless a base object is given) and a
-   // Python-level "flags.writeable = False" per callback
+   // array owned by numpy, with a copy of the buffer. The arrays passed to the callbacks are copies of Uno's buffers: a
+   // callback may keep a reference to them (e.g. history.append(x)), which would otherwise be a view of Uno's memory,
+   // read after it was modified or freed
    template <typename T>
-   ndarray<T> make_view(const T* data, size_t size, bool writeable) {
+   ndarray<T> copy_to_array(const T* data, size_t size, bool writeable) {
       using api = py::detail::npy_api;
       auto& numpy = api::get();
       Py_intptr_t shape = static_cast<Py_intptr_t>(size);
-      // an empty buffer may have a null data pointer, which would make numpy allocate memory and ignore the flags
-      static const T dummy{};
+      // null data pointer: numpy allocates (and owns) the memory
       PyObject* array = numpy.PyArray_NewFromDescr_(numpy.PyArray_Type_, py::dtype::of<T>().release().ptr(), 1, &shape,
-         nullptr, const_cast<T*>(data != nullptr ? data : &dummy),
-         api::NPY_ARRAY_C_CONTIGUOUS_ | (writeable ? api::NPY_ARRAY_WRITEABLE_ : 0), nullptr);
+         nullptr, nullptr, 0, nullptr);
       if (array == nullptr) {
          throw py::error_already_set();
+      }
+      if (0 < size) {
+         std::memcpy(py::detail::array_proxy(array)->data, data, size * sizeof(T));
+      }
+      if (!writeable) {
+         py::detail::array_proxy(array)->flags &= ~api::NPY_ARRAY_WRITEABLE_;
       }
       return py::reinterpret_steal<ndarray<T>>(array);
    }
 
-   // input view (read-only) and output view (writeable)
+   // input array (read-only copy)
    template <typename T>
-   ndarray<T> input_view(const T* data, size_t size) { return make_view(data, size, false); }
+   ndarray<T> input_array(const T* data, size_t size) { return copy_to_array(data, size, false); }
+
+   // output array (writeable copy, with the current values of the buffer), copied back into the buffer by copy_output once
+   // the callback has returned
    template <typename T>
-   ndarray<T> output_view(T* data, size_t size) { return make_view(data, size, true); }
+   ndarray<T> output_array(const T* data, size_t size) { return copy_to_array(data, size, true); }
+
+   // size is the size of the buffer (and of the array when it was created). A callback that resized the array in place
+   // (e.g. with ndarray.resize) is a bug: the copy would read or write out of bounds
+   template <typename T>
+   void copy_output(const ndarray<T>& array, T* data, size_t size) {
+      if (static_cast<size_t>(array.size()) != size) {
+         throw std::length_error("A callback resized its output array from " + std::to_string(size) + " to " +
+            std::to_string(array.size()) + " elements");
+      }
+      if (0 < size) {
+         std::memcpy(data, array.data(), size * sizeof(T));
+      }
+   }
 
    // 1D array-like argument (numpy array, list, tuple, ...) converted to a std::vector by the caster below
    template <typename T>
@@ -66,6 +90,28 @@ namespace uno {
 } // namespace
 
 namespace pybind11::detail {
+   // whether all the values of a NumPy integer array (of kind 'i' or 'u' and the given item size) fit in the integer
+   // type T. The values are read in the widest type of their kind; the types whose whole range fits need no check
+   template <typename T>
+   bool fits_in(handle source, char kind, size_t itemsize) {
+      constexpr bool is_signed = std::is_signed_v<T>;
+      if ((kind == 'i' && is_signed && itemsize <= sizeof(T)) || (kind == 'u' && itemsize < sizeof(T)) ||
+            (kind == 'u' && !is_signed && itemsize <= sizeof(T))) {
+         return true;
+      }
+      if (kind == 'i') {
+         const auto values = array_t<long long, array::c_style | array::forcecast>::ensure(source);
+         return values && std::all_of(values.data(), values.data() + values.size(), [](long long value) {
+            return static_cast<long long>(std::numeric_limits<T>::min()) <= value &&
+               value <= static_cast<long long>(std::numeric_limits<T>::max());
+         });
+      }
+      const auto values = array_t<unsigned long long, array::c_style | array::forcecast>::ensure(source);
+      return values && std::all_of(values.data(), values.data() + values.size(), [](unsigned long long value) {
+         return value <= static_cast<unsigned long long>(std::numeric_limits<T>::max());
+      });
+   }
+
    template <typename T>
    struct type_caster<uno::ArrayLike<T>> {
       PYBIND11_TYPE_CASTER(uno::ArrayLike<T>, const_name("ArrayLike[") + make_caster<T>::name + const_name("]"));
@@ -76,10 +122,15 @@ namespace pybind11::detail {
             if (!convert && !uno::ndarray<T>::check_(source)) {
                return false;
             }
-            // like the conversion of Python sequences, reject non-integer values (e.g. floats) for integer arrays
+            // like the conversion of Python sequences, reject non-integer values (e.g. floats) for integer arrays, and
+            // values that do not fit in T: the cast below would wrap them (e.g. 2**32 -> 0) before any range check
             if constexpr (std::is_integral_v<T>) {
-               const char kind = reinterpret_borrow<array>(source).dtype().kind();
+               const dtype source_dtype = reinterpret_borrow<array>(source).dtype();
+               const char kind = source_dtype.kind();
                if (kind != 'i' && kind != 'u') {
+                  return false;
+               }
+               if (!fits_in<T>(source, kind, static_cast<size_t>(source_dtype.itemsize()))) {
                   return false;
                }
             }
@@ -102,22 +153,77 @@ namespace pybind11::detail {
 } // namespace pybind11::detail
 
 namespace uno {
-   using Objective = std::function<double(ndarray<double>)>;
+   // the Python object of an evaluation context (unopy.EvaluationContext), passed to the evaluation callbacks as their
+   // last argument. The callbacks may attach any Python object to it as workspace (None in a new context), in which they
+   // keep the quantities computed at its point. It is shared by the context of Uno and by Python: it remains a valid Python
+   // object if the callbacks keep it, but once Uno has destroyed the context (before optimize returns), accessing its
+   // workspace raises a RuntimeError
+   class PythonEvaluationContextState {
+   public:
+      [[nodiscard]] const py::object& get_workspace() const {
+         this->check_valid();
+         return this->workspace;
+      }
 
-   using Constraints = std::function<void(ndarray<double>, ndarray<double>)>;
+      void set_workspace(py::object new_workspace) {
+         this->check_valid();
+         this->workspace = std::move(new_workspace);
+      }
 
-   using ObjectiveGradient = std::function<void(ndarray<double>, ndarray<double>)>;
+      // called with the GIL held
+      void invalidate() {
+         this->valid = false;
+         this->workspace = py::none();
+      }
 
-   using Jacobian = std::function<void(ndarray<double>, ndarray<double>)>;
+   private:
+      bool valid{true};
+      py::object workspace{py::none()};
 
-   using Hessian = std::function<void(ndarray<double>, double, ndarray<double>, ndarray<double>)>;
+      void check_valid() const {
+         if (!this->valid) {
+            throw std::runtime_error("The evaluation context was destroyed by Uno: it may be used only during the "
+               "optimization");
+         }
+      }
+   };
 
-   using JacobianOperator = std::function<void(ndarray<double>, bool, ndarray<double>, ndarray<double>)>;
+   // evaluation context of a point (see EvaluationContext) of a Python model
+   class PythonEvaluationContext final: public EvaluationContext {
+   public:
+      PythonEvaluationContext(): state(std::make_shared<PythonEvaluationContextState>()) { }
 
-   using JacobianTransposedOperator = std::function<void(ndarray<double>, bool, ndarray<double>, ndarray<double>)>;
+      ~PythonEvaluationContext() override {
+         // the workspace (and the state, if Python does not hold it) are released with the GIL
+         py::gil_scoped_acquire gil;
+         this->state->invalidate();
+         this->state.reset();
+      }
 
-   using HessianOperator = std::function<void(ndarray<double>, bool, double, ndarray<double>,
-      ndarray<double>, ndarray<double>)>;
+      [[nodiscard]] const std::shared_ptr<PythonEvaluationContextState>& get_state() const {
+         return this->state;
+      }
+
+   private:
+      std::shared_ptr<PythonEvaluationContextState> state;
+   };
+
+   // the evaluation callbacks take the evaluation context of the point x (unopy.EvaluationContext) as their last argument
+   using Objective = std::function<double(ndarray<double>, py::object)>;
+
+   using Constraints = std::function<void(ndarray<double>, ndarray<double>, py::object)>;
+
+   using ObjectiveGradient = std::function<void(ndarray<double>, ndarray<double>, py::object)>;
+
+   using Jacobian = std::function<void(ndarray<double>, ndarray<double>, py::object)>;
+
+   using Hessian = std::function<void(ndarray<double>, double, ndarray<double>, ndarray<double>, py::object)>;
+
+   using JacobianOperator = std::function<void(ndarray<double>, ndarray<double>, ndarray<double>, py::object)>;
+
+   using JacobianTransposedOperator = std::function<void(ndarray<double>, ndarray<double>, ndarray<double>, py::object)>;
+
+   using HessianOperator = std::function<void(ndarray<double>, double, ndarray<double>, ndarray<double>, ndarray<double>, py::object)>;
 
    using NotifyAcceptableIterateCallback = std::function<void(ndarray<double> /*primals*/,
       ndarray<double> /*lower_bound_multipliers*/, ndarray<double> /*upper_bound_multipliers*/,
@@ -137,6 +243,24 @@ namespace uno {
       return type;
    }
 
+   // Python type of the exception unopy.EvaluationError (set when the module is imported)
+   inline py::handle& evaluation_error_type() {
+      static py::handle type{};
+      return type;
+   }
+
+   // tag type of the exception unopy.EvaluationError
+   struct PythonEvaluationError {};
+
+   // a Python exception raised by a model callback is an evaluation error (Uno recovers, e.g. by backtracking) if it is
+   // an ArithmeticError (ZeroDivisionError, OverflowError, ...), a ValueError (e.g. a math domain error) or a
+   // unopy.EvaluationError. Any other exception (TypeError, KeyboardInterrupt, ...) is a bug of the callback or a
+   // request to stop: it stops Uno and is raised by optimize
+   inline bool is_evaluation_error(const py::error_already_set& error) {
+      return error.matches(PyExc_ArithmeticError) || error.matches(PyExc_ValueError) ||
+         (evaluation_error_type() && error.matches(evaluation_error_type()));
+   }
+
    // wraps a Python callback: a unopy.UserTermination (or a subclass) raised by the callback becomes a
    // uno::UserTermination, which stops Uno immediately. Any other Python exception is left as is
    template <typename Result, typename... Arguments>
@@ -154,6 +278,14 @@ namespace uno {
       };
    }
 
+   // a model callback: None (an empty function) is no callback
+   template <typename Result, typename... Arguments>
+   std::optional<std::function<Result(Arguments...)>> optional_callback(std::function<Result(Arguments...)> callback) {
+      if (!callback) {
+         return std::nullopt;
+      }
+      return forward_user_termination(std::move(callback));
+   }
 } // namespace
 
 #endif // UNO_UNOPY_H

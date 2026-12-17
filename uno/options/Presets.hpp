@@ -22,10 +22,12 @@ namespace uno {
    public:
       static Preset from_string(const std::string& preset);
       static void set(Options& options, const std::string& preset);
-      static void set(const Model& model, Options& options, const std::string& preset);
+      // sets the options of the preset in "options". The "auto" preset is picked depending on the model and on the
+      // subproblem solvers available with the user options (e.g. the HSL solvers of libhsl_path)
+      static void set(const Model& model, Options& options, const std::string& preset, const Options& user_options);
 
    protected:
-      [[nodiscard]] static Preset pick_auto_preset(const Model& model);
+      [[nodiscard]] static Preset pick_auto_preset(const Model& model, const Options& user_options);
       static void set(Options& options, Preset preset);
    };
 } // namespace

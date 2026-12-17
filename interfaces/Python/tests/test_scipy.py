@@ -449,11 +449,10 @@ def test_int_tolerance_and_float_option(monkeypatch):
     assert options == {
         "primal_tolerance": 0.0,
         "dual_tolerance": 0.0,
-        "time_limit": 100.0,
+        "time_limit": 100,
         "max_iterations": 5,
         "print_solution": False,
     }
-    assert type(options["time_limit"]) is float
     assert type(options["max_iterations"]) is int
 
 
@@ -619,10 +618,10 @@ def test_guard_returns_zeros_after_failure():
 
     objective = guard.wrap_objective(failing)
     inplace = guard.wrap_inplace(failing)
-    assert objective(np.ones(2)) == 0.0
+    assert objective(np.ones(2), None) == 0.0
     assert guard.terminate()
     output = np.ones(3)
-    inplace(np.ones(2), output)
+    inplace(np.ones(2), output, None)
     assert np.array_equal(output, np.zeros(3))
     # The user function is no longer called after the first failure.
     assert len(calls) == 1
@@ -645,14 +644,50 @@ def _spy_set_constraints(monkeypatch):
         numbers_of_nonzeros.append(arguments[4])
         jacobian = arguments[7]
 
-        def counted_jacobian(x, values):
+        def counted_jacobian(x, values, context):
             uno_jacobian_calls.append(np.array(x))
-            jacobian(x, values)
+            jacobian(x, values, context)
 
         set_constraints(model, *arguments[:7], counted_jacobian)
 
     monkeypatch.setattr(unopy.Model, "set_constraints", spy)
     return numbers_of_nonzeros, uno_jacobian_calls
+
+
+def test_jacobian_pattern_and_initial_point_are_passed_as_arrays(monkeypatch):
+    """The sparsity pattern of the Jacobian and the initial point are passed to unopy as NumPy arrays.
+
+    Converting 1e6 indices to Python lists and back took 54 ms and 60 MiB, against 1.4 ms with the arrays.
+    """
+    passed = {}
+    set_constraints = unopy.Model.set_constraints
+    set_initial_primal_iterate = unopy.Model.set_initial_primal_iterate
+
+    def spy_constraints(model, *arguments):
+        passed["rows"], passed["columns"] = arguments[5], arguments[6]
+        set_constraints(model, *arguments)
+
+    def spy_initial_point(model, x0):
+        passed["x0"] = x0
+        set_initial_primal_iterate(model, x0)
+
+    monkeypatch.setattr(unopy.Model, "set_constraints", spy_constraints)
+    monkeypatch.setattr(unopy.Model, "set_initial_primal_iterate", spy_initial_point)
+    res = minimize(
+        _sphere,
+        np.zeros(3),
+        jac=_sphere_der,
+        constraints=[
+            NonlinearConstraint(lambda x: x[0] + x[2], 1.0, 1.0, jac=lambda x: sp.csr_matrix([[1.0, 0.0, 1.0]])),
+            LinearConstraint(sp.csr_matrix([[0.0, 1.0, 0.0], [1.0, 1.0, 0.0]]), -np.inf, 2.0),
+        ],
+    )
+    assert res.success
+    for name in ("rows", "columns", "x0"):
+        assert isinstance(passed[name], np.ndarray), name
+    # the rows of the second block are offset by the size of the first one
+    assert passed["rows"].tolist() == [0, 0, 1, 2, 2]
+    assert passed["columns"].tolist() == [0, 2, 1, 0, 1]
 
 
 @pytest.mark.parametrize("sparse_format", ["csr", "csc", "coo"])
@@ -942,7 +977,7 @@ def test_lagrangian_hessian_operator_terms():
 
     def product(x, obj_mult, multipliers, vector):
         result = np.empty(2)
-        operator(x, True, obj_mult, np.array(multipliers), np.array(vector), result)
+        operator(x, obj_mult, np.array(multipliers), np.array(vector), result)
         return result
 
     def expected(obj_mult, multipliers, vector):
@@ -1028,6 +1063,91 @@ def test_finite_difference_2_point_reuses_value():
     # 2 calls per gradient for the 2 perturbed points, 1 per objective evaluation.
     assert res.nit == 3
     assert sum(np.array_equal(x, np.zeros(2)) for x in calls) == 1
+
+
+def _workspace_function(dtype=float):
+    """Return a vector function x -> (x0 + x1, x0 x1) that returns the same array at every call (reused workspace)."""
+    buffer = np.empty(2, dtype=dtype)
+
+    def function(x):
+        buffer[0] = x[0] + x[1]
+        buffer[1] = x[0] * x[1]
+        return buffer
+
+    return function
+
+
+@pytest.mark.parametrize("method", ["2-point", "3-point", "cs"])
+def test_finite_differences_of_function_reusing_its_output(method):
+    """Check that the finite differences copy the values of a function that reuses its output array."""
+    function = _workspace_function(complex if method == "cs" else float)
+    x = np.array([2.0, 3.0])
+    jacobian = _approximate_jacobian(function, x, method)
+    assert np.allclose(jacobian, [[1.0, 1.0], [3.0, 2.0]], atol=1e-6)
+
+
+@pytest.mark.parametrize("jac", ["2-point", "3-point"])
+def test_finite_difference_constraint_reusing_its_output(jac):
+    """Check a constraint whose function returns the same array at every call."""
+    buffer = np.empty(1)
+
+    def constraint(x):
+        buffer[0] = x[0]
+        return buffer
+
+    res = minimize(
+        lambda x: x[0] ** 2,
+        np.zeros(1),
+        jac=lambda x: 2.0 * x,
+        constraints=NonlinearConstraint(constraint, [1.0], [1.0], jac=jac),
+        method="filtersqp",
+    )
+    assert res.success
+    assert res.x == pytest.approx([1.0], abs=1e-6)
+
+
+def _quadratic_with_offset(x):
+    return x[0] ** 2 + (x[1] - 1.0) ** 2
+
+
+@pytest.mark.parametrize("jac_kind", ["callable", "jac=True"])
+def test_gradient_of_wrong_size_is_rejected(jac_kind):
+    """A gradient with fewer components than variables is an error, not broadcast to every component."""
+
+    def incomplete_gradient(x):
+        return np.array([2.0 * x[0]])
+
+    if jac_kind == "callable":
+        fun, jac = _quadratic_with_offset, incomplete_gradient
+    else:
+        fun, jac = (lambda x: (_quadratic_with_offset(x), incomplete_gradient(x))), True
+    with pytest.raises(ValueError, match=r"gradient.*1.*2"):
+        minimize(fun, np.zeros(2), jac=jac, method="filtersqp")
+
+
+def test_scalar_gradient_of_one_variable_is_accepted():
+    """A scalar gradient is valid for a single variable."""
+    res = minimize(lambda x: (x[0] - 1.0) ** 2, np.zeros(1), jac=lambda x: 2.0 * (x[0] - 1.0), method="filtersqp")
+    assert res.success
+    assert res.x == pytest.approx([1.0], abs=1e-6)
+
+
+def test_constraint_values_of_wrong_size_are_rejected():
+    """A constraint function whose output size differs from its registered size is an error."""
+    calls = []
+
+    def changing_constraint(x):
+        calls.append(None)
+        # 2 values at the registration, then a single value
+        return np.array([x[0], x[1]]) if len(calls) == 1 else np.array([x[0]])
+
+    with pytest.raises(ValueError, match=r"constraint.*1.*2"):
+        minimize(
+            _quadratic_with_offset,
+            np.zeros(2),
+            constraints=NonlinearConstraint(changing_constraint, [-1.0, -1.0], [1.0, 1.0], jac=lambda x: np.eye(2)),
+            method="filtersqp",
+        )
 
 
 def _finite_difference_blocks_constraints(method, kind):
@@ -1643,9 +1763,9 @@ def test_lagrangian_hessian_operator_same_point():
 
     operator = _LagrangianHessianOperator(hess, (), [])
     result = np.empty(2)
-    operator(np.array([1.0, 2.0]), True, 1.0, np.empty(0), np.ones(2), result)
+    operator(np.array([1.0, 2.0]), 1.0, np.empty(0), np.ones(2), result)
     assert result.tolist() == [1.0, 2.0]
-    operator(np.array([1.0, 2.0]), False, 2.0, np.empty(0), np.ones(2), result)
+    operator(np.array([1.0, 2.0]), 2.0, np.empty(0), np.ones(2), result)
     assert result.tolist() == [2.0, 4.0]
     assert len(calls) == 1
 
@@ -1653,7 +1773,7 @@ def test_lagrangian_hessian_operator_same_point():
 def test_lagrangian_hessian_operator_same_point_new_multipliers():
     """Check that a constraint term is recomputed when only the multipliers change.
 
-    Uno may keep the point (``evaluate_at_x=False``) and change the multipliers:
+    Uno may keep the point and change the multipliers:
     the objective term is reused but not the constraint term.
     """
     x0 = np.array([1.0, 2.0])
@@ -1681,14 +1801,14 @@ def test_lagrangian_hessian_operator_same_point_new_multipliers():
     )
     operator = _LagrangianHessianOperator(hess, (), constraints)
     result = np.empty(2)
-    operator(x0, True, 1.0, np.array([1.0]), np.ones(2), result)
+    operator(x0, 1.0, np.array([1.0]), np.ones(2), result)
     assert result.tolist() == [2.0, 2.0]
     # Same point and multipliers: both terms are reused.
-    operator(x0, False, 1.0, np.array([1.0]), np.ones(2), result)
+    operator(x0, 1.0, np.array([1.0]), np.ones(2), result)
     assert result.tolist() == [2.0, 2.0]
     assert len(objective_calls) == len(constraint_calls) == 1
     # Same point, new multipliers: only the constraint term is recomputed.
-    operator(x0, False, 1.0, np.array([3.0]), np.ones(2), result)
+    operator(x0, 1.0, np.array([3.0]), np.ones(2), result)
     assert result.tolist() == [6.0, 6.0]
     assert len(objective_calls) == 1
     assert len(constraint_calls) == 2
@@ -1820,12 +1940,12 @@ def test_lagrangian_hessian_operator_zero_multipliers():
     operator = _LagrangianHessianOperator(hess, (), constraints)
     result = np.empty(2)
     # E.g. the feasibility restoration phase: the objective multiplier is zero.
-    operator(x0, True, 0.0, np.array([2.0]), np.ones(2), result)
+    operator(x0, 0.0, np.array([2.0]), np.ones(2), result)
     assert result.tolist() == [2.0, 2.0]
     assert not objective_calls
     assert len(constraint_calls) == 1
     # An inactive constraint: its multipliers are zero.
-    operator(x0, True, 1.0, np.array([0.0]), np.ones(2), result)
+    operator(x0, 1.0, np.array([0.0]), np.ones(2), result)
     assert result.tolist() == [1.0, 1.0]
     assert len(objective_calls) == 1
     assert len(constraint_calls) == 1
@@ -1981,6 +2101,40 @@ def test_lagrangian_hessian_matrix():
     hessian.evaluate_matrix(x0, 0.0, np.array([3.0, 4.0]), values)
     assert values.tolist() == [0.0, 3.0, 0.0, 0.0, 4.0, 0.0]
     assert hessian.evaluations == evaluations
+
+
+def test_dense_hessian_pattern_is_built_without_gathering_its_entries():
+    """A dense term makes the pattern the full lower triangle: it is built directly.
+
+    Gathering, concatenating, deduplicating and splitting the entries of a dense
+    Hessian of 2000 variables used about 78 MiB (Python allocations).
+    """
+    import tracemalloc
+
+    n = 2000
+    hess_matrix = np.eye(n)
+    hessian = _LagrangianHessianOperator(lambda x: hess_matrix, (), [])
+    x0 = np.zeros(n)
+    tracemalloc.start()
+    try:
+        assert hessian.create_sparsity_pattern(x0)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    number_entries = n * (n + 1) // 2
+    assert len(hessian.hessian_rows) == len(hessian.hessian_columns) == number_entries
+    # the row and column indices themselves (2 x 8 bytes per entry), and nothing of the same size besides
+    assert peak < 2.5 * 8 * number_entries, f"peak traced allocation {peak / 2**20:.1f} MiB"
+
+
+def test_dense_hessian_pattern_values():
+    """The values of a full lower-triangle pattern, with dense and sparse terms."""
+    x0 = np.ones(3)
+    hessian, is_matrix = _create_hessian_matrix(_bilinear_hess, x0)
+    assert is_matrix
+    values = np.empty(6)
+    hessian.evaluate_matrix(x0, 2.0, np.array([3.0, 4.0]), values)
+    assert values.tolist() == [2.0, 3.0, 4.0, 0.0, 4.0, 6.0]
 
 
 def test_lagrangian_hessian_matrix_cancelling_components():

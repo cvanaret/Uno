@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-latest, macos-15 ]
+        os: [ ubuntu-latest, macos-26 ]
 
     steps:
       - uses: actions/checkout@v4
@@ -60,16 +60,6 @@ jobs:
         shell: bash
         run: bash dependencies/scripts/download_dependencies.sh
 
-      # Builds amplsolver.a next to its headers (asl.h, arith.h): Uno's CMake
-      # takes the include directory from the library's directory.
-      - name: Build the AMPL Solver Library
-        run: |
-          set -euo pipefail
-          git clone --depth 1 https://github.com/ampl/asl.git ${{ runner.temp }}/asl
-          cd ${{ runner.temp }}/asl/src/solvers
-          sh ./configurehere
-          make -j4 CFLAGS="-O2 -fPIC"
-          test -f amplsolver.a
 
       # =========================================================
       # CONFIGURE AND BUILD
@@ -84,7 +74,7 @@ jobs:
             -DCMAKE_C_COMPILER=gcc \
             -DCMAKE_CXX_COMPILER=g++ \
             -DCMAKE_Fortran_COMPILER=gfortran \
-            -DAMPLSOLVER=${{ runner.temp }}/asl/src/solvers/amplsolver.a \
+            -DAMPLSOLVER=${DEPS}/lib/libasl2.so \
             -DMUMPS_INCLUDE_DIR=${DEPS}/include \
             -DMETIS_INCLUDE_DIR=${DEPS}/include \
             -DHIGHS_INCLUDE_DIR=${DEPS}/include/highs \
@@ -119,7 +109,7 @@ jobs:
             -DOpenMP_CXX_FLAGS="-Xpreprocessor -fopenmp" \
             -DOpenMP_CXX_LIB_NAMES="omp" \
             -DOpenMP_omp_LIBRARY=${{ env.OPENMP_LIB }} \
-            -DAMPLSOLVER=${{ runner.temp }}/asl/src/solvers/amplsolver.a \
+            -DAMPLSOLVER=${DEPS}/lib/libasl2.dylib \
             -DMUMPS_INCLUDE_DIR=${DEPS}/include \
             -DMETIS_INCLUDE_DIR=${DEPS}/include \
             -DHIGHS_INCLUDE_DIR=${DEPS}/include/highs \

@@ -59,7 +59,6 @@
     REAL ( KIND = c_double ), ALLOCATABLE, DIMENSION( : ) ::                   &
       X_0, X_l, X_u, Y_0, C, C_l, C_u, X, Y, Z_l, Z_u
     LOGICAL :: filexst, same_method, new_header
-    LOGICAL ( KIND = c_bool ) :: success
     LOGICAL ( KIND = c_bool ) :: write_solution_to_file
     LOGICAL, ALLOCATABLE, DIMENSION( : ) :: EQUATN, LINEAR
     CHARACTER ( LEN = 7 ) :: tool
@@ -68,8 +67,8 @@
     CHARACTER ( LEN = 200 ) :: method_name
     CHARACTER ( : ), ALLOCATABLE :: method_description
     CHARACTER ( LEN = * ), PARAMETER :: options_file_name = "uno.opt"
-    CHARACTER ( LEN = * ), PARAMETER :: problem_type = UNO_PROBLEM_NONLINEAR
-    CHARACTER ( LEN = 1 ), PARAMETER ::                                        &
+    INTEGER ( KIND = uno_int ), PARAMETER :: problem_type = UNO_PROBLEM_NONLINEAR
+    INTEGER ( KIND = uno_int ), PARAMETER ::                                   &
       hessian_triangular_part = UNO_UPPER_TRIANGLE
     CHARACTER ( LEN = 17 ), DIMENSION( 0 : 7 ), PARAMETER :: OPT_STAT =        &
       [ 'Success          ', 'Iteration limit  ', 'Time limit       ',         &
@@ -210,27 +209,28 @@
 
 !  model creation
 
-    model = uno_create_model( problem_type, n_c, X_l, X_u, base_indexing )
+    uno_status                                                                 &
+      = uno_create_model( problem_type, n_c, X_l, X_u, base_indexing, model )
 
-    success = uno_set_objective(model, optimization_sense, objective, gradient)
-    success                                                                    &
+    uno_status = uno_set_objective(model, optimization_sense, objective, gradient)
+    uno_status                                                                 &
       = uno_set_constraints( model, m_c, constraints, C_l, C_u,                &
                              nnz_j_c, J_row, J_col, jacobian )
-    success = uno_set_jacobian_operator(model, jacobian_operator )
-    success                                                                    &
+    uno_status = uno_set_jacobian_operator(model, jacobian_operator )
+    uno_status                                                                 &
        = uno_set_jacobian_transposed_operator( model,                          &
                                                jacobian_transposed_operator )
-    success = uno_set_initial_primal_iterate( model, X_0 )
-    success = uno_set_initial_dual_iterate( model, Y_0 )
+    uno_status = uno_set_initial_primal_iterate( model, X_0 )
+    uno_status = uno_set_initial_dual_iterate( model, Y_0 )
 
 !  solver creation
 
-    solver = uno_create_solver( )
+    uno_status = uno_create_solver( solver )
 
 !  load option file
 
     uno_status = uno_load_solver_option_file( solver, options_file_name )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_OPTIONS_SUCCESS,                    &
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS,                    &
                            'uno_load_solver_option_file' )
 
 !  provide the exact Hessian. The Hessian model is not set here: an option set
@@ -238,94 +238,94 @@
 !  resolved as defaults -> preset -> user options). It is therefore that of
 !  uno.opt ("hessian_model LBFGS"), otherwise that of the preset
 
-    success =                                                                  &
+    uno_status =                                                               &
       uno_set_lagrangian_hessian( model, nnz_h_c, hessian_triangular_part,     &
                                   H_row, H_col, lagrangian_hessian )
-    success =                                                                  &
+    uno_status =                                                               &
       uno_set_lagrangian_sign_convention( model, lagrangian_sign_convention )
 
 !  call the optimizer
 
     uno_status = uno_optimize( solver, model )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_OPTIMIZE_SUCCESS, 'uno_optimize' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_optimize' )
 
 !  recover method description
 
     WRITE( out, "( /, ' Solved CUTEst problem ', A, ' with Uno version ',     &
    &  I0, '.', I0, '.', I0, ' using a' )" ) TRIM( p_name ), major, minor, patch
     uno_status = uno_get_method_description( solver, method_description )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_method_description' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_method_description' )
     WRITE( 6, "( 1X, A )" ) method_description
 
 !  recover solution statistics
 
     uno_status = uno_get_optimization_status( solver, optimization_status )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_optimization_status' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_optimization_status' )
     WRITE( out, "( /, ' Optimization status:  ', 11X, A )" )                   &
       OPT_STAT( optimization_status )
 
     uno_status = uno_get_solution_status( solver, iterate_status )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_solution_status' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_solution_status' )
     WRITE( out, "( ' Iterate status: ', 17X, A )" ) ITER_STAT( iterate_status )
 
     uno_status = uno_get_solution_objective( solver, solution_objective )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_solution_objective' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_solution_objective' )
     WRITE( out, "( ' Solution objective: ', 11X, ES22.14 )" ) solution_objective
 
     uno_status = uno_get_solution_primal_feasibility( solver, solution_primal_feasibility )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_solution_primal_feasibility' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_solution_primal_feasibility' )
     WRITE( out, "( ' Primal feasibility at solution:', ES22.14 )" )            &
       solution_primal_feasibility
 
     uno_status = uno_get_solution_stationarity( solver, solution_stationarity )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_solution_stationarity' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_solution_stationarity' )
     WRITE( out, "( ' Stationarity at solution:      ', ES22.14 )" )            &
       solution_stationarity
 
     uno_status = uno_get_solution_complementarity( solver, solution_complementarity )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_solution_complementarity' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_solution_complementarity' )
     WRITE( out, "( ' Complementarity at solution:   ', ES22.14 )" )            &
       solution_complementarity
 
     uno_status = uno_get_number_iterations( solver, number_iterations )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_number_iterations' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_number_iterations' )
     WRITE( out, "( ' Number iterations ', 15X, I0 )" ) number_iterations
 
     uno_status = uno_get_number_objective_evaluations( solver, number_objective_evaluations )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_number_objective_evaluations' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_number_objective_evaluations' )
     WRITE( out, "( ' Objective evaluations: ', 10X, I0 )" )                    &
       number_objective_evaluations                                            
 
     uno_status = uno_get_number_constraint_evaluations( solver, number_constraint_evaluations )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_number_constraint_evaluations' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_number_constraint_evaluations' )
     WRITE( out, "( ' Constraints evaluations: ', 8X, I0 )" )                   &
       number_constraint_evaluations
 
     uno_status = uno_get_number_objective_gradient_evaluations( solver, number_objective_gradient_evaluations )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_number_objective_gradient_evaluations' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_number_objective_gradient_evaluations' )
     WRITE( out, "( ' Objective gradient evaluations: ', 1X, I0 )" )           &
       number_objective_gradient_evaluations
 
     uno_status = uno_get_number_jacobian_evaluations( solver, number_jacobian_evaluations )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_number_jacobian_evaluations' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_number_jacobian_evaluations' )
     WRITE( out, "( ' Jacobian evaluations: ', 11X, I0 )" )                     &
       number_jacobian_evaluations
 
     uno_status = uno_get_number_hessian_evaluations( solver, number_hessian_evaluations )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_number_hessian_evaluations' )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_number_hessian_evaluations' )
     WRITE( out, "( ' Hessian evaluations: ', 12X, I0 )" )                      &
       number_hessian_evaluations
-    uno_status = uno_get_number_subproblem_solved_evaluations( solver, number_subproblems_solved )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_number_subproblem_solved_evaluations' )
+    uno_status = uno_get_number_subproblems_solved( solver, number_subproblems_solved )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_number_subproblems_solved' )
     WRITE( out, "( ' Number of subproblems solved: ', 3X, I0 )" )              &
       number_subproblems_solved
-    uno_status = uno_get_cpu_time( solver, cpu_time )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_cpu_time' )
+    uno_status = uno_get_solve_time( solver, cpu_time )
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_solve_time' )
     WRITE( out, "( ' CPU time (secs) ', 13X, F9.3 ) ") cpu_time
 
     uno_status = uno_get_solver_bool_option( solver, "write_solution_to_file", &
                                              write_solution_to_file )
-    CALL CHECK_UNO_STATUS( uno_status, UNO_OPTIONS_SUCCESS,                    &
+    CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS,                    &
                            'uno_get_solver_bool_option' )
 
 !  if required, write the solution to a file
@@ -366,12 +366,12 @@
       tool = 'varname'
       CALL CUTEST_varnames( status, n, X_names )
       IF ( status /= 0 ) GO TO 10
-      uno_status = uno_get_primal_solution( solver, X )
-      CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_primal_solution' )
-      uno_status = uno_get_lower_bound_dual_solution( solver, Z_l )
-      CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_lower_bound_dual_solution' )
-      uno_status = uno_get_upper_bound_dual_solution( solver, Z_u )
-      CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_upper_bound_dual_solution' )
+      uno_status = uno_get_primal_solution( solver, INT( n, uno_int ), X )
+      CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_primal_solution' )
+      uno_status = uno_get_lower_bound_dual_solution( solver, INT( n, uno_int ), Z_l )
+      CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_lower_bound_dual_solution' )
+      uno_status = uno_get_upper_bound_dual_solution( solver, INT( n, uno_int ), Z_u )
+      CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_upper_bound_dual_solution' )
 
       WRITE( output_sol, "( /, ' Solution: ', /,                               &
      & '                                       ',                              &
@@ -405,10 +405,10 @@
 !       tool = 'ccf    '
 !       CALL CUTEST_ccf( status, n, m, X, C )
 !       IF ( status /= 0 ) GO TO 10
-        uno_status = uno_get_solution_constraints( solver, C )
-        CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_solution_constraints' )
-        uno_status = uno_get_constraint_dual_solution( solver, Y )
-        CALL CHECK_UNO_STATUS( uno_status, UNO_RESULT_SUCCESS, 'uno_get_constraint_dual_solution' )
+        uno_status = uno_get_solution_constraints( solver, INT( m, uno_int ), C )
+        CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_solution_constraints' )
+        uno_status = uno_get_constraint_dual_solution( solver, INT( m, uno_int ), Y )
+        CALL CHECK_UNO_STATUS( uno_status, UNO_STATUS_SUCCESS, 'uno_get_constraint_dual_solution' )
         WRITE( output_sol, "( /, ' Constraints: ', /,                          &
        & '                                       ',                            &
        & '   <---------------- Bounds ----------------> ', /                   &
@@ -485,7 +485,7 @@
     END IF  
 
     SELECT CASE ( optimization_status )
-    CASE ( UNO_SUCCESS )
+    CASE ( UNO_OPTIMIZATION_SUCCESS )
       WRITE( output_summary,                                                   &
         "( A10, 1X, I8, 1X, I8, ES16.8, 3ES9.1, bn, I9, F12.2, I6 )" )         &
         p_name, n, m, solution_objective, solution_primal_feasibility,         &
@@ -533,10 +533,11 @@
 
 !  objective
 
-    FUNCTION objective_cutest( n, X, f, user_data ) RESULT( res ) BIND( C )
+    FUNCTION objective_cutest( n, X, f, context, user_data ) RESULT( res ) BIND( C )
     INTEGER ( KIND = uno_int ), VALUE :: n
     REAL ( KIND = c_double) , INTENT( IN ), DIMENSION( * ) :: X
     REAL ( KIND = c_double ), INTENT( OUT ) :: f
+    TYPE ( c_ptr ), VALUE :: context
     TYPE( c_ptr ), VALUE :: user_data
     INTEGER ( KIND = uno_int ) :: res
     CALL CUTEST_cifn_r( status, n, 0, X, f )
@@ -546,10 +547,11 @@
 
 !  gradient
 
-    FUNCTION gradient_cutest( n, X, G, user_data ) RESULT( res ) BIND( C )
+    FUNCTION gradient_cutest( n, X, G, context, user_data ) RESULT( res ) BIND( C )
     INTEGER ( KIND = uno_int ), VALUE :: n
     REAL ( KIND = c_double ), INTENT( IN ), DIMENSION( * ) :: X
     REAL ( KIND = c_double ), INTENT( OUT ), DIMENSION( * ) :: G
+    TYPE ( c_ptr ), VALUE :: context
     TYPE( c_ptr ), VALUE :: user_data
     INTEGER ( KIND = uno_int ) :: res
     CALL CUTEST_cigr_r( status, n, 0, X, G )
@@ -559,10 +561,11 @@
 
 !  constraints
 
-    FUNCTION constraints_cutest( n, m, X, C, user_data ) RESULT( res ) BIND( C )
+    FUNCTION constraints_cutest( n, m, X, C, context, user_data ) RESULT( res ) BIND( C )
     INTEGER ( KIND = uno_int ), VALUE :: n, m
     REAL ( KIND = c_double ), INTENT( IN ) , DIMENSION( * ):: X
     REAL ( KIND = c_double ), INTENT( OUT ), DIMENSION( * ) :: C
+    TYPE ( c_ptr ), VALUE :: context
     TYPE( c_ptr ), VALUE :: user_data
     INTEGER ( KIND = uno_int ) :: res
     CALL CUTEST_ccf_r( status, n, m, X, C )
@@ -572,11 +575,12 @@
 
 !  Jacobian
 
-    FUNCTION jacobian_cutest( n, nnz_j, X, J_val,                              &
+    FUNCTION jacobian_cutest( n, m, nnz_j, X, J_val, context,                    &
                               user_data ) RESULT( res ) BIND( C )
-    INTEGER ( KIND = uno_int ), VALUE :: n, nnz_j
+    INTEGER ( KIND = uno_int ), VALUE :: n, m, nnz_j
     REAL ( KIND = c_double ), INTENT( IN ), DIMENSION( * ) :: X
     REAL ( KIND = c_double ), INTENT( OUT ), DIMENSION( * ) :: J_val
+    TYPE ( c_ptr ), VALUE :: context
     TYPE( c_ptr ), VALUE :: user_data
     INTEGER ( KIND = uno_int ) :: res
     INTEGER ( KIND = ip_ ) :: l_j
@@ -589,16 +593,16 @@
 
 ! Jacobian operator
 
-    FUNCTION jacobian_operator_cutest( n, m, X, evaluate_at_x, VECTOR, RESULT, &
+    FUNCTION jacobian_operator_cutest( n, m, X, VECTOR, RESULT, context,         &
                                        user_data ) RESULT( res ) BIND( C )
     INTEGER ( KIND = uno_int ), VALUE :: n, m
     REAL ( KIND = c_double ), INTENT( IN ), DIMENSION( * ) :: X, VECTOR
-    LOGICAL ( KIND = c_bool ), VALUE :: evaluate_at_x
     REAL ( KIND = c_double ), INTENT( OUT ), DIMENSION( * ) :: RESULT
+    TYPE ( c_ptr ), VALUE :: context
     TYPE( c_ptr ), VALUE :: user_data
     INTEGER ( KIND = uno_int ) :: res
     LOGICAL :: got_j
-    got_j = .NOT. evaluate_at_x
+    got_j = .FALSE. ! the Jacobian is evaluated at X
     CALL CUTEST_cjprod_r( status, n, m, got_j, .FALSE., X, VECTOR, n, RESULT, n)
     res = INT( status, KIND = uno_int )
     RETURN
@@ -606,16 +610,16 @@
 
 ! Jacobian transposed operator
 
-    FUNCTION jacobian_transposed_operator_cutest( n, m, X, evaluate_at_x,      &
-                          VECTOR, RESULT, user_data ) RESULT( res ) BIND( C )
+    FUNCTION jacobian_transposed_operator_cutest( n, m, X, VECTOR,               &
+                          RESULT, context, user_data ) RESULT( res ) BIND( C )
     INTEGER ( KIND = uno_int ), VALUE :: n, m
     REAL ( KIND = c_double ), INTENT( IN ), DIMENSION( * ) :: X, VECTOR
-   LOGICAL ( KIND = c_bool ), VALUE :: evaluate_at_x
     REAL ( KIND = c_double ), INTENT( OUT ), DIMENSION( * ) :: RESULT
+    TYPE ( c_ptr ), VALUE :: context
     TYPE( c_ptr ), VALUE :: user_data
     INTEGER ( KIND = uno_int ) :: res
     LOGICAL :: got_j
-    got_j = .NOT. evaluate_at_x
+    got_j = .FALSE. ! the Jacobian is evaluated at X
     CALL CUTEST_cjprod_r( status, n, m, got_j, .TRUE., X, VECTOR, n, RESULT, n )
     res = INT( status, KIND = uno_int )
     RETURN
@@ -623,12 +627,13 @@
 
 !  Lagrangian Hessian
 
-    FUNCTION lagrangian_hessian_cutest( n, m, nnz_h, X, y0, Y, H_val,          &
+    FUNCTION lagrangian_hessian_cutest( n, m, nnz_h, X, y0, Y, H_val, context,   &
                                         user_data ) RESULT( res ) BIND( C )
     INTEGER ( KIND = uno_int ), VALUE :: n, m, nnz_h
     REAL ( KIND = c_double ), INTENT( IN ), DIMENSION( * ) :: X, Y
     REAL ( KIND = c_double ), INTENT( OUT ), DIMENSION( * ) :: H_val
     REAL ( KIND = c_double ), VALUE :: y0
+    TYPE ( c_ptr ), VALUE :: context
     TYPE( c_ptr ), VALUE :: user_data
     INTEGER ( KIND = uno_int ) :: res
     INTEGER ( KIND = ip_ ) :: l_h
@@ -650,19 +655,19 @@
 
 !  Lagrangian Hessian operator
 
-    FUNCTION lagrangian_hessian_operator_cutest( n, m, X, evaluate_at_x, y0,   &
-                          Y, VECTOR, RESULT, user_data ) RESULT( res ) BIND( C )
+    FUNCTION lagrangian_hessian_operator_cutest( n, m, X, y0, Y,                 &
+                          VECTOR, RESULT, context, user_data ) RESULT( res ) BIND( C )
     INTEGER ( KIND = uno_int ), VALUE :: n, m
     REAL ( KIND = c_double), INTENT( IN ), DIMENSION( * ) :: X, Y, VECTOR
-    LOGICAL ( KIND = c_bool ), VALUE :: evaluate_at_x
     REAL ( KIND = c_double ), VALUE :: y0
     REAL ( KIND = c_double ), INTENT( OUT ), DIMENSION( * ) :: RESULT
+    TYPE ( c_ptr ), VALUE :: context
     TYPE( c_ptr ), VALUE :: user_data
     INTEGER ( KIND = uno_int ) :: res
     REAL ( KIND = c_double ) :: Y_null( 1 )
     REAL ( KIND = c_double ), DIMENSION( m ) :: YY
     LOGICAL :: got_h
-    got_h = .NOT. evaluate_at_x
+    got_h = .FALSE. ! the Hessian is evaluated at X
     IF ( m > 0 ) THEN
       YY( 1 : m ) = Y( 1 : m )
       CALL CUTEST_chjprod_r( status, n, m, got_h, X, y0, - YY,                 &

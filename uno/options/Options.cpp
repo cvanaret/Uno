@@ -2,6 +2,8 @@
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
 #include <algorithm>
+#include <cctype>
+#include <cmath>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -13,6 +15,7 @@
 #include "linear_algebra/Vector.hpp"
 #include "tools/Infinity.hpp"
 #include "tools/Logger.hpp"
+#include "tools/Strings.hpp"
 
 namespace uno {
    const std::unordered_map<std::string, OptionType> Options::option_types = {
@@ -32,6 +35,7 @@ namespace uno {
       {"max_iterations", OptionType::INTEGER},
       {"time_limit", OptionType::DOUBLE},
       {"print_solution", OptionType::BOOL},
+      {"handle_interrupts", OptionType::BOOL},
       {"diverging_iterate_threshold", OptionType::DOUBLE},
       {"unbounded_objective_threshold", OptionType::DOUBLE},
       {"unbounded_objective_relative_decrease", OptionType::DOUBLE},
@@ -80,11 +84,11 @@ namespace uno {
       {"funnel_gamma", OptionType::DOUBLE},
       {"funnel_ubd", OptionType::DOUBLE},
       {"funnel_fact", OptionType::DOUBLE},
-      {"funnel_update_strategy", OptionType::INTEGER},
+      {"funnel_update_strategy", OptionType::STRING},
       {"funnel_require_acceptance_wrt_current_iterate", OptionType::BOOL},
       {"LS_backtracking_ratio", OptionType::DOUBLE},
       {"LS_scale_duals_with_step_length", OptionType::BOOL},
-      {"gamma_alpha", OptionType::DOUBLE},
+      {"LS_min_step_length_safety_factor", OptionType::DOUBLE},
       {"LS_watchdog_shortened_iterations_trigger", OptionType::INTEGER},
       {"LS_watchdog_max_trial_iterations", OptionType::INTEGER},
       {"LS_soft_restoration", OptionType::BOOL},
@@ -100,11 +104,11 @@ namespace uno {
       {"regularization_increase_factor", OptionType::DOUBLE},
       {"primal_regularization_initial_factor", OptionType::DOUBLE},
       {"dual_regularization_fraction", OptionType::DOUBLE},
-      {"primal_regularization_lb", OptionType::DOUBLE},
+      {"primal_regularization_lower_bound", OptionType::DOUBLE},
       {"primal_regularization_decrease_factor", OptionType::DOUBLE},
       {"primal_regularization_fast_increase_factor", OptionType::DOUBLE},
       {"primal_regularization_slow_increase_factor", OptionType::DOUBLE},
-      {"threshold_unsuccessful_attempts", OptionType::INTEGER},
+      {"primal_regularization_fast_increase_trigger", OptionType::INTEGER},
       {"regularize_all_variables", OptionType::BOOL},
       {"iterative_refinement_min_steps", OptionType::INTEGER},
       {"iterative_refinement_max_steps", OptionType::INTEGER},
@@ -113,6 +117,7 @@ namespace uno {
       {"iterative_refinement_improvement_factor", OptionType::DOUBLE},
       {"TR_radius", OptionType::DOUBLE},
       {"TR_increase_factor", OptionType::DOUBLE},
+      {"TR_second_order_corrections", OptionType::BOOL},
       {"TR_decrease_factor", OptionType::DOUBLE},
       {"TR_aggressive_decrease_factor", OptionType::DOUBLE},
       {"TR_activity_tolerance", OptionType::DOUBLE},
@@ -138,12 +143,14 @@ namespace uno {
       {"barrier_push_variable_to_interior_k2", OptionType::DOUBLE},
       {"barrier_damping_factor", OptionType::DOUBLE},
       {"barrier_small_infeasibility_factor", OptionType::DOUBLE},
-      {"least_square_multiplier_max_norm", OptionType::DOUBLE},
+      {"least_squares_multipliers_max_norm", OptionType::DOUBLE},
       {"bound_multiplier_max_norm", OptionType::DOUBLE},
       {"constraint_violation_tolerance", OptionType::DOUBLE},
       {"bound_relaxation_factor", OptionType::DOUBLE},
       {"BQPD_kmax_heuristic", OptionType::STRING},
+      {"BQPD_tolerance", OptionType::DOUBLE},
       {"HiGHS_feasibility_tolerance", OptionType::DOUBLE},
+      {"HiGHS_warm_start", OptionType::BOOL},
       {"QP_solver", OptionType::STRING},
       {"LP_solver", OptionType::STRING},
       {"linear_solver", OptionType::STRING},
@@ -179,8 +186,10 @@ namespace uno {
          {"hessian_model", {"exact", "LBFGS", "LSR1", "identity", "zero"}},
          {"inertia_correction_strategy", {"primal", "primal_dual", "none"}},
          {"progress_norm", {"L1", "L2", "L2_squared", "INF"}},
-         {"residual_norm", {"L1", "L2", "L2_squared", "INF"}},
+         // the residuals are compared with tolerances expressed in a norm (not in a squared norm)
+         {"residual_norm", {"L1", "L2", "INF"}},
          {"barrier_function", {"log"}},
+         {"funnel_update_strategy", {"standard", "relaxed", "margin"}},
          {"BQPD_kmax_heuristic", {"filtersqp", "minotaur"}},
          {"QP_solver", {"BQPD", "HIGHS", "HiGHS"}},
          {"LP_solver", {"BQPD", "HIGHS", "HiGHS"}},
@@ -216,13 +225,121 @@ namespace uno {
    }
 
    // setters
+   namespace {
+      // range of a numerical option: (lower, upper), with inclusive or exclusive bounds
+      struct Range {
+         double lower;
+         bool lower_inclusive;
+         double upper;
+         bool upper_inclusive;
+
+         [[nodiscard]] bool contains(double value) const {
+            return (this->lower_inclusive ? this->lower <= value : this->lower < value) &&
+               (this->upper_inclusive ? value <= this->upper : value < this->upper);
+         }
+
+         [[nodiscard]] std::string to_string() const {
+            const auto bound = [](double value) {
+               std::ostringstream stream;
+               stream << value;
+               return stream.str();
+            };
+            return std::string(this->lower_inclusive ? "[" : "(") + bound(this->lower) + ", " + bound(this->upper) +
+               (this->upper_inclusive ? "]" : ")");
+         }
+      };
+
+      constexpr Range open_unit_interval{0., false, 1., false};
+      constexpr Range positive{0., false, Inf, true};
+      constexpr Range positive_finite{0., false, Inf, false};
+      constexpr Range unit_interval_without_zero{0., false, 1., true};
+      constexpr Range nonnegative{0., true, Inf, true};
+      constexpr Range greater_than_one{1., false, Inf, true};
+
+      // the ranges of the numerical options whose invalid values would break the algorithms (e.g. an infinite loop or a
+      // division by zero). The integer options are counts, sizes or enumerations: they are nonnegative. A NaN is never
+      // a valid value
+      const std::unordered_map<std::string, Range>& numerical_option_ranges() {
+         static const std::unordered_map<std::string, Range> ranges{
+            // fractions
+            {"LS_backtracking_ratio", open_unit_interval},
+            {"armijo_decrease_fraction", open_unit_interval},
+            {"filter_beta", open_unit_interval},
+            {"filter_gamma", open_unit_interval},
+            {"funnel_beta", open_unit_interval},
+            {"funnel_gamma", open_unit_interval},
+            {"barrier_k_mu", open_unit_interval},
+            {"barrier_tau_min", open_unit_interval},
+            // the scaling factors lie in (0, 1]: the function scaling only shrinks the functions
+            {"function_scaling_lower_bound", unit_interval_without_zero},
+            // increase/decrease factors
+            {"TR_increase_factor", greater_than_one},
+            {"TR_decrease_factor", greater_than_one},
+            {"TR_aggressive_decrease_factor", greater_than_one},
+            {"regularization_increase_factor", greater_than_one},
+            {"primal_regularization_fast_increase_factor", greater_than_one},
+            {"primal_regularization_slow_increase_factor", greater_than_one},
+            {"primal_regularization_decrease_factor", greater_than_one},
+            // sizes and initial values (finite: an infinite value is never updated to a finite one)
+            {"TR_radius", positive_finite},
+            {"barrier_initial_parameter", positive_finite},
+            // the initial point is pushed into the interior of the bounds: at most to the middle of two bounds
+            {"barrier_push_variable_to_interior_k1", positive_finite},
+            {"barrier_push_variable_to_interior_k2", Range{0., false, 0.5, true}},
+            // the bound multipliers are reset into [mu/(k_sigma slack), k_sigma mu/slack]
+            {"barrier_k_sigma", Range{1., true, Inf, false}},
+            {"primal_regularization_initial_factor", positive_finite},
+            {"function_scaling_threshold", positive_finite},
+            {"quasi_newton_memory_size", Range{1., true, Inf, true}},
+            // tolerances and limits
+            {"primal_tolerance", nonnegative},
+            {"dual_tolerance", nonnegative},
+            {"acceptable_tolerance", nonnegative},
+            {"TR_min_radius", nonnegative},
+            {"TR_activity_tolerance", nonnegative},
+            {"dual_regularization_fraction", nonnegative},
+            {"time_limit", nonnegative},
+            // thresholds and safeguards
+            {"quasi_newton_delta_lower_bound", positive},
+            {"quasi_newton_delta_upper_bound", positive},
+            {"regularization_failure_threshold", positive},
+            {"LS_min_step_length_safety_factor", positive},
+            {"least_squares_multipliers_max_norm", positive},
+            {"bound_multiplier_max_norm", positive},
+         };
+         return ranges;
+      }
+
+      void check_numerical_value(const std::string& option_name, double option_value, bool is_integer) {
+         if (std::isnan(option_value)) {
+            throw InvalidOptionValue("The value of option " + option_name + " is NaN");
+         }
+         const auto& ranges = numerical_option_ranges();
+         const auto range = ranges.find(option_name);
+         if (range != ranges.end()) {
+            if (!range->second.contains(option_value)) {
+               std::ostringstream stream;
+               stream << option_value;
+               throw InvalidOptionValue("The value " + stream.str() + " of option " + option_name + " is not in " +
+                  range->second.to_string());
+            }
+         }
+         else if (is_integer && option_value < 0.) {
+            throw InvalidOptionValue("The value " + std::to_string(static_cast<long long>(option_value)) + " of option " +
+               option_name + " is negative");
+         }
+      }
+   } // namespace
+
    void Options::set_integer(const std::string& option_name, uno_int option_value) {
       check_option_type(option_name, OptionType::INTEGER);
+      check_numerical_value(option_name, static_cast<double>(option_value), true);
       this->values[option_name] = option_value;
    }
 
    void Options::set_double(const std::string& option_name, double option_value) {
       check_option_type(option_name, OptionType::DOUBLE);
+      check_numerical_value(option_name, option_value, false);
       this->values[option_name] = option_value;
    }
 
@@ -233,6 +350,7 @@ namespace uno {
 
    void Options::set_string(const std::string& option_name, std::string option_value) {
       check_option_type(option_name, OptionType::STRING);
+      check_string_value(option_name, option_value);
       check_string_option_value(option_name, option_value);
       this->values[option_name] = std::move(option_value);
    }
@@ -279,12 +397,30 @@ namespace uno {
       }
    }
 
+   std::string Options::renamed_option_hint(const std::string& option_name) {
+      // old name -> new name
+      static const std::unordered_map<std::string, std::string> renamed_options{
+         {"gamma_alpha", "LS_min_step_length_safety_factor"},
+         {"least_square_multiplier_max_norm", "least_squares_multipliers_max_norm"},
+         {"primal_regularization_lb", "primal_regularization_lower_bound"},
+         {"threshold_unsuccessful_attempts", "primal_regularization_fast_increase_trigger"},
+      };
+      const auto renamed_option = renamed_options.find(option_name);
+      if (renamed_option == renamed_options.end()) {
+         return "";
+      }
+      return " (renamed to " + renamed_option->second + " in Uno 3.0)";
+   }
+
    // setter for option with unknown type
    void Options::set(const std::string& option_name, std::string option_value) {
       const auto type = option_types.find(option_name);
       if (type == option_types.end()) {
-         throw OptionNotFound("The option with name " + option_name + " does not exist");
+         throw OptionNotFound("The option with name " + abbreviate(option_name) + " does not exist" +
+            renamed_option_hint(option_name));
       }
+      // before parsing, so that the error messages of the parsers echo a value of bounded length
+      check_string_value(option_name, option_value);
       switch (type->second) {
          case OptionType::INTEGER:
             this->set_integer(option_name, parse_integer(option_name, option_value));
@@ -369,7 +505,8 @@ namespace uno {
          return option_types.at(option_name);
       }
       catch (const std::out_of_range&) {
-         throw OptionNotFound("The type of the option with name " + option_name + " could not be found");
+         throw OptionNotFound("The type of the option with name " + abbreviate(option_name) +
+            " could not be found" + renamed_option_hint(option_name));
       }
    }
 
@@ -392,12 +529,50 @@ namespace uno {
       return command_line_options;
    }
 
-	namespace {
-		void trim(std::string& string) {
-			string.erase(0, string.find_first_not_of(" \n\r\t"));
-			string.erase(string.find_last_not_of(" \n\r\t")+1);
-		}
-	}
+   // splits a line of an option file into tokens separated by whitespace. A token that starts with # starts a comment (a
+   // # inside a token, e.g. in a path, does not). A token may be double-quoted to contain whitespace or start with #; in
+   // a quoted token, \" is a quote and \\ a backslash. Returns nullopt for an unterminated quoted token
+   std::optional<std::vector<std::string>> Options::tokenize_option_line(const std::string& line) {
+      std::vector<std::string> tokens;
+      size_t position = 0;
+      const auto is_space = [](char character) { return std::isspace(static_cast<unsigned char>(character)) != 0; };
+      while (true) {
+         while (position < line.size() && is_space(line[position])) {
+            ++position;
+         }
+         if (position == line.size() || line[position] == '#') {
+            return tokens;
+         }
+         std::string token;
+         if (line[position] == '"') {
+            ++position;
+            bool terminated = false;
+            while (position < line.size()) {
+               const char character = line[position++];
+               if (character == '"') {
+                  terminated = true;
+                  break;
+               }
+               if (character == '\\' && position < line.size() && (line[position] == '"' || line[position] == '\\')) {
+                  token.push_back(line[position++]);
+               }
+               else {
+                  token.push_back(character);
+               }
+            }
+            // the closing quote must end the token
+            if (!terminated || (position < line.size() && !is_space(line[position]))) {
+               return std::nullopt;
+            }
+         }
+         else {
+            while (position < line.size() && !is_space(line[position])) {
+               token.push_back(line[position++]);
+            }
+         }
+         tokens.push_back(std::move(token));
+      }
+   }
 
    void Options::load_option_file(Options& options, const std::string& file_name) {
       std::ifstream file(file_name);
@@ -408,21 +583,15 @@ namespace uno {
       size_t line_number = 0;
       while (std::getline(file, line)) {
          ++line_number;
-         // Remove comments
-         const size_t comment_position = line.find('#');
-         if (comment_position != std::string::npos) {
-            line.erase(comment_position);
+         const std::optional<std::vector<std::string>> tokens = tokenize_option_line(line);
+         if (!tokens.has_value() || (!tokens->empty() && tokens->size() != 2)) {
+            throw InvalidOptionFile("Malformed line " + std::to_string(line_number) + " in option file " + file_name + ": " +
+               abbreviate(line));
          }
-         trim(line);
-         if (line.empty()) {
+         if (tokens->empty()) {
             continue;
          }
-         std::istringstream stream(line);
-         std::string option_name, option_value, extra_token;
-         if (!(stream >> option_name >> option_value) || (stream >> extra_token)) {
-            throw InvalidOptionFile("Malformed line " + std::to_string(line_number) + " in option file " + file_name + ": " + line);
-         }
-         options.set(option_name, std::move(option_value));
+         options.set((*tokens)[0], (*tokens)[1]);
       }
       file.close();
    }
@@ -448,10 +617,54 @@ namespace uno {
    void Options::check_option_type(const std::string& option_name, OptionType expected_type) {
       const auto type = option_types.find(option_name);
       if (type == option_types.end()) {
-         throw OptionNotFound("The option with name " + option_name + " does not exist");
+         throw OptionNotFound("The option with name " + abbreviate(option_name) + " does not exist" +
+            renamed_option_hint(option_name));
       }
       if (type->second != expected_type) {
-         throw OptionWrongType("The option with name " + option_name + " has a different type");
+         throw OptionWrongType("The option with name " + abbreviate(option_name) + " has a different type");
+      }
+   }
+
+   // rejects values longer than max_string_length or that contain a null character (which would silently truncate them
+   // when passed to C functions, e.g. a path passed to dlopen). Checked before the value is echoed in any error message
+   void Options::check_string_value(const std::string& option_name, const std::string& option_value) {
+      if (Options::max_string_length < option_value.size()) {
+         throw InvalidOptionValue("The value of option " + option_name + " has " + std::to_string(option_value.size()) +
+            " characters, more than the maximum " + std::to_string(Options::max_string_length));
+      }
+      if (option_value.find('\0') != std::string::npos) {
+         throw InvalidOptionValue("The value of option " + option_name + " contains a null character");
+      }
+   }
+
+   const std::vector<std::pair<std::string, OptionType>>& Options::sorted_option_types() {
+      static const std::vector<std::pair<std::string, OptionType>> sorted_types = [] {
+         std::vector<std::pair<std::string, OptionType>> types(Options::option_types.begin(), Options::option_types.end());
+         std::sort(types.begin(), types.end(), [](const auto& option1, const auto& option2) {
+            return option1.first < option2.first;
+         });
+         return types;
+      }();
+      return sorted_types;
+   }
+
+   std::string Options::to_string(OptionType type) {
+      switch (type) {
+         case OptionType::INTEGER:
+            return "integer";
+         case OptionType::DOUBLE:
+            return "double";
+         case OptionType::BOOL:
+            return "bool";
+         case OptionType::STRING:
+            return "string";
+      }
+      return "unknown";
+   }
+
+   void Options::list_options() {
+      for (const auto& [option_name, option_type]: Options::sorted_option_types()) {
+         std::cout << option_name << '\t' << Options::to_string(option_type) << '\n';
       }
    }
 

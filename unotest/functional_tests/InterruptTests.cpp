@@ -9,9 +9,12 @@
 #include <csignal>
 #include <vector>
 #include "../../interfaces/C/Uno_C_API.h"
+#include "CAPIHandles.hpp"
 #include "tools/Infinity.hpp"
 
 using namespace uno;
+using uno::capi_test::new_model;
+using uno::capi_test::new_solver;
 
 namespace {
    struct InterruptData {
@@ -24,7 +27,8 @@ namespace {
    constexpr uno_int number_variables = 2;
    constexpr uno_int number_constraints = 2;
 
-   uno_int objective_function(uno_int /*number_variables*/, const double* x, double* objective_value, void* user_data) {
+   uno_int objective_function(uno_int /*number_variables*/, const double* x, double* objective_value, uno_evaluation_context* /*context*/,
+         void* user_data) {
       auto* data = static_cast<InterruptData*>(user_data);
       ++data->objective_evaluations;
       // raise only once: the handler reinstalls SIG_DFL, so a second raise would terminate the test process
@@ -36,21 +40,22 @@ namespace {
       return 0;
    }
 
-   uno_int objective_gradient(uno_int /*number_variables*/, const double* x, double* gradient, void* /*user_data*/) {
+   uno_int objective_gradient(uno_int /*number_variables*/, const double* x, double* gradient, uno_evaluation_context* /*context*/,
+         void* /*user_data*/) {
       gradient[0] = 400.*std::pow(x[0], 3.) - 400.*x[0]*x[1] + 2.*x[0] - 2.;
       gradient[1] = 200.*(x[1] - x[0]*x[0]);
       return 0;
    }
 
    uno_int constraint_functions(uno_int /*number_variables*/, uno_int /*number_constraints*/, const double* x,
-         double* constraint_values, void* /*user_data*/) {
+         double* constraint_values, uno_evaluation_context* /*context*/, void* /*user_data*/) {
       constraint_values[0] = x[0]*x[1];
       constraint_values[1] = x[0] + x[1]*x[1];
       return 0;
    }
 
-   uno_int jacobian(uno_int /*number_variables*/, uno_int /*number_jacobian_nonzeros*/, const double* x,
-         double* jacobian_values, void* /*user_data*/) {
+   uno_int jacobian(uno_int /*number_variables*/, uno_int /*number_constraints*/, uno_int /*number_jacobian_nonzeros*/, const double* x,
+         double* jacobian_values, uno_evaluation_context* /*context*/, void* /*user_data*/) {
       jacobian_values[0] = x[1];
       jacobian_values[1] = 1.;
       jacobian_values[2] = x[0];
@@ -59,7 +64,8 @@ namespace {
    }
 
    uno_int lagrangian_hessian(uno_int /*number_variables*/, uno_int /*number_constraints*/, uno_int /*number_hessian_nonzeros*/,
-         const double* x, double objective_multiplier, const double* multipliers, double* hessian_values, void* /*user_data*/) {
+         const double* x, double objective_multiplier, const double* multipliers, double* hessian_values,
+         uno_evaluation_context* /*context*/, void* /*user_data*/) {
       hessian_values[0] = objective_multiplier*(1200.*x[0]*x[0] - 400.*x[1] + 2.);
       hessian_values[1] = -400.*objective_multiplier*x[0] - multipliers[0];
       hessian_values[2] = 200.*objective_multiplier - 2.*multipliers[1];
@@ -93,7 +99,7 @@ namespace {
          uno_int hessian_column_indices[] = {0, 0, 1};
          double x0[] = {-2., 1.};
 
-         this->model = uno_create_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
+         this->model = new_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
             variables_upper_bounds, UNO_ZERO_BASED_INDEXING);
          uno_set_objective(this->model, UNO_MINIMIZE, objective_function, objective_gradient);
          uno_set_constraints(this->model, number_constraints, constraint_functions, constraints_lower_bounds,
@@ -104,7 +110,7 @@ namespace {
          uno_set_initial_primal_iterate(this->model, x0);
          uno_set_user_data(this->model, &data);
 
-         this->solver = uno_create_solver();
+         this->solver = new_solver();
          uno_set_solver_preset(this->solver, available_preset());
          uno_set_solver_string_option(this->solver, "logger", "SILENT");
       }
@@ -121,20 +127,20 @@ namespace {
          uno_optimize(this->solver, this->model);
       }
 
-      void* model{nullptr};
-      void* solver{nullptr};
+      uno_model* model{nullptr};
+      uno_solver* solver{nullptr};
    };
 
    // results of the last optimization
-   uno_int optimization_status(void* solver) {
+   uno_int optimization_status(const uno_solver* solver) {
       uno_int status{-1};
-      EXPECT_EQ(uno_get_optimization_status(solver, &status), UNO_RESULT_SUCCESS);
+      EXPECT_EQ(uno_get_optimization_status(solver, &status), UNO_STATUS_SUCCESS);
       return status;
    }
 
-   uno_int number_iterations(void* solver) {
+   uno_int number_iterations(const uno_solver* solver) {
       uno_int iterations{-1};
-      EXPECT_EQ(uno_get_number_iterations(solver, &iterations), UNO_RESULT_SUCCESS);
+      EXPECT_EQ(uno_get_number_iterations(solver, &iterations), UNO_STATUS_SUCCESS);
       return iterations;
    }
 
@@ -161,16 +167,16 @@ TEST_F(InterruptTests, TerminatesAtEndOfOuterIteration) {
    problem.optimize();
 
    ASSERT_TRUE(data.raised);
-   EXPECT_EQ(optimization_status(problem.solver), UNO_USER_INTERRUPTION);
+   EXPECT_EQ(optimization_status(problem.solver), UNO_OPTIMIZATION_USER_INTERRUPTION);
    EXPECT_EQ(number_iterations(problem.solver), 1);
 
    std::vector<double> primals(number_variables);
-   EXPECT_EQ(uno_get_primal_solution(problem.solver, primals.data()), UNO_RESULT_SUCCESS);
+   EXPECT_EQ(uno_get_primal_solution(problem.solver, static_cast<uno_int>(primals.size()), primals.data()), UNO_STATUS_SUCCESS);
    for (double primal: primals) {
       EXPECT_TRUE(std::isfinite(primal));
    }
    double objective{};
-   EXPECT_EQ(uno_get_solution_objective(problem.solver, &objective), UNO_RESULT_SUCCESS);
+   EXPECT_EQ(uno_get_solution_objective(problem.solver, &objective), UNO_STATUS_SUCCESS);
    EXPECT_TRUE(std::isfinite(objective));
 }
 
@@ -182,7 +188,7 @@ TEST_F(InterruptTests, InnerLoopRunsToCompletion) {
    problem.optimize();
 
    ASSERT_TRUE(data.raised);
-   EXPECT_EQ(optimization_status(problem.solver), UNO_USER_INTERRUPTION);
+   EXPECT_EQ(optimization_status(problem.solver), UNO_OPTIMIZATION_USER_INTERRUPTION);
    EXPECT_EQ(number_iterations(problem.solver), 1);
    EXPECT_GT(data.objective_evaluations, 1);
 }
@@ -193,12 +199,12 @@ TEST_F(InterruptTests, FlagIsResetBetweenSolves) {
    data.raise_at_evaluation = 2;
    HS015 problem(data);
    problem.optimize();
-   ASSERT_EQ(optimization_status(problem.solver), UNO_USER_INTERRUPTION);
+   ASSERT_EQ(optimization_status(problem.solver), UNO_OPTIMIZATION_USER_INTERRUPTION);
 
    // same solver and model, no signal this time
    data.raise_at_evaluation = 0;
    problem.optimize();
-   EXPECT_NE(optimization_status(problem.solver), UNO_USER_INTERRUPTION);
+   EXPECT_NE(optimization_status(problem.solver), UNO_OPTIMIZATION_USER_INTERRUPTION);
    EXPECT_GT(number_iterations(problem.solver), 1);
 }
 
@@ -213,12 +219,30 @@ TEST_F(InterruptTests, RestoresHostHandler) {
       data.raise_at_evaluation = 2;
       HS015 problem(data);
       problem.optimize();
-      ASSERT_EQ(optimization_status(problem.solver), UNO_USER_INTERRUPTION);
+      ASSERT_EQ(optimization_status(problem.solver), UNO_OPTIMIZATION_USER_INTERRUPTION);
    }
    EXPECT_EQ(sentinel_calls, 0); // the solver's handler intercepted the signal
 
    std::raise(SIGINT); // must reach the host handler, not kill the process
    EXPECT_EQ(sentinel_calls, 1);
 
+   std::signal(SIGINT, default_handler);
+}
+// with handle_interrupts = false, Uno leaves the SIGINT handler of the host unchanged: the host receives the Ctrl+C, and
+// the solve is not interrupted
+TEST_F(InterruptTests, HostHandlesInterruptsWhenTheOptionIsOff) {
+   const auto default_handler = std::signal(SIGINT, interrupt_tests_sentinel_handler);
+   ASSERT_NE(default_handler, SIG_ERR);
+   sentinel_calls = 0;
+   {
+      InterruptData data{};
+      data.raise_at_evaluation = 2;
+      HS015 problem(data);
+      ASSERT_EQ(uno_set_solver_bool_option(problem.solver, "handle_interrupts", false), UNO_STATUS_SUCCESS);
+      problem.optimize();
+      ASSERT_TRUE(data.raised);
+      EXPECT_EQ(sentinel_calls, 1); // the host handler received the signal
+      EXPECT_EQ(optimization_status(problem.solver), UNO_OPTIMIZATION_SUCCESS);
+   }
    std::signal(SIGINT, default_handler);
 }

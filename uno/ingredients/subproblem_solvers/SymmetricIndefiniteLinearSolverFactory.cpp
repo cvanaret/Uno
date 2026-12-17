@@ -1,6 +1,7 @@
 // Copyright (c) 2018-2024 Charlie Vanaret
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include "SymmetricIndefiniteLinearSolverFactory.hpp"
@@ -21,7 +22,8 @@
 #include "ingredients/subproblem_solvers/MA86/MA86Solver.hpp"
 #endif
 
-#ifdef HAS_HSL
+// LIBHSL_isfunctional is exported by the linked libhsl (not with runtime loading)
+#if defined(HAS_HSL) && !defined(HSL_RUNTIME_LOADING)
 namespace uno {
    extern "C" {
       bool LIBHSL_isfunctional();
@@ -77,11 +79,21 @@ namespace uno {
 
    namespace {
    std::unique_ptr<DirectSymmetricIndefiniteLinearSolver<double>> create_solver(const Options& options) {
-      const auto& linear_solver = options.get_string("linear_solver");
 #ifdef HSL_RUNTIME_LOADING
-      // honor the requested HSL library name before LIBHSL_isfunctional() triggers the (cached) load
+      // honor the requested HSL library name before the *_symbols_available() functions trigger the (cached) load
       load_hsl_library(options.get_string_optional("libhsl_path").value_or(""));
 #endif
+      // the linear solver set by the user (or the preset), otherwise the default linear solver
+      std::string linear_solver;
+      if (const std::optional<std::string> selected_solver = options.get_string_optional("linear_solver")) {
+         linear_solver = *selected_solver;
+      }
+      else if (const std::optional<std::string> default_solver = SymmetricIndefiniteLinearSolverFactory::default_solver(options)) {
+         linear_solver = *default_solver;
+      }
+      else {
+         throw std::invalid_argument("No linear solver is available in this build of Uno");
+      }
 #if defined(HAS_HSL) || defined(HAS_MA57)
       if (linear_solver == "MA57"
    #if defined(HSL_RUNTIME_LOADING)
@@ -156,56 +168,78 @@ namespace uno {
    }
    } // namespace
 
-   // return the list of available solvers
-   std::vector<std::string> SymmetricIndefiniteLinearSolverFactory::available_solvers() {
-      std::vector<std::string> solvers{};
+   namespace {
+      // the available solvers. With HSL runtime loading, the HSL library (of libhsl_path if not empty) is searched for
+      // once, and all its solvers are inspected at once
+      std::vector<std::string> list_available_solvers([[maybe_unused]] const std::string& libhsl_path) {
+         std::vector<std::string> solvers{};
 #if defined(HSL_RUNTIME_LOADING)
-      // the runtime library may provide only some of the solvers (e.g. MA27 only, from the HSL Archive)
-      if (ma57_symbols_available()) {
-         solvers.emplace_back("MA57");
-      }
-      if (ma27_symbols_available()) {
-         solvers.emplace_back("MA27");
-      }
+         // the runtime library may provide only some of the solvers (e.g. MA27 only, from the HSL Archive)
+         const HSLAvailability availability = hsl_availability(libhsl_path);
+         if (availability.ma57) {
+            solvers.emplace_back("MA57");
+         }
+         if (availability.ma27) {
+            solvers.emplace_back("MA27");
+         }
 #elif defined(HAS_HSL)
-      if (LIBHSL_isfunctional()) {
-         solvers.emplace_back("MA57");
-         solvers.emplace_back("MA27");
-      }
+         if (LIBHSL_isfunctional()) {
+            solvers.emplace_back("MA57");
+            solvers.emplace_back("MA27");
+         }
 #else
    #ifdef HAS_MA57
-      solvers.emplace_back("MA57");
+         solvers.emplace_back("MA57");
    #endif
    #ifdef HAS_MA27
-      solvers.emplace_back("MA27");
+         solvers.emplace_back("MA27");
    #endif
 #endif
 
 #ifdef HAS_MA86
    #if defined(HSL_RUNTIME_LOADING)
-      if (ma86_symbols_available()) {
-         solvers.emplace_back("MA86");
-      }
+         if (availability.ma86) {
+            solvers.emplace_back("MA86");
+         }
    #elif defined(HAS_HSL)
-      if (LIBHSL_isfunctional()) {
-         solvers.emplace_back("MA86");
-      }
+         if (LIBHSL_isfunctional()) {
+            solvers.emplace_back("MA86");
+         }
    #else
-      solvers.emplace_back("MA86");
+         solvers.emplace_back("MA86");
    #endif
 #endif
 
 #ifdef HAS_MUMPS
-      solvers.emplace_back("MUMPS");
+         solvers.emplace_back("MUMPS");
 #endif
 
 #ifdef HAS_SPRAL
-      solvers.emplace_back("SSIDS");
+         solvers.emplace_back("SSIDS");
 #endif
 
 #ifdef HAS_HIPO
-      solvers.emplace_back("HIPO");
+         solvers.emplace_back("HIPO");
 #endif
-      return solvers;
+         return solvers;
+      }
+   } // namespace
+
+   // return the list of available solvers
+   std::vector<std::string> SymmetricIndefiniteLinearSolverFactory::available_solvers() {
+      return list_available_solvers("");
+   }
+
+   std::vector<std::string> SymmetricIndefiniteLinearSolverFactory::available_solvers(const Options& user_options) {
+      // with HSL runtime loading, the HSL library of libhsl_path is loaded first: its HSL solvers are then advertised
+      return list_available_solvers(user_options.get_string_optional("libhsl_path").value_or(""));
+   }
+
+   std::optional<std::string> SymmetricIndefiniteLinearSolverFactory::default_solver(const Options& user_options) {
+      const std::vector<std::string> solvers = SymmetricIndefiniteLinearSolverFactory::available_solvers(user_options);
+      if (solvers.empty()) {
+         return std::nullopt;
+      }
+      return solvers.front();
    }
 } // namespace

@@ -17,7 +17,7 @@ namespace uno {
       ~HessianBuffer() = default;
 
       void evaluate_hessian(const Model& model, const Vector<double>& primal_variables, double objective_multiplier,
-         const Vector<double>& constraint_multipliers, View<double> hessian_values);
+         const Vector<double>& constraint_multipliers, View<double> hessian_values, Evaluations& evaluations);
 
    protected:
       Vector<double> hessian_buffer;
@@ -40,9 +40,9 @@ namespace uno {
       void notify_trial_iterate(Statistics& statistics, const Iterate& current_iterate, const Iterate& trial_iterate,
          Evaluations& current_evaluations, Evaluations& trial_evaluations) override;
       void evaluate_hessian(Statistics& statistics, const Vector<double>& primal_variables, double objective_multiplier,
-         const Vector<double>& constraint_multipliers, View<double> hessian_values) override;
+         const Vector<double>& constraint_multipliers, View<double> hessian_values, Evaluations& evaluations) override;
       void compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
-         const Vector<double>& constraint_multipliers, View<double> result) override;
+         const Vector<double>& constraint_multipliers, View<double> result, Evaluations& evaluations) override;
 
    protected:
       const Model& model;

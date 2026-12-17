@@ -37,6 +37,8 @@ namespace uno {
       ACCEPTED_BY_GLOBALIZATION_STRATEGY
    };
 
+   enum class HessianModelNotification {IMMEDIATE, REJECTED_TRIAL_DEFERRED, SKIPPED};
+
    class ConstraintRelaxationStrategy {
    public:
       explicit ConstraintRelaxationStrategy(const Options& options);
@@ -59,6 +61,13 @@ namespace uno {
          Evaluations& current_evaluations, Evaluations& trial_evaluations) = 0;
       virtual const Direction& compute_second_order_correction(Statistics& statistics, Iterate& current_iterate) = 0;
       virtual void update_second_order_corrections(const Iterate& trial_iterate, Evaluations& trial_evaluations) = 0;
+      // second-order corrections: the correction must be computed with the Hessian (approximation) of the rejected step,
+      // and the Hessian model is updated with one (s, y) pair per iteration, that of the rejected step. A deferred rejected
+      // trial iterate, or a skipped trial iterate (the corrected one), does not update the Hessian model;
+      // notify_hessian_model updates it explicitly
+      void set_hessian_model_notifications(HessianModelNotification notification) { this->hessian_model_notification = notification; }
+      virtual void notify_hessian_model(Statistics& statistics, const Iterate& current_iterate, const Iterate& trial_iterate,
+         Evaluations& current_evaluations, Evaluations& trial_evaluations) = 0;
 
       // trial iterate acceptance
       [[nodiscard]] virtual PredictedReductionModels build_predicted_reduction_models(const Iterate& current_iterate,
@@ -85,6 +94,8 @@ namespace uno {
       // failure in the optimality phase, steps that reduce the primal-dual error are accepted before the feasibility
       // restoration phase is entered. By default, there is no soft restoration phase
       [[nodiscard]] virtual bool supports_soft_restoration() const { return false; }
+      // reset the Hessian approximation (quasi-Newton) of the current phase. Returns true if it changed
+      virtual bool reset_hessian_approximation() { return false; }
       // the soft restoration phase starts at the current iterate: add it to the filter, as when entering the restoration
       // phase (IPOPT, PrepareRestoPhaseStart). A restoration phase entered from the soft restoration phase does not add
       // its current iterate again
@@ -123,6 +134,13 @@ namespace uno {
       [[nodiscard]] size_t get_number_parameterization_updates() const { return this->number_parameterization_updates; }
 
    protected:
+      HessianModelNotification hessian_model_notification{HessianModelNotification::IMMEDIATE};
+      [[nodiscard]] bool notifies_hessian_model(bool accepted, bool uses_trust_region) const {
+         if (this->hessian_model_notification == HessianModelNotification::SKIPPED) {
+            return false;
+         }
+         return accepted || (uses_trust_region && this->hessian_model_notification == HessianModelNotification::IMMEDIATE);
+      }
       const Norm progress_norm;
       const Norm residual_norm;
       const double primal_tolerance;
@@ -169,6 +187,8 @@ namespace uno {
          double unscaled_primal_infeasibility, double stationarity_tolerance, double primal_infeasibility_tolerance,
          double complementarity_tolerance);
       [[nodiscard]] SolutionStatus check_termination(const OptimizationProblem& problem, const Iterate& iterate, Evaluations& evaluations);
+      [[nodiscard]] bool is_infeasible_beyond_roundoff(const Iterate& iterate, const Evaluations& evaluations,
+         double unscaled_primal_infeasibility) const;
       [[nodiscard]] SolutionStatus check_acceptable_termination(const OptimizationProblem& problem, const Iterate& iterate,
          const Evaluations& evaluations) const;
       [[nodiscard]] bool fall_back_after_line_search_failure(const OptimizationProblem& problem, const Iterate& current_iterate,

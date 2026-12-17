@@ -121,7 +121,7 @@ jobs:
       # 3) Provide HS15 and HIMMELBD, and solve through the Uno interface
       # ----------------------------------------------------------------
       - name: Get the SIF test set (MASTSIF — contains HS15.SIF and HIMMELBD.SIF)
-        run: git clone --depth=1 https://bitbucket.org/optrove/sif.git "$MASTSIF"
+        run: git clone --depth=1 https://gitlab.com/dpo/mastsif-mirror.git "$MASTSIF"
 
       #- name: Run HS15 and HIMMELBD with shipped uno.opt
       #  run: |

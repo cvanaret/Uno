@@ -4,8 +4,10 @@
 #ifndef UNO_MODEL_H
 #define UNO_MODEL_H
 
+#include <memory>
 #include <string>
 #include <vector>
+#include "EvaluationContext.hpp"
 #include "linear_algebra/Norm.hpp"
 #include "linear_algebra/Vector.hpp"
 #include "linear_algebra/View.hpp"
@@ -37,6 +39,13 @@ namespace uno {
       const size_t number_constraints; /*!< Number of constraints */
       const double optimization_sense; /*!< 1: minimization, -1: maximization */
       const double lagrangian_sign_convention;
+
+      // whether the multipliers in the user's conventions (optimization sense and Lagrangian sign convention) have the
+      // opposite sign of Uno's multipliers (minimization, Lagrangian f - y^T c): the mapping is its own inverse and
+      // applies in both directions (initial multipliers, multipliers of the result and of the callbacks)
+      [[nodiscard]] bool has_opposite_multiplier_signs() const {
+         return 0. < this->optimization_sense * this->lagrangian_sign_convention;
+      }
       const uno_int base_indexing; // 0 for C-style indexing, 1 for Fortran-style indexing
 
       [[nodiscard]] virtual ProblemType get_problem_type() const = 0;
@@ -49,12 +58,16 @@ namespace uno {
       [[nodiscard]] virtual bool has_hessian_operator() const = 0;
       [[nodiscard]] virtual bool has_hessian_matrix() const = 0;
 
+      // evaluation context of a point (see EvaluationContext): the evaluations at a point are performed in its context.
+      // The default context has no state
+      [[nodiscard]] virtual std::unique_ptr<EvaluationContext> create_evaluation_context() const;
+
       // function evaluations
-      [[nodiscard]] virtual double evaluate_objective(const Vector<double>& x) const = 0;
-      virtual void evaluate_constraints(const Vector<double>& x, Vector<double>& constraints) const = 0;
+      [[nodiscard]] virtual double evaluate_objective(const Vector<double>& x, EvaluationContext& context) const = 0;
+      virtual void evaluate_constraints(const Vector<double>& x, Vector<double>& constraints, EvaluationContext& context) const = 0;
 
       // dense objective gradient
-      virtual void evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient) const = 0;
+      virtual void evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient, EvaluationContext& context) const = 0;
 
       // sparsity patterns of Jacobian and Hessian
       [[nodiscard]] virtual View<const uno_int> get_jacobian_row_indices() const = 0;
@@ -62,21 +75,23 @@ namespace uno {
       virtual void compute_hessian_sparsity(View<uno_int> row_indices, View<uno_int> column_indices, uno_int solver_indexing) const = 0;
 
       // numerical evaluations of Jacobian
-      virtual void evaluate_jacobian(const Vector<double>& x, double* jacobian_values) const = 0;
+      virtual void evaluate_jacobian(const Vector<double>& x, double* jacobian_values, EvaluationContext& context) const = 0;
 
       // numerical evaluations of Lagrangian gradient and Hessian
       void evaluate_lagrangian_gradient(const Vector<double>& primals, const Vector<double>& constraint_multipliers,
          const Vector<double>& lower_bound_multipliers, const Vector<double>& upper_bound_multipliers, double objective_multiplier,
          Evaluations& evaluations, View<double> lagrangian_gradient) const;
       virtual void evaluate_lagrangian_hessian(const Vector<double>& x, double objective_multiplier, const Vector<double>& multipliers,
-         View<double> hessian_values) const = 0;
+         View<double> hessian_values, EvaluationContext& context) const = 0;
 
       // linear operators for Jacobian-, Jacobian^T-, and Hessian-vector products
       // here we use pointers, since the vector and the result may be provided by a low-level subproblem solver
-      virtual void compute_jacobian_vector_product(const double* x, const double* vector, double* result) const = 0;
-      virtual void compute_jacobian_transposed_vector_product(const double* x, const double* vector, double* result) const = 0;
+      virtual void compute_jacobian_vector_product(const double* x, const double* vector, double* result,
+         EvaluationContext& context) const = 0;
+      virtual void compute_jacobian_transposed_vector_product(const double* x, const double* vector, double* result,
+         EvaluationContext& context) const = 0;
       virtual void compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
-         const Vector<double>& multipliers, View<double> result) const = 0;
+         const Vector<double>& multipliers, View<double> result, EvaluationContext& context) const = 0;
 
       // purely virtual functions
       [[nodiscard]] virtual const std::vector<double>& get_variables_lower_bounds() const = 0;
@@ -113,6 +128,10 @@ namespace uno {
       [[nodiscard]] virtual double constraint_violation(double constraint_value, double lower_bound, double upper_bound) const;
       template <typename Array>
       double constraint_violation(const Array& constraints, Norm residual_norm) const;
+
+      // violation of the constraints removed by a reduction of the model (e.g. the constraints of fixed variables only).
+      // It is constant and is part of the primal infeasibility of the model
+      [[nodiscard]] virtual double removed_constraints_violation(Norm residual_norm) const;
 
       [[nodiscard]] double complementarity_error(const Vector<double>& primals, const Vector<double>& constraints,
          const Multipliers& multipliers, Norm residual_norm) const;

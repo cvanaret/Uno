@@ -40,6 +40,7 @@ namespace uno {
          constraints_lower_bounds(this->number_constraints, 0.),
          constraints_upper_bounds(this->number_constraints, 0.),
          constraints_buffer(this->number_constraints),
+         lagrangian_gradient_buffer(this->number_variables),
          predicted_reduction_constraints(this->number_constraints),
          predicted_reduction_jacobian_direction(this->number_constraints) {
       // the fixed variables are eliminated by the preprocessing (ReducedModel): a barrier term cannot handle them
@@ -307,10 +308,12 @@ namespace uno {
       }
    }
 
-   void PrimalDualInteriorPointProblem::evaluate_lagrangian_hessian(Statistics& statistics, HessianModel& hessian_model, const Vector<double>& primal_variables,
-         const Multipliers& multipliers, View<double> hessian_values) const {
+   void PrimalDualInteriorPointProblem::evaluate_lagrangian_hessian(Statistics& statistics, HessianModel& hessian_model,
+         const Vector<double>& primal_variables, const Multipliers& multipliers, View<double> hessian_values,
+         Evaluations& evaluations) const {
       // original Lagrangian Hessian
-      this->unslacked_problem.evaluate_lagrangian_hessian(statistics, hessian_model, primal_variables, multipliers, hessian_values);
+      this->unslacked_problem.evaluate_lagrangian_hessian(statistics, hessian_model, primal_variables, multipliers, hessian_values,
+         evaluations);
 
       // barrier terms
       size_t nonzero_index = this->unslacked_problem.number_hessian_nonzeros(hessian_model);
@@ -354,9 +357,9 @@ namespace uno {
    }
 
    void PrimalDualInteriorPointProblem::compute_hessian_vector_product(HessianModel& hessian_model, View<const double> x,
-         View<const double> vector, const Multipliers& multipliers, View<double> result) const {
+         View<const double> vector, const Multipliers& multipliers, View<double> result, Evaluations& evaluations) const {
       // original Lagrangian Hessian
-      this->unslacked_problem.compute_hessian_vector_product(hessian_model, x, vector, multipliers, result);
+      this->unslacked_problem.compute_hessian_vector_product(hessian_model, x, vector, multipliers, result, evaluations);
 
       // barrier terms
       for (size_t variable_index: Range(this->number_variables)) {
@@ -504,7 +507,12 @@ namespace uno {
 
       // recover the condensed bound duals + fraction-to-boundary
       newton_system.back_substitute(solution.view(), this->bound_dual_direction_buffer.view());
-      this->set_bound_dual_direction(direction.multipliers);
+      if (!this->set_bound_dual_direction(direction.multipliers)) {
+         // as for a non-finite solution of the linear system, the globalization mechanism handles the failure
+         DEBUG << "The bound dual direction has non-finite components\n";
+         direction.status = SubproblemStatus::ERROR;
+         return;
+      }
       direction.bound_dual_step_length = dual_fraction_to_boundary(current_iterate.multipliers, direction.multipliers, tau);
 
       DEBUG << "Fraction-to-boundary rules:\n";
@@ -569,6 +577,9 @@ namespace uno {
                if (relaxed_bound < lower_bound) {
                   DEBUG << "Slack too small: lower bound of variable " << variable_index << " relaxed from " << lower_bound <<
                      " to " << relaxed_bound << '\n';
+                  if (this->records_trial_bound_relaxations) {
+                     this->trial_bound_relaxations.push_back({variable_index, true, lower_bound});
+                  }
                   lower_bound = relaxed_bound;
                   ++number_relaxed_bounds;
                }
@@ -584,6 +595,9 @@ namespace uno {
                if (upper_bound < relaxed_bound) {
                   DEBUG << "Slack too small: upper bound of variable " << variable_index << " relaxed from " << upper_bound <<
                      " to " << relaxed_bound << '\n';
+                  if (this->records_trial_bound_relaxations) {
+                     this->trial_bound_relaxations.push_back({variable_index, false, upper_bound});
+                  }
                   upper_bound = relaxed_bound;
                   ++number_relaxed_bounds;
                }
@@ -596,6 +610,33 @@ namespace uno {
 
    size_t PrimalDualInteriorPointProblem::get_number_bound_relaxations() const {
       return this->number_bound_relaxations;
+   }
+
+   void PrimalDualInteriorPointProblem::begin_trial_bound_relaxations() const {
+      assert(!this->records_trial_bound_relaxations && "Trial bound relaxations are already recorded");
+      this->trial_bound_relaxations.clear();
+      this->records_trial_bound_relaxations = true;
+   }
+
+   void PrimalDualInteriorPointProblem::commit_trial_bound_relaxations() const {
+      this->trial_bound_relaxations.clear();
+      this->records_trial_bound_relaxations = false;
+   }
+
+   bool PrimalDualInteriorPointProblem::discard_trial_bound_relaxations() const {
+      const bool bounds_restored = !this->trial_bound_relaxations.empty();
+      // in reverse order: a bound relaxed twice recovers its original value
+      for (auto relaxation = this->trial_bound_relaxations.rbegin(); relaxation != this->trial_bound_relaxations.rend(); ++relaxation) {
+         auto& bounds = relaxation->is_lower_bound ? this->variables_lower_bounds : this->variables_upper_bounds;
+         DEBUG << "Trial iterate rejected: " << (relaxation->is_lower_bound ? "lower" : "upper") << " bound of variable " <<
+            relaxation->variable_index << " restored from " << bounds[relaxation->variable_index] << " to " <<
+            relaxation->original_bound << '\n';
+         bounds[relaxation->variable_index] = relaxation->original_bound;
+      }
+      this->number_bound_relaxations -= this->trial_bound_relaxations.size();
+      this->trial_bound_relaxations.clear();
+      this->records_trial_bound_relaxations = false;
+      return bounds_restored;
    }
 
    const std::vector<double>& PrimalDualInteriorPointProblem::get_internal_variables_lower_bounds() const {
@@ -664,16 +705,15 @@ namespace uno {
    // where the variables include the slacks and S contains the distances to the (relaxed) bounds
    double PrimalDualInteriorPointProblem::primal_dual_system_error(const Iterate& iterate, Evaluations& evaluations) const {
       // dual infeasibility
-      Vector<double> lagrangian_gradient(this->number_variables);
       this->evaluate_lagrangian_gradient(iterate.primals, iterate.multipliers.constraints, iterate.multipliers.lower_bounds,
-         iterate.multipliers.upper_bounds, evaluations, lagrangian_gradient.view());
-      double error = (0 < this->number_variables) ? norm_1(lagrangian_gradient) / static_cast<double>(this->number_variables) : 0.;
+         iterate.multipliers.upper_bounds, evaluations, this->lagrangian_gradient_buffer.view());
+      double error = (0 < this->number_variables) ?
+         norm_1(this->lagrangian_gradient_buffer) / static_cast<double>(this->number_variables) : 0.;
 
       // primal infeasibility
       if (0 < this->number_constraints) {
-         Vector<double> constraints(this->number_constraints);
-         this->evaluate_constraints(iterate, constraints.view(), evaluations);
-         error += norm_1(constraints) / static_cast<double>(this->number_constraints);
+         this->evaluate_constraints(iterate, this->constraints_buffer.view(), evaluations);
+         error += norm_1(this->constraints_buffer) / static_cast<double>(this->number_constraints);
       }
 
       // mu-shifted complementarity
@@ -718,18 +758,10 @@ namespace uno {
       );
    }
 
+   // the numbers of finite bounds are those of the construction (a bound relaxation keeps a finite bound finite)
    double PrimalDualInteriorPointProblem::compute_stationarity_scaling(const Multipliers& multipliers) const {
-      size_t number_lower_bounded_variables = 0;
-      size_t number_upper_bounded_variables = 0;
-      for (size_t variable_index: Range(this->number_variables)) {
-         if (is_finite(this->variables_lower_bounds[variable_index])) {
-            ++number_lower_bounded_variables;
-         }
-         if (is_finite(this->variables_upper_bounds[variable_index])) {
-            ++number_upper_bounded_variables;
-         }
-      }
-      const size_t total_size = number_lower_bounded_variables + number_upper_bounded_variables + model.number_constraints;
+      const size_t total_size = this->lower_bounded_variables.size() + this->upper_bounded_variables.size() +
+         model.number_constraints;
       if (total_size == 0) {
          return 1.;
       }
@@ -739,17 +771,7 @@ namespace uno {
    }
 
    double PrimalDualInteriorPointProblem::compute_complementarity_scaling(const Multipliers& multipliers) const {
-      size_t number_lower_bounded_variables = 0;
-      size_t number_upper_bounded_variables = 0;
-      for (size_t variable_index: Range(this->number_variables)) {
-         if (is_finite(this->variables_lower_bounds[variable_index])) {
-            ++number_lower_bounded_variables;
-         }
-         if (is_finite(this->variables_upper_bounds[variable_index])) {
-            ++number_upper_bounded_variables;
-         }
-      }
-      const size_t total_size = number_lower_bounded_variables + number_upper_bounded_variables;
+      const size_t total_size = this->lower_bounded_variables.size() + this->upper_bounded_variables.size();
       if (total_size == 0) {
          return 1.;
       }
@@ -884,29 +906,37 @@ namespace uno {
          view(this->bound_dual_direction_buffer.data(), number_lower_bounds), z_L);
       back_substitute_block(Z_U, S_U, mu_U, direction_primals.view(),
          view(this->bound_dual_direction_buffer.data() + number_lower_bounds, this->upper_bounded_variables.size()), z_U);
-      this->set_bound_dual_direction(direction_multipliers);
+      if (!this->set_bound_dual_direction(direction_multipliers)) {
+         // the bound duals are kept
+         DEBUG << "The bound dual direction has non-finite components, discarding it\n";
+         direction_multipliers.lower_bounds.fill(0.);
+         direction_multipliers.upper_bounds.fill(0.);
+         bound_dual_step_length = 1.;
+         return;
+      }
       // fraction to boundary
       const double tau = std::max(this->parameters.tau_min, 1. - this->barrier_parameter);
       bound_dual_step_length = dual_fraction_to_boundary(current_multipliers, direction_multipliers, tau);
    }
 
-   // copy the condensed bound duals (lower-bounded, then upper-bounded variables) into the direction and check their finiteness
-   void PrimalDualInteriorPointProblem::set_bound_dual_direction(Multipliers& direction_multipliers) const {
+   // copy the condensed bound duals (lower-bounded, then upper-bounded variables) into the direction. Return whether they are finite
+   bool PrimalDualInteriorPointProblem::set_bound_dual_direction(Multipliers& direction_multipliers) const {
       direction_multipliers.lower_bounds.fill(0.);
       direction_multipliers.upper_bounds.fill(0.);
       size_t index = 0;
       for (const size_t variable_index: this->lower_bounded_variables) {
          direction_multipliers.lower_bounds[variable_index] = this->bound_dual_direction_buffer[index++];
          if (!std::isfinite(direction_multipliers.lower_bounds[variable_index])) {
-            throw std::runtime_error("The lower bound dual direction is not finite");
+            return false;
          }
       }
       for (const size_t variable_index: this->upper_bounded_variables) {
          direction_multipliers.upper_bounds[variable_index] = this->bound_dual_direction_buffer[index++];
          if (!std::isfinite(direction_multipliers.upper_bounds[variable_index])) {
-            throw std::runtime_error("The upper bound dual direction is not finite");
+            return false;
          }
       }
+      return true;
    }
 
    // damping of the barrier terms of the variables with a single finite bound

@@ -29,6 +29,13 @@ namespace uno {
          "immediately. optimize() then returns the last accepted iterate with OptimizationStatus.USER_TERMINATION.";
       user_termination_type() = user_termination;
 
+      // raised by a model callback to signal that the function cannot be evaluated at the given point
+      static py::exception<PythonEvaluationError> evaluation_error(module, "EvaluationError", PyExc_Exception);
+      evaluation_error.attr("__doc__") = "Raise it in a model callback when the function cannot be evaluated at the "
+         "given point: Uno recovers (e.g. by backtracking). ArithmeticError and ValueError are treated alike. Any other "
+         "exception stops Uno and is raised by optimize().";
+      evaluation_error_type() = evaluation_error;
+
       define_Model(module);
       define_Result(module);
       define_UnoSolver(module);

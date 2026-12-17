@@ -19,85 +19,99 @@ static int number_failures = 0;
       } \
    } while (0)
 
+// creates a solver (NULL upon failure)
+static uno_solver* new_solver(void) {
+   uno_solver* solver = NULL;
+   CHECK(uno_create_solver(&solver) == UNO_STATUS_SUCCESS);
+   return solver;
+}
+
 static void test_setters(void) {
-   void* solver = uno_create_solver();
-   CHECK(uno_set_solver_integer_option(solver, "max_iterations", 50) == UNO_OPTIONS_SUCCESS);
-   CHECK(uno_set_solver_double_option(solver, "primal_tolerance", 1e-6) == UNO_OPTIONS_SUCCESS);
-   CHECK(uno_set_solver_bool_option(solver, "print_solution", true) == UNO_OPTIONS_SUCCESS);
-   CHECK(uno_set_solver_string_option(solver, "hessian_model", "LBFGS") == UNO_OPTIONS_SUCCESS);
-   CHECK(uno_set_solver_preset(solver, "filtersqp") == UNO_OPTIONS_SUCCESS);
+   uno_solver* solver = new_solver();
+   CHECK(uno_set_solver_integer_option(solver, "max_iterations", 50) == UNO_STATUS_SUCCESS);
+   CHECK(uno_set_solver_double_option(solver, "primal_tolerance", 1e-6) == UNO_STATUS_SUCCESS);
+   CHECK(uno_set_solver_bool_option(solver, "print_solution", true) == UNO_STATUS_SUCCESS);
+   CHECK(uno_set_solver_string_option(solver, "hessian_model", "LBFGS") == UNO_STATUS_SUCCESS);
+   CHECK(uno_set_solver_preset(solver, "filtersqp") == UNO_STATUS_SUCCESS);
 
    // unknown option
-   CHECK(uno_set_solver_integer_option(solver, "max_iteration", 50) == UNO_OPTIONS_NOT_FOUND);
-   CHECK(uno_set_solver_string_option(solver, "loger", "INFO") == UNO_OPTIONS_NOT_FOUND);
+   CHECK(uno_set_solver_integer_option(solver, "max_iteration", 50) == UNO_STATUS_NOT_FOUND);
+   CHECK(uno_set_solver_string_option(solver, "loger", "INFO") == UNO_STATUS_NOT_FOUND);
    // wrong type
-   CHECK(uno_set_solver_double_option(solver, "max_iterations", 50.) == UNO_OPTIONS_WRONG_TYPE);
-   CHECK(uno_set_solver_bool_option(solver, "logger", true) == UNO_OPTIONS_WRONG_TYPE);
+   CHECK(uno_set_solver_double_option(solver, "max_iterations", 50.) == UNO_STATUS_WRONG_TYPE);
+   CHECK(uno_set_solver_bool_option(solver, "logger", true) == UNO_STATUS_WRONG_TYPE);
    // invalid value (#1070)
-   CHECK(uno_set_solver_string_option(solver, "logger", "SOLENT") == UNO_OPTIONS_INVALID_VALUE);
-   CHECK(uno_set_solver_preset(solver, "snopt") == UNO_OPTIONS_INVALID_VALUE);
+   CHECK(uno_set_solver_string_option(solver, "logger", "SOLENT") == UNO_STATUS_INVALID_VALUE);
+   CHECK(uno_set_solver_preset(solver, "snopt") == UNO_STATUS_INVALID_VALUE);
    // null arguments
-   CHECK(uno_set_solver_integer_option(NULL, "max_iterations", 50) == UNO_OPTIONS_INVALID_ARGUMENT);
-   CHECK(uno_set_solver_integer_option(solver, NULL, 50) == UNO_OPTIONS_INVALID_ARGUMENT);
-   CHECK(uno_set_solver_string_option(solver, "logger", NULL) == UNO_OPTIONS_INVALID_ARGUMENT);
-   CHECK(uno_set_solver_preset(solver, NULL) == UNO_OPTIONS_INVALID_ARGUMENT);
+   CHECK(uno_set_solver_integer_option(NULL, "max_iterations", 50) == UNO_STATUS_INVALID_ARGUMENT);
+   CHECK(uno_set_solver_integer_option(solver, NULL, 50) == UNO_STATUS_INVALID_ARGUMENT);
+   CHECK(uno_set_solver_string_option(solver, "logger", NULL) == UNO_STATUS_INVALID_ARGUMENT);
+   CHECK(uno_set_solver_preset(solver, NULL) == UNO_STATUS_INVALID_ARGUMENT);
    // option file
-   CHECK(uno_load_solver_option_file(solver, "this_option_file_does_not_exist.opt") == UNO_OPTIONS_INVALID_FILE);
-   CHECK(uno_load_solver_option_file(solver, NULL) == UNO_OPTIONS_INVALID_ARGUMENT);
+   CHECK(uno_load_solver_option_file(solver, "this_option_file_does_not_exist.opt") == UNO_STATUS_INVALID_FILE);
+   CHECK(uno_load_solver_option_file(solver, NULL) == UNO_STATUS_INVALID_ARGUMENT);
    // option type
-   CHECK(uno_get_solver_option_type(solver, "logger") == UNO_OPTION_TYPE_STRING);
-   CHECK(uno_get_solver_option_type(solver, "loger") == UNO_OPTION_TYPE_NOT_FOUND);
-   CHECK(uno_get_solver_option_type(NULL, "logger") == UNO_OPTION_TYPE_NOT_FOUND);
+   uno_int type = -2;
+   CHECK(uno_get_option_type("logger", &type) == UNO_STATUS_SUCCESS && type == UNO_OPTION_TYPE_STRING);
+   CHECK(uno_get_option_type("loger", &type) == UNO_STATUS_NOT_FOUND);
+   CHECK(uno_get_option_type(NULL, &type) == UNO_STATUS_INVALID_ARGUMENT);
    uno_destroy_solver(solver);
 }
 
 static void test_getters(void) {
-   void* solver = uno_create_solver();
+   uno_solver* solver = new_solver();
    uno_int integer_value = -1;
    double double_value = -1.;
    bool bool_value = false;
    const char* string_value = NULL;
 
-   CHECK(uno_set_solver_integer_option(solver, "max_iterations", 50) == UNO_OPTIONS_SUCCESS);
-   CHECK(uno_get_solver_integer_option(solver, "max_iterations", &integer_value) == UNO_OPTIONS_SUCCESS);
+   CHECK(uno_set_solver_integer_option(solver, "max_iterations", 50) == UNO_STATUS_SUCCESS);
+   CHECK(uno_get_solver_integer_option(solver, "max_iterations", &integer_value) == UNO_STATUS_SUCCESS);
    CHECK(integer_value == 50);
-   CHECK(uno_get_solver_double_option(solver, "primal_tolerance", &double_value) == UNO_OPTIONS_SUCCESS);
+   CHECK(uno_get_solver_double_option(solver, "primal_tolerance", &double_value) == UNO_STATUS_SUCCESS);
    CHECK(double_value > 0.);
-   CHECK(uno_get_solver_bool_option(solver, "print_solution", &bool_value) == UNO_OPTIONS_SUCCESS);
-   CHECK(uno_get_solver_string_option(solver, "logger", &string_value) == UNO_OPTIONS_SUCCESS);
+   CHECK(uno_get_solver_bool_option(solver, "print_solution", &bool_value) == UNO_STATUS_SUCCESS);
+   CHECK(uno_get_solver_string_option(solver, "logger", &string_value) == UNO_STATUS_SUCCESS);
    CHECK(string_value != NULL && strcmp(string_value, "INFO") == 0);
 
    // unknown option, wrong type, null arguments: the value is untouched
    integer_value = -1;
-   CHECK(uno_get_solver_integer_option(solver, "max_iteration", &integer_value) == UNO_OPTIONS_NOT_FOUND);
-   CHECK(uno_get_solver_integer_option(solver, "primal_tolerance", &integer_value) == UNO_OPTIONS_WRONG_TYPE);
-   CHECK(uno_get_solver_integer_option(NULL, "max_iterations", &integer_value) == UNO_OPTIONS_INVALID_ARGUMENT);
-   CHECK(uno_get_solver_integer_option(solver, NULL, &integer_value) == UNO_OPTIONS_INVALID_ARGUMENT);
-   CHECK(uno_get_solver_integer_option(solver, "max_iterations", NULL) == UNO_OPTIONS_INVALID_ARGUMENT);
+   CHECK(uno_get_solver_integer_option(solver, "max_iteration", &integer_value) == UNO_STATUS_NOT_FOUND);
+   CHECK(uno_get_solver_integer_option(solver, "primal_tolerance", &integer_value) == UNO_STATUS_WRONG_TYPE);
+   CHECK(uno_get_solver_integer_option(NULL, "max_iterations", &integer_value) == UNO_STATUS_INVALID_ARGUMENT);
+   CHECK(uno_get_solver_integer_option(solver, NULL, &integer_value) == UNO_STATUS_INVALID_ARGUMENT);
+   CHECK(uno_get_solver_integer_option(solver, "max_iterations", NULL) == UNO_STATUS_INVALID_ARGUMENT);
    CHECK(integer_value == -1);
 
    // #925: the options set by the "auto" preset have no value before the solve
    string_value = NULL;
-   CHECK(uno_get_solver_string_option(solver, "globalization_mechanism", &string_value) == UNO_OPTIONS_NOT_SET);
-   CHECK(uno_get_solver_string_option(solver, "option_file", &string_value) == UNO_OPTIONS_NOT_SET);
+   CHECK(uno_get_solver_string_option(solver, "globalization_mechanism", &string_value) == UNO_STATUS_NOT_SET);
+   CHECK(uno_get_solver_string_option(solver, "option_file", &string_value) == UNO_STATUS_NOT_SET);
    CHECK(string_value == NULL);
-   CHECK(uno_set_solver_preset(solver, "ipopt") == UNO_OPTIONS_SUCCESS);
-   CHECK(uno_get_solver_string_option(solver, "globalization_mechanism", &string_value) == UNO_OPTIONS_SUCCESS);
+   CHECK(uno_set_solver_preset(solver, "ipopt") == UNO_STATUS_SUCCESS);
+   CHECK(uno_get_solver_string_option(solver, "globalization_mechanism", &string_value) == UNO_STATUS_SUCCESS);
    CHECK(string_value != NULL && strcmp(string_value, "LS") == 0);
    uno_destroy_solver(solver);
 }
 
 // #925: getting the value of every option never fails, before and after setting a preset
-static void test_iterate_over_options(const char* preset) {
-   void* solver = uno_create_solver();
+static void test_list_options(const char* preset) {
+   uno_solver* solver = new_solver();
    if (preset != NULL) {
-      CHECK(uno_set_solver_preset(solver, preset) == UNO_OPTIONS_SUCCESS);
+      CHECK(uno_set_solver_preset(solver, preset) == UNO_STATUS_SUCCESS);
    }
    size_t number_options = 0;
-   for (uno_options_iterator it = uno_options_begin_iterator(); it != uno_options_end_iterator(); uno_options_next_iterator(&it)) {
-      const char* name = uno_options_iterator_name(it);
-      const uno_int type = uno_options_iterator_type(it);
-      uno_int status = UNO_OPTIONS_ERROR;
+   const uno_int total_number_options = uno_get_number_options();
+   for (uno_int index = 0; index < total_number_options; ++index) {
+      const char* name = NULL;
+      uno_int type = UNO_OPTION_TYPE_NOT_FOUND;
+      if (uno_get_option(index, &name, &type) != UNO_STATUS_SUCCESS) {
+         fprintf(stderr, "option %d: uno_get_option failed\n", (int)index);
+         ++number_failures;
+         continue;
+      }
+      uno_int status = UNO_STATUS_ERROR;
       if (type == UNO_OPTION_TYPE_INTEGER) {
          uno_int value;
          status = uno_get_solver_integer_option(solver, name, &value);
@@ -114,7 +128,7 @@ static void test_iterate_over_options(const char* preset) {
          const char* value;
          status = uno_get_solver_string_option(solver, name, &value);
       }
-      if (status != UNO_OPTIONS_SUCCESS && status != UNO_OPTIONS_NOT_SET) {
+      if (status != UNO_STATUS_SUCCESS && status != UNO_STATUS_NOT_SET) {
          fprintf(stderr, "option %s: status %d\n", name, (int)status);
          ++number_failures;
       }
@@ -125,12 +139,13 @@ static void test_iterate_over_options(const char* preset) {
 }
 
 static void test_optimize_with_invalid_arguments(void) {
-   void* solver = uno_create_solver();
-   void* model = uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING);
-   CHECK(uno_optimize(NULL, model) == UNO_OPTIMIZE_INVALID_ARGUMENT);
-   CHECK(uno_optimize(solver, NULL) == UNO_OPTIMIZE_INVALID_ARGUMENT);
+   uno_solver* solver = new_solver();
+   uno_model* model = NULL;
+   CHECK(uno_create_unconstrained_model(UNO_PROBLEM_NONLINEAR, 2, UNO_ZERO_BASED_INDEXING, &model) == UNO_STATUS_SUCCESS);
+   CHECK(uno_optimize(NULL, model) == UNO_STATUS_INVALID_ARGUMENT);
+   CHECK(uno_optimize(solver, NULL) == UNO_STATUS_INVALID_ARGUMENT);
    // neither objective nor constraints
-   CHECK(uno_optimize(solver, model) == UNO_OPTIMIZE_INVALID_MODEL);
+   CHECK(uno_optimize(solver, model) == UNO_STATUS_INVALID_MODEL);
    uno_destroy_model(model);
    uno_destroy_solver(solver);
 }
@@ -138,9 +153,9 @@ static void test_optimize_with_invalid_arguments(void) {
 int main(void) {
    test_setters();
    test_getters();
-   test_iterate_over_options(NULL);
-   test_iterate_over_options("filtersqp");
-   test_iterate_over_options("ipopt");
+   test_list_options(NULL);
+   test_list_options("filtersqp");
+   test_list_options("ipopt");
    test_optimize_with_invalid_arguments();
    if (number_failures > 0) {
       fprintf(stderr, "%d check(s) failed\n", number_failures);

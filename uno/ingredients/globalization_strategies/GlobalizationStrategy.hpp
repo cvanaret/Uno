@@ -21,8 +21,17 @@ namespace uno {
       virtual ~GlobalizationStrategy();
 
       virtual void initialize(Statistics& statistics, const Iterate& initial_iterate) = 0;
+      // acceptance test of a trial iterate. An accepted trial iterate may still be rejected afterwards (e.g. the
+      // derivatives cannot be evaluated there): the test must not update the state of the strategy (filter, funnel,
+      // penalty parameter, ...), except for the bookkeeping of the rejections. The updates are made by
+      // register_accepted_iterate
       [[nodiscard]] virtual Decision is_iterate_acceptable(Statistics& statistics, const ProgressMeasures& current_progress,
          const ProgressMeasures& trial_progress, const ProgressMeasures& predicted_reductions, double objective_multiplier) = 0;
+      // called once the trial iterate accepted by is_iterate_acceptable is definitely accepted, with the arguments of
+      // is_iterate_acceptable and its decision
+      virtual void register_accepted_iterate(Statistics& statistics, const ProgressMeasures& current_progress,
+         const ProgressMeasures& trial_progress, const ProgressMeasures& predicted_reductions, double objective_multiplier,
+         const Decision& decision) = 0;
       // called by the globalization mechanism once a step is complete: sole_rejection_reason is the reason shared by all
       // the rejected trial iterates of the step (NONE if no trial iterate was rejected or if the reasons differ)
       virtual void notify_step_limited_by(RejectionReason /*sole_rejection_reason*/) { }

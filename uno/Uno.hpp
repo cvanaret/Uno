@@ -14,6 +14,7 @@
 namespace uno {
    // forward declarations
    class Model;
+   class Multipliers;
    class Statistics;
    class Timer;
    class UserCallbacks;
@@ -27,7 +28,10 @@ namespace uno {
       Result solve(const Model& model, const Options& options, UserCallbacks& user_callbacks);
 
       static std::string current_version();
-      static void print_available_strategies();
+      // prints the available strategies and subproblem solvers. The available linear solvers (and the inequality handling
+      // methods that need them) depend on the user options, e.g. the HSL solvers of libhsl_path. Throws (and prints
+      // nothing) if libhsl_path cannot be loaded
+      static void print_available_strategies(const Options& user_options);
       [[nodiscard]] const std::string& get_method_description() const;
 
    private:
@@ -57,6 +61,7 @@ namespace uno {
          Evaluations&& evaluations, size_t major_iterations, const Timers& timers, std::vector<OptionOverride>&& option_overrides) const;
       [[nodiscard]] Result create_failure_result(const Model& model, OptimizationStatus optimization_status, bool print_solution);
       static void postprocess_multipliers_signs(const Model& model, Result& result);
+      [[nodiscard]] static bool are_multipliers_finite(const Multipliers& multipliers);
       void print_optimization_summary(const Result& result, bool print_solution) const;
    };
 } // namespace

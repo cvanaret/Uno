@@ -14,6 +14,7 @@ import scipy.sparse as sp
 from scipy.optimize import LinearConstraint
 from scipy.optimize import NonlinearConstraint
 
+from unopy.scipy._checks import _check_size
 from unopy.scipy._finite_differences import FINITE_DIFFERENCE_METHODS
 from unopy.scipy._finite_differences import _approximate_jacobian
 from unopy.scipy._finite_differences import _is_finite_difference_method
@@ -556,19 +557,21 @@ class _MergedConstraints:
         if self.size > 0:
             self.nnz = sum(item.jacobian.nnz for item in constraints)
             row_offsets = np.cumsum([0] + [item.size for item in constraints[:-1]])
+            # NumPy arrays: unopy converts them in bulk (with the range checks of
+            # the indices), much faster than element by element from lists.
             self.row_indices = np.concatenate(
                 [
                     item.jacobian.rows + offset
                     for item, offset in zip(constraints, row_offsets)
                 ]
-            ).tolist()
+            )
             self.col_indices = np.concatenate(
                 [item.jacobian.cols for item in constraints]
-            ).tolist()
+            )
         else:
             self.nnz = 0
-            self.row_indices = []
-            self.col_indices = []
+            self.row_indices = np.array([], dtype=np.int64)
+            self.col_indices = np.array([], dtype=np.int64)
 
     def evaluate(self, x: np.ndarray, constraint_values: np.ndarray) -> None:
         """Evaluate the constraints.
@@ -579,9 +582,9 @@ class _MergedConstraints:
         """
         offset = 0
         for c_fun_i, _, _, _, _, m_i in self.constraints:
-            constraint_values[offset:offset + m_i] = np.asarray(
-                c_fun_i(x), dtype=float
-            ).ravel()
+            constraint_values[offset:offset + m_i] = _check_size(
+                np.asarray(c_fun_i(x), dtype=float).ravel(), m_i, "constraint function"
+            )
             offset += m_i
 
     def evaluate_jacobian(self, x: np.ndarray, jacobian_values: np.ndarray) -> None:

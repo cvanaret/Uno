@@ -45,7 +45,8 @@ namespace uno {
    }
 
    void IdentityHessian::evaluate_hessian(Statistics& /*statistics*/, const Vector<double>& /*primal_variables*/,
-         double /*objective_multiplier*/, const Vector<double>& /*constraint_multipliers*/, View<double> hessian_values) {
+         double /*objective_multiplier*/, const Vector<double>& /*constraint_multipliers*/, View<double> hessian_values,
+         Evaluations& /*evaluations*/) {
       DEBUG << "Setting identity Hessian\n";
       for (size_t variable_index: Range(this->number_variables)) {
          hessian_values[variable_index] = 1.;
@@ -53,7 +54,8 @@ namespace uno {
    }
 
    void IdentityHessian::compute_hessian_vector_product(View<const double> /*x*/, View<const double> vector,
-         double /*objective_multiplier*/, const Vector<double>& /*constraint_multipliers*/, View<double> result) {
+         double /*objective_multiplier*/, const Vector<double>& /*constraint_multipliers*/, View<double> result,
+         Evaluations& /*evaluations*/) {
       for (size_t variable_index: Range(this->number_variables)) {
          result[variable_index] = vector[variable_index];
       }

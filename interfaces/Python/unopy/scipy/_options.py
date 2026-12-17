@@ -10,7 +10,6 @@ from __future__ import annotations
 from typing import Any
 from typing import TYPE_CHECKING
 
-import numpy as np
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -24,8 +23,8 @@ _MAX_ITERATIONS_ALIASES = ("maxiter", "max_iter")
 def _set_option(uno_solver: unopy.UnoSolver, name: str, value: Any) -> None:
     """Set an option of Uno.
 
-    The bindings choose the type of the option from the Python type of the value,
-    so an integer value of a floating-point option is converted to a float.
+    The bindings convert the value based on the type of the option
+    (e.g. an integer value of a floating-point option is accepted).
 
     Args:
         uno_solver: The Uno solver.
@@ -38,15 +37,6 @@ def _set_option(uno_solver: unopy.UnoSolver, name: str, value: Any) -> None:
     try:
         uno_solver.set_option(name, value)
     except TypeError as error:
-        if not isinstance(value, (bool, np.bool_)) and isinstance(
-            value, (int, np.integer)
-        ):
-            try:
-                uno_solver.set_option(name, float(value))
-                return
-            except TypeError:
-                pass
-        # Uno's message names the type of the value, not the type of the option.
         raise TypeError(
             f"The Uno option {name!r} does not accept the value {value!r} "
             f"of type {type(value).__name__} ({error})."

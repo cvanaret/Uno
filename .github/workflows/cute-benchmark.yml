@@ -307,7 +307,7 @@ jobs:
           LIBBLAS_PATH="/usr/lib/x86_64-linux-gnu/libblas.so"
           LIBLAPACK_PATH="/usr/lib/x86_64-linux-gnu/liblapack.so"
           LIBHSL_PATH="$HOME/libhsl/builddir/libhsl.so"
-          LIBAMPL_PATH="$HOME/ampl/amplsolver.a"
+          LIBAMPL_PATH="${{ github.workspace }}/dependencies/lib/libasl2.so"
           DEPS="${{ github.workspace }}/dependencies"
 
           # MUMPS, SPRAL and HiGHS (static, from UnoUtils) are only linked when requested
@@ -347,8 +347,9 @@ jobs:
       - name: Build uno_ampl
         run: cmake --build ${{ github.workspace }}/build --target uno_ampl --config ${{ env.BUILD_TYPE }} --parallel
 
-      # uno_ampl links the shared libuno: LD_LIBRARY_PATH takes precedence over its
-      # RUNPATH, so another libuno on the machine would silently replace the PR's code
+      # uno_ampl links the object files of Uno, not the shared libuno. Should it link libuno
+      # again, LD_LIBRARY_PATH would take precedence over its RUNPATH, and another libuno
+      # on the machine would silently replace the PR's code
       - name: Check that uno_ampl uses the libuno just built
         run: |
           set -euo pipefail

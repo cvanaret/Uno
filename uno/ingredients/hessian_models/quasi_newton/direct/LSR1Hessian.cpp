@@ -44,8 +44,8 @@ namespace uno {
 
    // Hessian-vector product where the Hessian approximation is Bk = B0 + U P⁻¹ Uᵀ and B0 = δ I
    // Bk v = (B0 + U P⁻¹ Uᵀ) v = δ v + U (P⁻¹ (Uᵀ v))
-   void LSR1Hessian::compute_hessian_vector_product(View<const double> /*x*/, View<const double> vector,
-         double objective_multiplier, const Vector<double>& /*constraint_multipliers*/, View<double> result) {
+   void LSR1Hessian::compute_hessian_vector_product(View<const double> /*x*/, View<const double> vector, double objective_multiplier,
+         const Vector<double>& /*constraint_multipliers*/, View<double> result, Evaluations& /*evaluations*/) {
       if (objective_multiplier != this->fixed_objective_multiplier) {
          throw std::runtime_error("The L-SR1 Hessian model was initialized with a different objective multiplier");
       }

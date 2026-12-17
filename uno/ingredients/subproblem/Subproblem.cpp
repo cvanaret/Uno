@@ -110,10 +110,11 @@ namespace uno {
       this->problem.evaluate_jacobian(current_iterate.primals, jacobian_values, evaluations);
    }
 
-   void Subproblem::evaluate_lagrangian_hessian(Statistics& statistics, const Iterate& current_iterate, View<double> hessian_values) const {
+   void Subproblem::evaluate_lagrangian_hessian(Statistics& statistics, const Iterate& current_iterate, View<double> hessian_values,
+         Evaluations& evaluations) const {
       // evaluate the Lagrangian Hessian of the problem at the current primal-dual point
-      this->problem.evaluate_lagrangian_hessian(statistics, this->hessian_model, current_iterate.primals,
-         current_iterate.multipliers, hessian_values);
+      this->problem.evaluate_lagrangian_hessian(statistics, this->hessian_model, current_iterate.primals, current_iterate.multipliers,
+         hessian_values, evaluations);
    }
 
    void Subproblem::regularize_lagrangian_hessian(Statistics& statistics, View<double> hessian_values) const {
@@ -129,9 +130,9 @@ namespace uno {
    }
 
    void Subproblem::compute_hessian_vector_product(const Iterate& current_iterate, View<const double> x, View<const double> vector,
-         View<double> result) const {
+         View<double> result, Evaluations& evaluations) const {
       // unregularized Hessian-vector product
-      this->problem.compute_hessian_vector_product(this->hessian_model, x, vector, current_iterate.multipliers, result);
+      this->problem.compute_hessian_vector_product(this->hessian_model, x, vector, current_iterate.multipliers, result, evaluations);
 
       // contribution of the regularization strategy (same variables as the explicit regularized Hessian)
       const double regularization_factor = this->inertia_correction_strategy.get_primal_regularization_factor();
@@ -322,7 +323,8 @@ namespace uno {
 
    PredictedReductionModels Subproblem::build_predicted_reduction_model(const Iterate& current_iterate, const Direction& direction,
          Norm norm, Evaluations& current_evaluations, const SolverWorkspace& solver_workspace) const {
-      const double hessian_quadratic_form = solver_workspace.compute_hessian_quadratic_form(*this, current_iterate, direction.primals);
+      const double hessian_quadratic_form = solver_workspace.compute_hessian_quadratic_form(*this, current_iterate, direction.primals,
+         current_evaluations);
       return {
          this->problem.build_predicted_infeasibility_reduction(current_iterate, direction.primals, norm, current_evaluations),
          this->problem.build_predicted_objective_reduction(current_iterate, direction.primals, current_evaluations, hessian_quadratic_form),

@@ -4,11 +4,16 @@ This document lists the configuration options that Uno accepts, their types and 
 Options are grouped by functional area.
 Defaults are taken from `uno/options/DefaultOptions.cpp`.
 
+Invalid values are rejected when an option is set: NaN values, negative values of the integer options (counts, sizes
+and enumerations), and the values outside the range of the options whose invalid values would break the algorithms
+(e.g. `LS_backtracking_ratio` in (0, 1), `TR_increase_factor` > 1, `quasi_newton_memory_size` >= 1, nonnegative
+tolerances and `time_limit`). The initial values `TR_radius`, `barrier_initial_parameter` and `primal_regularization_initial_factor` must be positive and finite. `time_limit` may be infinite.
+
 ## Command line
 
 | Option        | Type   | Default | Description                                                                                                       |
 |:--------------|:-------|:--------|:----------------------------------------------------------------------------------------------------------------|
-| `option_file` | string | `""`    | Path to an option file whose entries override the defaults. Applies only when passed on the command line, e.g. `uno_ampl model.nl -option_file uno.opt`; it is not itself a solver option and cannot be set from within an option file. |
+| `option_file` | string | `""`    | Path to an option file whose entries override the defaults. Applies only when passed on the command line, e.g. `uno_ampl model.nl option_file=uno.opt`; it is not itself a solver option and cannot be set from within an option file. Each line contains an option name and a value separated by whitespace; a `#` at the start of a token starts a comment (a `#` inside a value, e.g. a path, does not). A value that contains whitespace or starts with `#` is double-quoted (`dump_kkt_path "/home/my user/kkt"`), with `\"` for a quote and `\\` for a backslash. |
 
 ## Ingredients
 
@@ -21,6 +26,9 @@ Defaults are taken from `uno/options/DefaultOptions.cpp`.
 | `globalization_mechanism`          | `TR`, `LS`                                                                            |
 | `globalization_strategy`           | `merit_function`, `fletcher_filter_method`, `waechter_filter_method`, `funnel_method` |
 
+The `LSR1` Hessian model may be indefinite: it cannot be used without a trust region when the subproblems have no inequality
+constraints, in particular with the `interior_point` inequality handling method (the `ipopt` preset).
+
 ## Subproblem solver
 
 | Ingredient      | Available strategies                                    |
@@ -29,7 +37,7 @@ Defaults are taken from `uno/options/DefaultOptions.cpp`.
 | `LP_solver`     | `BQPD`, `HIGHS` (if available)                          |
 | `linear_solver` | `MA57`, `MA27`, `MA86`, `MUMPS`, `SSIDS`, `HIPO` (if available) |
 
-If not provided, the solver is chosen automatically from the available solvers (if any).
+If not provided, the solver is chosen automatically from the available solvers (if any). The default `linear_solver` is picked when the solve starts, once all the options are known: with HSL runtime loading, the HSL solvers of the library of `libhsl_path` come first. Before the solve, `linear_solver` has no value (unless set by the user); after the solve, it is the linear solver picked by Uno.
 
 | Option         | Type   | Default | Description                                                                                                                                                                                                                                                                                                                                                      |
 |:---------------| :---   | :---    |:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -53,8 +61,9 @@ If not provided, the solver is chosen automatically from the available solvers (
 | `roundoff_feasibility_factor`                        | double  | 0      | Optimality steps between two points with primal infeasibility below this factor times `primal_tolerance` are accepted if the merit does not increase (0: disabled; ipopt preset: 1e-2) |
 | `initial_point_perturbation_attempts`                | integer | 3      | Number of retries from a perturbed initial point when the functions cannot be evaluated at the initial point (0: disabled) |
 | `max_iterations`                      | integer | 2000     | Maximum number of outer iterations                                 |
-| `time_limit`                          | double  | infinity | Time limit                                                         |
+| `time_limit`                          | double  | infinity | Time limit (wall-clock, in seconds), also checked by the retry loops inside an iteration |
 | `print_solution`                      | bool    | false    | Whether the primal-dual solution is printed                        |
+| `handle_interrupts`                   | bool    | true     | Whether a Ctrl+C (SIGINT) interrupts the solve (optimization status `USER_INTERRUPTION`). Set to `false` if the host handles SIGINT itself: Uno then leaves the SIGINT handler unchanged (unless a concurrent solve with `handle_interrupts = true` installs Uno's handler). If `true`, the handler in place before the solve is restored at the end, unless the host installed its own handler during the solve (it is then kept). After a first Ctrl+C, a second one terminates the process |
 | `diverging_iterate_threshold`         | double  | 1e20     | Threshold on norm of primal variables to declare diverging iterate |
 | `unbounded_objective_threshold`       | double  | -1e20    | Objective threshold under which the problem is declared unbounded  |
 | `unbounded_objective_relative_decrease` | double | 1e10    | The problem is declared unbounded when feasible iterates have an objective below f_ref - this factor * max(1, abs(f_ref)), f_ref being the objective of the first feasible iterate (inf: disabled) |
@@ -65,9 +74,9 @@ If not provided, the solver is chosen automatically from the available solvers (
 ### String options
 | Option          | Possible values                                                      | Default | Description                         |
 |:----------------|:---------------------------------------------------------------------|:--------|:------------------------------------|
-| `preset`        | `filtersqp`, `ipopt`, `auto`                                         | `auto`  | Uno preset                          |
+| `preset`        | `auto`, `filtersqp`, `ipopt`                                         | `auto`  | Uno preset                          |
 | `logger`        | `SILENT`, `DISCRETE`, `WARNING`, `INFO`, `DEBUG`, `DEBUG2`, `DEBUG3` | `INFO`  | Verbosity level of the logger       |
-| `progress_norm` | `L1`, `L2`, `INF`                                                    | `L1`    | Norm used for the progress measures |
+| `progress_norm` | `L1`, `L2`, `L2_squared`, `INF`                                      | `L1`    | Norm used for the progress measures |
 | `residual_norm` | `L1`, `L2`, `INF`                                                    | `INF`   | Norm used for the residuals         |
 
 ### Numerical options
@@ -78,8 +87,8 @@ If not provided, the solver is chosen automatically from the available solvers (
 | `protected_actual_reduction_macheps_coefficient` | double | 10      | Coefficient of the machine epsilon in the protected actual reduction      |
 | `print_subproblem`                               | bool   | `false` | Whether the subproblem is printed in `DEBUG` mode                         |
 | `use_function_scaling`                           | bool   | false   | Use function scaling based on the initial gradients                       |    
-| `function_scaling_threshold`                     | double | 100.    | Threshold on the magnitudes of the functions' gradients                   |    
-| `function_scaling_lower_bound`                   | double | 1e-8    | Lower bound on the function scaling coefficients                          |    
+| `function_scaling_threshold`                     | double | 100.    | Threshold on the magnitudes of the functions' gradients (positive, finite)|    
+| `function_scaling_lower_bound`                   | double | 1e-8    | Lower bound on the function scaling coefficients, in (0, 1]              |    
 | `print_minor_iterations`                         | bool   | false   | Whether minor iterations are printed in the statistics table              |    
 | `print_extended_statistics`                      | bool   | false   | Whether the statistics table is printed in extended form                  |    
 | `write_solution_to_file`                         | bool   | `false` | Whether the solution is printed to a file (used by AMPL and CUTEst)       |
@@ -150,7 +159,7 @@ For each dumped iteration, two files are written to `dump_kkt_path`:
 | `funnel_gamma`                                  | double  | 0.001   | Slope in the objective sufficient reduction condition                                  |
 | `funnel_ubd`                                    | double  | 1.0     | Minimum value for the initial upper bound on the infeasibility                         |
 | `funnel_fact`                                   | double  | 1.5     | Multiple of the initial infeasibility for the initial upper bound on the infeasibility |
-| `funnel_update_strategy`                        | integer | 1       | Rule for the funnel update (1, 2, or 3)                                                |
+| `funnel_update_strategy`                        | string  | standard | Rule for the funnel update: `standard`, `relaxed` or `margin`                         |
 | `funnel_require_acceptance_wrt_current_iterate` | bool    | `false` | Whether the trial iterate should improve upon the current iterate                      |
 
 ## Line search options
@@ -159,7 +168,7 @@ For each dumped iteration, two files are written to `dump_kkt_path`:
 |:----------------------------------|:--------|:--------|:-----------------------------------------------------------------|
 | `LS_backtracking_ratio`           | double  | 0.5     | Decrease ratio of the step length for backtracking line search   |
 | `LS_scale_duals_with_step_length` | bool    | `true`  | Whether the Lagrange multipliers are scaled with the step length |
-| `gamma_alpha`                     | double  | 0.05    | Safety factor for the minimum step length                        |
+| `LS_min_step_length_safety_factor`                     | double  | 0.05    | Safety factor for the minimum step length                        |
 | `LS_watchdog_shortened_iterations_trigger` | integer | 10 | Number of consecutive shortened steps that triggers the watchdog (0 disables it) |
 | `LS_watchdog_max_trial_iterations` | integer | 3 | Maximum number of watchdog iterations in which the full step is accepted unchecked |
 | `LS_soft_restoration` | bool | `false` | Upon line search failure, try steps that reduce the primal-dual error before the feasibility restoration phase (interior-point methods) |
@@ -181,11 +190,11 @@ For each dumped iteration, two files are written to `dump_kkt_path`:
 | `primal_regularization_initial_factor`       | double  | 1e-4    | Initial value of primal inertia correction coefficient                                  |
 | `regularization_increase_factor`             | double  | 2       | Increase factor for the primal inertia correction coefficient                           |
 | `dual_regularization_fraction`               | double  | 1e-8    | Fraction of the dual inertia correction parameter                                       |
-| `primal_regularization_lb`                   | double  | 1e-20   | Minimum value of the primal inertia correction coefficient upon decrease                |
+| `primal_regularization_lower_bound`                   | double  | 1e-20   | Minimum value of the primal inertia correction coefficient upon decrease                |
 | `primal_regularization_decrease_factor`      | double  | 3.0     | Decrease factor for the primal inertia correction coefficient                           |
 | `primal_regularization_fast_increase_factor` | double  | 100.0   | Fast increase factor for the primal inertia correction coefficient                      |
 | `primal_regularization_slow_increase_factor` | double  | 8.0     | Slow increase factor for the primal inertia correction coefficient                      |
-| `threshold_unsuccessful_attempts`            | integer | 8       | Number of unsuccessful attempts until inertia correction becomes more aggressive        |
+| `primal_regularization_fast_increase_trigger`            | integer | 8       | Number of unsuccessful attempts after which the primal regularization increases by the fast increase factor        |
 | `regularize_all_variables`                   | bool | true       | Whether all variables or only the original variables are regularized        |
 
 ## Iterative refinement options
@@ -234,6 +243,7 @@ See [Linear system scaling](methods.md#linear-system-scaling) for how and when t
 | `TR_radius_reset_threshold`     | double | 1e-4    | Smallest value to which the radius is reset at the beginning of an iteration |
 | `TR_h_type_step_factor` | double | 100 | If the infeasibility is at most the small-infeasibility threshold (`barrier_small_infeasibility_factor`, which must be positive with a trust region), an h-type iterate is accepted only if the step norm is at most factor * tau^exponent, tau being the smallest infeasibility of the filter (width of the funnel) |
 | `TR_h_type_step_exponent` | double | 0.75 | Exponent of the h-type step bound, in (1/2, 1) |
+| `TR_second_order_corrections` | bool | `false` | Whether a second-order correction is computed for the first rejected trial step (QP subproblems with the constraint bounds shifted by the linearization error, as in filterSQP) |
 
 ## Feasibility restoration options
 
@@ -258,18 +268,18 @@ See [Linear system scaling](methods.md#linear-system-scaling) for how and when t
 | `barrier_initial_parameter`            | double | 0.1     | Initial value of the barrier parameter                                     |
 | `barrier_default_multiplier`           | double | 1       | Initial value of the bound multipliers                                     |
 | `barrier_tau_min`                      | double | 0.99    | Coefficient of the fraction-to-boundary rule                               |
-| `barrier_k_sigma`                      | double | 1e10    | Safeguard parameter for rescaling the bound multipliers                    |
+| `barrier_k_sigma`                      | double | 1e10    | Safeguard parameter for rescaling the bound multipliers (finite, >= 1)     |
 | `barrier_k_mu`                         | double | 0.2     | Coefficient for multiplicative update of the barrier parameter             |
 | `barrier_theta_mu`                     | double | 1.5     | Coefficient for geometric update of the barrier parameter                  |
 | `barrier_k_epsilon`                    | double | 10      | Scaling factor of the barrier parameter in the barrier update rule         |
 | `barrier_update_fraction`              | double | 10      | Fraction in the barrier update rule                                        |
 | `barrier_regularization_exponent`      | double | 0.25    | Exponent of the barrier parameter in the dual inertia correction parameter |
 | `barrier_small_direction_factor`       | double | 10.0    | Multiple of the machine epsilon in the small step condition                |
-| `barrier_push_variable_to_interior_k1` | double | 1e-2    | Coefficient for the perturbation of the initial bounds                     |
-| `barrier_push_variable_to_interior_k2` | double | 1e-2    | Coefficient for the perturbation of the initial bounds                     |
+| `barrier_push_variable_to_interior_k1` | double | 1e-2    | Coefficient for the perturbation of the initial bounds (positive, finite)  |
+| `barrier_push_variable_to_interior_k2` | double | 1e-2    | Coefficient for the perturbation of the initial bounds, in (0, 0.5]        |
 | `barrier_damping_factor`               | double | 1e-5    | Damping coefficient for single bounds                                      |
 | `barrier_small_infeasibility_factor`   | double | 1e-4    | Factor in the small infeasibility test (also the threshold below which the trust region bounds h-type steps) |
-| `least_square_multiplier_max_norm`     | double | 1e3     | Maximum accepted norm of the least-square multipliers                      |
+| `least_squares_multipliers_max_norm`     | double | 1e3     | Maximum accepted norm of the least-squares multipliers                      |
 | `bound_multiplier_max_norm`            | double | 1e3     | Maximum accepted norm of the bound duals when switching from restoration to optimality |
 | `constraint_violation_tolerance`       | double | 1e-4    | Constraint violation tolerance                                             |
 | `bound_relaxation_factor`              | double | 1e-8    | Bound relaxation factor                                                    |
@@ -280,11 +290,16 @@ See [Linear system scaling](methods.md#linear-system-scaling) for how and when t
 | :---                  | :---                    | :---        |:--------------------------------------------------------------|
 | `BQPD_kmax_heuristic` | `filtersqp`, `minotaur` | `filtersqp` | Heuristic used to pick upper bound on nullspace size (`kmax`) |
 
+| Option                   | Type   | Default | Description |
+| :---                     | :---   | :---    | :---        |
+| `BQPD_tolerance`         | double | 1e-12   | BQPD's tolerance (common block `epsc`): residuals below it are considered zero (BQPD's default: 1e-12). Loosened automatically (up to 1e-8) after a numerically infeasible subproblem |
+
 ## HiGHS options
 
 | Option                        | Type   | Default | Description                                                                                       |
 | :---                          | :---   | :---    | :---                                                                                              |
 | `HiGHS_feasibility_tolerance` | double | 1e-9    | Primal and dual feasibility tolerances of HiGHS (at least 1e-10). HiGHS's default, 1e-7, makes Uno stall above its own tolerances |
+| `HiGHS_warm_start` | bool | false   | Whether the simplex method of HiGHS starts from the basis of the previous LP subproblem, when its structure did not change (faster LP solves, but on nearly degenerate LPs another optimal vertex may be returned, which changes the SLP iterates). The phase-1 LP that hot starts the QP subproblems is always warm started |
 
 ## MA57 options
 

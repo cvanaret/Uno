@@ -186,3 +186,11 @@ jobs:
       - name: Run Fortran example
         working-directory: interfaces/Fortran
         run: ./example_uno ipopt
+
+      - name: Compile and run Fortran string tests with flang
+        working-directory: interfaces/Fortran
+        run: |
+          ${FC} test_strings.f90 -o test_strings \
+            -L${{ github.workspace }}/build -luno \
+            -Wl,-rpath,${{ github.workspace }}/build
+          ./test_strings

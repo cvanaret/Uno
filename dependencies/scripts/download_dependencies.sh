@@ -38,8 +38,19 @@ curl -L -o BQPD.tar.gz "$ASSET_URL"
 tar -xzf BQPD.tar.gz
 pwd
 
+# download the ASL2 (AMPL Solver Library): shared library (lib/libasl2.so on Linux, lib/libasl2.dylib on macOS,
+# bin/libasl2.dll and its import library lib/libasl2.dll.a on Windows) and headers (include/asl2)
+VERSION="2025.11.21"
+REPO="https://github.com/JuliaBinaryWrappers/ASL2_jll.jl/releases/download/ASL2-v${VERSION}%2B0"
+ASSET_NAME="ASL2.v${VERSION}.${ARCH}-${OS}.tar.gz"
+ASSET_URL="${REPO}/${ASSET_NAME}"
+echo "Downloading: ${ASSET_URL}"
+curl -L -o ASL2.tar.gz "$ASSET_URL"
+tar -xzf ASL2.tar.gz
+pwd
+
 # download UnoUtils: MUMPS (+ METIS, BLAS and LAPACK) and HiGHS
-VERSION="2026.11.12"
+VERSION="2026.12.16"
 REPO="https://github.com/amontoison/UnoUtils_jll.jl/releases/download/UnoUtils-v${VERSION}%2B0"
 ASSET_NAME="UnoUtils.v${VERSION}.${ARCH}-${OS}-libgfortran5-cxx11.tar.gz"
 ASSET_URL="${REPO}/${ASSET_NAME}"

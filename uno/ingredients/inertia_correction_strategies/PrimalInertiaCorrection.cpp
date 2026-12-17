@@ -1,6 +1,7 @@
 // Copyright (c) 2025 Charlie Vanaret
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
+#include <cmath>
 #include "PrimalInertiaCorrection.hpp"
 #include "UnstableInertiaCorrection.hpp"
 #include "ingredients/subproblem/Subproblem.hpp"
@@ -10,6 +11,7 @@
 #include "options/Options.hpp"
 #include "tools/Logger.hpp"
 #include "tools/Statistics.hpp"
+#include "tools/SolveDeadline.hpp"
 
 namespace uno {
    PrimalInertiaCorrection::PrimalInertiaCorrection(const Options& options):
@@ -66,7 +68,13 @@ namespace uno {
       block_augmented_matrix.dual_inertia_correction.fill(0.);
       this->regularization_factor = 0.;
       bool good_inertia = false;
+      bool first_attempt = true;
       while (!good_inertia) {
+         // each new factorization: the time limit and the interruptions are checked
+         if (!first_attempt) {
+            SolveDeadline::check();
+         }
+         first_attempt = false;
          DEBUG << "Testing factorization with regularization factor " << this->regularization_factor << '\n';
          block_augmented_matrix.primal_inertia_correction.fill(this->regularization_factor);
          DEBUG << '\n';
@@ -84,8 +92,13 @@ namespace uno {
             DEBUG << "Factorization was a success\n";
          }
          else {
+            const double previous_factor = this->regularization_factor;
             this->regularization_factor = (this->regularization_factor == 0.) ? this->regularization_initial_factor :
                this->regularization_increase_factor * this->regularization_factor;
+            // the factor must increase (positive initial factor, increase factor > 1): otherwise the loop never ends
+            if (!(previous_factor < this->regularization_factor) || !std::isfinite(this->regularization_factor)) {
+               throw UnstableInertiaCorrection();
+            }
             if (this->regularization_factor > this->regularization_failure_threshold) {
                // last resort (at most once per solve): switch on the linear system scaling and restart
                if (linear_solver.activate_scaling()) {

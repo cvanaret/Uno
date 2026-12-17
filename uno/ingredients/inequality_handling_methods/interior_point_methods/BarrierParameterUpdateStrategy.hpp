@@ -37,6 +37,9 @@ namespace uno {
       double barrier_parameter;
       const double minimal_barrier_parameter;
       const UpdateParameters parameters;
+      // work vectors of update_barrier_parameter, sized at the first update (no allocation afterwards)
+      Vector<double> lagrangian_gradient{};
+      Vector<double> constraints{};
    };
 
    // class template implementation
@@ -73,14 +76,19 @@ namespace uno {
    bool BarrierParameterUpdateStrategy<BarrierProblem>::update_barrier_parameter(const BarrierProblem& barrier_problem,
          const Iterate& current_iterate, Evaluations& evaluations) {
       // primal-dual errors
-      Vector<double> lag(barrier_problem.number_variables);
+      if (this->lagrangian_gradient.size() != barrier_problem.number_variables) {
+         this->lagrangian_gradient.resize(barrier_problem.number_variables);
+      }
+      if (this->constraints.size() != barrier_problem.number_constraints) {
+         this->constraints.resize(barrier_problem.number_constraints);
+      }
       barrier_problem.evaluate_lagrangian_gradient(current_iterate.primals, current_iterate.multipliers.constraints,
-         current_iterate.multipliers.lower_bounds, current_iterate.multipliers.upper_bounds, evaluations, lag.view());
-      const double stationarity_error = norm_inf(lag);
+         current_iterate.multipliers.lower_bounds, current_iterate.multipliers.upper_bounds, evaluations,
+         this->lagrangian_gradient.view());
+      const double stationarity_error = norm_inf(this->lagrangian_gradient);
       const double scaled_stationarity = stationarity_error / barrier_problem.compute_stationarity_scaling(current_iterate.multipliers);
-      Vector<double> constraints(barrier_problem.number_constraints);
-      barrier_problem.evaluate_constraints(current_iterate, constraints.view(), evaluations);
-      const double primal_feasibility = norm_inf(constraints);
+      barrier_problem.evaluate_constraints(current_iterate, this->constraints.view(), evaluations);
+      const double primal_feasibility = norm_inf(this->constraints);
       const double complementarity_scaling = barrier_problem.compute_complementarity_scaling(current_iterate.multipliers);
       double scaled_complementarity_error = barrier_problem.compute_centrality_error(current_iterate.primals,
          current_iterate.multipliers, this->barrier_parameter) / complementarity_scaling;

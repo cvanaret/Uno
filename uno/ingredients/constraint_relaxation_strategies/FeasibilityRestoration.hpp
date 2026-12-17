@@ -23,6 +23,7 @@ namespace uno {
 
    class FeasibilityRestoration : public ConstraintRelaxationStrategy {
    public:
+      bool reset_hessian_approximation() override;
       FeasibilityRestoration(const Model& model, bool use_trust_region, const Options& options,
          std::vector<OptionOverride>& option_overrides);
       ~FeasibilityRestoration() override;
@@ -48,6 +49,8 @@ namespace uno {
          Evaluations& current_evaluations, Evaluations& trial_evaluations) override;
       const Direction& compute_second_order_correction(Statistics& statistics, Iterate& current_iterate) override;
       void update_second_order_corrections(const Iterate& trial_iterate, Evaluations& trial_evaluations) override;
+      void notify_hessian_model(Statistics& statistics, const Iterate& current_iterate, const Iterate& trial_iterate,
+         Evaluations& current_evaluations, Evaluations& trial_evaluations) override;
 
       // trial iterate acceptance
       [[nodiscard]] PredictedReductionModels build_predicted_reduction_models(const Iterate& current_iterate,
@@ -99,7 +102,7 @@ namespace uno {
       Vector<double> pre_restoration_primals{};
       bool first_switch_to_feasibility{true};
       bool first_test_of_switch_back{true};
-      const double least_square_multiplier_max_norm;
+      const double least_squares_multipliers_max_norm;
       const double bound_multiplier_max_norm;
       const double soft_restoration_error_reduction_factor;
       // the iterate at which the soft restoration phase started was added to the optimality filter
@@ -121,9 +124,10 @@ namespace uno {
       void switch_back_to_optimality_phase(Iterate& trial_iterate, Evaluations& trial_evaluations);
       void refresh_after_parameterization_update(const InequalityHandlingMethod& inequality_handling_method,
          GlobalizationStrategy& globalization_strategy, Iterate& current_iterate);
-      void finalize_accepted_iterate(const Model& model, Iterate& trial_iterate, const Direction& direction, double step_length,
-         Evaluations& current_evaluations, Evaluations& trial_evaluations, WarmstartInformation& warmstart_information,
-         UserCallbacks& user_callbacks);
+      [[nodiscard]] bool switches_to_optimality_phase(const Model& model, Iterate& trial_iterate, const Direction& direction,
+         double step_length, Evaluations& current_evaluations, Evaluations& trial_evaluations);
+      void finalize_accepted_iterate(Iterate& trial_iterate, bool switch_to_optimality_phase, Evaluations& trial_evaluations,
+         WarmstartInformation& warmstart_information, UserCallbacks& user_callbacks);
    };
 } // namespace
 

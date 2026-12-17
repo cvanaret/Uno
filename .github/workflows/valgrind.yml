@@ -83,3 +83,11 @@ jobs:
       - name: Run Valgrind on Fortran example
         working-directory: ${{github.workspace}}/interfaces/Fortran
         run: $VALGRIND --leak-check=full -s ./example_uno
+
+      - name: Compile Fortran string tests
+        working-directory: ${{github.workspace}}/interfaces/Fortran
+        run: gfortran test_strings.f90 -o test_strings /usr/local/lib/libuno.so -Wl,-rpath,/usr/local/lib
+
+      - name: Run Valgrind on Fortran string tests
+        working-directory: ${{github.workspace}}/interfaces/Fortran
+        run: $VALGRIND --leak-check=full -s ./test_strings

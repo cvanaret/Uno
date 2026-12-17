@@ -3,6 +3,7 @@
 
 #include <memory>
 #include "NoRelaxation.hpp"
+#include "TrialBoundRelaxations.hpp"
 #include "ingredients/hessian_models/HessianModel.hpp"
 #include "ingredients/inequality_handling_methods/InequalityHandlingMethod.hpp"
 #include "ingredients/inequality_handling_methods/InequalityHandlingMethodFactory.hpp"
@@ -20,7 +21,7 @@ namespace uno {
          ConstraintRelaxationStrategy(options),
          original_problem(model, options.get_double("residual_scaling_threshold")),
          globalization_strategy(options),
-         least_square_multiplier_max_norm(options.get_double("least_square_multiplier_max_norm")) {
+         least_squares_multipliers_max_norm(options.get_double("least_squares_multipliers_max_norm")) {
    }
 
    NoRelaxation::~NoRelaxation() = default;
@@ -38,7 +39,7 @@ namespace uno {
 
       // initial iterate
       this->inequality_handling_method->create_initial_iterate(initial_iterate, evaluation_cache.current_evaluations,
-         this->least_square_multiplier_max_norm);
+         this->least_squares_multipliers_max_norm);
       const auto& reformulated_problem = this->inequality_handling_method->reformulated_problem();
       reformulated_problem.evaluate_progress_measures(initial_iterate, evaluation_cache.current_evaluations, this->progress_norm);
       compute_residuals(reformulated_problem, initial_iterate, evaluation_cache.current_evaluations);
@@ -102,6 +103,11 @@ namespace uno {
       this->inequality_handling_method->update_second_order_corrections(trial_iterate, trial_evaluations);
    }
 
+   void NoRelaxation::notify_hessian_model(Statistics& statistics, const Iterate& current_iterate, const Iterate& trial_iterate,
+         Evaluations& current_evaluations, Evaluations& trial_evaluations) {
+      this->inequality_handling_method->notify_trial_iterate(statistics, current_iterate, trial_iterate, current_evaluations, trial_evaluations);
+   }
+
    PredictedReductionModels NoRelaxation::build_predicted_reduction_models(const Iterate& current_iterate,
          const Direction& direction, Evaluations& current_evaluations) const {
       return this->inequality_handling_method->build_predicted_reduction_models(current_iterate, direction, current_evaluations);
@@ -112,17 +118,23 @@ namespace uno {
          Evaluations& trial_evaluations, const ProgressMeasures& predicted_reductions, WarmstartInformation& warmstart_information,
          UserCallbacks& user_callbacks) {
       const auto& reformulated_problem = this->inequality_handling_method->reformulated_problem();
+      // the bounds relaxed by the postprocessing of the trial iterate are kept only if it is definitely accepted
+      TrialBoundRelaxations trial_bound_relaxations(*this->inequality_handling_method, reformulated_problem, current_iterate);
       // the progress measures of the trial iterate are evaluated after its postprocessing
       const Decision decision = is_iterate_acceptable(statistics, this->globalization_strategy, reformulated_problem,
          current_iterate, trial_iterate, direction, trial_evaluations, predicted_reductions);
       if (decision.accepted) {
+         // the trial iterate is definitely accepted: nothing below rejects it
+         trial_bound_relaxations.commit();
+         this->globalization_strategy.register_accepted_iterate(statistics, current_iterate.progress, trial_iterate.progress,
+            predicted_reductions, reformulated_problem.get_objective_multiplier(), decision);
          compute_residuals(reformulated_problem, trial_iterate, trial_evaluations);
          trial_iterate.status = this->check_termination(this->original_problem, trial_iterate, trial_evaluations);
          user_callbacks.notify_acceptable_iterate(trial_iterate.primals, trial_iterate.multipliers,
             this->original_problem.get_objective_multiplier(), trial_iterate.scaled_residuals.primal_infeasibility,
             trial_iterate.scaled_residuals.stationarity, trial_iterate.scaled_residuals.complementarity);
       }
-      if (uses_trust_region || decision.accepted) {
+      if (this->notifies_hessian_model(decision.accepted, uses_trust_region)) {
          this->inequality_handling_method->notify_trial_iterate(statistics, current_iterate, trial_iterate, current_evaluations,
             trial_evaluations);
       }
@@ -147,7 +159,11 @@ namespace uno {
          this->globalization_strategy.reset();
          reformulated_problem.set_auxiliary_measure(current_iterate);
       }
+      // the trial iterate may still be rejected (evaluation failure)
+      TrialBoundRelaxations trial_bound_relaxations(*this->inequality_handling_method, reformulated_problem, current_iterate);
       accept_iterate_unconditionally(reformulated_problem, trial_iterate, trial_evaluations);
+      // the trial iterate is definitely accepted
+      trial_bound_relaxations.commit();
       reformulated_problem.evaluate_progress_measures(trial_iterate, trial_evaluations, this->progress_norm);
       compute_residuals(reformulated_problem, trial_iterate, trial_evaluations);
       trial_iterate.status = this->check_termination(this->original_problem, trial_iterate, trial_evaluations);
@@ -158,6 +174,10 @@ namespace uno {
          trial_evaluations);
       warmstart_information.no_changes();
       return parameterization_updated;
+   }
+
+   bool NoRelaxation::reset_hessian_approximation() {
+      return this->inequality_handling_method->reset_hessian_approximation();
    }
 
    bool NoRelaxation::terminate_at_line_search_failure(const Iterate& current_iterate, Iterate& trial_iterate,

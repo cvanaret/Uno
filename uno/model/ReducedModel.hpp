@@ -21,6 +21,8 @@ namespace uno {
       ReducedModel& operator=(const ReducedModel&) = delete;
 
       [[nodiscard]] ProblemType get_problem_type() const override;
+      // the contexts are those of the original model
+      [[nodiscard]] std::unique_ptr<EvaluationContext> create_evaluation_context() const override;
 
       // availability of linear operators
       [[nodiscard]] bool has_jacobian_operator() const override;
@@ -29,9 +31,9 @@ namespace uno {
       [[nodiscard]] bool has_hessian_matrix() const override;
 
       // function evaluations
-      [[nodiscard]] double evaluate_objective(const Vector<double>& x) const override;
-      void evaluate_constraints(const Vector<double>& x, Vector<double>& constraints) const override;
-      void evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient) const override;
+      [[nodiscard]] double evaluate_objective(const Vector<double>& x, EvaluationContext& context) const override;
+      void evaluate_constraints(const Vector<double>& x, Vector<double>& constraints, EvaluationContext& context) const override;
+      void evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient, EvaluationContext& context) const override;
 
       // sparsity patterns of Jacobian and Hessian
       [[nodiscard]] View<const uno_int> get_jacobian_row_indices() const override;
@@ -39,15 +41,17 @@ namespace uno {
       void compute_hessian_sparsity(View<uno_int> row_indices, View<uno_int> column_indices, uno_int solver_indexing) const override;
 
       // numerical evaluations of Jacobian and Hessian
-      void evaluate_jacobian(const Vector<double>& x, double* jacobian_values) const override;
+      void evaluate_jacobian(const Vector<double>& x, double* jacobian_values, EvaluationContext& context) const override;
       void evaluate_lagrangian_hessian(const Vector<double>& x, double objective_multiplier, const Vector<double>& multipliers,
-         View<double> hessian_values) const override;
+         View<double> hessian_values, EvaluationContext& context) const override;
 
       // linear operators
-      void compute_jacobian_vector_product(const double* x, const double* vector, double* result) const override;
-      void compute_jacobian_transposed_vector_product(const double* x, const double* vector, double* result) const override;
+      void compute_jacobian_vector_product(const double* x, const double* vector, double* result,
+         EvaluationContext& context) const override;
+      void compute_jacobian_transposed_vector_product(const double* x, const double* vector, double* result,
+         EvaluationContext& context) const override;
       void compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
-         const Vector<double>& multipliers, View<double> result) const override;
+         const Vector<double>& multipliers, View<double> result, EvaluationContext& context) const override;
 
       [[nodiscard]] const std::vector<double>& get_variables_lower_bounds() const override;
       [[nodiscard]] const std::vector<double>& get_variables_upper_bounds() const override;
@@ -72,6 +76,8 @@ namespace uno {
       [[nodiscard]] size_t number_model_hessian_evaluations() const override;
       void reset_number_evaluations() const override;
 
+      [[nodiscard]] double removed_constraints_violation(Norm residual_norm) const override;
+
    private:
       const Model& model;
       const ModelReduction reduction;
@@ -90,10 +96,15 @@ namespace uno {
       mutable Vector<double> original_primals, original_multipliers, original_constraints, original_gradient;
       mutable Vector<double> original_vector, original_result;
       mutable Vector<double> original_jacobian_values, original_hessian_values;
+      // the points (in the original space) of the last successful evaluations of the gradient and the Jacobian:
+      // the recovery of the bound multipliers of the fixed variables reuses them at the same point
+      mutable Vector<double> gradient_point, jacobian_point;
+      mutable bool is_gradient_point_valid{false}, is_jacobian_point_valid{false};
 
       template <typename Array>
       const Vector<double>& expand_primals(const Array& x) const;
       void recover_multipliers(const Iterate& reduced_iterate, Iterate& iterate, Evaluations& evaluations) const;
+      void reuse_derivatives(const Vector<double>& original_primals, Evaluations& evaluations) const;
    };
 } // namespace
 

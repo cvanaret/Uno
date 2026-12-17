@@ -15,7 +15,7 @@ namespace uno {
       NewtonWorkspace() = default;
 
       double compute_hessian_quadratic_form(const Subproblem& /*subproblem*/, const Iterate& /*current_iterate*/,
-            const Vector<double>& /*vector*/) const override {
+            const Vector<double>& /*vector*/, Evaluations& /*current_evaluations*/) const override {
          // no explicit Hessian. Since the (inverse) Hessian model is positive definite, the predicted reduction can
          // be kept first order
          return 0.;

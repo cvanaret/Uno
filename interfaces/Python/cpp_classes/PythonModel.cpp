@@ -4,6 +4,7 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 #include <functional>
+#include <memory>
 #include "PythonModel.hpp"
 #include "linear_algebra/View.hpp"
 #include "optimization/EvaluationErrors.hpp"
@@ -12,23 +13,40 @@
 #include "tools/Infinity.hpp"
 
 namespace uno {
-   PythonModel::PythonModel(const PythonUserModel& user_model):
+   namespace {
+      // the Python object of an evaluation context: its state, shared with Python (the same Python object for all the
+      // evaluations in the context). The model receives only the contexts it created
+      py::object python_context(EvaluationContext& context) {
+         return py::cast(downcast_context<PythonEvaluationContext>(context).get_state());
+      }
+   } // namespace
+
+   PythonModel::PythonModel(const PythonUserModel& user_model, std::exception_ptr& callback_error):
       Model(user_model.name.empty() ? "Python model" : user_model.name,
          static_cast<size_t>(user_model.number_variables), static_cast<size_t>(user_model.number_constraints),
          static_cast<double>(user_model.optimization_sense), static_cast<double>(user_model.lagrangian_sign_convention), 0),
          user_model(user_model),
+         jacobian_sparsity(this->user_model.jacobian_row_indices, this->user_model.jacobian_column_indices,
+            static_cast<size_t>(this->user_model.number_jacobian_nonzeros)),
+         user_jacobian_values(this->jacobian_sparsity.has_duplicates() ?
+            static_cast<size_t>(this->user_model.number_jacobian_nonzeros) : 0),
          nonlinear_constraints(this->number_constraints),
          variables_lower_bounds(normalize_infinite_bounds(user_model.variables_lower_bounds)),
          variables_upper_bounds(normalize_infinite_bounds(user_model.variables_upper_bounds)),
          constraints_lower_bounds(normalize_infinite_bounds(user_model.constraints_lower_bounds)),
          constraints_upper_bounds(normalize_infinite_bounds(user_model.constraints_upper_bounds)),
-         user_multipliers(user_model.lagrangian_sign_convention == UNO_MULTIPLIER_POSITIVE ? this->number_constraints : 0) {
+         user_multipliers(user_model.lagrangian_sign_convention == UNO_MULTIPLIER_POSITIVE ? this->number_constraints : 0),
+         callback_error(callback_error) {
       // partition equality/inequality constraints
       this->partition_constraints(this->equality_constraints, this->inequality_constraints);
    }
 
    ProblemType PythonModel::get_problem_type() const {
       return this->user_model.problem_type;
+   }
+
+   std::unique_ptr<EvaluationContext> PythonModel::create_evaluation_context() const {
+      return std::make_unique<PythonEvaluationContext>();
    }
 
    bool PythonModel::has_jacobian_operator() const {
@@ -47,63 +65,66 @@ namespace uno {
       return this->user_model.lagrangian_hessian.has_value();
    }
 
-   double PythonModel::evaluate_objective(const Vector<double>& x) const {
+   double PythonModel::evaluate_objective(const Vector<double>& x, EvaluationContext& context) const {
       double objective_value = 0.;
       if (this->user_model.objective_function.has_value()) {
-         const auto x_py = input_view(x.data(), this->number_variables);
+         const auto x_py = input_array(x.data(), this->number_variables);
 
          // evaluate objective
          try {
-            objective_value = (*this->user_model.objective_function)(x_py);
+            objective_value = (*this->user_model.objective_function)(x_py, python_context(context));
             objective_value *= this->optimization_sense;
             ++this->number_model_evaluations.objective;
          }
-         catch (const std::exception&) {
-            throw FunctionEvaluationError();
+         catch (...) {
+            this->handle_callback_exception<FunctionEvaluationError>();
          }
       }
       return objective_value;
    }
 
-   void PythonModel::evaluate_constraints(const Vector<double>& x, Vector<double>& constraints) const {
+   void PythonModel::evaluate_constraints(const Vector<double>& x, Vector<double>& constraints, EvaluationContext& context) const {
       if (this->user_model.constraint_functions.has_value()) {
-         const auto x_py = input_view(x.data(), this->number_variables);
-         auto constraints_py = output_view(constraints.data(), this->number_constraints);
+         const auto x_py = input_array(x.data(), this->number_variables);
+         auto constraints_py = output_array(constraints.data(), this->number_constraints);
 
          // evaluate constraints
          try {
-            (*this->user_model.constraint_functions)(x_py, constraints_py);
+            (*this->user_model.constraint_functions)(x_py, constraints_py, python_context(context));
+            copy_output(constraints_py, constraints.data(), this->number_constraints);
             ++this->number_model_evaluations.constraints;
          }
-         catch (const std::exception&) {
-            throw FunctionEvaluationError();
+         catch (...) {
+            this->handle_callback_exception<FunctionEvaluationError>();
          }
       }
    }
 
-   void PythonModel::evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient) const {
+   void PythonModel::evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient, EvaluationContext& context) const {
       if (this->user_model.objective_gradient.has_value()) {
-         const auto x_py = input_view(x.data(), this->number_variables);
-         auto gradient_py = output_view(gradient.data(), this->number_variables);
+         const auto x_py = input_array(x.data(), this->number_variables);
+         auto gradient_py = output_array(gradient.data(), this->number_variables);
 
          // evaluate objective gradient
          try {
-            (*this->user_model.objective_gradient)(x_py, gradient_py);
+            (*this->user_model.objective_gradient)(x_py, gradient_py, python_context(context));
+            copy_output(gradient_py, gradient.data(), this->number_variables);
             view(gradient, 0, this->number_variables).scale(this->optimization_sense);
             ++this->number_model_evaluations.objective_gradient;
          }
-         catch (const std::exception&) {
-            throw GradientEvaluationError();
+         catch (...) {
+            this->handle_callback_exception<GradientEvaluationError>();
          }
       }
    }
 
+   // the duplicate entries of the user Jacobian are merged
    View<const uno_int> PythonModel::get_jacobian_row_indices() const {
-      return view(this->user_model.jacobian_row_indices.data(), 0, this->number_jacobian_nonzeros());
+      return view(this->jacobian_sparsity.row_indices.data(), 0, this->number_jacobian_nonzeros());
    }
 
    View<const uno_int> PythonModel::get_jacobian_column_indices() const {
-      return view(this->user_model.jacobian_column_indices.data(), 0, this->number_jacobian_nonzeros());
+      return view(this->jacobian_sparsity.column_indices.data(), 0, this->number_jacobian_nonzeros());
    }
 
    void PythonModel::compute_hessian_sparsity(View<uno_int> row_indices, View<uno_int> column_indices, uno_int solver_indexing) const {
@@ -122,37 +143,46 @@ namespace uno {
       }
    }
 
-   void PythonModel::evaluate_jacobian(const Vector<double>& x, double* jacobian_values) const {
+   void PythonModel::evaluate_jacobian(const Vector<double>& x, double* jacobian_values, EvaluationContext& context) const {
       if (this->user_model.jacobian.has_value()) {
-         const auto x_py = input_view(x.data(), this->number_variables);
-         auto jacobian_py = output_view(jacobian_values, this->number_jacobian_nonzeros());
+         const auto x_py = input_array(x.data(), this->number_variables);
+         // the user callback fills one value per declared entry (duplicates included)
+         const bool has_duplicates = this->jacobian_sparsity.has_duplicates();
+         const size_t number_user_entries = static_cast<size_t>(this->user_model.number_jacobian_nonzeros);
+         double* user_values = has_duplicates ? this->user_jacobian_values.data() : jacobian_values;
+         auto jacobian_py = output_array(user_values, number_user_entries);
 
          // evaluate Jacobian
          try {
-            (*this->user_model.jacobian)(x_py, jacobian_py);
+            (*this->user_model.jacobian)(x_py, jacobian_py, python_context(context));
+            copy_output(jacobian_py, user_values, number_user_entries);
+            if (has_duplicates) {
+               this->jacobian_sparsity.merge(user_values, jacobian_values);
+            }
             ++this->number_model_evaluations.jacobian;
          }
-         catch (const std::exception&) {
-            throw JacobianEvaluationError();
+         catch (...) {
+            this->handle_callback_exception<JacobianEvaluationError>();
          }
       }
    }
 
    void PythonModel::evaluate_lagrangian_hessian(const Vector<double>& x, double objective_multiplier, const Vector<double>& multipliers,
-         View<double> hessian_values) const {
+         View<double> hessian_values, EvaluationContext& context) const {
       if (this->user_model.lagrangian_hessian.has_value()) {
          objective_multiplier *= this->optimization_sense;
-         const auto x_py = input_view(x.data(), this->number_variables);
-         const auto multipliers_py = input_view(this->to_user_sign_convention(multipliers), this->number_constraints);
-         auto hessian_py = output_view(hessian_values.data(), this->number_hessian_nonzeros());
+         const auto x_py = input_array(x.data(), this->number_variables);
+         const auto multipliers_py = input_array(this->to_user_sign_convention(multipliers), this->number_constraints);
+         auto hessian_py = output_array(hessian_values.data(), this->number_hessian_nonzeros());
 
          // evaluate Lagrangian Hessian
          try {
-            (*this->user_model.lagrangian_hessian)(x_py, objective_multiplier, multipliers_py, hessian_py);
+            (*this->user_model.lagrangian_hessian)(x_py, objective_multiplier, multipliers_py, hessian_py, python_context(context));
+            copy_output(hessian_py, hessian_values.data(), this->number_hessian_nonzeros());
             ++this->number_model_evaluations.hessian;
          }
-         catch (const std::exception&) {
-            throw HessianEvaluationError();
+         catch (...) {
+            this->handle_callback_exception<HessianEvaluationError>();
          }
       }
       else {
@@ -160,18 +190,20 @@ namespace uno {
       }
    }
 
-   void PythonModel::compute_jacobian_vector_product(const double* x, const double* vector, double* result) const {
+   void PythonModel::compute_jacobian_vector_product(const double* x, const double* vector, double* result,
+         EvaluationContext& context) const {
       if (this->user_model.jacobian_operator.has_value()) {
-         const auto x_py = input_view(x, this->number_variables);
-         const auto vector_py = input_view(vector, this->number_variables);
-         auto result_py = output_view(result, this->number_constraints);
+         const auto x_py = input_array(x, this->number_variables);
+         const auto vector_py = input_array(vector, this->number_variables);
+         auto result_py = output_array(result, this->number_constraints);
 
          // evaluate Jacobian-vector product
          try {
-            (*this->user_model.jacobian_operator)(x_py, true, vector_py, result_py);
+            (*this->user_model.jacobian_operator)(x_py, vector_py, result_py, python_context(context));
+            copy_output(result_py, result, this->number_constraints);
          }
-         catch (const std::exception&) {
-            throw JacobianEvaluationError();
+         catch (...) {
+            this->handle_callback_exception<JacobianEvaluationError>();
          }
       }
       else {
@@ -179,18 +211,20 @@ namespace uno {
       }
    }
 
-   void PythonModel::compute_jacobian_transposed_vector_product(const double* x, const double* vector, double* result) const {
+   void PythonModel::compute_jacobian_transposed_vector_product(const double* x, const double* vector, double* result,
+         EvaluationContext& context) const {
       if (this->user_model.jacobian_transposed_operator.has_value()) {
-         const auto x_py = input_view(x, this->number_variables);
-         const auto vector_py = input_view(vector, this->number_constraints);
-         auto result_py = output_view(result, this->number_variables);
+         const auto x_py = input_array(x, this->number_variables);
+         const auto vector_py = input_array(vector, this->number_constraints);
+         auto result_py = output_array(result, this->number_variables);
 
          // evaluate Jacobian^T-vector product
          try {
-            (*this->user_model.jacobian_transposed_operator)(x_py, true, vector_py, result_py);
+            (*this->user_model.jacobian_transposed_operator)(x_py, vector_py, result_py, python_context(context));
+            copy_output(result_py, result, this->number_variables);
          }
-         catch (const std::exception&) {
-            throw JacobianEvaluationError();
+         catch (...) {
+            this->handle_callback_exception<JacobianEvaluationError>();
          }
       }
       else {
@@ -199,24 +233,57 @@ namespace uno {
    }
 
    void PythonModel::compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
-         const Vector<double>& multipliers, View<double> result) const {
+         const Vector<double>& multipliers, View<double> result, EvaluationContext& context) const {
       if (this->user_model.lagrangian_hessian_operator.has_value()) {
          objective_multiplier *= this->optimization_sense;
-         const auto x_py = input_view(x.data(), this->number_variables);
-         const auto multipliers_py = input_view(this->to_user_sign_convention(multipliers), this->number_constraints);
-         const auto vector_py = input_view(vector.data(), this->number_variables);
-         auto result_py = output_view(result.data(), this->number_variables);
+         const auto x_py = input_array(x.data(), this->number_variables);
+         const auto multipliers_py = input_array(this->to_user_sign_convention(multipliers), this->number_constraints);
+         const auto vector_py = input_array(vector.data(), this->number_variables);
+         auto result_py = output_array(result.data(), this->number_variables);
 
          // evaluate Hessian-vector product
          try {
-            (*this->user_model.lagrangian_hessian_operator)(x_py, true, objective_multiplier, multipliers_py, vector_py, result_py);
+            (*this->user_model.lagrangian_hessian_operator)(x_py, objective_multiplier, multipliers_py, vector_py,
+               result_py, python_context(context));
+            copy_output(result_py, result.data(), this->number_variables);
          }
-         catch (const std::exception&) {
-            throw HessianEvaluationError();
+         catch (...) {
+            this->handle_callback_exception<HessianEvaluationError>();
          }
       }
       else {
          throw std::runtime_error("compute_hessian_vector_product not implemented");
+      }
+   }
+
+   // an exception raised by a callback is an evaluation error (Uno recovers) or stops the optimization: in the latter case,
+   // it is kept to be raised by optimize
+   template <typename Error>
+   void PythonModel::handle_callback_exception() const {
+      try {
+         throw;
+      }
+      catch (const py::error_already_set& error) {
+         if (is_evaluation_error(error)) {
+            throw Error();
+         }
+         this->keep_callback_error();
+         throw UserTermination();
+      }
+      catch (const UserTermination&) {
+         throw;
+      }
+      // e.g. a conversion error of the value returned by the callback
+      catch (...) {
+         this->keep_callback_error();
+         throw UserTermination();
+      }
+   }
+
+   // keeps the first exception that stops the optimization
+   void PythonModel::keep_callback_error() const {
+      if (!this->callback_error) {
+         this->callback_error = std::current_exception();
       }
    }
 
@@ -269,8 +336,9 @@ namespace uno {
    }
 
    void PythonModel::initial_dual_point(Vector<double>& multipliers) const {
+      // the initial dual point is given in the user's conventions (as the multipliers of the result)
       std::copy_n(this->user_model.initial_dual_iterate.begin(), this->user_model.number_constraints, multipliers.begin());
-      if (this->user_model.lagrangian_sign_convention == UNO_MULTIPLIER_POSITIVE) {
+      if (this->has_opposite_multiplier_signs()) {
          multipliers.scale(-1.);
       }
    }
@@ -280,7 +348,7 @@ namespace uno {
    }
 
    size_t PythonModel::number_jacobian_nonzeros() const {
-      return static_cast<size_t>(this->user_model.number_jacobian_nonzeros);
+      return this->jacobian_sparsity.number_unique_entries();
    }
 
    size_t PythonModel::number_hessian_nonzeros() const {

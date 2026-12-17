@@ -4,37 +4,37 @@
 #include <math.h>
 #include "uno/Uno_C_API.h"
 
-uno_int objective_function(uno_int /*number_variables*/, const double* x, double* objective_value, void* /*user_data*/) {
+uno_int objective_function(uno_int /*number_variables*/, const double* x, double* objective_value, uno_evaluation_context* /*context*/, void* /*user_data*/) {
 	*objective_value = 100.*pow(x[1] - pow(x[0], 2.), 2.) + pow(1. - x[0], 2.);
 	return 0;
 }
 
-uno_int objective_function_max(uno_int /*number_variables*/, const double* x, double* objective_value, void* /*user_data*/) {
+uno_int objective_function_max(uno_int /*number_variables*/, const double* x, double* objective_value, uno_evaluation_context* /*context*/, void* /*user_data*/) {
 	*objective_value = -(100.*pow(x[1] - pow(x[0], 2.), 2.) + pow(1. - x[0], 2.));
 	return 0;
 }
 
-uno_int constraint_functions(uno_int /*number_variables*/, uno_int /*number_constraints*/, const double* x,
-		double* constraint_values, void* /*user_data*/) {
+uno_int constraint_functions(uno_int /*number_variables*/, uno_int /*number_constraints*/, const double* x, double* constraint_values,
+		uno_evaluation_context* /*context*/, void* /*user_data*/) {
 	constraint_values[0] = x[0]*x[1];
 	constraint_values[1] = x[0] + pow(x[1], 2.);
 	return 0;
 }
 
-uno_int objective_gradient(uno_int /*number_variables*/, const double* x, double* gradient, void* /*user_data*/) {
+uno_int objective_gradient(uno_int /*number_variables*/, const double* x, double* gradient, uno_evaluation_context* /*context*/, void* /*user_data*/) {
 	gradient[0] = 400.*pow(x[0], 3.) - 400.*x[0]*x[1] + 2.*x[0] - 2.;
 	gradient[1] = 200.*(x[1] - pow(x[0], 2.));
 	return 0;
 }
 
-uno_int objective_gradient_max(uno_int /*number_variables*/, const double* x, double* gradient, void* /*user_data*/) {
+uno_int objective_gradient_max(uno_int /*number_variables*/, const double* x, double* gradient, uno_evaluation_context* /*context*/, void* /*user_data*/) {
 	gradient[0] = -(400.*pow(x[0], 3.) - 400.*x[0]*x[1] + 2.*x[0] - 2.);
 	gradient[1] = -(200.*(x[1] - pow(x[0], 2.)));
 	return 0;
 }
 
-uno_int constraint_jacobian(uno_int /*number_variables*/, uno_int /*number_jacobian_nonzeros*/, const double* x,
-		double* jacobian_values, void* /*user_data*/) {
+uno_int constraint_jacobian(uno_int /*number_variables*/, uno_int /*number_constraints*/, uno_int /*number_jacobian_nonzeros*/,
+		const double* x, double* jacobian_values, uno_evaluation_context* /*context*/, void* /*user_data*/) {
 	jacobian_values[0] = x[1];
 	jacobian_values[1] = 1.;
 	jacobian_values[2] = x[0];
@@ -43,7 +43,7 @@ uno_int constraint_jacobian(uno_int /*number_variables*/, uno_int /*number_jacob
 }
 
 uno_int lagrangian_hessian_negative_sign(uno_int /*number_variables*/, uno_int /*number_constraints*/, uno_int /*number_hessian_nonzeros*/,
-      const double* x, double objective_multiplier, const double* multipliers, double* hessian_values, void* /*user_data*/) {
+      const double* x, double objective_multiplier, const double* multipliers, double* hessian_values, uno_evaluation_context* /*context*/, void* /*user_data*/) {
 	hessian_values[0] = objective_multiplier*(1200*pow(x[0], 2.) - 400.*x[1] + 2.);
 	hessian_values[1] = -400.*objective_multiplier*x[0] - multipliers[0];
 	hessian_values[2] = 200.*objective_multiplier - 2.*multipliers[1];
@@ -51,7 +51,7 @@ uno_int lagrangian_hessian_negative_sign(uno_int /*number_variables*/, uno_int /
 }
 
 uno_int lagrangian_hessian_positive_sign(uno_int /*number_variables*/, uno_int /*number_constraints*/, uno_int /*number_hessian_nonzeros*/,
-      const double* x, double objective_multiplier, const double* multipliers, double* hessian_values, void* /*user_data*/) {
+      const double* x, double objective_multiplier, const double* multipliers, double* hessian_values, uno_evaluation_context* /*context*/, void* /*user_data*/) {
 	hessian_values[0] = objective_multiplier*(1200*pow(x[0], 2.) - 400.*x[1] + 2.);
 	hessian_values[1] = -400.*objective_multiplier*x[0] + multipliers[0];
 	hessian_values[2] = 200.*objective_multiplier + 2.*multipliers[1];
@@ -59,7 +59,7 @@ uno_int lagrangian_hessian_positive_sign(uno_int /*number_variables*/, uno_int /
 }
 
 uno_int lagrangian_hessian_max_negative_sign(uno_int /*number_variables*/, uno_int /*number_constraints*/, uno_int /*number_hessian_nonzeros*/,
-		const double* x, double objective_multiplier, const double* multipliers, double* hessian_values, void* /*user_data*/) {
+		const double* x, double objective_multiplier, const double* multipliers, double* hessian_values, uno_evaluation_context* /*context*/, void* /*user_data*/) {
 	hessian_values[0] = -objective_multiplier*(1200*pow(x[0], 2.) - 400.*x[1] + 2.);
 	hessian_values[1] = -400.*-objective_multiplier*x[0] - multipliers[0];
 	hessian_values[2] = 200.*-objective_multiplier - 2.*multipliers[1];
@@ -67,7 +67,7 @@ uno_int lagrangian_hessian_max_negative_sign(uno_int /*number_variables*/, uno_i
 }
 
 uno_int lagrangian_hessian_max_positive_sign(uno_int /*number_variables*/, uno_int /*number_constraints*/, uno_int /*number_hessian_nonzeros*/,
-		const double* x, double objective_multiplier, const double* multipliers, double* hessian_values, void* /*user_data*/) {
+		const double* x, double objective_multiplier, const double* multipliers, double* hessian_values, uno_evaluation_context* /*context*/, void* /*user_data*/) {
 	hessian_values[0] = -objective_multiplier*(1200*pow(x[0], 2.) - 400.*x[1] + 2.);
 	hessian_values[1] = -400.*-objective_multiplier*x[0] + multipliers[0];
 	hessian_values[2] = 200.*-objective_multiplier + 2.*multipliers[1];
@@ -76,13 +76,13 @@ uno_int lagrangian_hessian_max_positive_sign(uno_int /*number_variables*/, uno_i
 
 // stops if the result of the optimization could not be retrieved
 void check_result(uno_int status, const char* function_name) {
-	if (status != UNO_RESULT_SUCCESS) {
+	if (status != UNO_STATUS_SUCCESS) {
 		fprintf(stderr, "%s failed with status %d\n", function_name, (int)status);
 		exit(EXIT_FAILURE);
 	}
 }
 
-const char* method_description(void* solver) {
+const char* method_description(const uno_solver* solver) {
 	const char* description = NULL;
 	check_result(uno_get_method_description(solver, &description), "uno_get_method_description");
 	return description;
@@ -119,8 +119,10 @@ void solve_instance(uno_int optimization_sense, uno_int lagrangian_sign_conventi
 	// initial point
 	double x0[] = {-2., 1.};
 
-	void* model = uno_create_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
-      variables_upper_bounds, base_indexing);
+	uno_model* model = NULL;
+	const uno_int model_status = uno_create_model(UNO_PROBLEM_NONLINEAR, number_variables, variables_lower_bounds,
+      variables_upper_bounds, base_indexing, &model);
+	assert(model_status == UNO_STATUS_SUCCESS);
 	if (optimization_sense == UNO_MINIMIZE) {
 		uno_set_objective(model, optimization_sense, objective_function, objective_gradient);
 	}
@@ -153,48 +155,50 @@ void solve_instance(uno_int optimization_sense, uno_int lagrangian_sign_conventi
 	uno_set_initial_primal_iterate(model, x0);
 
 	// solver creation
-	void* solver = uno_create_solver();
+	uno_solver* solver = NULL;
+	const uno_int solver_status = uno_create_solver(&solver);
+	assert(solver_status == UNO_STATUS_SUCCESS);
 	const uno_int preset_status = uno_set_solver_preset(solver, "filtersqp");
-	assert(preset_status == UNO_OPTIONS_SUCCESS);
+	assert(preset_status == UNO_STATUS_SUCCESS);
 	const uno_int logger_status = uno_set_solver_string_option(solver, "logger", "INFO");
-	assert(logger_status == UNO_OPTIONS_SUCCESS);
+	assert(logger_status == UNO_STATUS_SUCCESS);
 
 	// solve
 	const uno_int optimize_status = uno_optimize(solver, model);
-	assert(optimize_status == UNO_OPTIMIZE_SUCCESS);
+	assert(optimize_status == UNO_STATUS_SUCCESS);
 	
 	// tests
 	uno_int optimization_status;
 	check_result(uno_get_optimization_status(solver, &optimization_status), "uno_get_optimization_status");
-	assert(optimization_status == UNO_SUCCESS);
+	assert(optimization_status == UNO_OPTIMIZATION_SUCCESS);
 	uno_int iterate_status;
 	check_result(uno_get_solution_status(solver, &iterate_status), "uno_get_solution_status");
-	assert(iterate_status == UNO_FEASIBLE_KKT_POINT);
+	assert(iterate_status == UNO_SOLUTION_FEASIBLE_KKT_POINT);
 	// objective
 	double solution_objective;
 	check_result(uno_get_solution_objective(solver, &solution_objective), "uno_get_solution_objective");
 	assert(solution_objective == reference_objective);
 	// primal solution
 	double primal_solution[number_variables];
-	check_result(uno_get_primal_solution(solver, primal_solution), "uno_get_primal_solution");
+	check_result(uno_get_primal_solution(solver, number_variables, primal_solution), "uno_get_primal_solution");
 	for (size_t variable_index = 0; variable_index < number_variables; ++variable_index) {
 		assert(primal_solution[variable_index] == reference_primal_solution[variable_index]);
 	}
 	// constraint dual solution
 	double constraint_dual_solution[number_constraints];
-	check_result(uno_get_constraint_dual_solution(solver, constraint_dual_solution), "uno_get_constraint_dual_solution");
+	check_result(uno_get_constraint_dual_solution(solver, number_constraints, constraint_dual_solution), "uno_get_constraint_dual_solution");
 	for (size_t constraint_index = 0; constraint_index < number_constraints; ++constraint_index) {
 		assert(constraint_dual_solution[constraint_index] == reference_constraint_dual_solution[constraint_index]);
 	}
 	// lower bound dual solution
 	double lower_bound_dual_solution[number_variables];
-	check_result(uno_get_lower_bound_dual_solution(solver, lower_bound_dual_solution), "uno_get_lower_bound_dual_solution");
+	check_result(uno_get_lower_bound_dual_solution(solver, number_variables, lower_bound_dual_solution), "uno_get_lower_bound_dual_solution");
 	for (size_t variable_index = 0; variable_index < number_variables; ++variable_index) {
 		assert(lower_bound_dual_solution[variable_index] == reference_lower_bound_dual_solution[variable_index]);
 	}
 	// upper bound dual solution
 	double upper_bound_dual_solution[number_variables];
-	check_result(uno_get_upper_bound_dual_solution(solver, upper_bound_dual_solution), "uno_get_upper_bound_dual_solution");
+	check_result(uno_get_upper_bound_dual_solution(solver, number_variables, upper_bound_dual_solution), "uno_get_upper_bound_dual_solution");
 	for (size_t variable_index = 0; variable_index < number_variables; ++variable_index) {
 		assert(upper_bound_dual_solution[variable_index] == reference_upper_bound_dual_solution[variable_index]);
 	}

@@ -25,7 +25,7 @@ namespace uno {
          size_t excluded_end, View<double> compensation) const;
 
       [[nodiscard]] double compute_hessian_quadratic_form(const Subproblem& subproblem, const Iterate& current_iterate,
-         const Vector<double>& vector) const override;
+         const Vector<double>& vector, Evaluations& current_evaluations) const override;
 
       // symmetric matrix (Hessian or augmented system)
       std::vector<uno_int> matrix_row_indices{};

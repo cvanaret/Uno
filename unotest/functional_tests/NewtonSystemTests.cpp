@@ -53,15 +53,15 @@ namespace {
       bool has_hessian_operator() const override { return false; }
       bool has_hessian_matrix() const override { return true; }
 
-      double evaluate_objective(const Vector<double>& x) const override {
+      double evaluate_objective(const Vector<double>& x, EvaluationContext& /*context*/) const override {
          return std::pow(x[0] - 1., 2) + std::pow(x[1] - 2., 2) + x[0] * x[1] + x[2] * x[2] + std::pow(x[3] - 1., 4) + x[4] * x[4];
       }
-      void evaluate_constraints(const Vector<double>& x, Vector<double>& constraints) const override {
+      void evaluate_constraints(const Vector<double>& x, Vector<double>& constraints, EvaluationContext& /*context*/) const override {
          constraints[0] = x[0] + x[1] * x[1] + x[2];
          constraints[1] = x[0] - x[1];
          constraints[2] = x[2] + x[3];
       }
-      void evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient) const override {
+      void evaluate_objective_gradient(const Vector<double>& x, Vector<double>& gradient, EvaluationContext& /*context*/) const override {
          gradient[0] = 2. * (x[0] - 1.) + x[1];
          gradient[1] = 2. * (x[1] - 2.) + x[0];
          gradient[2] = 2. * x[2];
@@ -70,7 +70,7 @@ namespace {
       }
       View<const uno_int> get_jacobian_row_indices() const override { return view(this->jacobian_rows.data(), 7); }
       View<const uno_int> get_jacobian_column_indices() const override { return view(this->jacobian_columns.data(), 7); }
-      void evaluate_jacobian(const Vector<double>& x, double* jacobian_values) const override {
+      void evaluate_jacobian(const Vector<double>& x, double* jacobian_values, EvaluationContext& /*context*/) const override {
          jacobian_values[0] = 1.;
          jacobian_values[1] = 2. * x[1];
          jacobian_values[2] = 1.;
@@ -90,7 +90,7 @@ namespace {
       }
       // Lagrangian rho f(x) - y^T c(x)
       void evaluate_lagrangian_hessian(const Vector<double>& x, double objective_multiplier, const Vector<double>& multipliers,
-            View<double> hessian_values) const override {
+            View<double> hessian_values, EvaluationContext& /*context*/) const override {
          hessian_values[0] = 2. * objective_multiplier;
          hessian_values[1] = 2. * objective_multiplier - 2. * multipliers[0];
          hessian_values[2] = objective_multiplier;
@@ -98,14 +98,15 @@ namespace {
          hessian_values[4] = 12. * objective_multiplier * std::pow(x[3] - 1., 2);
          hessian_values[5] = 2. * objective_multiplier;
       }
-      void compute_jacobian_vector_product(const double*, const double*, double*) const override {
+      void compute_jacobian_vector_product(const double*, const double*, double*, EvaluationContext& /*context*/) const override {
          throw std::runtime_error("not implemented");
       }
-      void compute_jacobian_transposed_vector_product(const double*, const double*, double*) const override {
+      void compute_jacobian_transposed_vector_product(const double*, const double*, double*,
+            EvaluationContext& /*context*/) const override {
          throw std::runtime_error("not implemented");
       }
       void compute_hessian_vector_product(View<const double> x, View<const double> vector, double objective_multiplier,
-            const Vector<double>& multipliers, View<double> result) const override {
+            const Vector<double>& multipliers, View<double> result, EvaluationContext& /*context*/) const override {
          result[0] = 2. * objective_multiplier * vector[0] + objective_multiplier * vector[1];
          result[1] = objective_multiplier * vector[0] + (2. * objective_multiplier - 2. * multipliers[0]) * vector[1];
          result[2] = 2. * objective_multiplier * vector[2];
@@ -243,7 +244,7 @@ TYPED_TEST(NewtonSystemTest, AssembledMatrixIsAugmentedMatrix) {
    EXPECT_EQ(symbolic_blocks.dual_inertia_correction.size(), reference_blocks.dual_inertia_correction.size());
 
    // values (the regularization blocks are not evaluated)
-   setting.subproblem->evaluate_lagrangian_hessian(setting.statistics, setting.iterate, reference_blocks.hessian);
+   setting.subproblem->evaluate_lagrangian_hessian(setting.statistics, setting.iterate, reference_blocks.hessian, setting.evaluations);
    setting.subproblem->evaluate_jacobian(setting.iterate, reference_blocks.jacobian, setting.evaluations);
    reference_blocks.primal_inertia_correction.fill(0.);
    reference_blocks.dual_inertia_correction.fill(0.);
@@ -431,7 +432,7 @@ TEST(NewtonSystemCondensation, CondensedSolutionSolvesUncondensedSystem) {
    // stationarity: ∇²L Δx + J^T (-Δy) - Δz_L - Δz_U = -(∇f + damping - J^T y - z_L - z_U)
    Vector<double> hessian_product(number_original_variables, 0.);
    setting.problem.compute_hessian_vector_product(setting.hessian_model, view(iterate.primals.data(), number_original_variables),
-      view(dx.data(), number_original_variables), iterate.multipliers, hessian_product.view());
+      view(dx.data(), number_original_variables), iterate.multipliers, hessian_product.view(), setting.evaluations);
    std::vector<double> stationarity(n, 0.), jacobian_y(n, 0.);
    barrier_problem.add_jacobian_transposed_vector_product(View<const double>(minus_dy.data(), m), View<double>(stationarity.data(), n),
       setting.evaluations);

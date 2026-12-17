@@ -4,7 +4,7 @@
 cmake_minimum_required(VERSION 3.12)
 
 # define the project
-project(Uno VERSION 2.9.3
+project(Uno VERSION 3.0.0
         DESCRIPTION "Uno (Unifying Nonlinear Optimization)"
         LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
@@ -53,6 +53,12 @@ set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${CMAKE_CURRENT_SOURCE_DIR}/cmake ${C
 # compile the Uno source files once, whatever the compilation type is (static or shared)
 add_library(compiled_uno_files OBJECT)
 set_property(TARGET compiled_uno_files PROPERTY POSITION_INDEPENDENT_CODE ON)
+# the functions of the C API (marked UNO_API in Uno_C_API.h) are the only symbols exported by the shared library: the
+# C++ internals are hidden (ELF/Mach-O), and only the C API is exported from uno.dll (Windows).
+# The in-tree executables that use the C++ internals (run_unotest, uno_ampl) link the object files, not the library
+set_target_properties(compiled_uno_files PROPERTIES C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden
+   VISIBILITY_INLINES_HIDDEN ON)
+target_compile_definitions(compiled_uno_files PRIVATE UNO_BUILDING_LIBRARY)
 if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
    target_compile_definitions(compiled_uno_files PUBLIC _GLIBCXX_USE_CXX11_ABI=1) # C++ ABI
 endif()
@@ -111,17 +117,29 @@ target_sources(compiled_uno_files PRIVATE ${UNO_SOURCE_FILES})
 file(GLOB TESTS CONFIGURE_DEPENDS
    unotest/unotest.cpp
    unotest/functional_tests/BacktrackingTerminationTests.cpp
+   unotest/functional_tests/InnerLoopTimeLimitTests.cpp
+   unotest/functional_tests/FixedVariableMultipliersTests.cpp
+   unotest/functional_tests/UserTerminationFixedVariablesTests.cpp
+   unotest/functional_tests/PreprocessingResidualTests.cpp
    unotest/functional_tests/SecondLevelRestorationTests.cpp
    unotest/functional_tests/SoftRestorationTests.cpp
    unotest/functional_tests/BarrierProblemTests.cpp
    unotest/functional_tests/BLASTests.cpp
+   unotest/functional_tests/CAPICallbackSignatureTests.cpp
    unotest/functional_tests/CAPICallbackTests.cpp
+   unotest/functional_tests/CAPIInitialDualSignTests.cpp
+   unotest/functional_tests/CAPIDuplicateJacobianTests.cpp
+   unotest/functional_tests/CAPIHandleTests.cpp
    unotest/functional_tests/CAPIModelTests.cpp
+   unotest/functional_tests/CAPIModelLifetimeTests.cpp
+   unotest/functional_tests/CAPIResultSizeTests.cpp
    unotest/functional_tests/CAPIOptionsTests.cpp
    unotest/functional_tests/CAPILoggerTests.cpp
+   unotest/functional_tests/CAPIStatusCodeTests.cpp
    unotest/functional_tests/CAPIResultTests.cpp
    unotest/functional_tests/BoundRelaxationTests.cpp
    unotest/functional_tests/BoundRelaxationScalingTests.cpp
+   unotest/functional_tests/DerivativeFailureAfterAcceptanceTests.cpp
    unotest/functional_tests/FinalEvaluationTests.cpp
    unotest/functional_tests/InitialPointPerturbationTests.cpp
    unotest/functional_tests/HessianOperatorOnlyTests.cpp
@@ -130,6 +148,7 @@ file(GLOB TESTS CONFIGURE_DEPENDS
    unotest/functional_tests/IterativeRefinementTests.cpp
    unotest/functional_tests/LAPACKTests.cpp
    unotest/functional_tests/LBFGSTests.cpp
+   unotest/functional_tests/LSR1Tests.cpp
    unotest/functional_tests/NewtonSystemTests.cpp
    unotest/functional_tests/PostprocessingEvaluationsTests.cpp
    unotest/functional_tests/PreprocessingTests.cpp
@@ -191,7 +210,8 @@ if(HSL_RUNTIME_LOADING)
       # stub HSL library (MA27 only) to test the runtime loading without the real libhsl
       add_library(uno_hsl_stub SHARED EXCLUDE_FROM_ALL unotest/hsl_stub/hsl_stub.c)
       add_dependencies(run_unotest uno_hsl_stub)
-      target_sources(run_unotest PRIVATE unotest/functional_tests/HSLRuntimeLoadingTests.cpp)
+      target_sources(run_unotest PRIVATE unotest/functional_tests/HSLRuntimeLoadingTests.cpp
+         unotest/functional_tests/HSLLoadAttemptsTests.cpp)
       target_compile_definitions(run_unotest PRIVATE UNO_TEST_HSL_STUB_PATH="$<TARGET_FILE:uno_hsl_stub>")
    endif()
 else()
@@ -250,6 +270,7 @@ if(BQPD)
       target_sources(run_unotest PRIVATE unotest/functional_tests/BQPDSolverTests.cpp
          unotest/functional_tests/BQPDQuadraticProgramTests.cpp
          unotest/functional_tests/BQPDHessianErrorTests.cpp
+         unotest/functional_tests/BQPDConcurrencyTests.cpp
          unotest/functional_tests/SQPPathTests.cpp
          unotest/functional_tests/TrustRegionFilterTheoryTests.cpp)
    endif()
@@ -471,13 +492,43 @@ if(BUILD_STATIC_LIBS)
    set_target_properties(uno_static PROPERTIES PUBLIC_HEADER "${UNO_PUBLIC_HEADERS}")
 endif()
 
+# the version in the C header (that a program compiled against Uno sees) must be the version of the library: the
+# SOVERSION of the shared library is derived from the latter
+file(READ ${CMAKE_CURRENT_SOURCE_DIR}/interfaces/C/Uno_C_API.h UNO_C_API_HEADER)
+foreach(component MAJOR MINOR PATCH)
+   string(REGEX MATCH "#define[ \t]+UNO_VERSION_${component}[ \t]+([0-9]+)" _ "${UNO_C_API_HEADER}")
+   if(NOT CMAKE_MATCH_1 STREQUAL PROJECT_VERSION_${component})
+      message(FATAL_ERROR "UNO_VERSION_${component} in interfaces/C/Uno_C_API.h (${CMAKE_MATCH_1}) differs from "
+         "PROJECT_VERSION_${component} in CMakeLists.txt (${PROJECT_VERSION_${component}})")
+   endif()
+endforeach()
+unset(UNO_C_API_HEADER)
+
 if(BUILD_SHARED_LIBS)
    add_library(uno_shared SHARED $<TARGET_OBJECTS:compiled_uno_files>)
    # the dependencies are linked into the shared library: consumers do not need them
    target_link_libraries(uno_shared PRIVATE uno_dependencies)
    target_include_directories(uno_shared INTERFACE $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
    set_target_properties(uno_shared PROPERTIES OUTPUT_NAME "uno")
+   # the ABI of the C API changes only with the major version: a program records the soname libuno.so.<major>
+   # (libuno.<major>.dylib on macOS), and the dynamic linker refuses to load a library of another major version
+   # instead of letting it run with mismatched function signatures. The real file is libuno.so.<major>.<minor>.<patch>,
+   # and libuno.so is the symlink used at link time
+   set_target_properties(uno_shared PROPERTIES VERSION ${PROJECT_VERSION} SOVERSION ${PROJECT_VERSION_MAJOR})
    set_target_properties(uno_shared PROPERTIES PUBLIC_HEADER "${UNO_PUBLIC_HEADERS}")
+   # only the functions of the C API (uno_*) are exported: the hidden visibility does not apply to the instantiations of
+   # the C++ standard library templates nor to the symbols of the static libraries linked into libuno (e.g. HiGHS,
+   # MUMPS, BQPD, BLAS), which would clash with other copies of these libraries in the program
+   if(APPLE)
+      set(UNO_EXPORTED_SYMBOLS_FILE ${CMAKE_CURRENT_SOURCE_DIR}/cmake/libuno.exported_symbols)
+      set_property(TARGET uno_shared APPEND_STRING PROPERTY LINK_FLAGS
+         " -Wl,-exported_symbols_list,${UNO_EXPORTED_SYMBOLS_FILE}")
+      set_property(TARGET uno_shared APPEND PROPERTY LINK_DEPENDS ${UNO_EXPORTED_SYMBOLS_FILE})
+   elseif(NOT WIN32)
+      set(UNO_VERSION_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/cmake/libuno.map)
+      set_property(TARGET uno_shared APPEND_STRING PROPERTY LINK_FLAGS " -Wl,--version-script=${UNO_VERSION_SCRIPT}")
+      set_property(TARGET uno_shared APPEND PROPERTY LINK_DEPENDS ${UNO_VERSION_SCRIPT})
+   endif()
    if (MSVC)
       set_target_properties(uno_shared PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
    endif()
@@ -493,17 +544,71 @@ endif()
 # AMPL executable
 # ======================
 
-find_library(AMPLSOLVER amplsolver)
+find_library(AMPLSOLVER asl2)
+set(AMPLSOLVER_INCLUDE_DIR "" CACHE STRING
+   "Directories of the ASL2 headers (asl.h and the generated arith.h). Detected from AMPLSOLVER if empty")
 if(AMPLSOLVER)
-   message(STATUS "Found amplsolver")
+   # the classic ASL is not supported. Its library is rejected by name: the headers found next to it may be those of the
+   # ASL2 (a build tree or an installation of ampl/asl can contain both variants)
+   get_filename_component(amplsolver_library_name ${AMPLSOLVER} NAME)
+   if(amplsolver_library_name MATCHES "^(lib)?asl\\.")
+      message(FATAL_ERROR "${AMPLSOLVER} is the classic ASL, which is not supported: set AMPLSOLVER to the ASL2 "
+         "(see interfaces/AMPL/README.md)")
+   endif()
+
+   # the directories of the ASL2 headers (asl.h, and arith.h generated by the build of the ASL2), depending on how the
+   # ASL2 was built:
+   # - makefile (src/solvers2): the library (amplsolver.a) and all the headers in a single directory
+   # - CMake build tree of ampl/asl: <build>/lib/libasl2.a, the generated headers in <build>/include, the other headers in
+   #   <source>/src/solvers2
+   # - CMake installation of ampl/asl (or a binary package): <prefix>/lib/libasl2.a, all the headers in
+   #   <prefix>/include/asl2
+   if(AMPLSOLVER_INCLUDE_DIR)
+      set(amplsolver_include_directories ${AMPLSOLVER_INCLUDE_DIR})
+   else()
+      get_filename_component(amplsolver_library_directory ${AMPLSOLVER} DIRECTORY)
+      # the generated headers of a build tree come before the source directory (which may hold an arith.h of another build)
+      set(amplsolver_header_hints ${amplsolver_library_directory} ${amplsolver_library_directory}/../include/asl2)
+      get_filename_component(amplsolver_build_directory ${amplsolver_library_directory} DIRECTORY)
+      if(EXISTS ${amplsolver_build_directory}/CMakeCache.txt)
+         load_cache(${amplsolver_build_directory} READ_WITH_PREFIX amplsolver_ CMAKE_HOME_DIRECTORY)
+         list(APPEND amplsolver_header_hints ${amplsolver_build_directory}/include
+            ${amplsolver_CMAKE_HOME_DIRECTORY}/src/solvers2)
+      endif()
+      # searched at each configuration, in case AMPLSOLVER changes
+      unset(AMPLSOLVER_ASL_HEADER_DIRECTORY CACHE)
+      unset(AMPLSOLVER_ARITH_HEADER_DIRECTORY CACHE)
+      find_path(AMPLSOLVER_ASL_HEADER_DIRECTORY asl.h HINTS ${amplsolver_header_hints} NO_DEFAULT_PATH)
+      find_path(AMPLSOLVER_ARITH_HEADER_DIRECTORY arith.h HINTS ${amplsolver_header_hints} NO_DEFAULT_PATH)
+      if(AMPLSOLVER_ASL_HEADER_DIRECTORY AND AMPLSOLVER_ARITH_HEADER_DIRECTORY)
+         set(amplsolver_include_directories ${AMPLSOLVER_ASL_HEADER_DIRECTORY} ${AMPLSOLVER_ARITH_HEADER_DIRECTORY})
+         list(REMOVE_DUPLICATES amplsolver_include_directories)
+      else()
+         # the headers may still be found by the compiler (e.g. in a default include path)
+         message(WARNING "The ASL2 headers (asl.h, arith.h) were not found for ${AMPLSOLVER}: set AMPLSOLVER_INCLUDE_DIR")
+         set(amplsolver_include_directories ${amplsolver_library_directory})
+      endif()
+   endif()
+
+   # asl.h must be that of the ASL2 (the makefile builds of both variants are called amplsolver.a)
+   foreach(directory ${amplsolver_include_directories})
+      if(EXISTS ${directory}/asl.h)
+         file(STRINGS "${directory}/asl.h" asl2_marker REGEX "#define _ASL_EW_")
+         if(NOT asl2_marker)
+            message(FATAL_ERROR "${directory}/asl.h is the header of the classic ASL, which is not supported: "
+               "set AMPLSOLVER to the ASL2 (see interfaces/AMPL/README.md)")
+         endif()
+         break()
+      endif()
+   endforeach()
+   message(STATUS "Found ASL2: ${AMPLSOLVER}")
+   message(STATUS "ASL2 include directories: ${amplsolver_include_directories}")
 
    add_executable(uno_ampl EXCLUDE_FROM_ALL interfaces/AMPL/AMPLModel.cpp interfaces/AMPL/uno_ampl.cpp)
-   target_link_libraries(uno_ampl PRIVATE ${DEFAULT_UNO_LIB} ${AMPLSOLVER} uno_dependencies ${CMAKE_DL_LIBS})
+   # the object files: uno_ampl uses the C++ internals, which the Uno libraries do not export
+   target_link_libraries(uno_ampl PRIVATE compiled_uno_files ${AMPLSOLVER} uno_dependencies ${CMAKE_DL_LIBS})
    target_compile_definitions(uno_ampl PRIVATE HAS_AMPLSOLVER)
-
-   # include the corresponding directory
-   get_filename_component(directory ${AMPLSOLVER} DIRECTORY)
-   target_include_directories(uno_ampl PRIVATE ${directory})
+   target_include_directories(uno_ampl PRIVATE ${amplsolver_include_directories})
 endif()
 
 # =========================
@@ -589,13 +694,47 @@ if(ENABLE_TESTS)
 
    enable_testing()
 
-   target_link_libraries(run_unotest PUBLIC GTest::gtest ${DEFAULT_UNO_LIB} uno_dependencies ${CMAKE_DL_LIBS})
+   # the object files: the tests use the C++ internals, which the Uno libraries do not export
+   target_link_libraries(run_unotest PUBLIC GTest::gtest compiled_uno_files uno_dependencies ${CMAKE_DL_LIBS})
    if (MSVC)
       set_target_properties(run_unotest PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
    endif()
 
+   # tests of AMPLModel against the ASL2 (built only if the ASL2 is found)
+   if(AMPLSOLVER)
+      target_sources(run_unotest PRIVATE interfaces/AMPL/AMPLModel.cpp unotest/functional_tests/AMPLHessianPointTests.cpp
+         unotest/functional_tests/AMPLInitialDualTests.cpp)
+      target_include_directories(run_unotest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/interfaces/AMPL)
+      target_include_directories(run_unotest SYSTEM PRIVATE ${amplsolver_include_directories})
+      target_link_libraries(run_unotest PRIVATE ${AMPLSOLVER})
+      target_compile_definitions(run_unotest PRIVATE
+         UNO_TEST_HS015_PATH="${CMAKE_CURRENT_SOURCE_DIR}/interfaces/AMPL/examples/hs015.nl"
+         UNO_TEST_DATA_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/unotest/data")
+   endif()
+
    include(GoogleTest)
    gtest_discover_tests(run_unotest DISCOVERY_MODE PRE_TEST)
+
+   # end-to-end tests of the AMPL interface (uno_ampl)
+   if(AMPLSOLVER)
+      add_dependencies(run_unotest uno_ampl)
+      # a feasibility problem (no objective) is valid AMPL
+      add_test(NAME AMPL_feasibility_problem_without_objective
+         COMMAND $<TARGET_FILE:uno_ampl> ${CMAKE_CURRENT_SOURCE_DIR}/unotest/data/feasibility_no_objective.nl logger=DISCRETE)
+      set_tests_properties(AMPL_feasibility_problem_without_objective PROPERTIES
+         PASS_REGULAR_EXPRESSION "Optimization status:[ \t]+Success")
+      # the solve result codes written into the .sol file (-AMPL): solved, iteration and time limits, invalid option
+      set(UNO_AMPL_SOLVE_CODE_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/unotest/scripts/check_ampl_solve_code.sh)
+      set(UNO_AMPL_HS015 ${CMAKE_CURRENT_SOURCE_DIR}/interfaces/AMPL/examples/hs015.nl)
+      add_test(NAME AMPL_solve_code_solved COMMAND bash ${UNO_AMPL_SOLVE_CODE_SCRIPT} $<TARGET_FILE:uno_ampl> ${UNO_AMPL_HS015} 0)
+      add_test(NAME AMPL_solve_code_iteration_limit COMMAND bash ${UNO_AMPL_SOLVE_CODE_SCRIPT} $<TARGET_FILE:uno_ampl>
+         ${UNO_AMPL_HS015} 400 max_iterations=2)
+      add_test(NAME AMPL_solve_code_time_limit COMMAND bash ${UNO_AMPL_SOLVE_CODE_SCRIPT} $<TARGET_FILE:uno_ampl>
+         ${UNO_AMPL_HS015} 401 time_limit=0)
+      # an invalid option: the .sol file is written although the solve did not start
+      add_test(NAME AMPL_solve_code_invalid_option COMMAND bash ${UNO_AMPL_SOLVE_CODE_SCRIPT} $<TARGET_FILE:uno_ampl>
+         ${UNO_AMPL_HS015} 503 max_iterations=-1)
+   endif()
 
    # end-to-end check of iterative refinement (pivoting tolerance increased, or scaling switched on, at the first
    # iteration) on Mittelmann's NARX_CFy instance. Requires the AMPL interface and the path to NARX_CFy.nl
@@ -633,9 +772,6 @@ endif()
 if(TARGET uno_shared)
    list(APPEND INSTALL_TARGETS uno_shared)
 endif()
-if(TARGET uno_ampl)
-   list(APPEND INSTALL_TARGETS uno_ampl)
-endif()
 install(TARGETS ${INSTALL_TARGETS}
    COMPONENT libuno
    EXPORT UnoTargets
@@ -644,6 +780,15 @@ install(TARGETS ${INSTALL_TARGETS}
    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}  # shared libraries
    PUBLIC_HEADER DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/uno # headers
 )
+# uno_ampl is not part of the default build (EXCLUDE_FROM_ALL): it is installed only if it was built. For the same reason,
+# it is not exported: find_package(Uno) fails if an exported target is not installed
+if(TARGET uno_ampl)
+   install(TARGETS uno_ampl
+      COMPONENT libuno
+      RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+      OPTIONAL
+   )
+endif()
 
 #################
 # CMake package #

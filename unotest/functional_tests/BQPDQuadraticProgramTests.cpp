@@ -82,7 +82,7 @@ TEST(BQPDQuadraticProgram, QuadraticFormUsesTheHessianOfTheQP) {
 
    const Vector<double> vector{1., 1., 1.};
    const size_t number_hessian_vector_products = model.number_model_hessian_vector_products();
-   const double quadratic_form = quadratic_program.compute_hessian_quadratic_form(subproblem, iterate, vector);
+   const double quadratic_form = quadratic_program.compute_hessian_quadratic_form(subproblem, iterate, vector, evaluations);
    EXPECT_DOUBLE_EQ(quadratic_form, explicit_quadratic_form(quadratic_program, vector));
    EXPECT_EQ(model.number_model_hessian_vector_products(), number_hessian_vector_products);
 }

@@ -204,7 +204,7 @@ jobs:
           LIBBLAS_PATH="/usr/lib/x86_64-linux-gnu/libblas.so"
           LIBLAPACK_PATH="/usr/lib/x86_64-linux-gnu/liblapack.so"
           LIBHSL_PATH="$HOME/libhsl/builddir/libhsl.so"
-          LIBAMPL_PATH="$HOME/ampl/amplsolver.a"
+          LIBAMPL_PATH="${{ github.workspace }}/dependencies/lib/libasl2.so"
           DEPS="${{ github.workspace }}/dependencies"
 
           # MUMPS, SPRAL and HiGHS (static, from UnoUtils) are only linked when requested

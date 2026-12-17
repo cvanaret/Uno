@@ -47,6 +47,9 @@ namespace uno {
       void import_handoff(const PhaseHandoff& handoff, Iterate& current_iterate) override;
       [[nodiscard]] PhaseHandoff export_handoff() const override;
       void relax_bounds_around(const Iterate& iterate) const override;
+      void begin_trial_bound_relaxations() const override;
+      void commit_trial_bound_relaxations() const override;
+      bool discard_trial_bound_relaxations() const override;
       void set_elastic_variable_values(const l1RelaxedProblem& feasibility_problem, Iterate& iterate, Evaluations& evaluations) override;
       [[nodiscard]] double proximal_coefficient() const override;
 
@@ -61,6 +64,7 @@ namespace uno {
 
       [[nodiscard]] PredictedReductionModels build_predicted_reduction_models(const Iterate& current_iterate,
          const Direction& direction, Evaluations& current_evaluations) const override;
+      bool reset_hessian_approximation() override { return this->hessian_model->reset_approximation(); }
       void notify_trial_iterate(Statistics& statistics, const Iterate& current_iterate, const Iterate& trial_iterate,
          Evaluations& current_evaluations, Evaluations& trial_evaluations) override;
 
@@ -212,6 +216,21 @@ namespace uno {
    template <typename BarrierProblem>
    void InteriorPointMethod<BarrierProblem>::relax_bounds_around(const Iterate& iterate) const {
       this->barrier_problem.relax_bounds_around(iterate);
+   }
+
+   template <typename BarrierProblem>
+   void InteriorPointMethod<BarrierProblem>::begin_trial_bound_relaxations() const {
+      this->barrier_problem.begin_trial_bound_relaxations();
+   }
+
+   template <typename BarrierProblem>
+   void InteriorPointMethod<BarrierProblem>::commit_trial_bound_relaxations() const {
+      this->barrier_problem.commit_trial_bound_relaxations();
+   }
+
+   template <typename BarrierProblem>
+   bool InteriorPointMethod<BarrierProblem>::discard_trial_bound_relaxations() const {
+      return this->barrier_problem.discard_trial_bound_relaxations();
    }
 
    template <typename BarrierProblem>

@@ -3,6 +3,9 @@
 
 #include <algorithm>
 #include <cassert>
+#include <mutex>
+#include <stdexcept>
+#include <thread>
 #include "BQPDSolver.hpp"
 #include "BQPDQuadraticProgram.hpp"
 #include "ingredients/subproblem/Subproblem.hpp"
@@ -14,9 +17,11 @@
 #include "options/Options.hpp"
 #include "symbolic/Range.hpp"
 #include "tools/Logger.hpp"
+#include "tools/SolveIdentifier.hpp"
 #include "fortran_interface.h"
 
 #define WSC FC_GLOBAL(wsc, WSC)
+#define EPSC FC_GLOBAL(epsc, EPSC)
 #define BQPD FC_GLOBAL(bqpd, BQPD)
 #define hessian_vector_product FC_GLOBAL(gdotx, GDOTX)
 
@@ -28,6 +33,12 @@ extern "C" {
    extern struct {
       int kk, ll, kkk, lll, mxws, mxlws;
    } WSC;
+
+   // fortran common block used in bqpd/bqpd.f: machine precision, tolerance (hoped-for relative accuracy, also the
+   // absolute threshold below which residuals are considered zero) and emin
+   extern struct {
+      double eps, tol, emin;
+   } EPSC;
 
    extern void BQPD(const int* n, const int* m, int* k, int* kmax, double* a, int* la, double* x, double* bl, double* bu,
       double* f, double* fmin, double* g, double* r, double* w, double* e, int* ls, double* alp, int* lp, int* mlp, int* peq,
@@ -69,12 +80,30 @@ namespace uno {
          pick_kmax(options.get_string("BQPD_kmax_heuristic") == "minotaur" ? pick_kmax_minotaur : pick_kmax_filtersqp),
          alp(static_cast<size_t>(this->mlp)),
          lp(static_cast<size_t>(this->mlp)),
+         tolerance(options.get_double("BQPD_tolerance")),
+         current_tolerance(this->tolerance),
          print_subproblem(options.get_bool("print_subproblem")) {
       INFO << "Running BQPD v2011.10.05\n";
       // construct an empty BQPD-native quadratic program so that get_quadratic_program() can be used to build
       // it directly from data (no Subproblem); the full solver instead calls initialize_memory(subproblem)
       this->quadratic_program = std::make_unique<BQPDQuadraticProgram>();
    }
+
+   namespace {
+      // BQPD keeps its state in Fortran common blocks (e.g. wsc_, whose workspace sizes BQPD trusts): the BQPD runs of
+      // all the solvers of the process are serialized
+      std::mutex bqpd_mutex;
+      // BQPD is not reentrant: a BQPD run cannot be started from a callback of a BQPD run on the same thread (e.g. a
+      // nested solve in a Hessian callback)
+      thread_local bool bqpd_running{false};
+      // the thread and the solve of the last BQPD run (protected by bqpd_mutex). The warm starts of BQPD also rely on its
+      // common blocks (e.g. the sparse factors of sparseL.f): when another thread or another solve (e.g. a solve nested in
+      // an objective callback, on the same thread) ran BQPD in between, BQPD cold-starts. (Within a solve, the BQPD
+      // solvers of the optimality and feasibility phases alternate: as before, their warm starts are kept)
+      bool bqpd_has_run{false};
+      std::thread::id last_bqpd_thread{};
+      size_t last_bqpd_solve{0};
+   } // namespace
 
    BQPDSolver::~BQPDSolver() = default;
 
@@ -136,6 +165,18 @@ namespace uno {
 
    void BQPDSolver::solve(Statistics& /*statistics*/, const Vector<double>& initial_point, Direction& direction,
          const WarmstartInformation& warmstart_information) {
+      if (bqpd_running) {
+         throw std::runtime_error("BQPD is not reentrant: it cannot be used by a solve started from a callback of BQPD");
+      }
+      const std::lock_guard<std::mutex> lock(bqpd_mutex);
+      struct RunningFlag {
+         RunningFlag() { bqpd_running = true; }
+         ~RunningFlag() { bqpd_running = false; }
+         RunningFlag(const RunningFlag&) = delete;
+         RunningFlag& operator=(const RunningFlag&) = delete;
+      };
+      const RunningFlag running_flag{};
+
       // lazily allocate the BQPD scratch if the quadratic program was built directly from data (i.e.
       // initialize_memory(subproblem) was not called). The full solver path allocates it up front, so this
       // check is a no-op there.
@@ -232,11 +273,24 @@ namespace uno {
       const int m = static_cast<int>(quadratic_program.number_constraints);
 
       BQPDMode mode = determine_mode(warmstart_information);
+      // another thread or another solve ran BQPD in between: the common blocks do not correspond to this solver. Only the
+      // modes that reuse the previous state of BQPD are downgraded: the first run of a solve (ACTIVE_SET_EQUALITIES) does
+      // not depend on whether BQPD ran before in the process
+      const bool another_run_in_between = bqpd_has_run &&
+         (last_bqpd_thread != std::this_thread::get_id() || last_bqpd_solve != SolveIdentifier::current());
+      if (another_run_in_between && BQPDMode::ACTIVE_SET_EQUALITIES < mode) {
+         mode = BQPDMode::COLD_START;
+      }
+      bqpd_has_run = true;
+      last_bqpd_thread = std::this_thread::get_id();
+      last_bqpd_solve = SolveIdentifier::current();
       // the previous run was aborted by a Hessian failure: its active set was computed with zero Hessian products
       if (this->previous_run_aborted) {
          mode = BQPDMode::COLD_START;
          this->previous_run_aborted = false;
       }
+      // the common block is shared by all the BQPD instances: set the tolerance before each run
+      EPSC.tol = this->current_tolerance;
       // solve the LP/QP
       bool termination = false;
       size_t number_workspace_increases = 0;
@@ -265,6 +319,28 @@ namespace uno {
             ++number_workspace_increases;
             mode = BQPDMode::COLD_START;
          }
+         // too many restarts (BQPD's refactorizations upon loss of accuracy) from an active set provided by Uno: the
+         // active set may be the cause (e.g. that of a previous, aborted run). Solve once more from a cold start
+         else if (bqpd_status == BQPDStatus::MAX_RESTARTS_REACHED && mode != BQPDMode::COLD_START) {
+            DEBUG << "BQPD max restarts reached, solving again from a cold start\n";
+            mode = BQPDMode::COLD_START;
+         }
+         // the subproblem is declared infeasible although the null step is feasible up to roundoff (1e-10): the infeasibility is
+         // numerical (BQPD's zero test on the residuals is absolute, e.g. degenerate or badly scaled linear constraints
+         // whose right-hand sides disagree at roundoff level). Loosen the tolerance of this solver for the rest of the run
+         // (by a factor 100 the first time, then 10, up to loosest_tolerance) and solve again from a cold start
+         // (on an infeasible problem, BQPD returns the sum of the constraint infeasibilities in f: a genuine (even small)
+         // inconsistency of the linearized constraints, e.g. ALLINITA (~1e-7), is not loosened)
+         else if (bqpd_status == BQPDStatus::INFEASIBLE && this->current_tolerance < BQPDSolver::loosest_tolerance &&
+               direction.subproblem_objective <= BQPDSolver::numerical_infeasibility_threshold &&
+               this->is_null_step_almost_feasible()) {
+            this->current_tolerance = std::min(BQPDSolver::loosest_tolerance, (this->current_tolerance == this->tolerance) ?
+               100. * this->current_tolerance : 10. * this->current_tolerance);
+            EPSC.tol = this->current_tolerance;
+            DEBUG << "BQPD: numerically infeasible subproblem (sum of infeasibilities " << direction.subproblem_objective <<
+               "), the tolerance is loosened to " << this->current_tolerance << '\n';
+            mode = BQPDMode::COLD_START;
+         }
          else {
             termination = true;
             direction.status = status_from_bqpd_status(bqpd_status);
@@ -278,6 +354,18 @@ namespace uno {
       }
       // gather the multipliers (the dual-displacement mapping is performed by IQPSolver)
       this->set_multipliers(quadratic_program.number_variables, direction.multipliers);
+   }
+
+   // the null step d = 0 satisfies the bounds of the subproblem up to a small violation
+   bool BQPDSolver::is_null_step_almost_feasible() const {
+      constexpr double threshold = 1e-10;
+      const BQPDQuadraticProgram& quadratic_program = *this->quadratic_program;
+      for (size_t index: Range(quadratic_program.lower_bounds.size())) {
+         if (threshold < quadratic_program.lower_bounds[index] || quadratic_program.upper_bounds[index] < -threshold) {
+            return false;
+         }
+      }
+      return true;
    }
 
    BQPDMode BQPDSolver::determine_mode(const WarmstartInformation& warmstart_information) {

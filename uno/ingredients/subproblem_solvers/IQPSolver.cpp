@@ -7,6 +7,9 @@
 #include "ingredients/subproblem/Subproblem.hpp"
 #include "optimization/Direction.hpp"
 #include "optimization/Iterate.hpp"
+#include "optimization/OptimizationProblem.hpp"
+#include "optimization/WarmstartInformation.hpp"
+#include "linear_algebra/Vector.hpp"
 #include "tools/Logger.hpp"
 
 namespace uno {
@@ -53,22 +56,63 @@ namespace uno {
    }
 
    bool IQPSolver::has_second_order_corrections() const {
-      return false;
+      return this->qp_solver->supports_second_order_corrections();
    }
 
-   void IQPSolver::initialize_second_order_corrections(const Subproblem& /*subproblem*/, const Iterate& /*current_iterate*/,
-         const Iterate& /*trial_iterate*/, Evaluations& /*current_evaluations*/, Evaluations& /*trial_evaluations*/) {
-      throw std::runtime_error("No SOC implemented in IQPSolver");
+   // second-order correction (Fletcher & Leyffer): the subproblem is solved again with the linearized constraints
+   // l <= c(x) + J(x) d' + s <= u, where s = c(x + d) - c(x) - J(x) d is the curvature of the constraints along the rejected
+   // step d. This corrects the Maratos effect (the full SQP step increases the infeasibility near a solution)
+   void IQPSolver::initialize_second_order_corrections(const Subproblem& subproblem, const Iterate& current_iterate,
+         const Iterate& trial_iterate, Evaluations& current_evaluations, Evaluations& trial_evaluations) {
+      const size_t number_constraints = subproblem.number_constraints;
+      this->constraints_shift_SOC.resize(number_constraints);
+      this->constraints_buffer_SOC.resize(number_constraints);
+      if (this->direction_SOC.primals.size() != subproblem.number_variables) {
+         this->direction_SOC = Direction(subproblem.number_variables, number_constraints);
+      }
+      // s = c(x + d) - c(x) - J(x) d
+      subproblem.problem.evaluate_constraints(trial_iterate, this->constraints_shift_SOC.view(), trial_evaluations);
+      subproblem.problem.evaluate_constraints(current_iterate, this->constraints_buffer_SOC.view(), current_evaluations);
+      this->constraints_shift_SOC -= this->constraints_buffer_SOC;
+      this->constraints_buffer_SOC.fill(0.);
+      subproblem.problem.add_jacobian_vector_product(view(this->direction.primals, 0, subproblem.number_variables),
+         this->constraints_buffer_SOC.view(), current_evaluations);
+      this->constraints_shift_SOC -= this->constraints_buffer_SOC;
    }
 
-   const Direction& IQPSolver::compute_second_order_correction(Statistics& /*statistics*/, const Subproblem& /*subproblem*/,
-         const Iterate& /*current_iterate*/) {
-      throw std::runtime_error("No SOC implemented in IQPSolver");
+   const Direction& IQPSolver::compute_second_order_correction(Statistics& statistics, const Subproblem& subproblem,
+         const Iterate& current_iterate) {
+      this->direction_SOC.reset();
+      QuadraticProgram& quadratic_program = this->qp_solver->get_quadratic_program();
+      quadratic_program.shift_constraint_bounds(this->constraints_shift_SOC);
+      // only the constraint bounds changed (same iterate, Jacobian, Hessian and trust region)
+      WarmstartInformation warmstart_information{};
+      warmstart_information.no_changes();
+      warmstart_information.constraint_bounds_changed = true;
+      try {
+         // start from the rejected step
+         this->qp_solver->solve(statistics, this->direction.primals, this->direction_SOC, warmstart_information);
+      }
+      catch (...) {
+         quadratic_program.restore_constraint_bounds();
+         throw;
+      }
+      // the next subproblems (e.g. with a smaller radius) use the original constraint bounds
+      quadratic_program.restore_constraint_bounds();
+      if (this->direction_SOC.status != SubproblemStatus::ERROR && !this->direction_SOC.is_finite()) {
+         this->direction_SOC.status = SubproblemStatus::ERROR;
+      }
+      compute_dual_direction(subproblem, current_iterate, this->direction_SOC.multipliers);
+      this->direction_SOC.norm = norm_inf(view(this->direction_SOC.primals, 0,
+         subproblem.problem.get_number_original_variables()));
+      return this->direction_SOC;
    }
 
-   void IQPSolver::update_second_order_corrections(const Subproblem& /*subproblem*/, const Iterate& /*trial_iterate*/,
-         Evaluations& /*trial_evaluations*/) {
-      throw std::runtime_error("No SOC implemented in IQPSolver");
+   void IQPSolver::update_second_order_corrections(const Subproblem& subproblem, const Iterate& trial_iterate,
+         Evaluations& trial_evaluations) {
+      // s <- s + c(x + d_soc) (as in the line search, the shift accumulates the residuals of the successive corrections)
+      subproblem.problem.evaluate_constraints(trial_iterate, this->constraints_buffer_SOC.view(), trial_evaluations);
+      this->constraints_shift_SOC += this->constraints_buffer_SOC;
    }
 
    const SolverWorkspace& IQPSolver::get_workspace() const {

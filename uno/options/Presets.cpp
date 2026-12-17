@@ -25,7 +25,7 @@ namespace uno {
       throw std::runtime_error("Unknown preset");
    }
 
-   Preset Presets::pick_auto_preset(const Model& model) {
+   Preset Presets::pick_auto_preset(const Model& model, const Options& user_options) {
       // thresholds encode "dense active-set QP stops scaling around here"
       // TODO: calibrate on a representative benchmark set (CUTEst, MINLPTests)
       constexpr size_t large_problem_dimension = 2000;       // n + m
@@ -34,7 +34,11 @@ namespace uno {
 
       // the preset must be supported by the available subproblem solvers
       const bool has_QP_solver = (0 < QPSolverFactory::available_solvers.size());
-      const bool has_linear_solver = !SymmetricIndefiniteLinearSolverFactory::available_solvers().empty();
+      // a linear solver is available if the user picked one (its availability is checked when it is created), or if a
+      // default one can be picked with the user options: libhsl_path is loaded first, and a libhsl_path that cannot be
+      // loaded is an error, never silently ignored
+      const bool has_linear_solver = user_options.contains("linear_solver") ||
+         SymmetricIndefiniteLinearSolverFactory::default_solver(user_options).has_value();
       if (!has_QP_solver && !has_linear_solver) {
          throw std::runtime_error("The auto preset requires a QP solver or a linear solver, but none is available");
       }
@@ -42,6 +46,10 @@ namespace uno {
          return Preset::IPOPT;
       }
       if (!has_linear_solver) {
+         return Preset::FILTERSQP;
+      }
+      // the L-SR1 Hessian model may be indefinite: it requires a trust region
+      if (user_options.get_string_optional("hessian_model") == "LSR1") {
          return Preset::FILTERSQP;
       }
 
@@ -77,9 +85,9 @@ namespace uno {
       }
    }
 
-   void Presets::set(const Model& model, Options& options, const std::string& preset) {
+   void Presets::set(const Model& model, Options& options, const std::string& preset, const Options& user_options) {
       if (preset == "auto") {
-         set(options, pick_auto_preset(model));
+         set(options, pick_auto_preset(model, user_options));
       }
       else {
          set(options, from_string(preset));
@@ -143,7 +151,11 @@ namespace uno {
          options.set_double("primal_tolerance", 1e-6);
          options.set_double("dual_tolerance", 1e-6);
          options.set_bool("switch_to_optimality_requires_linearized_feasibility", true);
-         options.set_bool("protect_actual_reduction_against_roundoff", false);
+         // near a solution, the actual reduction of a short step is dominated by roundoff and the step is rejected: the
+         // radius collapses and the iterates stall at an essentially optimal point (HYDROELS, DJTL, EXPQUAD)
+         options.set_bool("protect_actual_reduction_against_roundoff", true);
+         // second-order correction of the first rejected trial step (Maratos effect), as in filterSQP
+         options.set_bool("TR_second_order_corrections", true);
       }
       else if (preset == Preset::FUNNELSQP) {
          options.set_string("constraint_relaxation_strategy", "feasibility_restoration");
@@ -168,7 +180,7 @@ namespace uno {
          options.set_double("funnel_ubd", 1.0);
          options.set_double("funnel_fact", 1.5);
          options.set_double("switching_infeasibility_exponent", 2);
-         options.set_integer("funnel_update_strategy", 2);
+         options.set_string("funnel_update_strategy", "relaxed");
       }
       else if (preset == Preset::FILTERSLP) {
          options.set_string("constraint_relaxation_strategy", "feasibility_restoration");

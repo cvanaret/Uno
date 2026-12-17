@@ -226,8 +226,8 @@
   },
   {
     "name": "funnel_update_strategy",
-    "type": "INTEGER",
-    "default": "1"
+    "type": "STRING",
+    "default": "\"standard\""
   },
   {
     "name": "globalization_mechanism",
@@ -290,7 +290,7 @@
     "default": "1"
   },
   {
-    "name": "least_square_multiplier_max_norm",
+    "name": "least_squares_multipliers_max_norm",
     "type": "DOUBLE",
     "default": "1e3"
   },
@@ -345,7 +345,7 @@
     "default": "1e-4"
   },
   {
-    "name": "primal_regularization_lb",
+    "name": "primal_regularization_lower_bound",
     "type": "DOUBLE",
     "default": "1e-20"
   },
@@ -500,7 +500,7 @@
     "default": "2"
   },
   {
-    "name": "threshold_unsuccessful_attempts",
+    "name": "primal_regularization_fast_increase_trigger",
     "type": "INTEGER",
     "default": "8"
   },

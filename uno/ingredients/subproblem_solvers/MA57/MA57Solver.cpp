@@ -195,6 +195,12 @@ namespace uno {
             MA57_enlarge_workspace(&this->workspace.n, &enlarge_target, this->workspace.keep.data(), this->workspace.fact.data(),
                &this->workspace.lfact, newfact.data(), &lnewfact, this->workspace.ifact.data(), &this->workspace.lifact,
                newifact.data(), &lnewifact, this->workspace.info.data());
+            // MA57ED may have remapped part of the integer data (KEEP) before failing (e.g. INFO(1) = -7 when the new size
+            // does not exceed the current one): the factorization cannot be resumed safely
+            if (this->workspace.info[0] < 0) {
+               throw std::runtime_error("MA57: the workspace could not be enlarged (MA57ED INFO(1) = " +
+                  std::to_string(this->workspace.info[0]) + ")");
+            }
 
             if (is_real_workspace) {
                this->workspace.fact = std::move(newfact);

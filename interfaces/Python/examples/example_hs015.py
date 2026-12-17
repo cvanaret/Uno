@@ -6,24 +6,24 @@ import unopy
 Inf = float("inf")
 
 # hs015.mod: nonlinear problem with two inequality constraints. Solution: x* = (0.5, 2), f(x*) = 306.5
-def objective(x):
+def objective(x, context):
 	# the modeler should throw an exception if the function cannot be evaluated
 	return 100.*(x[1] - x[0]**2)**2 + (1. - x[0])**2
 	
-def constraints(x, constraint_values):
+def constraints(x, constraint_values, context):
 	# the modeler should throw an exception if the function cannot be evaluated
 	constraint_values[:] = [x[0]*x[1], x[0] + x[1]**2]
 	
-def objective_gradient(x, gradient):
+def objective_gradient(x, gradient, context):
 	# the modeler should throw an exception if the function cannot be evaluated
 	gradient[:] = [400.*x[0]**3 - 400.*x[0]*x[1] + 2.*x[0] - 2.,
 				   200.*(x[1] - x[0]**2)]
 
-def jacobian(x, jacobian_values):
+def jacobian(x, jacobian_values, context):
 	# the modeler should throw an exception if the function cannot be evaluated
 	jacobian_values[:] = [x[1], 1., x[0], 2.*x[1]]
 
-def lagrangian_hessian(x, objective_multiplier, multipliers, hessian_values):
+def lagrangian_hessian(x, objective_multiplier, multipliers, hessian_values, context):
 	# the modeler should throw an exception if the function cannot be evaluated
 	hessian_values[:] = [objective_multiplier*(1200*x[0]**2 - 400.*x[1] + 2.),
 						-400.*objective_multiplier*x[0] - multipliers[0],
@@ -43,7 +43,6 @@ def termination_callback(primals, lower_bound_multipliers, upper_bound_multiplie
 if __name__ == '__main__':
 	# model creation
 	problem_type = unopy.PROBLEM_NONLINEAR
-	base_indexing = unopy.ZERO_BASED_INDEXING
 	# variables
 	number_variables = 2
 	variables_lower_bounds = [-Inf, -Inf]
@@ -66,7 +65,7 @@ if __name__ == '__main__':
 	# initial point
 	x0 = [-2., 1.]
 
-	model = unopy.Model(problem_type, number_variables, base_indexing)
+	model = unopy.Model(problem_type, number_variables)
 	model.set_name("hs015")
 	model.set_variables_lower_bounds(variables_lower_bounds)
 	model.set_variables_upper_bounds(variables_upper_bounds)
@@ -129,7 +128,7 @@ if __name__ == '__main__':
 	print("Upper bound dual solution:", result.upper_bound_dual_solution)
 	print("Solution constraints:", result.solution_constraints)
 	print("Number of iterations:", result.number_iterations)
-	print("Solve time:", result.cpu_time)
+	print("Solve time:", result.solve_time)
 	print("Number of objective evaluations:", result.number_objective_evaluations)
 	print("Number of constraint evaluations:", result.number_constraint_evaluations)
 	print("Number of objective gradient evaluations:", result.number_objective_gradient_evaluations)

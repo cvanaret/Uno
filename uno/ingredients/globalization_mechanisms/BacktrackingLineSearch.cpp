@@ -22,6 +22,7 @@
 #include "options/Options.hpp"
 #include "tools/Statistics.hpp"
 #include "tools/Symbols.hpp"
+#include "tools/SolveDeadline.hpp"
 
 namespace uno {
    BacktrackingLineSearch::BacktrackingLineSearch(const Model& model, const Options& options,
@@ -30,7 +31,7 @@ namespace uno {
          backtracking_ratio(options.get_double("LS_backtracking_ratio")),
          scale_duals_with_step_length(options.get_bool("LS_scale_duals_with_step_length")),
          delta(options.get_double("switching_delta")),
-         gamma_alpha(options.get_double("gamma_alpha")),
+         min_step_length_safety_factor(options.get_double("LS_min_step_length_safety_factor")),
          gamma_theta(1. - options.get_double("filter_beta")),
          gamma_phi(options.get_double("filter_gamma")),
          s_theta(options.get_double("switching_infeasibility_exponent")),
@@ -170,6 +171,29 @@ namespace uno {
          // if backtracking failed, switch to the feasibility problem from the watchdog iterate (below)
       }
 
+      // the line search failed along a direction computed with a quasi-Newton approximation: the approximation may be poor
+      // (e.g. built from pairs collected far away, or ill-conditioned). If the iterate is (almost) feasible, the
+      // feasibility problem cannot help (the algorithm would fail): discard the memory and compute a new direction from
+      // the same iterate (once per iteration). At an infeasible iterate, the soft restoration and the feasibility problem
+      // are tried as usual
+      const bool feasibility_problem_cannot_help = (model.number_constraints == 0) ||
+         current_iterate.scaled_residuals.primal_infeasibility <= this->primal_tolerance;
+      if (failed_direction != nullptr && !this->in_watchdog && !this->hessian_reset_attempted &&
+            feasibility_problem_cannot_help && this->constraint_relaxation_strategy->reset_hessian_approximation()) {
+         DEBUG << "The line search failed: the Hessian approximation was reset, computing a new direction\n";
+         statistics.set("Status", "Hessian reset");
+         if (Logger::level() == INFO) {
+            statistics.print_current_line();
+            statistics.start_new_line();
+         }
+         this->hessian_reset_attempted = true;
+         warmstart_information.whole_problem_changed();
+         this->compute_next_iterate(statistics, model, current_iterate, trial_iterate, evaluation_cache, warmstart_information,
+            user_callbacks);
+         this->hessian_reset_attempted = false;
+         return;
+      }
+
       // the line search failed: try the soft restoration phase first (IPOPT)
       if (failed_direction != nullptr && this->soft_restoration && !this->in_soft_restoration &&
             this->constraint_relaxation_strategy->supports_soft_restoration()) {
@@ -295,7 +319,7 @@ namespace uno {
                std::pow(predicted_optimality_reduction, this->s_phi));
          }
       }
-      return this->gamma_alpha * alpha_min;
+      return this->min_step_length_safety_factor * alpha_min;
    }
 
    // go a fraction along the direction by finding an acceptable step length
@@ -327,6 +351,10 @@ namespace uno {
       DEBUG << "\nLine search: minimum step length set to " << minimum_step_length << '\n';
 
       while (!termination) {
+         // a retry (after a rejected trial point): the time limit and the interruptions are checked
+         if (0 < number_iterations) {
+            SolveDeadline::check();
+         }
          ++number_iterations;
          DEBUG << "\n\tLine-search iteration " << number_iterations << ", step_length " << step_length << '\n';
          if (this->print_minor_iterations && 1 < number_iterations && Logger::level() == INFO) {
@@ -702,8 +730,9 @@ namespace uno {
          }
       }
       catch (const EvaluationError&) {
-         // terminate the SOCs and keep backtracking
-         SOC_termination = true;
+         // the try block wraps the whole SOC loop: an evaluation error terminates the SOCs (the last trial iterate is
+         // rejected, since is_acceptable was not set), and the backtracking resumes
+         DEBUG << "Evaluation error in the SOCs, resume backtracking\n";
       }
       return is_acceptable;
    }

@@ -17,16 +17,25 @@ namespace uno {
       INVALID_TRIAL_ITERATE // e.g. infinite progress measure
    };
 
+   // how a trial iterate was accepted by the globalization strategy. Determines how the strategy is updated once the
+   // trial iterate is definitely accepted (GlobalizationStrategy::register_accepted_iterate)
+   enum class AcceptanceType {
+      NONE, // rejected, or accepted without the globalization strategy (e.g. zero step): the strategy is not updated
+      F_TYPE, // sufficient decrease of the merit (switching methods: switching and Armijo conditions; merit methods: Armijo)
+      H_TYPE // the switching condition or the Armijo condition is violated: the filter or the funnel is updated
+   };
+
    // acceptance decision on a trial iterate
    struct Decision {
       bool accepted{false};
       RejectionReason reason{RejectionReason::NONE};
+      AcceptanceType type{AcceptanceType::NONE};
 
-      [[nodiscard]] static Decision accept() {
-         return {true, RejectionReason::NONE};
+      [[nodiscard]] static Decision accept(AcceptanceType type) {
+         return {true, RejectionReason::NONE, type};
       }
       [[nodiscard]] static Decision reject(RejectionReason reason) {
-         return {false, reason};
+         return {false, reason, AcceptanceType::NONE};
       }
    };
 } // namespace

@@ -5,6 +5,8 @@
 #define UNO_SUBPROBLEMSOLVERFACTORY_H
 
 #include <memory>
+#include <stdexcept>
+#include <type_traits>
 #include "BoxLPSolver.hpp"
 #include "EQPSolver.hpp"
 #include "IQPSolver.hpp"
@@ -20,6 +22,7 @@ namespace uno {
    // forward declarations
    class InverseLBFGSHessian;
    class DirectQuasiNewtonHessian;
+   class LSR1Hessian;
    class Options;
 
    class SubproblemSolverFactory {
@@ -49,6 +52,14 @@ namespace uno {
             DEBUG << "No constraints in the subproblem, allocating a Newton solver with inverse quasi-Newton Hessian\n";
             // the hessian_model we pass has type QuasiNewtonHessian
             return std::make_unique<InverseNewtonSolver>(hessian_model);
+         }
+         else if constexpr (std::is_same_v<std::remove_const_t<HessianType>, LSR1Hessian>) {
+            // the L-SR1 approximation may be indefinite. The inertia correction does not see it: the factorized augmented
+            // matrix contains only the diagonal part of the approximation, and the low-rank part is handled by the Woodbury
+            // correction. Without a trust region, the direction may therefore be an ascent direction
+            throw std::invalid_argument("The L-SR1 Hessian model (hessian_model = LSR1) may be indefinite and requires a "
+               "trust region when the subproblems have no inequality constraints (e.g. in the interior-point method). Use "
+               "a trust-region method (e.g. the filtersqp preset) or the L-BFGS Hessian model (hessian_model = LBFGS)");
          }
          else if constexpr (std::is_base_of_v<DirectQuasiNewtonHessian, HessianType>) { // equality-constrained
             DEBUG << "No inequality constraints in the subproblem, allocating an EQP solver with quasi-Newton Hessian\n";

@@ -41,8 +41,20 @@ namespace uno {
          double& upper_bound = this->relaxed_variables_upper_bounds[variable_index];
          // preserve fixed variables
          if (lower_bound != upper_bound) {
+            // a strictly positive lower bound (strictly negative upper bound) often delimits the domain of the functions
+            // (log, 1/x, x^a): if the relaxation changes its sign, the relaxed bound is half the original bound.
+            // Otherwise the iterates may leave the domain and every trial step fails with an evaluation error (HIMMELBJ:
+            // x >= 1e-12 with log terms)
+            const double original_lower_bound = lower_bound;
+            const double original_upper_bound = upper_bound;
             relax_lower(lower_bound);
             relax_upper(upper_bound);
+            if (0. < original_lower_bound && lower_bound < 0.) {
+               lower_bound = 0.5 * original_lower_bound;
+            }
+            if (original_upper_bound < 0. && 0. < upper_bound) {
+               upper_bound = 0.5 * original_upper_bound;
+            }
          }
       }
 

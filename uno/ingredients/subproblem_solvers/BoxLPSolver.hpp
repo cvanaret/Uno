@@ -16,7 +16,7 @@ namespace uno {
       BoxLPSolverWorkspace() = default;
 
       [[nodiscard]] double compute_hessian_quadratic_form(const Subproblem& /*subproblem*/, const Iterate& /*current_iterate*/,
-            const Vector<double>& /*vector*/) const override {
+            const Vector<double>& /*vector*/, Evaluations& /*current_evaluations*/) const override {
          return 0.;
       }
 

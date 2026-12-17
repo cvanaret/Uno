@@ -12,6 +12,6 @@ extern "C" {
 
 // the executable links at all only if the header constants have internal linkage in C
 TEST(CAPIHeader, ConstantsCanBeIncludedFromSeveralCTranslationUnits) {
-   EXPECT_EQ(uno_header_linkage_a(), UNO_MINIMIZE + UNO_ONE_BASED_INDEXING + UNO_VERSION_MAJOR + 1);
+   EXPECT_EQ(uno_header_linkage_a(), UNO_MINIMIZE + UNO_ONE_BASED_INDEXING + UNO_VERSION_MAJOR + UNO_PROBLEM_NONLINEAR);
    EXPECT_EQ(uno_header_linkage_b(), UNO_MAXIMIZE + UNO_ZERO_BASED_INDEXING + UNO_VERSION_MAJOR + 1);
 }

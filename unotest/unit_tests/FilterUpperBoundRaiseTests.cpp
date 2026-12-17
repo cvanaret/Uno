@@ -52,6 +52,12 @@ namespace {
             progress(trial_infeasibility, trial_objective), progress(0., 0.), 1.);
       }
 
+      // the accepted trial iterate is definitely accepted (as in the globalization mechanisms)
+      void register_accepted_iterate(double trial_infeasibility, double trial_objective, const Decision& decision) {
+         this->method.register_accepted_iterate(this->statistics, progress(1., this->objective),
+            progress(trial_infeasibility, trial_objective), progress(0., 0.), 1., decision);
+      }
+
       // emulates a backtracking line search: the trial iterates (infeasibility, objective decrease) are tested in turn
       // until one is accepted, then the filter is notified. Returns whether a trial iterate was accepted
       bool step(std::initializer_list<std::pair<double, double>> trials) {
@@ -61,6 +67,7 @@ namespace {
             const Decision decision = this->test(trial_infeasibility, this->objective - objective_decrease);
             rejection_history.record(decision);
             if (decision.accepted) {
+               this->register_accepted_iterate(trial_infeasibility, this->objective - objective_decrease, decision);
                this->objective -= objective_decrease;
                accepted = true;
                break;
@@ -86,13 +93,13 @@ TEST(RejectionHistory, SoleReason) {
    EXPECT_EQ(empty.sole_reason(), RejectionReason::NONE);
 
    RejectionHistory accepted;
-   accepted.record(Decision::accept());
+   accepted.record(Decision::accept(AcceptanceType::H_TYPE));
    EXPECT_EQ(accepted.sole_reason(), RejectionReason::NONE);
 
    RejectionHistory single;
    single.record(Decision::reject(RejectionReason::INFEASIBILITY_UPPER_BOUND));
    single.record(Decision::reject(RejectionReason::INFEASIBILITY_UPPER_BOUND));
-   single.record(Decision::accept());
+   single.record(Decision::accept(AcceptanceType::H_TYPE));
    EXPECT_EQ(single.sole_reason(), RejectionReason::INFEASIBILITY_UPPER_BOUND);
 
    RejectionHistory mixed;

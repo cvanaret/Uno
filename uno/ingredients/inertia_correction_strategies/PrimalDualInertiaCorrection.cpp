@@ -10,6 +10,7 @@
 #include "options/Options.hpp"
 #include "tools/Logger.hpp"
 #include "tools/Statistics.hpp"
+#include "tools/SolveDeadline.hpp"
 
 namespace uno {
    PrimalDualInertiaCorrection::PrimalDualInertiaCorrection(const Options& options):
@@ -18,11 +19,11 @@ namespace uno {
          regularization_failure_threshold(options.get_double("regularization_failure_threshold")),
          primal_regularization_initial_factor(options.get_double("primal_regularization_initial_factor")),
          dual_regularization_fraction(options.get_double("dual_regularization_fraction")),
-         primal_regularization_lb(options.get_double("primal_regularization_lb")),
+         primal_regularization_lower_bound(options.get_double("primal_regularization_lower_bound")),
          primal_regularization_decrease_factor(options.get_double("primal_regularization_decrease_factor")),
          primal_regularization_fast_increase_factor(options.get_double("primal_regularization_fast_increase_factor")),
          primal_regularization_slow_increase_factor(options.get_double("primal_regularization_slow_increase_factor")),
-         threshold_unsuccessful_attempts(options.get_unsigned_int("threshold_unsuccessful_attempts")),
+         primal_regularization_fast_increase_trigger(options.get_unsigned_int("primal_regularization_fast_increase_trigger")),
          regularize_all_variables(options.get_bool("regularize_all_variables")) {
    }
 
@@ -67,6 +68,10 @@ namespace uno {
       size_t number_attempts = 0;
 
       while (true) {
+         // each new factorization: the time limit and the interruptions are checked
+         if (0 < number_attempts) {
+            SolveDeadline::check();
+         }
          primal_regularization_values.fill(this->primal_regularization);
          DEBUG << "Testing factorization with primal regularization factor " << this->primal_regularization << '\n';
          linear_solver.do_numerical_factorization(subproblem.is_hessian_positive_definite());
@@ -132,6 +137,10 @@ namespace uno {
       size_t number_attempts = 0;
 
       while (true) {
+         // each new factorization: the time limit and the interruptions are checked
+         if (0 < number_attempts) {
+            SolveDeadline::check();
+         }
          bool singular, missing_negative, missing_positive;
          if (assume_singular) {
             // the matrix was already factorized with the current factors: skip the factorization and treat it as singular
@@ -200,9 +209,9 @@ namespace uno {
    bool PrimalDualInertiaCorrection::increase_primal_regularization(size_t number_attempts) {
       if (this->primal_regularization == 0.) {
          this->primal_regularization = (this->previous_primal_regularization == 0.) ? this->primal_regularization_initial_factor :
-            std::max(this->primal_regularization_lb, this->previous_primal_regularization / this->primal_regularization_decrease_factor);
+            std::max(this->primal_regularization_lower_bound, this->previous_primal_regularization / this->primal_regularization_decrease_factor);
       }
-      else if (this->previous_primal_regularization == 0. || this->threshold_unsuccessful_attempts < number_attempts) {
+      else if (this->previous_primal_regularization == 0. || this->primal_regularization_fast_increase_trigger < number_attempts) {
          this->primal_regularization *= this->primal_regularization_fast_increase_factor;
       }
       else {

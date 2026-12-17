@@ -4,7 +4,7 @@
             nlp = CUTEstModel{Float64}("HS15")
             model = uno_model(nlp)
             solver = uno_solver(preset=preset, print_solution=true, LP_solver=lp, hessian_model=hessian_model)
-            @test uno_optimize(solver, model) == UnoSolver.UNO_OPTIMIZE_SUCCESS
+            @test uno_optimize(solver, model) == UnoSolver.UNO_STATUS_SUCCESS
 
             optimization_status = UnoSolver.uno_get_optimization_status(solver)
             solution_status = UnoSolver.uno_get_solution_status(solver)
@@ -83,7 +83,7 @@ end
             nlp = CUTEstModel{Float64}("HS15")
             model = uno_model(nlp)
             solver = uno_solver(preset=preset, print_solution=true, QP_solver=qp, hessian_model=hessian_model)
-            @test uno_optimize(solver, model) == UnoSolver.UNO_OPTIMIZE_SUCCESS
+            @test uno_optimize(solver, model) == UnoSolver.UNO_STATUS_SUCCESS
 
             optimization_status = UnoSolver.uno_get_optimization_status(solver)
             solution_status = UnoSolver.uno_get_solution_status(solver)
@@ -166,7 +166,7 @@ end
                 nlp = CUTEstModel{Float64}("HS15")
                 model = uno_model(nlp)
                 solver = uno_solver(preset=preset, print_solution=true, linear_solver=linear_solver, hessian_model=hessian_model)
-                @test uno_optimize(solver, model) == UnoSolver.UNO_OPTIMIZE_SUCCESS
+                @test uno_optimize(solver, model) == UnoSolver.UNO_STATUS_SUCCESS
 
                 optimization_status = UnoSolver.uno_get_optimization_status(solver)
                 solution_status = UnoSolver.uno_get_solution_status(solver)
@@ -238,4 +238,35 @@ end
             end
         end
     end
+end
+
+# a model without Hessian matrix keeps the default Hessian metadata of NLPModelMeta (nnzh = nvar (nvar + 1) / 2): the
+# adapter must not pass this count with empty Hessian arrays
+mutable struct NoHessianModel <: AbstractNLPModel{Float64, Vector{Float64}}
+    meta::NLPModelMeta{Float64, Vector{Float64}}
+    counters::Counters
+end
+
+NLPModels.obj(nlp::NoHessianModel, x::AbstractVector) = sum(abs2, x)
+function NLPModels.grad!(nlp::NoHessianModel, x::AbstractVector, g::AbstractVector)
+    g .= 2 .* x
+    return g
+end
+function NLPModels.hprod!(nlp::NoHessianModel, x::AbstractVector, v::AbstractVector, Hv::AbstractVector; obj_weight=1.0)
+    Hv .= 2 .* obj_weight .* v
+    return Hv
+end
+function NLPModels.hprod!(nlp::NoHessianModel, x::AbstractVector, y::AbstractVector, v::AbstractVector,
+                          Hv::AbstractVector; obj_weight=1.0)
+    return NLPModels.hprod!(nlp, x, v, Hv; obj_weight=obj_weight)
+end
+
+@testset "Model without Hessian matrix, default Hessian metadata ($(hprod ? "Hessian operator" : "gradient only"))" for hprod in (false, true)
+    meta = NLPModelMeta(2; x0=[1.0, 2.0], hess_available=false, hprod_available=hprod, jac_available=false,
+                        jprod_available=false, jtprod_available=false)
+    @test meta.nnzh == 3  # the default count of a dense lower triangle
+    nlp = NoHessianModel(meta, Counters())
+    stats = uno(nlp; preset="filtersqp", logger="SILENT")
+    @test stats.status == :first_order
+    @test stats.solution ≈ [0.0, 0.0] atol = 1e-6
 end

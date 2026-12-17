@@ -44,7 +44,8 @@ The objective Hessian `hess` can be:
 
 - a callable `hess(x, *args)` returning the Hessian of the objective as a dense array, a `scipy.sparse` matrix or a `LinearOperator`;
 - a `scipy.optimize.BFGS()` or `SR1()` instance: Uno then uses its limited-memory quasi-Newton model,
-  L-BFGS or L-SR1 (the option `quasi_newton_memory_size` sets the memory size);
+  L-BFGS or L-SR1 (the option `quasi_newton_memory_size` sets the memory size).
+  L-SR1 requires a trust region: it cannot be used with the method `"ipopt"`;
 - `None` (the default): Uno uses its L-BFGS model.
 
 A callable `hess` is used unless the option `hessian_model` is not `"exact"`.
@@ -163,8 +164,7 @@ res = minimize(
 )
 ```
 
-Options are checked before the optimization: an unknown option raises a `KeyError`, a value of the wrong type raises a `TypeError`, and a value of a string option that is not one of its possible values raises a `ValueError` that lists them (the values are case-sensitive, except `HIGHS`/`HiGHS` and `HIPO`/`HiPO` that are both accepted):
-
+Options are checked before the optimization: an unknown option raises a `KeyError`, a value of the wrong type raises a `TypeError`, and a value of a string option that is not one of its possible values raises a `ValueError` that lists them (the values are case-sensitive, except `HIGHS`/`HiGHS` and `HIPO`/`HiPO` that are both accepted).
 
 ## Callback
 

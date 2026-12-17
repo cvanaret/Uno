@@ -85,15 +85,77 @@ nlp = MathOptNLPModel(jump_model)
 
 model = uno_model(nlp)
 solver = uno_solver()
-@assert uno_set_solver_preset(solver, "filtersqp") == UnoSolver.UNO_OPTIONS_SUCCESS
-@assert uno_set_solver_bool_option(solver, "print_solution", true) == UnoSolver.UNO_OPTIONS_SUCCESS
-@assert uno_optimize(solver, model) == UnoSolver.UNO_OPTIMIZE_SUCCESS
-stats = uno_statistics(solver, model)
+@assert uno_set_solver_preset(solver, "filtersqp") == UnoSolver.UNO_STATUS_SUCCESS
+@assert uno_set_solver_bool_option(solver, "print_solution", true) == UnoSolver.UNO_STATUS_SUCCESS
+@assert uno_optimize(solver, model) == UnoSolver.UNO_STATUS_SUCCESS
+stats = uno_statistics(model, solver)
 ```
+
+## Evaluation contexts
+
+The evaluation callbacks passed to `uno_model` receive the evaluation context of the evaluated point
+(`UnoSolver.EvaluationContext`) as their last argument, e.g. `eval_objective(user_model, x, context)` or
+`eval_gradient(user_model, g, x, context)`. The points that Uno holds at the same time (e.g. the current iterate and
+the trial iterate) are evaluated in different contexts: a callback can keep the quantities computed at a point (e.g. a
+simulation, or subexpressions shared by several functions) in `context.workspace` (`nothing` in a new context), and the
+evaluation of a trial iterate does not overwrite those of the current iterate.
+
+**The callbacks must check whether `x` is new.** A context is not bound to a point: it may be reused for another point
+(e.g. the next trial iterate), and a point copied by Uno (e.g. an accepted trial iterate, or an iterate to which Uno
+reverts) may be evaluated in a context that holds the quantities of another point. Store the point with the quantities,
+compare `x` with it, and recompute the quantities if `x` is new (`x` is owned by Uno: store a copy). The order of the
+callbacks is not specified either: mark all the stored quantities invalid when `x` is new, and mark each one valid once
+it is computed successfully. The other inputs (the multipliers, the vector of the operators) may change while `x` does
+not:
+```julia
+function eval_objective(user_model, x, context)
+  if isnothing(context.workspace) || context.workspace.x != x
+    context.workspace = (x = copy(x), objective = Ref{Union{Nothing, Float64}}(nothing))
+  end
+  if isnothing(context.workspace.objective[])
+    context.workspace.objective[] = expensive_objective(x) # user function
+  end
+  return context.workspace.objective[]
+end
+```
+Uno destroys its contexts before `uno_optimize` returns: the Julia contexts are then no longer used by Uno.
+
+## Exceptions thrown by the callbacks
+
+An exception thrown by an evaluation callback (objective, constraints, derivatives) never unwinds through Uno:
+- a `DomainError` (e.g. `log(-1.0)`), an `OverflowError`, a `DivideError` or a `UnoSolver.EvaluationError` is an
+  evaluation error: Uno recovers, for example by backtracking to a closer point;
+- any other exception (e.g. an `InterruptException`) stops the optimization (optimization status
+  `UNO_OPTIMIZATION_USER_TERMINATION`), and is rethrown by `uno_optimize`.
+
+## Listing the options
+
+`uno_options()` returns the Uno options as a vector of `option_name => option_type` pairs, sorted by name. The type is the Julia type of the values of the option (`Cint`, `Cdouble`, `Bool` or `String`):
+
+```julia
+using UnoSolver
+
+for (option_name, option_type) in uno_options()
+  println(option_name, ": ", option_type)
+end
+
+option_types = Dict(uno_options())  # option name => type
+option_types["max_iterations"]      # Int32
+```
+
+`uno_get_solver_option(solver, option_name)` returns the value of an option, or `nothing` if the option has no value (the typed getters `uno_get_solver_integer_option`, `uno_get_solver_double_option`, `uno_get_solver_bool_option` and `uno_get_solver_string_option` are also available). Before an optimization, it is the value set by the user, then the value of the preset, then the default value. After an optimization, and until an option is set, it is the value used by the optimization: this includes the values picked by the `auto` preset for the model and the options overridden by the solver (e.g. `constraint_relaxation_strategy` for an unconstrained model):
+
+```julia
+for (option_name, _) in uno_options()
+  println(option_name, ": ", uno_get_solver_option(solver, option_name))
+end
+```
+
+With JuMP, `get_attribute(jump_model, "max_iterations")` (or `MOI.get(model, MOI.RawOptimizerAttribute("max_iterations"))`) returns the value of an option: after `optimize!`, and until an option is set (including with `set_silent`/`unset_silent` or `set_time_limit_sec`) or the model is modified, the value used by the optimization. Otherwise, the value set with `set_attribute`, as given, then the value that `optimize!` would use (the logger given by `set_silent`, the value of the preset, then the default value). After `optimize!`, the values have the types listed by `uno_options()` (e.g. `Int32` for `max_iterations`).
 
 ## Linear solvers
 
-`UnoSolver.jl` supports a number of linear solvers. If not specified by the user, the default linear solver is picked in this order (if available): MA57, MA27, MA86, MUMPS, SSIDS.
+`UnoSolver.jl` supports a number of linear solvers. If not specified by the user, the default linear solver is picked in this order (if available): MA57, MA27, MA86, MUMPS, SSIDS, HiPO.
 
 ### LibHSL
 

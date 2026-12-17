@@ -233,10 +233,11 @@ namespace uno {
       }
    }
 
-   void l1RelaxedProblem::evaluate_lagrangian_hessian(Statistics& statistics, HessianModel& hessian_model, const Vector<double>& primal_variables,
-         const Multipliers& multipliers, View<double> hessian_values) const {
-      hessian_model.evaluate_hessian(statistics, primal_variables, this->get_objective_multiplier(),
-         multipliers.constraints, hessian_values);
+   void l1RelaxedProblem::evaluate_lagrangian_hessian(Statistics& statistics, HessianModel& hessian_model,
+         const Vector<double>& primal_variables, const Multipliers& multipliers, View<double> hessian_values,
+         Evaluations& evaluations) const {
+      hessian_model.evaluate_hessian(statistics, primal_variables, this->get_objective_multiplier(), multipliers.constraints,
+         hessian_values, evaluations);
 
       // proximal contribution
       const size_t number_hessian_nonzeros = hessian_model.number_nonzeros();
@@ -281,9 +282,10 @@ namespace uno {
       }
    }
 
-   void l1RelaxedProblem::compute_hessian_vector_product(HessianModel& hessian_model, View<const double> x,
-         View<const double> vector, const Multipliers& multipliers, View<double> result) const {
-      hessian_model.compute_hessian_vector_product(x, vector, this->get_objective_multiplier(), multipliers.constraints, result);
+   void l1RelaxedProblem::compute_hessian_vector_product(HessianModel& hessian_model, View<const double> x, View<const double> vector,
+         const Multipliers& multipliers, View<double> result, Evaluations& evaluations) const {
+      hessian_model.compute_hessian_vector_product(x, vector, this->get_objective_multiplier(), multipliers.constraints, result,
+         evaluations);
 
       // proximal contribution
       if (this->use_proximal_term && this->proximal_coefficient != 0.) {

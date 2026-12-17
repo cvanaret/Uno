@@ -4,7 +4,6 @@
 #include "DefaultOptions.hpp"
 #include "ingredients/subproblem_solvers/QPSolverFactory.hpp"
 #include "ingredients/subproblem_solvers/LPSolverFactory.hpp"
-#include "ingredients/subproblem_solvers/SymmetricIndefiniteLinearSolverFactory.hpp"
 #include "tools/Infinity.hpp"
 
 namespace uno {
@@ -46,6 +45,9 @@ namespace uno {
       options.set_double("time_limit", Inf);
       // print optimal solution (true|false)
       options.set_bool("print_solution", false);
+      // a Ctrl+C (SIGINT) interrupts the solve (USER_INTERRUPTION). Set to false when the host (e.g. an interpreter)
+      // handles SIGINT itself: Uno then leaves the SIGINT handler unchanged
+      options.set_bool("handle_interrupts", true);
       // threshold on norm of primal variables to declare diverging iterate
       options.set_double("diverging_iterate_threshold", 1e20);
       // threshold on objective to declare unbounded NLP
@@ -119,7 +121,7 @@ namespace uno {
       options.set_double("funnel_gamma", 0.001);
       options.set_double("funnel_ubd", 1.0);
       options.set_double("funnel_fact", 1.5);
-      options.set_integer("funnel_update_strategy", 1);
+      options.set_string("funnel_update_strategy", "standard");
       options.set_bool("funnel_require_acceptance_wrt_current_iterate", false);
 
       /** line search options */
@@ -128,7 +130,7 @@ namespace uno {
       // use the primal-dual and dual step lengths to scale the dual directions when assembling the trial iterate
       options.set_bool("LS_scale_duals_with_step_length", true);
       // safety factor for the minimum step length
-      options.set_double("gamma_alpha", 0.05);
+      options.set_double("LS_min_step_length_safety_factor", 0.05);
       // watchdog: number of consecutive shortened steps that triggers the watchdog (0 disables it)
       options.set_integer("LS_watchdog_shortened_iterations_trigger", 10);
       // watchdog: maximum number of iterations in which the full step is accepted without globalization test
@@ -164,11 +166,11 @@ namespace uno {
       options.set_double("regularization_increase_factor", 2);
       // regularization of augmented system
       options.set_double("dual_regularization_fraction", 1e-8);
-      options.set_double("primal_regularization_lb", 1e-20);
+      options.set_double("primal_regularization_lower_bound", 1e-20);
       options.set_double("primal_regularization_decrease_factor", 3.);
       options.set_double("primal_regularization_fast_increase_factor", 100.);
       options.set_double("primal_regularization_slow_increase_factor", 8.);
-      options.set_integer("threshold_unsuccessful_attempts", 8);
+      options.set_integer("primal_regularization_fast_increase_trigger", 8);
       options.set_bool("regularize_all_variables", true);
 
       /** iterative refinement options (on the uncondensed Newton system) **/
@@ -187,6 +189,8 @@ namespace uno {
       options.set_double("TR_radius", 10.);
       // TR radius increase factor
       options.set_double("TR_increase_factor", 2);
+      // second-order correction of the first rejected trial step (trust-region method, filterSQP)
+      options.set_bool("TR_second_order_corrections", false);
       // TR radius decrease factor
       options.set_double("TR_decrease_factor", 2);
       // TR aggressive radius decrease factor
@@ -226,17 +230,24 @@ namespace uno {
       options.set_double("barrier_push_variable_to_interior_k2", 1e-2);
       options.set_double("barrier_damping_factor", 1e-5);
       options.set_double("barrier_small_infeasibility_factor", 1e-4);
-      options.set_double("least_square_multiplier_max_norm", 1e3);
+      options.set_double("least_squares_multipliers_max_norm", 1e3);
       options.set_double("bound_multiplier_max_norm", 1e3);
       options.set_double("constraint_violation_tolerance", 1e-4);
       options.set_double("bound_relaxation_factor", 1e-8);
 
       /** BQPD options **/
       options.set_string("BQPD_kmax_heuristic", "filtersqp");
+      // BQPD's tolerance (common block epsc): residuals below it are considered zero. BQPD's default is 1e-12
+      options.set_double("BQPD_tolerance", 1e-12);
 
       /** HiGHS options **/
       // primal and dual feasibility tolerances of HiGHS (its default, 1e-7, makes Uno stall above its own tolerances)
       options.set_double("HiGHS_feasibility_tolerance", 1e-9);
+      // warm start the simplex method of HiGHS on the LP subproblems with the basis of the previous subproblem (same
+      // structure). Off by default: on nearly degenerate LPs (objective almost parallel to a linearized constraint near
+      // a solution), the warm-started simplex may return another optimal vertex than a cold start, which changes the SLP
+      // iterates (fewer or more iterations)
+      options.set_bool("HiGHS_warm_start", false);
 
       /** linear system scaling (applied by the direct linear solvers, see ScalingStrategy) **/
       // symmetric diagonal scaling of the matrices of the direct linear solver (none|ruiz|matching). The solvers' own scalings
@@ -278,13 +289,9 @@ namespace uno {
       if (0 < LPSolverFactory::available_solvers.size()) {
          options.set_string("LP_solver", *LPSolverFactory::available_solvers.begin());
       }
-      // linear solver
-      // HSL runtime loading: this runs before user options are parsed, so it can't see "libhsl_path" below.
-      // Set UNO_HSL_LIBRARY to auto-select MA27/MA57, or choose linear_solver explicitly.
-      const auto linear_solvers = SymmetricIndefiniteLinearSolverFactory::available_solvers();
-      if (!linear_solvers.empty()) {
-         options.set_string("linear_solver", linear_solvers[0]);
-      }
+      // linear solver: no default value. The default linear solver (SymmetricIndefiniteLinearSolverFactory::default_solver)
+      // is picked when the solve starts, once the user options are known: with HSL runtime loading, the HSL solvers of
+      // the library of libhsl_path then come first
       // path to the HSL shared library to dlopen for MA27/MA57 at runtime
       // (empty = platform default libhsl.{so,dylib,dll})
       // options.set_string("libhsl_path", "");

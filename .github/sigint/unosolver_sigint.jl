@@ -15,7 +15,7 @@ Base.exit_on_sigint(false)
 const n = length(ARGS) >= 1 ? parse(Int, ARGS[1]) : 200_000
 const m = n - 1
 
-function objective(::Any, x)
+function objective(::Any, x, _context)
   f = 0.0
   @inbounds for i in 1:n-1
     f += (1.0 - x[i])^2 + 100.0 * (x[i+1] - x[i]^2)^2
@@ -23,7 +23,7 @@ function objective(::Any, x)
   return f
 end
 
-function gradient(::Any, g, x)
+function gradient(::Any, g, x, _context)
   fill!(g, 0.0)
   @inbounds for i in 1:n-1
     r = x[i+1] - x[i]^2
@@ -33,7 +33,7 @@ function gradient(::Any, g, x)
   return g
 end
 
-function constraints(::Any, c, x)
+function constraints(::Any, c, x, _context)
   @inbounds for i in 1:m
     c[i] = x[i]^2 + x[i+1]^2
   end
@@ -44,7 +44,7 @@ end
 const jrows = Cint[1:m; 1:m]
 const jcols = Cint[1:m; 2:n]
 
-function jacobian(::Any, jvals, x)
+function jacobian(::Any, jvals, x, _context)
   @inbounds for i in 1:m
     jvals[i] = 2.0 * x[i]
     jvals[m+i] = 2.0 * x[i+1]
@@ -56,7 +56,7 @@ end
 const hrows = Cint[1:n; 2:n]
 const hcols = Cint[1:n; 1:m]
 
-function hessian(::Any, hvals, x, y, rho)
+function hessian(::Any, hvals, x, y, rho, _context)
   # Lagrangian = rho*f(x) - y^T c(x) (lagrangian_sign = -1 below)
   fill!(hvals, 0.0)
   @inbounds for i in 1:n-1
@@ -68,14 +68,14 @@ function hessian(::Any, hvals, x, y, rho)
 end
 
 const status_names = Dict(
-  UnoSolver.UNO_SUCCESS => "SUCCESS",
-  UnoSolver.UNO_ITERATION_LIMIT => "ITERATION_LIMIT",
-  UnoSolver.UNO_TIME_LIMIT => "TIME_LIMIT",
-  UnoSolver.UNO_EVALUATION_ERROR => "EVALUATION_ERROR",
-  UnoSolver.UNO_ALGORITHMIC_ERROR => "ALGORITHMIC_ERROR",
-  UnoSolver.UNO_USER_TERMINATION => "USER_TERMINATION",
-  UnoSolver.UNO_USER_INTERRUPTION => "USER_INTERRUPTION",
-  UnoSolver.UNO_STAGNATION => "STAGNATION",
+  UnoSolver.UNO_OPTIMIZATION_SUCCESS => "SUCCESS",
+  UnoSolver.UNO_OPTIMIZATION_ITERATION_LIMIT => "ITERATION_LIMIT",
+  UnoSolver.UNO_OPTIMIZATION_TIME_LIMIT => "TIME_LIMIT",
+  UnoSolver.UNO_OPTIMIZATION_EVALUATION_ERROR => "EVALUATION_ERROR",
+  UnoSolver.UNO_OPTIMIZATION_ALGORITHMIC_ERROR => "ALGORITHMIC_ERROR",
+  UnoSolver.UNO_OPTIMIZATION_USER_TERMINATION => "USER_TERMINATION",
+  UnoSolver.UNO_OPTIMIZATION_USER_INTERRUPTION => "USER_INTERRUPTION",
+  UnoSolver.UNO_OPTIMIZATION_STAGNATION => "STAGNATION",
 )
 
 x0 = [isodd(i) ? -1.2 : 1.0 for i in 1:n]

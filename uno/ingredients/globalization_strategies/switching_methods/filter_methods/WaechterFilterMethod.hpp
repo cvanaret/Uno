@@ -16,6 +16,9 @@ namespace uno {
       void initialize(Statistics& statistics, const Iterate& initial_iterate) override;
       [[nodiscard]] Decision is_iterate_acceptable(Statistics& statistics, const ProgressMeasures& current_progress,
          const ProgressMeasures& trial_progress, const ProgressMeasures& predicted_reductions, double objective_multiplier) override;
+      void register_accepted_iterate(Statistics& statistics, const ProgressMeasures& current_progress,
+         const ProgressMeasures& trial_progress, const ProgressMeasures& predicted_reductions, double objective_multiplier,
+         const Decision& decision) override;
       void notify_step_limited_by(RejectionReason sole_rejection_reason) override;
       [[nodiscard]] bool is_acceptable_without_predicted_reduction(const ProgressMeasures& current_progress,
          const ProgressMeasures& trial_progress) const override;

@@ -6,111 +6,78 @@
 !==============================================================
 
 !---------------------------------------------
-! uno_create_model
+! uno_status_message
 !---------------------------------------------
-function uno_create_model(problem_type, number_variables, variables_lower_bounds, &
-                          variables_upper_bounds, base_indexing) &
-   result(model)
-   character(len=*) :: problem_type
-   integer(uno_int), value :: number_variables
-   real(c_double) :: variables_lower_bounds(*)
-   real(c_double) :: variables_upper_bounds(*)
-   integer(uno_int), value :: base_indexing
-   type(c_ptr) :: model
-   character(c_char), allocatable :: problem_type_c(:)
+function uno_status_message(status) &
+   result(status_message)
+   integer(uno_int), value :: status
+   character(:), allocatable :: status_message
+   type(c_ptr) :: ptr_status_message_c
    integer :: i, n
+   character(c_char), pointer :: status_message_c(:)
 
    interface
-      function uno_create_model_c(problem_type, number_variables, &
-                                  variables_lower_bounds, variables_upper_bounds, &
-                                  base_indexing) &
-         result(model) &
-         bind(C, name="uno_create_model")
-         import :: c_char, uno_int, c_double, c_ptr
-         character(c_char) :: problem_type(*)
-         integer(uno_int), value :: number_variables
-         real(c_double) :: variables_lower_bounds(*)
-         real(c_double) :: variables_upper_bounds(*)
-         integer(uno_int), value :: base_indexing
-         type(c_ptr) :: model
-      end function uno_create_model_c
+      function uno_status_message_c(status) &
+         result(status_message) &
+         bind(C, name="uno_status_message")
+         import :: uno_int, c_ptr
+         integer(uno_int), value :: status
+         type(c_ptr) :: status_message
+      end function uno_status_message_c
    end interface
 
-   n = len_trim(problem_type)
-   allocate(problem_type_c(n+1))
-   do i = 1, n
-      problem_type_c(i) = problem_type(i:i)
+   ptr_status_message_c = uno_status_message_c(status)
+   if (.not. c_associated(ptr_status_message_c)) then
+      status_message = ""
+      return
+   end if
+   call c_f_pointer(ptr_status_message_c, status_message_c, [UNO_MAX_STRING_LENGTH + 1])
+   n = 0
+   do while (n < UNO_MAX_STRING_LENGTH)
+      if (status_message_c(n+1) == c_null_char) exit
+      n = n + 1
    end do
-   problem_type_c(n+1) = c_null_char
-   model = uno_create_model_c(problem_type_c, number_variables, variables_lower_bounds, &
-                              variables_upper_bounds, base_indexing)
-   deallocate(problem_type_c)
-end function uno_create_model
-
-!---------------------------------------------
-! uno_create_unconstrained_model
-!---------------------------------------------
-function uno_create_unconstrained_model(problem_type, number_variables, base_indexing) &
-   result(model)
-   character(len=*) :: problem_type
-   integer(uno_int), value :: number_variables
-   integer(uno_int), value :: base_indexing
-   type(c_ptr) :: model
-   character(c_char), allocatable :: problem_type_c(:)
-   integer :: i, n
-
-   interface
-      function uno_create_unconstrained_model_c(problem_type, number_variables, &
-                                                base_indexing) &
-         result(model) &
-         bind(C, name="uno_create_unconstrained_model")
-         import :: c_char, uno_int, c_ptr
-         character(c_char) :: problem_type(*)
-         integer(uno_int), value :: number_variables
-         integer(uno_int), value :: base_indexing
-         type(c_ptr) :: model
-      end function uno_create_unconstrained_model_c
-   end interface
-
-   n = len_trim(problem_type)
-   allocate(problem_type_c(n+1))
+   allocate(character(len=n)::status_message)
    do i = 1, n
-      problem_type_c(i) = problem_type(i:i)
+      status_message(i:i) = status_message_c(i)
    end do
-   problem_type_c(n+1) = c_null_char
-   model = uno_create_unconstrained_model_c(problem_type_c, number_variables, &
-                                            base_indexing)
-   deallocate(problem_type_c)
-end function uno_create_unconstrained_model
+end function uno_status_message
 
 !---------------------------------------------
 ! uno_set_model_name
 !---------------------------------------------
-function uno_set_model_name(model, name) result(success)
+function uno_set_model_name(model, name) result(status)
    type(c_ptr), value :: model
    character(len=*) :: name
-   logical(c_bool) :: success
+   integer(uno_int) :: status
    character(c_char), allocatable :: name_c(:)
    integer :: i, n
 
    interface
       function uno_set_model_name_c(model, name) &
-         result(success) &
+         result(status) &
          bind(C, name="uno_set_model_name")
-         import :: c_ptr, c_char, c_bool
+         import :: c_ptr, c_char, uno_int
          type(c_ptr), value :: model
          character(c_char) :: name(*)
-         logical(c_bool) :: success
+         integer(uno_int) :: status
       end function uno_set_model_name_c
    end interface
 
    n = len_trim(name)
+   if (n > 0) then
+      if (name(n:n) == c_null_char) n = n - 1
+   end if
+   if (index(name(1:n), c_null_char) > 0) then
+      status = UNO_STATUS_INVALID_VALUE
+      return
+   end if
    allocate(name_c(n+1))
    do i = 1, n
       name_c(i) = name(i:i)
    end do
    name_c(n+1) = c_null_char
-   success = uno_set_model_name_c(model, name_c)
+   status = uno_set_model_name_c(model, name_c)
    deallocate(name_c)
 end function uno_set_model_name
 
@@ -138,6 +105,13 @@ function uno_set_solver_integer_option(solver, option_name, option_value) result
    end interface
 
    n = len_trim(option_name)
+   if (n > 0) then
+      if (option_name(n:n) == c_null_char) n = n - 1
+   end if
+   if (index(option_name(1:n), c_null_char) > 0) then
+      status = UNO_STATUS_NOT_FOUND
+      return
+   end if
    allocate(option_name_c(n+1))
    do i = 1, n
       option_name_c(i) = option_name(i:i)
@@ -171,6 +145,13 @@ function uno_set_solver_double_option(solver, option_name, option_value) result(
    end interface
 
    n = len_trim(option_name)
+   if (n > 0) then
+      if (option_name(n:n) == c_null_char) n = n - 1
+   end if
+   if (index(option_name(1:n), c_null_char) > 0) then
+      status = UNO_STATUS_NOT_FOUND
+      return
+   end if
    allocate(option_name_c(n+1))
    do i = 1, n
       option_name_c(i) = option_name(i:i)
@@ -204,6 +185,13 @@ function uno_set_solver_bool_option(solver, option_name, option_value) result(st
    end interface
 
    n = len_trim(option_name)
+   if (n > 0) then
+      if (option_name(n:n) == c_null_char) n = n - 1
+   end if
+   if (index(option_name(1:n), c_null_char) > 0) then
+      status = UNO_STATUS_NOT_FOUND
+      return
+   end if
    allocate(option_name_c(n+1))
    do i = 1, n
       option_name_c(i) = option_name(i:i)
@@ -238,12 +226,26 @@ function uno_set_solver_string_option(solver, option_name, option_value) result(
    end interface
 
    n = len_trim(option_name)
+   if (n > 0) then
+      if (option_name(n:n) == c_null_char) n = n - 1
+   end if
+   if (index(option_name(1:n), c_null_char) > 0) then
+      status = UNO_STATUS_NOT_FOUND
+      return
+   end if
    allocate(option_name_c(n+1))
    do i = 1, n
       option_name_c(i) = option_name(i:i)
    end do
    option_name_c(n+1) = c_null_char
    n = len_trim(option_value)
+   if (n > 0) then
+      if (option_value(n:n) == c_null_char) n = n - 1
+   end if
+   if (index(option_value(1:n), c_null_char) > 0) then
+      status = UNO_STATUS_INVALID_VALUE
+      return
+   end if
    allocate(option_value_c(n+1))
    do i = 1, n
       option_value_c(i) = option_value(i:i)
@@ -255,72 +257,84 @@ function uno_set_solver_string_option(solver, option_name, option_value) result(
 end function uno_set_solver_string_option
 
 !---------------------------------------------
-! uno_get_solver_option_type
+! uno_get_option_type
 !---------------------------------------------
-function uno_get_solver_option_type(solver, option_name) result(solver_option_type)
-   type(c_ptr), value :: solver
+function uno_get_option_type(option_name, option_type) result(status)
    character(len=*) :: option_name
-   integer(uno_int) :: solver_option_type
+   integer(uno_int) :: option_type
+   integer(uno_int) :: status
    character(c_char), allocatable :: option_name_c(:)
    integer :: i, n
 
    interface
-      function uno_get_solver_option_type_c(solver, option_name) &
-         result(solver_option_type) &
-         bind(C, name="uno_get_solver_option_type")
-         import :: c_ptr, c_char, uno_int
-         type(c_ptr), value :: solver
+      function uno_get_option_type_c(option_name, option_type) &
+         result(status) &
+         bind(C, name="uno_get_option_type")
+         import :: c_char, uno_int
          character(c_char) :: option_name(*)
-         integer(uno_int) :: solver_option_type
-      end function uno_get_solver_option_type_c
+         integer(uno_int) :: option_type
+         integer(uno_int) :: status
+      end function uno_get_option_type_c
    end interface
 
    n = len_trim(option_name)
+   if (n > 0) then
+      if (option_name(n:n) == c_null_char) n = n - 1
+   end if
+   if (index(option_name(1:n), c_null_char) > 0) then
+      status = UNO_STATUS_NOT_FOUND
+      return
+   end if
    allocate(option_name_c(n+1))
    do i = 1, n
       option_name_c(i) = option_name(i:i)
    end do
    option_name_c(n+1) = c_null_char
-   solver_option_type = uno_get_solver_option_type_c(solver, option_name_c)
+   status = uno_get_option_type_c(option_name_c, option_type)
    deallocate(option_name_c)
-end function uno_get_solver_option_type
+end function uno_get_option_type
 
 !---------------------------------------------
-! uno_options_iterator_name
+! uno_get_option
 !---------------------------------------------
-function uno_options_iterator_name(iterator) &
-   result(options_iterator_name)
-   type(c_ptr), value :: iterator
-   character(:), allocatable :: options_iterator_name
-   type(c_ptr) :: ptr_options_iterator_name_c
+function uno_get_option(index, option_name, option_type) result(status)
+   integer(uno_int), value :: index
+   character(:), allocatable, intent(inout) :: option_name
+   integer(uno_int) :: option_type
+   integer(uno_int) :: status
+   type(c_ptr) :: ptr_option_name_c
    integer :: i, n
-   character(c_char), pointer :: options_iterator_name_c(:)
+   character(c_char), pointer :: option_name_c(:)
 
    interface
-      function uno_options_iterator_name_c(iterator) &
-         result(options_iterator_name) &
-         bind(C, name="uno_options_iterator_name")
-         import :: c_ptr
-         type(c_ptr), value :: iterator
-         type(c_ptr) :: options_iterator_name
-      end function uno_options_iterator_name_c
+      function uno_get_option_c(index, option_name, option_type) &
+         result(status) &
+         bind(C, name="uno_get_option")
+         import :: uno_int, c_ptr
+         integer(uno_int), value :: index
+         type(c_ptr) :: option_name
+         integer(uno_int) :: option_type
+         integer(uno_int) :: status
+      end function uno_get_option_c
    end interface
 
-   ptr_options_iterator_name_c = uno_options_iterator_name_c(iterator)
-   if (.not. c_associated(ptr_options_iterator_name_c)) then
-      options_iterator_name = ""
-      return
+   ptr_option_name_c = c_null_ptr
+   status = uno_get_option_c(index, ptr_option_name_c, option_type)
+   ! option_name is assigned only if the C function wrote it
+   if (c_associated(ptr_option_name_c)) then
+      call c_f_pointer(ptr_option_name_c, option_name_c, [UNO_MAX_STRING_LENGTH + 1])
+      n = 0
+      do while (n < UNO_MAX_STRING_LENGTH)
+         if (option_name_c(n+1) == c_null_char) exit
+         n = n + 1
+      end do
+      if (allocated(option_name)) deallocate(option_name)
+      allocate(character(len=n)::option_name)
+      do i = 1, n
+         option_name(i:i) = option_name_c(i)
+      end do
    end if
-   call c_f_pointer(ptr_options_iterator_name_c, options_iterator_name_c, [huge(0)])
-   n = 0
-   do while (options_iterator_name_c(n+1) /= c_null_char)
-      n = n + 1
-   end do
-   allocate(character(len=n)::options_iterator_name)
-   do i = 1, n
-      options_iterator_name(i:i) = options_iterator_name_c(i)
-   end do
-end function uno_options_iterator_name
+end function uno_get_option
 
 !---------------------------------------------
 ! uno_load_solver_option_file
@@ -344,6 +358,13 @@ function uno_load_solver_option_file(solver, file_name) result(status)
    end interface
 
    n = len_trim(file_name)
+   if (n > 0) then
+      if (file_name(n:n) == c_null_char) n = n - 1
+   end if
+   if (index(file_name(1:n), c_null_char) > 0) then
+      status = UNO_STATUS_INVALID_FILE
+      return
+   end if
    allocate(file_name_c(n+1))
    do i = 1, n
       file_name_c(i) = file_name(i:i)
@@ -375,6 +396,13 @@ function uno_set_solver_preset(solver, preset_name) result(status)
    end interface
 
    n = len_trim(preset_name)
+   if (n > 0) then
+      if (preset_name(n:n) == c_null_char) n = n - 1
+   end if
+   if (index(preset_name(1:n), c_null_char) > 0) then
+      status = UNO_STATUS_INVALID_VALUE
+      return
+   end if
    allocate(preset_name_c(n+1))
    do i = 1, n
       preset_name_c(i) = preset_name(i:i)
@@ -410,9 +438,10 @@ function uno_get_method_description(solver, method_description) result(status)
    status = uno_get_method_description_c(solver, ptr_method_description_c)
    ! method_description is assigned only if the C function wrote it
    if (c_associated(ptr_method_description_c)) then
-      call c_f_pointer(ptr_method_description_c, method_description_c, [huge(0)])
+      call c_f_pointer(ptr_method_description_c, method_description_c, [UNO_MAX_STRING_LENGTH + 1])
       n = 0
-      do while (method_description_c(n+1) /= c_null_char)
+      do while (n < UNO_MAX_STRING_LENGTH)
+         if (method_description_c(n+1) == c_null_char) exit
          n = n + 1
       end do
       if (allocated(method_description)) deallocate(method_description)
@@ -447,6 +476,13 @@ function uno_get_solver_integer_option(solver, option_name, option_value) result
    end interface
 
    n = len_trim(option_name)
+   if (n > 0) then
+      if (option_name(n:n) == c_null_char) n = n - 1
+   end if
+   if (index(option_name(1:n), c_null_char) > 0) then
+      status = UNO_STATUS_NOT_FOUND
+      return
+   end if
    allocate(option_name_c(n+1))
    do i = 1, n
       option_name_c(i) = option_name(i:i)
@@ -480,6 +516,13 @@ function uno_get_solver_double_option(solver, option_name, option_value) result(
    end interface
 
    n = len_trim(option_name)
+   if (n > 0) then
+      if (option_name(n:n) == c_null_char) n = n - 1
+   end if
+   if (index(option_name(1:n), c_null_char) > 0) then
+      status = UNO_STATUS_NOT_FOUND
+      return
+   end if
    allocate(option_name_c(n+1))
    do i = 1, n
       option_name_c(i) = option_name(i:i)
@@ -513,6 +556,13 @@ function uno_get_solver_bool_option(solver, option_name, option_value) result(st
    end interface
 
    n = len_trim(option_name)
+   if (n > 0) then
+      if (option_name(n:n) == c_null_char) n = n - 1
+   end if
+   if (index(option_name(1:n), c_null_char) > 0) then
+      status = UNO_STATUS_NOT_FOUND
+      return
+   end if
    allocate(option_name_c(n+1))
    do i = 1, n
       option_name_c(i) = option_name(i:i)
@@ -548,6 +598,13 @@ function uno_get_solver_string_option(solver, option_name, option_value) result(
    end interface
 
    n = len_trim(option_name)
+   if (n > 0) then
+      if (option_name(n:n) == c_null_char) n = n - 1
+   end if
+   if (index(option_name(1:n), c_null_char) > 0) then
+      status = UNO_STATUS_NOT_FOUND
+      return
+   end if
    allocate(option_name_c(n+1))
    do i = 1, n
       option_name_c(i) = option_name(i:i)
@@ -558,9 +615,10 @@ function uno_get_solver_string_option(solver, option_name, option_value) result(
    deallocate(option_name_c)
    ! option_value is assigned only if the C function wrote it
    if (c_associated(ptr_option_value_c)) then
-      call c_f_pointer(ptr_option_value_c, option_value_c, [huge(0)])
+      call c_f_pointer(ptr_option_value_c, option_value_c, [UNO_MAX_STRING_LENGTH + 1])
       n = 0
-      do while (option_value_c(n+1) /= c_null_char)
+      do while (n < UNO_MAX_STRING_LENGTH)
+         if (option_value_c(n+1) == c_null_char) exit
          n = n + 1
       end do
       if (allocated(option_value)) deallocate(option_value)

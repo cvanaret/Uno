@@ -10,6 +10,9 @@
 #include "../COOLinearSystem.hpp"
 #include "../PivotingToleranceSchedule.hpp"
 #include "linear_algebra/Indexing.hpp"
+#ifdef HSL_RUNTIME_LOADING
+#include "ingredients/subproblem_solvers/HSL/HSLLoader.hpp"
+#endif
 
 namespace uno {
    // forward declaration
@@ -23,6 +26,12 @@ namespace uno {
       static constexpr double pivoting_threshold_increase_exponent = 0.75;
       static constexpr int liw_init_factor = 5;
       static constexpr int la_init_factor = 5;
+
+      // workspace sizes, clamped to the largest size MA27 (32-bit integers) can address
+      // initial size: required_size (computed by the analysis) with a safety factor
+      [[nodiscard]] static int initial_workspace_size(int required_size, int safety_factor);
+      // size_estimate (a size that may suffice) + 50%, and at least current_size + 1
+      [[nodiscard]] static int larger_workspace_size(size_t current_size, int size_estimate);
    };
 
    struct MA27Workspace {
@@ -67,6 +76,10 @@ namespace uno {
       [[nodiscard]] COOLinearSystem& get_coo_linear_system() override;
 
    private:
+#ifdef HSL_RUNTIME_LOADING
+      // the HSL library is not replaced while this solver is alive (constructed before the symbols are checked)
+      HSLLibraryUse hsl_library_use{};
+#endif
       void factorize(bool is_matrix_positive_definite) override;
       void solve(const double* rhs, double* solution, size_t number_of_rhs) override;
 
