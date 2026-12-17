@@ -28,13 +28,17 @@ permissions:
   actions: write
   contents: read
 jobs:
-  test:
+  # BinaryBuilder only runs on Linux: Uno_jll is cross-compiled for every platform on ubuntu-latest, then tested natively
+  build:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        preset: [filtersqp, ipopt]
-    name: UnoSolver.jl (preset = ${{ matrix.preset }})
+        platform:
+          - x86_64-linux-gnu-cxx11
+          - aarch64-apple-darwin-libgfortran5
+          - x86_64-w64-mingw32-libgfortran5-cxx11
+    name: Uno_jll.jl (${{ matrix.platform }})
 
     steps:
       - uses: actions/checkout@v4
@@ -46,12 +50,6 @@ jobs:
           version: "1.7"
           arch: x64
       - uses: julia-actions/cache@v2
-
-      - name: Set the environment variables for OpenMP
-        shell: bash
-        run: |
-          echo "OMP_CANCELLATION=TRUE" >> "$GITHUB_ENV"
-          echo "OMP_PROC_BIND=TRUE"    >> "$GITHUB_ENV"
 
       - name: Set the environment variables for BinaryBuilder
         run: |
@@ -68,14 +66,84 @@ jobs:
       - name: Compile Uno_jll.jl
         run: |
           julia --color=yes -e 'using Pkg; Pkg.update(); Pkg.add("BinaryBuilder")'
-          julia --color=yes .github/julia/build_tarballs_yggdrasil.jl x86_64-linux-gnu-cxx11 --verbose --deploy="local"
+          julia --color=yes .github/julia/build_tarballs_yggdrasil.jl ${{ matrix.platform }} --verbose --deploy="local"
 
-      # Now install a newer version of Julia to actually test Uno_jll.jl.
-      # We choose v1.10 because it is the current Long-Term Support (LTS).
+      # the local JLL package (wrappers, Artifacts.toml) and the tarball of the binaries
+      - name: Collect Uno_jll.jl
+        run: |
+          mkdir -p uno_jll
+          cp -r ~/.julia/dev/Uno_jll uno_jll/Uno_jll
+          cp products/Uno.*.tar.gz uno_jll/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Uno_jll-${{ matrix.platform }}
+          path: uno_jll
+          retention-days: 3
+
+  test:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-26, windows-latest]
+        preset: [filtersqp, ipopt]
+        include:
+          # Linux: Long-Term Support (LTS) version of Julia
+          - os: ubuntu-latest
+            platform: x86_64-linux-gnu-cxx11
+            version: "1.10"
+          # macOS and Windows: latest stable version of Julia
+          - os: macos-26
+            platform: aarch64-apple-darwin-libgfortran5
+            version: "1"
+          - os: windows-latest
+            platform: x86_64-w64-mingw32-libgfortran5-cxx11
+            version: "1"
+    name: UnoSolver.jl (${{ matrix.os }}, preset = ${{ matrix.preset }})
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Uno_jll-${{ matrix.platform }}
+          path: ${{ runner.temp }}/uno_jll
+
+      - name: Set the environment variables for OpenMP
+        shell: bash
+        run: |
+          echo "OMP_CANCELLATION=TRUE" >> "$GITHUB_ENV"
+          echo "OMP_PROC_BIND=TRUE"    >> "$GITHUB_ENV"
+
+      # CUTEst.jl compiles the SIF problems with gfortran
+      - name: Symlink gfortran (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          gfbin=$(ls "$(brew --prefix)"/bin/gfortran-* | sort -V | tail -1)
+          ln -sf "$gfbin" "$(brew --prefix)/bin/gfortran"
+          gfortran --version
+
       - uses: julia-actions/setup-julia@v2
         with:
-          version: "1.10"
-          arch: x64
+          version: ${{ matrix.version }}
+      - uses: julia-actions/cache@v2
+
+      # the local JLL package has no download URL: unpack the binaries where Pkg expects the artifact
+      - name: Install the Uno_jll.jl artifact
+        shell: julia --color=yes {0}
+        run: |
+          using Pkg, TOML
+          jll = joinpath(ENV["RUNNER_TEMP"], "uno_jll")
+          entries = TOML.parsefile(joinpath(jll, "Uno_jll", "Artifacts.toml"))["Uno"]
+          entry = entries isa AbstractVector ? only(entries) : entries
+          artifact_dir = joinpath(first(DEPOT_PATH), "artifacts", entry["git-tree-sha1"])
+          tarball = only(filter(endswith(".tar.gz"), readdir(jll; join=true)))
+          rm(artifact_dir; force=true, recursive=true)
+          Pkg.PlatformEngines.unpack(tarball, artifact_dir)
+          println("Unpacked $(basename(tarball)) into $artifact_dir:")
+          foreach(println, readdir(joinpath(artifact_dir, Sys.iswindows() ? "bin" : "lib")))
 
       - name: Unit tests of UnoSolver.jl
         env:
@@ -85,6 +153,6 @@ jobs:
         run: |
           using Pkg
           Pkg.instantiate()
-          Pkg.develop(path="/home/runner/.julia/dev/Uno_jll")
-          Pkg.develop(path="/home/runner/work/Uno/Uno/interfaces/Julia")
+          Pkg.develop(path=joinpath(ENV["RUNNER_TEMP"], "uno_jll", "Uno_jll"))
+          Pkg.develop(path=joinpath(ENV["GITHUB_WORKSPACE"], "interfaces", "Julia"))
           Pkg.test("UnoSolver")
