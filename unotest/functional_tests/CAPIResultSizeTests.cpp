@@ -80,16 +80,51 @@ namespace {
    }
 } // namespace
 
-TEST_F(CAPIResultSizeTests, DimensionsOfTheResult) {
-   uno_int number_variables{-1}, number_constraints{-1};
-   EXPECT_EQ(uno_get_solution_number_variables(this->solver, &number_variables), UNO_STATUS_NOT_AVAILABLE);
+// the dimensions of the model are the sizes of the vectors of the result
+TEST_F(CAPIResultSizeTests, DimensionsOfTheModel) {
    uno_model* model = create_hs015_model();
-   ASSERT_EQ(uno_optimize(this->solver, model), UNO_STATUS_SUCCESS);
-   ASSERT_EQ(uno_get_solution_number_variables(this->solver, &number_variables), UNO_STATUS_SUCCESS);
-   ASSERT_EQ(uno_get_solution_number_constraints(this->solver, &number_constraints), UNO_STATUS_SUCCESS);
+   uno_int number_variables{-1}, number_constraints{-1};
+   ASSERT_EQ(uno_get_model_number_variables(model, &number_variables), UNO_STATUS_SUCCESS);
+   ASSERT_EQ(uno_get_model_number_constraints(model, &number_constraints), UNO_STATUS_SUCCESS);
    EXPECT_EQ(number_variables, 2);
    EXPECT_EQ(number_constraints, 2);
-   EXPECT_EQ(uno_get_solution_number_variables(this->solver, nullptr), UNO_STATUS_INVALID_ARGUMENT);
+   ASSERT_EQ(uno_optimize(this->solver, model), UNO_STATUS_SUCCESS);
+   check_vector_getters(this->solver, number_variables, number_constraints, UNO_STATUS_SUCCESS);
+   uno_destroy_model(model);
+}
+
+// the number of constraints is 0 until the constraints are set
+TEST(CAPIModelDimensionTests, ConstraintsSetAfterTheCreation) {
+   uno_model* model = create_one_variable_model();
+   uno_int number_variables{-1}, number_constraints{-1};
+   EXPECT_EQ(uno_get_model_number_variables(model, &number_variables), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_get_model_number_constraints(model, &number_constraints), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(number_variables, 1);
+   EXPECT_EQ(number_constraints, 0);
+   const auto constraints = [](uno_int, uno_int, const double* x, double* values, uno_evaluation_context*, void*) -> uno_int {
+      values[0] = values[1] = values[2] = x[0];
+      return 0;
+   };
+   const auto jacobian = [](uno_int, uno_int, uno_int, const double*, double* values, uno_evaluation_context*, void*) -> uno_int {
+      values[0] = values[1] = values[2] = 1.;
+      return 0;
+   };
+   const uno_int rows[] = {0, 1, 2};
+   const uno_int columns[] = {0, 0, 0};
+   ASSERT_EQ(uno_set_constraints(model, 3, constraints, nullptr, nullptr, 3, rows, columns, jacobian), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(uno_get_model_number_constraints(model, &number_constraints), UNO_STATUS_SUCCESS);
+   EXPECT_EQ(number_constraints, 3);
+   uno_destroy_model(model);
+}
+
+TEST(CAPIModelDimensionTests, InvalidArguments) {
+   uno_int value{-1};
+   EXPECT_EQ(uno_get_model_number_variables(nullptr, &value), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_get_model_number_constraints(nullptr, &value), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(value, -1);
+   uno_model* model = create_one_variable_model();
+   EXPECT_EQ(uno_get_model_number_variables(model, nullptr), UNO_STATUS_INVALID_ARGUMENT);
+   EXPECT_EQ(uno_get_model_number_constraints(model, nullptr), UNO_STATUS_INVALID_ARGUMENT);
    uno_destroy_model(model);
 }
 
@@ -122,11 +157,6 @@ TEST_F(CAPIResultSizeTests, SolverReusedForAnotherModel) {
    ASSERT_EQ(uno_optimize(this->solver, large_model), UNO_STATUS_SUCCESS);
    uno_model* small_model = create_one_variable_model();
    ASSERT_EQ(uno_optimize(this->solver, small_model), UNO_STATUS_SUCCESS);
-   uno_int number_variables{-1}, number_constraints{-1};
-   ASSERT_EQ(uno_get_solution_number_variables(this->solver, &number_variables), UNO_STATUS_SUCCESS);
-   ASSERT_EQ(uno_get_solution_number_constraints(this->solver, &number_constraints), UNO_STATUS_SUCCESS);
-   EXPECT_EQ(number_variables, 1);
-   EXPECT_EQ(number_constraints, 0);
    check_vector_getters(this->solver, 2, 2, UNO_STATUS_INVALID_ARGUMENT);
    check_vector_getters(this->solver, 1, 0, UNO_STATUS_SUCCESS);
    // no constraints: a null array of size 0 is accepted

@@ -325,12 +325,10 @@ contains
         type(c_ptr), value :: iterate
         type(c_ptr), value :: user_data
         integer(uno_int), pointer :: counters(:)
-        integer(uno_int) :: n, status
+        integer(uno_int) :: status
         real(c_double) :: primals(2), primal_feasibility
 
-        status = uno_iterate_get_number_variables(iterate, n)
-        if (status /= UNO_STATUS_SUCCESS .or. n /= 2) error stop 'uno_iterate_get_number_variables'
-        status = uno_iterate_get_primals(iterate, primals)
+        status = uno_iterate_get_primals(iterate, 2, primals)
         if (status /= UNO_STATUS_SUCCESS) error stop 'uno_iterate_get_primals'
         status = uno_iterate_get_primal_feasibility(iterate, primal_feasibility)
         if (status /= UNO_STATUS_SUCCESS) error stop 'uno_iterate_get_primal_feasibility'
@@ -345,10 +343,11 @@ contains
         type(c_ptr), value :: user_data
         integer(uno_int) :: res
         integer(uno_int), pointer :: counters(:)
-        integer(uno_int) :: m, status
+        integer(uno_int) :: status
+        real(c_double) :: constraint_multipliers(2)
 
-        status = uno_iterate_get_number_constraints(iterate, m)
-        if (status /= UNO_STATUS_SUCCESS .or. m /= 2) error stop 'uno_iterate_get_number_constraints'
+        status = uno_iterate_get_constraint_multipliers(iterate, 2, constraint_multipliers)
+        if (status /= UNO_STATUS_SUCCESS) error stop 'uno_iterate_get_constraint_multipliers'
         call c_f_pointer(user_data, counters, [2])
         counters(2) = counters(2) + 1
         res = 0 ! continue the optimization

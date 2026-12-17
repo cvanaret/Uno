@@ -23,14 +23,14 @@ static_assert(noexcept(uno_set_constraints(nullptr, 0, nullptr, nullptr, nullptr
 static_assert(noexcept(uno_set_lagrangian_hessian(nullptr, 0, 'L', nullptr, nullptr, nullptr)));
 static_assert(noexcept(uno_create_solver(nullptr)));
 static_assert(noexcept(uno_set_solver_callbacks(nullptr, nullptr, nullptr, nullptr)));
-static_assert(noexcept(uno_iterate_get_primals(nullptr, nullptr)));
+static_assert(noexcept(uno_iterate_get_primals(nullptr, 0, nullptr)));
 static_assert(noexcept(uno_set_logger_stream_callback(nullptr, nullptr)));
 static_assert(noexcept(uno_reset_logger_stream()));
 static_assert(noexcept(uno_get_method_description(nullptr, nullptr)));
 static_assert(noexcept(uno_get_optimization_status(nullptr, nullptr)));
 static_assert(noexcept(uno_get_primal_solution_component(nullptr, 0, nullptr)));
 static_assert(noexcept(uno_get_primal_solution(nullptr, 0, nullptr)));
-static_assert(noexcept(uno_get_solution_number_variables(nullptr, nullptr)));
+static_assert(noexcept(uno_get_model_number_variables(nullptr, nullptr)));
 static_assert(noexcept(uno_get_number_iterations(nullptr, nullptr)));
 static_assert(noexcept(uno_destroy_model(nullptr)));
 static_assert(noexcept(uno_destroy_solver(nullptr)));

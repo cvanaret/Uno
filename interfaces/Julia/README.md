@@ -88,7 +88,7 @@ solver = uno_solver()
 @assert uno_set_solver_preset(solver, "filtersqp") == UnoSolver.UNO_STATUS_SUCCESS
 @assert uno_set_solver_bool_option(solver, "print_solution", true) == UnoSolver.UNO_STATUS_SUCCESS
 @assert uno_optimize(solver, model) == UnoSolver.UNO_STATUS_SUCCESS
-stats = uno_statistics(solver, model)
+stats = uno_statistics(model, solver)
 ```
 
 ## Evaluation contexts
@@ -155,7 +155,7 @@ With JuMP, `get_attribute(jump_model, "max_iterations")` (or `MOI.get(model, MOI
 
 ## Linear solvers
 
-`UnoSolver.jl` supports a number of linear solvers. If not specified by the user, the default linear solver is picked in this order (if available): MA57, MA27, MA86, MUMPS, SSIDS.
+`UnoSolver.jl` supports a number of linear solvers. If not specified by the user, the default linear solver is picked in this order (if available): MA57, MA27, MA86, MUMPS, SSIDS, HiPO.
 
 ### LibHSL
 

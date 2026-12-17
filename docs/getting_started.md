@@ -57,7 +57,7 @@ Additional options may be set with the following syntax:
 === "Python"
 
     ```py
-    solver.set_options("hessian_model", "LBFGS")
+    solver.set_option("hessian_model", "LBFGS")
     ```
 
 === "Julia/JuMP"
@@ -66,7 +66,7 @@ Additional options may be set with the following syntax:
     solver = () -> UnoSolver.Optimizer(preset="filtersqp", hessian_model="LBFGS")
     ```
 
-A comprehensive list of options can be found [here](../options).
+A comprehensive list of options can be found [here](options.md).
 
 ## Building a model
 

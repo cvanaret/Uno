@@ -28,6 +28,8 @@ The preset must be supported by the available subproblem solvers: without a QP s
 | `residual_norm`                                        | string | `L2`                      |
 | `TR_radius`                                            | double | 10                        |
 | `l1_constraint_violation_coefficient`                  | double | 1                         |
+| `use_proximal_term`                                    | bool   | false                     |
+| `filter_margin_uses_entry_infeasibility`               | bool   | false                     |
 | `primal_tolerance`                                     | double | 1e-6                      |
 | `dual_tolerance`                                       | double | 1e-6                      |
 | `switch_to_optimality_requires_linearized_feasibility` | bool   | true                      |
@@ -47,29 +49,33 @@ If not provided, the QP solver is chosen automatically from the available QP sol
 | `inertia_correction_strategy`                          | string | `primal_dual`             |
 | `globalization_mechanism`                              | string | `LS`                      |
 | `globalization_strategy`                               | string | `waechter_filter_method`  |
+| `use_function_scaling`                                 | bool   | true                      |
 | `filter_beta`                                          | double | 0.99999                   |
 | `filter_gamma`                                         | double | 1e-8                      |
+| `filter_margin_uses_entry_infeasibility`               | bool   | true                      |
 | `switching_delta`                                      | double | 1                         |
+| `switching_merit_exponent`                             | double | 2.3                       |
+| `switching_infeasibility_exponent`                     | double | 1.1                       |
+| `filter_capacity`                                      | int    | 0 (unlimited)             |
 | `filter_ubd`                                           | double | 1e4                       |
 | `filter_fact`                                          | double | 1e4                       |
-| `filter_switching_infeasibility_exponent`              | double | 1.1                       |
+| `filter_ubd_raise_trigger`                             | int    | 3                         |
 | `armijo_decrease_fraction`                             | double | 1e-8                      |
 | `armijo_tolerance`                                     | double | 0                         |
 | `LS_backtracking_ratio`                                | double | 0.5                       |
-| `LS_soft_restoration`                                  | bool   | `true`                    |
-| `LS_min_step_length`                                   | double | 5e-7                      |
+| `LS_soft_restoration`                                  | bool   | true                      |
 | `barrier_tau_min`                                      | double | 0.99                      |
 | `barrier_damping_factor`                               | double | 1e-5                      |
 | `l1_constraint_violation_coefficient`                  | double | 1000                      |
+| `use_proximal_term`                                    | bool   | true                      |
 | `progress_norm`                                        | string | `L1`                      |
 | `residual_norm`                                        | string | `INF`                     |
 | `primal_tolerance`                                     | double | 1e-8                      |
 | `dual_tolerance`                                       | double | 1e-8                      |
-| `loose_primal_tolerance`                               | double | 1e-6                      |
-| `loose_dual_tolerance`                                 | double | 1e-6                      |
-| `loose_tolerance_iteration_threshold`                  | int    | 15                        |
 | `switch_to_optimality_requires_linearized_feasibility` | bool   | false                     |
 | `LS_scale_duals_with_step_length`                      | bool   | true                      |
 | `protect_actual_reduction_against_roundoff`            | bool   | true                      |
+| `regularize_all_variables`                             | bool   | true                      |
+| `roundoff_feasibility_factor`                          | double | 1e-2                      |
 
 If not provided, the linear solver is chosen automatically from the available linear solvers (if any).

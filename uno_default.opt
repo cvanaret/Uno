@@ -20,7 +20,7 @@
 # globalization strategy (merit_function|fletcher_filter_method|waechter_filter_method|funnel_method)
 #globalization_strategy fletcher_filter_method
 
-# preset (filtersqp|ipopt)
+# preset (auto|filtersqp|ipopt)
 #preset ipopt
 
 # --------------------------------------------------------------------
@@ -210,7 +210,7 @@ filter_ubd 1e2
 filter_fact 1.25
 
 # Maximum number of filter entries, 0 for an unlimited (growing) filter (integer)
-filter_capacity 50
+filter_capacity 0
 
 # Infeasibility decrease factor in the infeasibility sufficient decrease condition (double)
 filter_sufficient_infeasibility_decrease_factor 0.9

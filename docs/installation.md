@@ -29,7 +29,7 @@ For all platforms, the environment variable `PATH` is needed to locate the binar
 === "Linux"
 
     ```console
-    tar -xzf Uno.vX.Y.Z.linux.tar.gz
+    tar -xzf Uno_binaries.vX.Y.Z.x86_64-linux-gnu-cxx11.tar.gz
     export LD_LIBRARY_PATH=/path/to/extracted/Uno/lib:/path/to/extracted/Uno/deps:$LD_LIBRARY_PATH
     export PATH=/path/to/extracted/Uno/bin:$PATH
     ```
@@ -37,7 +37,7 @@ For all platforms, the environment variable `PATH` is needed to locate the binar
 === "macOS"
 
     ```console
-    tar -xzf Uno.vX.Y.Z.macos.tar.gz
+    tar -xzf Uno_binaries.vX.Y.Z.aarch64-apple-darwin-cxx11.tar.gz
     export DYLD_LIBRARY_PATH=/path/to/extracted/Uno/lib:/path/to/extracted/Uno/deps:$DYLD_LIBRARY_PATH
     export PATH=/path/to/extracted/Uno/bin:$PATH
     ```
@@ -45,14 +45,14 @@ For all platforms, the environment variable `PATH` is needed to locate the binar
 === "Windows (PowerShell)"
 
     ```console
-    tar -xzf Uno.vX.Y.Z.windows.zip
+    tar -xzf Uno_binaries.vX.Y.Z.x86_64-w64-mingw32-cxx11.zip
     $env:PATH="C:\path\to\extracted\Uno\bin;C:\path\to\extracted\Uno\lib;C:\path\to\extracted\Uno\deps;$env:PATH"
     ```
 
 === "Windows (Command Prompt)"
 
     ```console
-    tar -xzf Uno.vX.Y.Z.windows.zip
+    tar -xzf Uno_binaries.vX.Y.Z.x86_64-w64-mingw32-cxx11.zip
     set PATH=C:\path\to\extracted\Uno\bin;C:\path\to\extracted\Uno\lib;C:\path\to\extracted\Uno\deps;%PATH%
     ```
 
@@ -149,6 +149,7 @@ You can pass the following options as `-DOPTION=value`:
 | `LAPACK_LIBRARIES`     | path(s) to the LAPACK library, separated by `;`                                                            | `paths`                     |
 | `BLAS_LIBRARIES`       | path(s) to the BLAS library, separated by `;`                                                              | `paths`                     |
 | `AMPLSOLVER`           | path to the ASL2 library                                                                                   | `path_to_libasl2`           |
+| `AMPLSOLVER_INCLUDE_DIR` | path(s) to the ASL2 headers, separated by `;`; detected from `AMPLSOLVER` if empty                      | `paths`                     |
 | `BQPD`                 | path to the BQPD library                                                                                   | `path_to_libbqpd`           |
 | `MA27`                 | path to the MA27 library                                                                                   | `path_to_libma27`           |
 | `MA57`                 | path to the MA57 library                                                                                   | `path_to_libma57`           |
@@ -157,6 +158,8 @@ You can pass the following options as `-DOPTION=value`:
 | `HSL_RUNTIME_LOADING`  | load HSL linear solvers at runtime via `dlopen`; requires `BUILD_SHARED_LIBS=ON`                           | `ON`, `OFF`                 |
 | `HIGHS`                | path to the HiGHS libraries (typically `libhighs` and `libhighs_extras`); overrides the autodetection      | `path_to_libhighs`          |
 | `HIGHS_INCLUDE_DIR`    | path to HiGHS include directory (used together with `HIGHS`)                                               | `path_to_highs_include_dir` |
+| `HIGHS_WITH_HIPO`      | enable the HiPO linear solver; requires a HiGHS built with HiPO support                                    | `ON`, `OFF`                 |
+| `USE_OPENMP`           | link against OpenMP (used by MUMPS and SPRAL)                                                              | `ON`, `OFF`                 |
 | `METIS`                | path to the METIS library                                                                                  | `path_to_libmetis`          |
 | `MUMPS_LIBRARY`        | path to the MUMPS library                                                                                  | `path_to_libdmumps`         |
 | `MUMPS_COMMON_LIBRARY` | path to the MUMPS common library                                                                           | `path_to_libmumps_common`   |

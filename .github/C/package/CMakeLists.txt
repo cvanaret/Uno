@@ -9,7 +9,10 @@ project(uno_package_consumer LANGUAGES C CXX)
 
 set(UNO_TARGET "Uno::uno" CACHE STRING "Uno target to link against (Uno::uno, Uno::uno_static or Uno::uno_shared)")
 
-find_package(Uno 2 REQUIRED CONFIG)
+# the major version required is that of the sources (the CMake package is compatible within a major version)
+file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../../../interfaces/C/Uno_C_API.h UNO_VERSION_LINE REGEX "#define UNO_VERSION_MAJOR")
+string(REGEX MATCH "[0-9]+" UNO_REQUIRED_VERSION "${UNO_VERSION_LINE}")
+find_package(Uno ${UNO_REQUIRED_VERSION} REQUIRED CONFIG)
 message(STATUS "Found Uno ${Uno_VERSION} in ${Uno_DIR}")
 
 add_executable(tests_hs015 ${CMAKE_CURRENT_SOURCE_DIR}/../tests_hs015.c)

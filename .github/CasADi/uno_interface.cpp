@@ -201,12 +201,14 @@ namespace casadi {
     auto* d_nlp = &m->d_nlp;
     m->lower_bound_multipliers.resize(self.nx_);
     m->upper_bound_multipliers.resize(self.nx_);
-    if (uno_iterate_get_primals(iterate, d_nlp->z) != UNO_STATUS_SUCCESS ||
-        uno_iterate_get_lower_bound_multipliers(iterate,
+    const uno_int nx = static_cast<uno_int>(self.nx_);
+    const uno_int ng = static_cast<uno_int>(self.ng_);
+    if (uno_iterate_get_primals(iterate, nx, d_nlp->z) != UNO_STATUS_SUCCESS ||
+        uno_iterate_get_lower_bound_multipliers(iterate, nx,
           m->lower_bound_multipliers.data()) != UNO_STATUS_SUCCESS ||
-        uno_iterate_get_upper_bound_multipliers(iterate,
+        uno_iterate_get_upper_bound_multipliers(iterate, nx,
           m->upper_bound_multipliers.data()) != UNO_STATUS_SUCCESS ||
-        uno_iterate_get_constraint_multipliers(iterate,
+        uno_iterate_get_constraint_multipliers(iterate, ng,
           d_nlp->lam + self.nx_) != UNO_STATUS_SUCCESS) {
       return CONTINUE;
     }

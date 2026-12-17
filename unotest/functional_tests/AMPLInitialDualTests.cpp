@@ -66,8 +66,10 @@ TEST_P(AMPLInitialDual, InitialMultiplierIsReturnedUnchanged) {
 
 // the multiplier written into the .sol file is in the same conventions as that of the .nl file
 TEST_P(AMPLInitialDual, MultiplierOfSolutionFileRoundTrips) {
-   // the .sol file is written next to the .nl file: work on a copy
-   const std::filesystem::path directory = std::filesystem::path(testing::TempDir()) / "uno_ampl_initial_dual";
+   // the .sol file is written next to the .nl file: work on a copy. One directory per instance, since the tests may run in
+   // parallel (ctest -j) and each one removes its directory
+   const std::filesystem::path directory = std::filesystem::path(testing::TempDir()) /
+      ("uno_ampl_initial_dual_" + std::filesystem::path(this->GetParam().file_name).stem().string());
    std::filesystem::create_directories(directory);
    const std::filesystem::path nl_file = directory / this->GetParam().file_name;
    std::filesystem::copy_file(path(this->GetParam()), nl_file, std::filesystem::copy_options::overwrite_existing);

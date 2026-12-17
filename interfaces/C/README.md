@@ -5,13 +5,13 @@ The file `Uno_C_API.cpp` is compiled as part of `libuno` (static or shared) via 
 The functions of the C API (marked `UNO_API` in the header) are the only symbols exported by the shared library (`libuno.so`, `libuno.dylib`, `uno.dll`): a program that uses Uno has nothing to define, and links against `uno.lib` (MSVC) or `libuno.dll.a` (MinGW) on Windows.
 
 Two examples are available:
-- [example_hs015.c](example/example_hs015.c): the Hock-Schittkowski model hs015, solved with the `filtersqp` preset (requires the third-party QP solver BQPD), and also with HiGHS as LP solver if configured with `-DUNO_EXAMPLE_HIGHS=ON`;
-- [example_box_lp.c](example/example_box_lp.c): a box-constrained LP, solved by Uno's own box LP solver (requires no third-party solver).
+- [example_hs015.c](https://github.com/cvanaret/Uno/blob/main/interfaces/C/example/example_hs015.c): the Hock-Schittkowski model hs015, solved with the `filtersqp` preset (requires the third-party QP solver BQPD), and also with HiGHS as LP solver if configured with `-DUNO_EXAMPLE_HIGHS=ON`;
+- [example_box_lp.c](https://github.com/cvanaret/Uno/blob/main/interfaces/C/example/example_box_lp.c): a box-constrained LP, solved by Uno's own box LP solver (requires no third-party solver).
 
 Start by including the Uno header:
 
 ```c
-#include "Uno_C_API.h"
+#include "uno/Uno_C_API.h"
 ```
 
 ### Status codes
@@ -143,10 +143,12 @@ uno_set_user_data(model, user_data);
 - an initial primal point;
 ```c
 uno_set_initial_primal_iterate(model, initial_primal_iterate);
+uno_set_initial_primal_iterate_component(model, index, initial_primal_component); // a single component
 ```
 - an initial dual point.
 ```c
 uno_set_initial_dual_iterate(model, initial_dual_iterate);
+uno_set_initial_dual_iterate_component(model, index, initial_dual_component); // a single component
 ```
 
 *Each of these functions returns `UNO_STATUS_SUCCESS` (0) upon success, and otherwise a positive status code:
@@ -196,6 +198,13 @@ Each evaluation callback returns:
 - a negative integer to stop the optimization immediately: the optimization status is then `UNO_OPTIMIZATION_USER_TERMINATION`, and the
 result is the last accepted iterate.
 
+The dimensions of the model are the sizes of the vectors of the iterates and of the result:
+```c
+uno_int number_variables, number_constraints;
+uno_get_model_number_variables(model, &number_variables);
+uno_get_model_number_constraints(model, &number_constraints); // 0 if the model has no constraints
+```
+
 The memory for the model is allocated by the C interface and must be freed by a call to the function:
 ```c
 uno_destroy_model(model);
@@ -225,7 +234,7 @@ uno_set_solver_bool_option(solver, "print_solution", true);
 uno_set_solver_string_option(solver, "hessian_model", "exact");
 ```
 
-Options can also be loaded from a file that contains an `option value` pair per line (the example file `uno_default.opt` in the root directory contains Uno's default options). The options are set in this particular order. Anything that follows a `#` is treated as a comment and is ignored.
+Options can also be loaded from a file that contains an `option value` pair per line (the example file `uno_default.opt` in the root directory contains Uno's default options). The options are set in this particular order. A `#` at the start of a token starts a comment; a value that contains whitespace or starts with `#` is double-quoted.
 ```c
 uno_load_solver_option_file(solver, "uno.opt");
 ```
@@ -332,14 +341,14 @@ optimization status is then `UNO_OPTIMIZATION_USER_TERMINATION`).
 Both callbacks receive an opaque handle `const uno_iterate*`, valid only during the call. The iterate is in the space of
 the model (its numbers of variables and constraints, without the slack or elastic variables that Uno may introduce),
 with multipliers in the Lagrangian sign convention of the model, as returned by the result getters. It is queried with
-the following functions, which return `UNO_STATUS_SUCCESS` or `UNO_STATUS_INVALID_ARGUMENT`:
+the following functions, which return `UNO_STATUS_SUCCESS` or `UNO_STATUS_INVALID_ARGUMENT`. The size passed to a vector
+getter must equal the corresponding dimension of the model, otherwise nothing is written (pass the dimensions to the
+callbacks with `user_data` if needed):
 ```c
-uno_iterate_get_number_variables(iterate, &number_variables);
-uno_iterate_get_number_constraints(iterate, &number_constraints);
-uno_iterate_get_primals(iterate, primals); // array of size number_variables
-uno_iterate_get_constraint_multipliers(iterate, constraint_multipliers); // array of size number_constraints
-uno_iterate_get_lower_bound_multipliers(iterate, lower_bound_multipliers); // array of size number_variables
-uno_iterate_get_upper_bound_multipliers(iterate, upper_bound_multipliers); // array of size number_variables
+uno_iterate_get_primals(iterate, number_variables, primals);
+uno_iterate_get_constraint_multipliers(iterate, number_constraints, constraint_multipliers);
+uno_iterate_get_lower_bound_multipliers(iterate, number_variables, lower_bound_multipliers);
+uno_iterate_get_upper_bound_multipliers(iterate, number_variables, upper_bound_multipliers);
 uno_iterate_get_objective_multiplier(iterate, &objective_multiplier);
 uno_iterate_get_primal_feasibility(iterate, &primal_feasibility);
 uno_iterate_get_stationarity(iterate, &stationarity);
@@ -434,13 +443,8 @@ status = uno_get_solution_status(solver, &solution_status);
 double solution_objective;
 status = uno_get_solution_objective(solver, &solution_objective);
 ```
-- the dimensions of the solved model (the size of an array passed to a vector getter must equal the corresponding
-  dimension, otherwise `UNO_STATUS_INVALID_ARGUMENT` is returned and nothing is written):
-```c
-status = uno_get_solution_number_variables(solver, &number_variables);
-status = uno_get_solution_number_constraints(solver, &number_constraints);
-```
-- the primal solution, or one of its components:
+- the primal solution, or one of its components (the size of an array passed to a vector getter must equal the
+  corresponding dimension of the solved model, otherwise `UNO_STATUS_INVALID_ARGUMENT` is returned and nothing is written):
 ```c
 status = uno_get_primal_solution(solver, number_variables, primal_solution); // array of size number_variables
 status = uno_get_primal_solution_component(solver, index, &primal_component);
