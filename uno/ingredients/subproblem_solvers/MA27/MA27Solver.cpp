@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <stdexcept>
 #include "MA27Solver.hpp"
@@ -54,6 +55,24 @@ namespace uno {
       FALSEDEFINITENESS, // Pivots have different signs when factorizing a supposedly definite matrix (when the value of U in CNTL(1) is zero) (MA27B/BD entry only). INFO(2) is set to the number of sign changes. Note that this warning will overwrite an INFO(1)=1 warning. Details of the first ten are printed on unit ICNTL(2).
       RANK_DEFICIENT, // Matrix is rank deficient. In this case, a decomposition will still have been produced which will enable the subsequent solution of consistent equations (MA27B/BD entry only). INFO(2) will be set to the rank of the matrix. Note that this warning will overwrite an INFO(1)=1 or INFO(1)=2 warning.
    };
+
+   int MA27Settings::initial_workspace_size(int required_size, int safety_factor) {
+      if (required_size < 0) {
+         throw std::runtime_error("MA27: the required workspace exceeds the 32-bit integers");
+      }
+      const int64_t size = static_cast<int64_t>(safety_factor) * static_cast<int64_t>(required_size);
+      return static_cast<int>(std::min<int64_t>(size, std::numeric_limits<int>::max()));
+   }
+
+   int MA27Settings::larger_workspace_size(size_t current_size, int size_estimate) {
+      constexpr int64_t max_size = std::numeric_limits<int>::max();
+      const int64_t current_size_64 = static_cast<int64_t>(current_size);
+      if (max_size <= current_size_64) {
+         throw std::runtime_error("MA27: the workspace cannot be enlarged further");
+      }
+      const int64_t size = std::max(current_size_64 + 1, 3 * static_cast<int64_t>(size_estimate) / 2);
+      return static_cast<int>(std::min(size, max_size));
+   }
 
    static void print_version() {
 #if defined(HAS_HSL)
@@ -112,11 +131,11 @@ namespace uno {
       }
       // resize IW
       const int nirnec = MA27_INFO(6);
-      this->workspace.liw = MA27Settings::liw_init_factor * nirnec;
+      this->workspace.liw = MA27Settings::initial_workspace_size(nirnec, MA27Settings::liw_init_factor);
       this->workspace.iw.resize(static_cast<size_t>(this->workspace.liw));
       // resize factor (A)
       const int nrlnec = MA27_INFO(5);
-      this->workspace.la = MA27Settings::la_init_factor * nrlnec;
+      this->workspace.la = MA27Settings::initial_workspace_size(nrlnec, MA27Settings::la_init_factor);
       this->workspace.factor.resize(static_cast<size_t>(this->workspace.la));
 
       this->analysis_performed = true;
@@ -151,15 +170,15 @@ namespace uno {
          if (MA27_INFO(1) == eIFLAG::INSUFFICIENTINTEGER) {
             DEBUG << "MA27: insufficient integer workspace, resizing and retrying. \n";
             // INFO(2) holds a size that may suffice: allocate 50% more (and grow in any case)
-            const size_t new_size = std::max(this->workspace.iw.size() + 1, static_cast<size_t>(3 * this->workspace.info[1] / 2));
-            this->workspace.iw.resize(new_size);
+            const int new_size = MA27Settings::larger_workspace_size(this->workspace.iw.size(), this->workspace.info[1]);
+            this->workspace.iw.resize(static_cast<size_t>(new_size));
             factorization_done = false;
          }
          if (MA27_INFO(1) == eIFLAG::INSUFFICIENTREAL) {
             DEBUG << "MA27: insufficient real workspace, resizing and retrying. \n";
             // INFO(2) holds a size that may suffice: allocate 50% more (and grow in any case)
-            const size_t new_size = std::max(this->workspace.factor.size() + 1, static_cast<size_t>(3 * this->workspace.info[1] / 2));
-            this->workspace.factor.resize(new_size);
+            const int new_size = MA27Settings::larger_workspace_size(this->workspace.factor.size(), this->workspace.info[1]);
+            this->workspace.factor.resize(static_cast<size_t>(new_size));
             factorization_done = false;
          }
       }
