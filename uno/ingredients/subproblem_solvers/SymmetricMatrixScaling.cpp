@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <utility>
 #include "SymmetricMatrixScaling.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    LinearSystemScalingMethod linear_system_scaling_method_from_string(const std::string& method) {
@@ -20,7 +21,7 @@ namespace uno {
       else if (method == "matching") {
          return LinearSystemScalingMethod::MATCHING;
       }
-      throw std::invalid_argument("The linear system scaling method " + method + " is unknown (none|ruiz|matching)");
+      throw InvalidArgument("The linear system scaling method " + method + " is unknown (none|ruiz|matching)");
    }
 
    void SymmetricMatrixScaling::initialize(size_t dimension, const uno_int* row_indices, const uno_int* column_indices,
@@ -35,7 +36,7 @@ namespace uno {
          const auto row = static_cast<size_t>(row_indices[nonzero_index] - indexing);
          const auto column = static_cast<size_t>(column_indices[nonzero_index] - indexing);
          if (dimension <= row || dimension <= column) {
-            throw std::out_of_range("SymmetricMatrixScaling: index out of range");
+            throw OutOfRange("SymmetricMatrixScaling: index out of range");
          }
          this->coo_rows[nonzero_index] = row;
          this->coo_columns[nonzero_index] = column;

@@ -12,6 +12,7 @@
 #include "linear_algebra/View.hpp"
 #include "tools/Infinity.hpp"
 #include "tools/Logger.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    Scaling::Scaling(size_t number_constraints, double gradient_threshold, double lower_bound):
@@ -19,7 +20,7 @@ namespace uno {
          constraint_scaling(number_constraints, 1.) {
       // the factors lie in (0, 1]: a factor is applied if and only if it differs from 1
       if (!(0. < lower_bound && lower_bound <= 1.)) {
-         throw std::invalid_argument("The lower bound of the function scaling must lie in (0, 1]");
+         throw InvalidArgument("The lower bound of the function scaling must lie in (0, 1]");
       }
    }
 

@@ -8,6 +8,7 @@
 #include "linear_algebra/Norm.hpp"
 #include "linear_algebra/Vector.hpp"
 #include "symbolic/Range.hpp"
+#include "tools/Exceptions.hpp"
 
 using namespace uno;
 
@@ -48,8 +49,8 @@ TEST(Norm, FromString) {
    EXPECT_EQ(norm_from_string("L2"), Norm::L2);
    EXPECT_EQ(norm_from_string("L2_squared"), Norm::L2_SQUARED);
    EXPECT_EQ(norm_from_string("INF"), Norm::INF);
-   EXPECT_THROW(norm_from_string("l1"), std::invalid_argument); // case sensitive
-   EXPECT_THROW(norm_from_string(""), std::invalid_argument);
+   EXPECT_THROW(norm_from_string("l1"), InvalidArgument); // case sensitive
+   EXPECT_THROW(norm_from_string(""), InvalidArgument);
 }
 
 TEST(Norm, InfinityPropagates) {

@@ -8,6 +8,7 @@
 #include "PrimalDualInertiaCorrection.hpp"
 #include "NoInertiaCorrection.hpp"
 #include "options/Options.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    std::unique_ptr<InertiaCorrectionStrategy> InertiaCorrectionStrategyFactory::create(const Options& options) {
@@ -21,6 +22,6 @@ namespace uno {
       else if (strategy_name == "none") {
          return std::make_unique<NoInertiaCorrection>();
       }
-      throw std::invalid_argument("Inertia correction strategy " + strategy_name + " does not exist");
+      throw InvalidArgument("Inertia correction strategy " + strategy_name + " does not exist");
    }
 } // namespace

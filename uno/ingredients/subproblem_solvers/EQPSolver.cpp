@@ -21,6 +21,7 @@
 #include "options/Options.hpp"
 #include "tools/Logger.hpp"
 #include "tools/Statistics.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    static bool is_finite_vector(const Vector<double>& vector) {
@@ -38,16 +39,16 @@ namespace uno {
          };
          // max_steps = 0 disables iterative refinement altogether (min_steps is then irrelevant)
          if (0 < parameters.max_steps && parameters.max_steps < parameters.min_steps) {
-            throw std::invalid_argument("The option iterative_refinement_max_steps must be larger than or equal to iterative_refinement_min_steps");
+            throw InvalidArgument("The option iterative_refinement_max_steps must be larger than or equal to iterative_refinement_min_steps");
          }
          if (!(0. <= parameters.residual_ratio_max)) {
-            throw std::invalid_argument("The option iterative_refinement_residual_ratio_max must be nonnegative");
+            throw InvalidArgument("The option iterative_refinement_residual_ratio_max must be nonnegative");
          }
          if (!(0. < parameters.improvement_factor && parameters.improvement_factor <= 1.)) {
-            throw std::invalid_argument("The option iterative_refinement_improvement_factor must be in (0, 1]");
+            throw InvalidArgument("The option iterative_refinement_improvement_factor must be in (0, 1]");
          }
          if (parameters.residual_ratio_singular < parameters.residual_ratio_max) {
-            throw std::invalid_argument("The option iterative_refinement_residual_ratio_singular must not be smaller than iterative_refinement_residual_ratio_max");
+            throw InvalidArgument("The option iterative_refinement_residual_ratio_singular must not be smaller than iterative_refinement_residual_ratio_max");
          }
          return parameters;
       }

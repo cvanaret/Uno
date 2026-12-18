@@ -7,6 +7,7 @@
 #include "symbolic/Range.hpp"
 #include "tools/Logger.hpp"
 #include "tools/Symbols.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    size_t Statistics::int_width = 7;
@@ -59,7 +60,7 @@ namespace uno {
    void Statistics::add_column(std::string_view name, size_t width, size_t precision, bool is_extended) {
       // validate and append the column
       if (column_order.find(name) == column_order.end()) {
-         throw std::invalid_argument("The column " + std::string(name) + " does not exist");
+         throw InvalidArgument("The column " + std::string(name) + " does not exist");
       }
       // skip if a column with this name was already added
       if (std::any_of(this->columns.begin(), this->columns.end(),

@@ -19,6 +19,7 @@
 #include "tools/Logger.hpp"
 #include "tools/SolveIdentifier.hpp"
 #include "fortran_interface.h"
+#include "tools/Exceptions.hpp"
 
 #define WSC FC_GLOBAL(wsc, WSC)
 #define EPSC FC_GLOBAL(epsc, EPSC)
@@ -455,7 +456,7 @@ namespace uno {
             DEBUG << "BQPD error: insufficient space for the sparse factors\n";
             return SubproblemStatus::ERROR;
          default:
-            throw std::invalid_argument("The BQPD ifail is not consistent with the Uno status values");
+            throw InvalidArgument("The BQPD ifail is not consistent with the Uno status values");
       }
    }
 } // namespace

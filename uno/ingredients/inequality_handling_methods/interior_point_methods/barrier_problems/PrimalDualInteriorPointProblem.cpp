@@ -22,6 +22,7 @@
 #include "optimization/Iterate.hpp"
 #include "tools/Infinity.hpp"
 #include "tools/Logger.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    PrimalDualInteriorPointProblem::PrimalDualInteriorPointProblem(const OptimizationProblem& problem,
@@ -47,7 +48,7 @@ namespace uno {
       const auto& upper_bounds = problem.get_variables_upper_bounds();
       for (size_t variable_index: Range(problem.number_variables)) {
          if (lower_bounds[variable_index] == upper_bounds[variable_index]) {
-            throw std::invalid_argument("PrimalDualInteriorPointProblem: variable " + std::to_string(variable_index) +
+            throw InvalidArgument("PrimalDualInteriorPointProblem: variable " + std::to_string(variable_index) +
                " is fixed. Fixed variables should be eliminated beforehand");
          }
       }

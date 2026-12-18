@@ -34,6 +34,7 @@
 #include "options/Presets.hpp"
 #include "symbolic/IntegerRange.hpp"
 #include "tools/Statistics.hpp"
+#include "tools/Exceptions.hpp"
 
 using namespace uno;
 
@@ -530,7 +531,7 @@ TEST(NewtonSystemCondensation, RejectsNonDiagonalSchurComplement) {
          block<2, 0>(partial_permutation(1, 2, 1, IdentityIndex{}, ConstantIndex{1}, ConstantValue{1.})),
          block<2, 2>(diagonal(1, ConstantValue{1.}))),
       block_vector(component_vector(2, ConstantValue{0.}), component_vector(0, ConstantValue{0.}), component_vector(1, ConstantValue{0.})));
-   EXPECT_THROW(Condensation(system, condense<2>), std::invalid_argument);
+   EXPECT_THROW(Condensation(system, condense<2>), InvalidArgument);
 }
 
 // symbolic cancellation: the right-hand side in residual form (linear terms in the current values of the eliminated
@@ -636,7 +637,7 @@ TEST(BlockMatrixDeclaration, RowsLowerToSparseBlocks) {
 // the number of block dimensions must match the number of rows
 TEST(BlockMatrixDeclaration, RejectsDimensionMismatch) {
    EXPECT_THROW(block_matrix({2, 1, 1}, row(diagonal(2, ConstantValue{1.}), zero), row(zero, diagonal(1, ConstantValue{1.}))),
-      std::invalid_argument);
+      InvalidArgument);
 }
 
 namespace {

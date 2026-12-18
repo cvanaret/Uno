@@ -83,8 +83,17 @@ jobs:
       - name: Set up the UnoSolver.jl environment
         run: |
           julia --color=yes --project=${{ runner.temp }}/sigint_env -e '
-            using Pkg
-            Pkg.develop(path=joinpath(first(DEPOT_PATH), "dev", "Uno_jll"))
+            using Pkg, TOML
+            # UnoSolver.jl and Uno_jll are both built from this commit: pin UnoSolver.jl to the local Uno_jll, whatever
+            # the compat entry of the last release of UnoSolver.jl (e.g. during a release of Uno)
+            jll = joinpath(first(DEPOT_PATH), "dev", "Uno_jll")
+            jll_version = VersionNumber(TOML.parsefile(joinpath(jll, "Project.toml"))["version"])
+            project_file = joinpath("interfaces", "Julia", "Project.toml")
+            project = TOML.parsefile(project_file)
+            project["compat"]["Uno_jll"] = "=$(jll_version.major).$(jll_version.minor).$(jll_version.patch)"
+            open(io -> TOML.print(io, project), project_file, "w")
+            println("Uno_jll compat of UnoSolver.jl: ", project["compat"]["Uno_jll"])
+            Pkg.develop(path=jll)
             Pkg.develop(path="interfaces/Julia")
             Pkg.instantiate()
             using UnoSolver

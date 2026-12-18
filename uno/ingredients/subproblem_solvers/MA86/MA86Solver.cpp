@@ -10,6 +10,7 @@
 #include "MA86Solver.hpp"
 #include "linear_algebra/View.hpp"
 #include "tools/Logger.hpp"
+#include "tools/Exceptions.hpp"
 
 #ifdef HSL_RUNTIME_LOADING
 // route the calls through the runtime-resolved function pointers
@@ -118,7 +119,7 @@ namespace uno {
          const uno_int row = this->linear_system.matrix_row_indices[entry];
          const uno_int column = this->linear_system.matrix_column_indices[entry];
          if (row < base || static_cast<uno_int>(this->n) + base <= row || column < base || static_cast<uno_int>(this->n) + base <= column) {
-            throw std::out_of_range("MA86: the matrix entry (" + std::to_string(row) + ", " + std::to_string(column) +
+            throw OutOfRange("MA86: the matrix entry (" + std::to_string(row) + ", " + std::to_string(column) +
                ") is out of range");
          }
       }

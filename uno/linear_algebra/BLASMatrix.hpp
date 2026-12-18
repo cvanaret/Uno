@@ -14,6 +14,7 @@
 #include "symbolic/Transpose.hpp"
 #include "symbolic/Triangular.hpp"
 #include "tools/Logger.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    template <typename T>
@@ -74,7 +75,7 @@ namespace uno {
    template <typename T>
    BLASMatrix<T>& BLASMatrix<T>::operator=(const BLASMatrix& other) {
       if (other.number_rows != this->number_rows || other.number_columns != this->number_columns) {
-         throw std::invalid_argument("Dimension mismatch in BLASMatrix::operator=(const BLASMatrix&)");
+         throw InvalidArgument("Dimension mismatch in BLASMatrix::operator=(const BLASMatrix&)");
       }
       // copy each column
       for (size_t column_index = 0; column_index < this->number_columns; ++column_index) {
@@ -128,7 +129,7 @@ namespace uno {
    template <typename Matrix>
    BLASMatrix<T>& BLASMatrix<T>::operator=(Multiplication<Matrix, Transpose<Matrix>>&& expression) {
       if (this->number_rows != this->number_columns) {
-         throw std::invalid_argument("The matrix is not square");
+         throw InvalidArgument("The matrix is not square");
       }
       // decode expression as alpha A Bᵀ
       const auto& A = expression.get_left();
@@ -149,7 +150,7 @@ namespace uno {
    template <typename Matrix>
    BLASMatrix<T>& BLASMatrix<T>::operator=(ScalarMultiple<Multiplication<Transpose<Matrix>, Matrix>>&& expression) {
       if (this->number_rows != this->number_columns) {
-         throw std::invalid_argument("The matrix is not square");
+         throw InvalidArgument("The matrix is not square");
       }
       // decode expression as alpha Aᵀ B
       const T alpha = expression.get_factor();
@@ -171,7 +172,7 @@ namespace uno {
    template <typename Matrix>
    BLASMatrix<T>& BLASMatrix<T>::operator+=(ScalarMultiple<Multiplication<Transpose<Matrix>, Matrix>>&& expression) {
       if (this->number_rows != this->number_columns) {
-         throw std::invalid_argument("The matrix is not square");
+         throw InvalidArgument("The matrix is not square");
       }
       // decode expression as alpha Aᵀ B
       const T alpha = expression.get_factor();

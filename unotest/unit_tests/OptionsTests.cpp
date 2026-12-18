@@ -22,6 +22,7 @@
 #include "options/Options.hpp"
 #include "options/Presets.hpp"
 #include "tools/Strings.hpp"
+#include "tools/Exceptions.hpp"
 
 using namespace uno;
 
@@ -245,10 +246,10 @@ TEST(Options, OptionFileWithInvalidValueIsRejected) {
 
 TEST(Options, ExceptionsDeriveFromTheStandardExceptions) {
    Options options;
-   EXPECT_THROW(options.set_string("loger", "SILENT"), std::out_of_range);
-   EXPECT_THROW(options.set_integer("primal_tolerance", 1), std::invalid_argument);
-   EXPECT_THROW(options.set_string("logger", "SOLENT"), std::invalid_argument);
-   EXPECT_THROW(Options::load_option_file(options, "this_option_file_does_not_exist.opt"), std::invalid_argument);
+   EXPECT_THROW(options.set_string("loger", "SILENT"), OutOfRange);
+   EXPECT_THROW(options.set_integer("primal_tolerance", 1), InvalidArgument);
+   EXPECT_THROW(options.set_string("logger", "SOLENT"), InvalidArgument);
+   EXPECT_THROW(Options::load_option_file(options, "this_option_file_does_not_exist.opt"), InvalidArgument);
 }
 
 TEST(Options, Contains) {

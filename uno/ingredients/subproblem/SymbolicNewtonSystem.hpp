@@ -13,6 +13,7 @@
 #include "NewtonSystem.hpp"
 #include "NewtonSystemSymbols.hpp"
 #include "optimization/Iterate.hpp"
+#include "tools/Exceptions.hpp"
 
 // the block-system templates are only needed where Newton systems are declared (the optimization problems): the solvers
 // use the abstract interface in NewtonSystem.hpp
@@ -55,7 +56,7 @@ namespace uno {
          const auto& block_matrix = system.get_matrix();
          if (block_matrix.number_blocks() < 2 ||
                this->condensation.number_kept() != block_matrix.block_dimension(0) + block_matrix.block_dimension(1)) {
-            throw std::invalid_argument("SymbolicNewtonSystem: the kept blocks must be the primal (0) and dual (1) unknowns");
+            throw InvalidArgument("SymbolicNewtonSystem: the kept blocks must be the primal (0) and dual (1) unknowns");
          }
          // layout of the values (the roles of the blocks are checked at compile time by condensed_matrix)
          const auto matrix = condensed_matrix(system, this->condensation);

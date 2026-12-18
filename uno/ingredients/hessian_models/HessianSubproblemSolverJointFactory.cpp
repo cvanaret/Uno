@@ -21,6 +21,7 @@
 #include "model/Model.hpp"
 #include "options/Options.hpp"
 #include "tools/Logger.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    namespace {
@@ -58,7 +59,7 @@ namespace uno {
                return subproblem_solver;
             }
          }
-         throw std::invalid_argument("The subproblem solver (QP_solver = " + QP_solver + ") requires an explicit Hessian "
+         throw InvalidArgument("The subproblem solver (QP_solver = " + QP_solver + ") requires an explicit Hessian "
             "matrix, which the " + hessian_model.name + " does not provide. Provide the Lagrangian Hessian, or use a QP "
             "solver that only needs Hessian-vector products (QP_solver = BQPD)");
       }
@@ -143,6 +144,6 @@ namespace uno {
          auto subproblem_solver = SubproblemSolverFactory::create(*hessian_model, subproblem, uses_trust_region, options);
          return {std::move(inertia_correction_strategy), std::move(hessian_model), std::move(subproblem_solver)};
       }
-      throw std::invalid_argument("Hessian model " + hessian_model_type + " does not exist");
+      throw InvalidArgument("Hessian model " + hessian_model_type + " does not exist");
    }
 } // namespace

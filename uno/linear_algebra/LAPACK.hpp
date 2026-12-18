@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include "fortran_interface.h"
+#include "tools/Exceptions.hpp"
 #define dpotrf FC_GLOBAL_(dpotrf, DPOTRF)
 #define dsytrf FC_GLOBAL_(dsytrf, DSYTRF)
 #define dsytrs FC_GLOBAL_(dsytrs, DSYTRS)
@@ -36,7 +37,7 @@ namespace uno {
          const int n = static_cast<int>(dimension);
          const int lda = static_cast<int>(leading_dimension);
          if (lda < std::max(1, n)) {
-            throw std::invalid_argument("lda is not large enough");
+            throw InvalidArgument("lda is not large enough");
          }
          int info = 0;
          dpotrf(&uplo, &n, a, &lda, &info);
@@ -51,7 +52,7 @@ namespace uno {
          const int n = static_cast<int>(dimension);
          const int lda = static_cast<int>(leading_dimension);
          if (lda < std::max(1, n)) {
-            throw std::invalid_argument("lda is not large enough");
+            throw InvalidArgument("lda is not large enough");
          }
          std::vector<int> ipiv(dimension);
          // first call to get the optimal lwork

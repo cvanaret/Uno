@@ -5,6 +5,7 @@
 #include <pybind11/stl.h>
 #include "unopy.hpp"
 #include "Uno.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace py = pybind11;
 
@@ -35,6 +36,22 @@ namespace uno {
          "given point: Uno recovers (e.g. by backtracking). ArithmeticError and ValueError are treated alike. Any other "
          "exception stops Uno and is raised by optimize().";
       evaluation_error_type() = evaluation_error;
+
+      // Uno's exception types derive from std::logic_error (see tools/Exceptions.hpp), which pybind11 would translate
+      // into a RuntimeError: raise the Python exceptions of the standard types they replace
+      py::register_exception_translator([](std::exception_ptr exception) {
+         try {
+            if (exception) {
+               std::rethrow_exception(exception);
+            }
+         }
+         catch (const InvalidArgument& error) {
+            PyErr_SetString(PyExc_ValueError, error.what());
+         }
+         catch (const OutOfRange& error) {
+            PyErr_SetString(PyExc_IndexError, error.what());
+         }
+      });
 
       define_Model(module);
       define_Result(module);

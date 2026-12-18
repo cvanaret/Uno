@@ -30,6 +30,7 @@
 #include "ingredients/subproblem_solvers/MA57/MA57Solver.hpp"
 #include "ingredients/subproblem_solvers/SymmetricIndefiniteLinearSolverFactory.hpp"
 #include "options/Options.hpp"
+#include "tools/Exceptions.hpp"
 
 using namespace uno;
 
@@ -92,7 +93,7 @@ namespace {
          SymmetricIndefiniteLinearSolverFactory::create(options);
          FAIL() << "the factory created " << options.get_string("linear_solver") << " without the HSL routines";
       }
-      catch (const std::invalid_argument& exception) {
+      catch (const InvalidArgument& exception) {
          EXPECT_NE(std::string(exception.what()).find("not functional"), std::string::npos) << exception.what();
       }
    }
@@ -103,7 +104,7 @@ namespace {
          SymmetricIndefiniteLinearSolverFactory::create(options);
          FAIL() << "the factory created " << options.get_string("linear_solver") << " although libhsl_path cannot be loaded";
       }
-      catch (const std::invalid_argument& exception) {
+      catch (const InvalidArgument& exception) {
          EXPECT_NE(std::string(exception.what()).find("could not be loaded"), std::string::npos) << exception.what();
       }
    }
@@ -361,8 +362,8 @@ TEST_F(HSLRuntimeLoading, AvailableSolversRejectLibhslPathThatCannotBeLoaded) {
    const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", stub_library);
    Options user_options;
    user_options.set_string("libhsl_path", missing_library);
-   EXPECT_THROW((void) SymmetricIndefiniteLinearSolverFactory::available_solvers(user_options), std::invalid_argument);
-   EXPECT_THROW((void) InequalityHandlingMethodFactory::available_strategies(user_options), std::invalid_argument);
+   EXPECT_THROW((void) SymmetricIndefiniteLinearSolverFactory::available_solvers(user_options), InvalidArgument);
+   EXPECT_THROW((void) InequalityHandlingMethodFactory::available_strategies(user_options), InvalidArgument);
 }
 
 // the interior-point method is available if a linear solver is available with the user options
@@ -409,13 +410,13 @@ TEST_F(HSLRuntimeLoading, ExplicitLibraryThatCannotBeLoadedIsAnError) {
    // nothing loaded yet
    {
       const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", stub_library);
-      EXPECT_THROW((void) load_hsl_library(missing_library), std::invalid_argument);
+      EXPECT_THROW((void) load_hsl_library(missing_library), InvalidArgument);
    }
    unload_hsl_library();
    // a library (UNO_HSL_LIBRARY) was loaded by a probe: no silent fallback to it
    const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", stub_library);
    ASSERT_TRUE(is_available("MA27")); // the probe of available_solvers()
-   EXPECT_THROW((void) load_hsl_library(missing_library), std::invalid_argument);
+   EXPECT_THROW((void) load_hsl_library(missing_library), InvalidArgument);
    expect_not_loadable(make_options("MA27", missing_library));
    // the probed library is still usable without libhsl_path
    EXPECT_NE(SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27")), nullptr);
@@ -430,7 +431,7 @@ TEST_F(HSLRuntimeLoading, ExplicitLibraryReplacesAProbedLibrary) {
    EXPECT_NE(SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27", requested_library)), nullptr);
    EXPECT_TRUE(load_hsl_library(requested_library));
    // the explicit library is now in use: another explicit library is rejected
-   EXPECT_THROW((void) load_hsl_library(stub_library), std::invalid_argument);
+   EXPECT_THROW((void) load_hsl_library(stub_library), InvalidArgument);
 }
 
 // a library loaded without libhsl_path is not replaced while an HSL solver is using it: the solver keeps calling its
@@ -441,9 +442,9 @@ TEST_F(HSLRuntimeLoading, LibraryInUseIsNotReplaced) {
    {
       const auto solver = SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27"));
       ASSERT_NE(solver, nullptr);
-      EXPECT_THROW((void) load_hsl_library(requested_library), std::invalid_argument);
+      EXPECT_THROW((void) load_hsl_library(requested_library), InvalidArgument);
       EXPECT_THROW(SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27", requested_library)),
-         std::invalid_argument);
+         InvalidArgument);
       // the library in use is unchanged
       EXPECT_TRUE(ma27_symbols_available());
       EXPECT_NE(SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27")), nullptr);
@@ -456,10 +457,10 @@ TEST_F(HSLRuntimeLoading, SecondExplicitLibraryIsAnError) {
    const ScopedEnvironmentVariable environment("UNO_HSL_LIBRARY", missing_library);
    ASSERT_TRUE(load_hsl_library(stub_library));
    // HSL solvers may be using the first explicit library: it cannot be replaced
-   EXPECT_THROW((void) load_hsl_library(alias_of(stub_library)), std::invalid_argument);
-   EXPECT_THROW((void) load_hsl_library(missing_library), std::invalid_argument);
+   EXPECT_THROW((void) load_hsl_library(alias_of(stub_library)), InvalidArgument);
+   EXPECT_THROW((void) load_hsl_library(missing_library), InvalidArgument);
    EXPECT_THROW(SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27", alias_of(stub_library))),
-      std::invalid_argument);
+      InvalidArgument);
    // the first library is still in use
    EXPECT_TRUE(ma27_symbols_available());
    EXPECT_NE(SymmetricIndefiniteLinearSolverFactory::create(make_options("MA27", stub_library)), nullptr);

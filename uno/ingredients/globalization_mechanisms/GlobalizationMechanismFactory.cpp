@@ -7,6 +7,7 @@
 #include "ingredients/globalization_mechanisms/TrustRegionStrategy.hpp"
 #include "ingredients/globalization_mechanisms/BacktrackingLineSearch.hpp"
 #include "options/Options.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    std::unique_ptr<GlobalizationMechanism> GlobalizationMechanismFactory::create(const Model& model, const Options& options,
@@ -18,6 +19,6 @@ namespace uno {
        else if (mechanism_type == "LS") {
            return std::make_unique<BacktrackingLineSearch>(model, options, option_overrides);
        }
-       throw std::invalid_argument("GlobalizationMechanism " + mechanism_type + " is not supported");
+       throw InvalidArgument("GlobalizationMechanism " + mechanism_type + " is not supported");
    }
 } // namespace

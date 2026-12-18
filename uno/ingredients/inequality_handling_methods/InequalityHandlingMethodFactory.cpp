@@ -12,6 +12,7 @@
 #include "interior_point_methods/InteriorPointMethod.hpp"
 #include "interior_point_methods/barrier_problems/PrimalDualInteriorPointProblem.hpp"
 #include "options/Options.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    std::unique_ptr<InequalityHandlingMethod> InequalityHandlingMethodFactory::create(const OptimizationProblem& problem,
@@ -44,7 +45,7 @@ namespace uno {
          // the barrier subproblems are solved with a direct linear solver, which does not support a trust region. A QP
          // fallback would bypass the fraction-to-boundary rule and the bound dual directions
          if (uses_trust_region) {
-            throw std::invalid_argument("The interior-point method does not support the trust-region globalization "
+            throw InvalidArgument("The interior-point method does not support the trust-region globalization "
                "mechanism (globalization_mechanism = TR); use a line search (LS)");
          }
          const std::string barrier_function = options.get_string("barrier_function");
@@ -54,10 +55,10 @@ namespace uno {
                objective_multiplier, options, option_overrides);
          }
          else {
-            throw std::invalid_argument("The barrier function " + barrier_function + " is not supported");
+            throw InvalidArgument("The barrier function " + barrier_function + " is not supported");
          }
       }
-      throw std::invalid_argument("Inequality handling method " + inequality_handling_method + " is not supported");
+      throw InvalidArgument("Inequality handling method " + inequality_handling_method + " is not supported");
    }
 
    std::vector<std::string> InequalityHandlingMethodFactory::available_strategies(const Options& user_options) {
