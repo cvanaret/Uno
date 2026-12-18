@@ -145,6 +145,7 @@ jobs:
           artifact_dir = joinpath(first(DEPOT_PATH), "artifacts", entry["git-tree-sha1"])
           tarball = only(filter(endswith(".tar.gz"), readdir(jll; join=true)))
           rm(artifact_dir; force=true, recursive=true)
+          mkpath(dirname(artifact_dir))
           Pkg.PlatformEngines.unpack(tarball, artifact_dir)
           println("Unpacked $(basename(tarball)) into $artifact_dir:")
           foreach(println, readdir(joinpath(artifact_dir, Sys.iswindows() ? "bin" : "lib")))
@@ -155,8 +156,17 @@ jobs:
           UNO_PRESET_MOI: ${{ matrix.preset }}
         shell: julia --color=yes --project=.github/julia {0}
         run: |
-          using Pkg
+          using Pkg, TOML
+          # UnoSolver.jl and Uno_jll are both built from this commit: pin UnoSolver.jl to the local Uno_jll, whatever the
+          # compat entry of the last release of UnoSolver.jl (e.g. during a release of Uno)
+          jll = joinpath(ENV["RUNNER_TEMP"], "uno_jll", "Uno_jll")
+          jll_version = VersionNumber(TOML.parsefile(joinpath(jll, "Project.toml"))["version"])
+          project_file = joinpath(ENV["GITHUB_WORKSPACE"], "interfaces", "Julia", "Project.toml")
+          project = TOML.parsefile(project_file)
+          project["compat"]["Uno_jll"] = "=$(jll_version.major).$(jll_version.minor).$(jll_version.patch)"
+          open(io -> TOML.print(io, project), project_file, "w")
+          println("Uno_jll compat of UnoSolver.jl: ", project["compat"]["Uno_jll"])
           Pkg.instantiate()
-          Pkg.develop(path=joinpath(ENV["RUNNER_TEMP"], "uno_jll", "Uno_jll"))
+          Pkg.develop(path=jll)
           Pkg.develop(path=joinpath(ENV["GITHUB_WORKSPACE"], "interfaces", "Julia"))
           Pkg.test("UnoSolver")
