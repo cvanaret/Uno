@@ -40,7 +40,7 @@ pwd
 
 # download the ASL2 (AMPL Solver Library): shared library (lib/libasl2.so on Linux, lib/libasl2.dylib on macOS,
 # bin/libasl2.dll and its import library lib/libasl2.dll.a on Windows) and headers (include/asl2)
-VERSION="2025.11.21"
+VERSION="2026.11.11"
 REPO="https://github.com/JuliaBinaryWrappers/ASL2_jll.jl/releases/download/ASL2-v${VERSION}%2B0"
 ASSET_NAME="ASL2.v${VERSION}.${ARCH}-${OS}.tar.gz"
 ASSET_URL="${REPO}/${ASSET_NAME}"
