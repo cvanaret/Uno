@@ -7,8 +7,8 @@
 #include <stdexcept>
 
 namespace uno {
-   // Uno throws its own exception types instead of InvalidArgument and OutOfRange.
-   // On macOS, the SDK declares the type_info objects of InvalidArgument, OutOfRange and std::length_error
+   // Uno throws its own exception types instead of std::invalid_argument and std::out_of_range.
+   // On macOS, the SDK declares the type_info objects of std::invalid_argument, std::out_of_range and std::length_error
    // as weak symbols: when libuno is loaded into a process that also loads GCC's libstdc++ (e.g. Julia), the dynamic
    // linker binds them to the definitions of libstdc++, whose type_info layout differs from that of libc++abi. Catching
    // such an exception other than by its exact type then crashes (https://github.com/cvanaret/Uno/pull/1146).
