@@ -16,6 +16,7 @@
 #include "optimization/UserTermination.hpp"
 #include "optimization/WarmstartInformation.hpp"
 #include "symbolic/Range.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    namespace {
@@ -351,11 +352,11 @@ namespace uno {
          const uno_int constraint_index = jacobian_row_indices[permuted_nonzero_index];
          // validate before anything is written (both paths into this function can carry user-provided COO data)
          if (variable_index < 0 || static_cast<size_t>(variable_index) >= number_variables) {
-            throw std::out_of_range("BQPDQuadraticProgram: Jacobian column index " + std::to_string(variable_index) +
+            throw OutOfRange("BQPDQuadraticProgram: Jacobian column index " + std::to_string(variable_index) +
                " is out of range [0, " + std::to_string(number_variables) + ")");
          }
          if (constraint_index < 0 || static_cast<size_t>(constraint_index) >= number_constraints) {
-            throw std::out_of_range("BQPDQuadraticProgram: Jacobian row index " + std::to_string(constraint_index) +
+            throw OutOfRange("BQPDQuadraticProgram: Jacobian row index " + std::to_string(constraint_index) +
                " is out of range [0, " + std::to_string(number_constraints) + ")");
          }
 

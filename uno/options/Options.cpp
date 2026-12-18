@@ -16,6 +16,7 @@
 #include "tools/Infinity.hpp"
 #include "tools/Logger.hpp"
 #include "tools/Strings.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    const std::unordered_map<std::string, OptionType> Options::option_types = {
@@ -501,13 +502,12 @@ namespace uno {
    }
 
    OptionType Options::get_option_type(const std::string& option_name) {
-      try {
-         return option_types.at(option_name);
-      }
-      catch (const std::out_of_range&) {
+      const auto type = option_types.find(option_name);
+      if (type == option_types.end()) {
          throw OptionNotFound("The type of the option with name " + abbreviate(option_name) +
             " could not be found" + renamed_option_hint(option_name));
       }
+      return type->second;
    }
 
    // argv[i] for i = offset..argc-1 are overwriting options

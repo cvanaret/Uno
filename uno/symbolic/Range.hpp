@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <stdexcept>
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    // direction of the range (FORWARD = increasing or BACKWARD = decreasing)
@@ -53,10 +54,10 @@ namespace uno {
 
       constexpr Range(size_t start_value, size_t end_value): start_value(start_value), end_value(end_value) {
          if (direction == RangeDirection::FORWARD && end_value < start_value) {
-            throw std::invalid_argument("Forward range: end index is smaller than start index");
+            throw InvalidArgument("Forward range: end index is smaller than start index");
          }
          else if (direction == RangeDirection::BACKWARD && end_value > start_value) {
-            throw std::invalid_argument("Backward range: end index is larger than start index");
+            throw InvalidArgument("Backward range: end index is larger than start index");
          }
       }
 

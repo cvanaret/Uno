@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 #include "NewtonSystemSymbols.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    // block (Row, Column) of a block matrix
@@ -53,7 +54,7 @@ namespace uno {
          this->for_each_block([&](const auto& block) {
             using B = std::decay_t<decltype(block)>;
             if (this->number_blocks() <= B::row || this->number_blocks() <= B::column) {
-               throw std::invalid_argument("BlockMatrix: block position out of range");
+               throw InvalidArgument("BlockMatrix: block position out of range");
             }
          });
       }
@@ -186,7 +187,7 @@ namespace uno {
          static_assert(((std::decay_t<Arguments>::number_entries == number_rows) && ...),
             "block_matrix: each row must have one entry per block row (the block matrix is square)");
          if (block_dimensions.size() != number_rows) {
-            throw std::invalid_argument("block_matrix: the number of block dimensions differs from the number of rows");
+            throw InvalidArgument("block_matrix: the number of block dimensions differs from the number of rows");
          }
          std::tuple<std::decay_t<Arguments>...> rows(std::forward<Arguments>(arguments)...);
          auto blocks = detail::lift_rows(rows, std::make_index_sequence<number_rows>{});
@@ -408,7 +409,7 @@ namespace uno {
          this->condensed.assign(number_blocks, false);
          for (const size_t block_index: decltype(condensed_blocks)::list()) {
             if (number_blocks <= block_index) {
-               throw std::invalid_argument("Condensation: condensed block out of range");
+               throw InvalidArgument("Condensation: condensed block out of range");
             }
             this->condensed[block_index] = true;
          }
@@ -416,7 +417,7 @@ namespace uno {
          system.get_current_values().for_each([&](const auto& current) {
             const size_t block_index = std::decay_t<decltype(current)>::block;
             if (number_blocks <= block_index) {
-               throw std::invalid_argument("Condensation: current value of a block out of range");
+               throw InvalidArgument("Condensation: current value of a block out of range");
             }
             this->cancelled[block_index] = this->condensed[block_index];
          });
@@ -439,7 +440,7 @@ namespace uno {
          std::vector<bool> has_pivot(number_eliminated, false);
          const auto couple = [&](size_t eliminated_index, size_t kept_index) {
             if (this->kept_unknown[eliminated_index] != none && this->kept_unknown[eliminated_index] != kept_index) {
-               throw std::invalid_argument("Condensation: an eliminated unknown is coupled with several kept unknowns (the Schur "
+               throw InvalidArgument("Condensation: an eliminated unknown is coupled with several kept unknowns (the Schur "
                   "complement would not be diagonal)");
             }
             this->kept_unknown[eliminated_index] = kept_index;
@@ -454,7 +455,7 @@ namespace uno {
                   if (this->condensed[B::row] && this->condensed[B::column]) { // pivot d_j
                      const size_t eliminated_index = this->eliminated_offsets[B::row] + row;
                      if (row != column || has_pivot[eliminated_index]) {
-                        throw std::invalid_argument("Condensation: the pivot of a condensed block must be diagonal (one entry per unknown)");
+                        throw InvalidArgument("Condensation: the pivot of a condensed block must be diagonal (one entry per unknown)");
                      }
                      has_pivot[eliminated_index] = true;
                   }
@@ -468,7 +469,7 @@ namespace uno {
             }
          });
          if (std::find(has_pivot.begin(), has_pivot.end(), false) != has_pivot.end()) {
-            throw std::invalid_argument("Condensation: an eliminated unknown has no pivot");
+            throw InvalidArgument("Condensation: an eliminated unknown has no pivot");
          }
 
          // diagonal Schur complement: one position per distinct coupled kept unknown, in increasing order

@@ -17,6 +17,7 @@
 #include "ingredients/subproblem/Subproblem.hpp"
 #include "options/Options.hpp"
 #include "tools/Logger.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    // forward declarations
@@ -57,7 +58,7 @@ namespace uno {
             // the L-SR1 approximation may be indefinite. The inertia correction does not see it: the factorized augmented
             // matrix contains only the diagonal part of the approximation, and the low-rank part is handled by the Woodbury
             // correction. Without a trust region, the direction may therefore be an ascent direction
-            throw std::invalid_argument("The L-SR1 Hessian model (hessian_model = LSR1) may be indefinite and requires a "
+            throw InvalidArgument("The L-SR1 Hessian model (hessian_model = LSR1) may be indefinite and requires a "
                "trust region when the subproblems have no inequality constraints (e.g. in the interior-point method). Use "
                "a trust-region method (e.g. the filtersqp preset) or the L-BFGS Hessian model (hessian_model = LBFGS)");
          }

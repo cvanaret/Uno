@@ -7,6 +7,7 @@
 #include "linear_algebra/DenseMatrix.hpp"
 #include "linear_algebra/Vector.hpp"
 #include "linear_algebra/View.hpp"
+#include "tools/Exceptions.hpp"
 
 using namespace uno;
 
@@ -52,7 +53,7 @@ TEST(View, PartialOverlapIsRejected) {
    std::vector<double> data{1., 2., 3., 4.};
    auto first = view(data, 0, 3);
    auto second = view(data, 1, 4);
-   EXPECT_THROW(first = second - first, std::invalid_argument);
+   EXPECT_THROW(first = second - first, InvalidArgument);
    // the operand is left untouched
    EXPECT_EQ(data[0], 1.);
 }
@@ -62,7 +63,7 @@ TEST(View, TransposedMatrixVectorProductInPlaceIsRejected) {
    A.entry(0, 0) = 1.;
    A.entry(1, 1) = 1.;
    Vector<double> x{1., 2.};
-   EXPECT_THROW(x.view() = transpose(A) * x.view(), std::invalid_argument);
+   EXPECT_THROW(x.view() = transpose(A) * x.view(), InvalidArgument);
 }
 
 // Bug: the triangular solves checked the solution against U but never checked the RHS, and passed the RHS size as the
@@ -74,12 +75,12 @@ TEST(View, TriangularSolveDimensionMismatchIsRejected) {
    U.entry(1, 1) = 4.;
    const Vector<double> large_rhs{1., 2., 3.};
    Vector<double> solution(2);
-   EXPECT_THROW(solution.view() = inverse(upper_triangular(U)) * large_rhs.view(), std::invalid_argument);
-   EXPECT_THROW(solution.view() = transpose(inverse(upper_triangular(U))) * large_rhs.view(), std::invalid_argument);
+   EXPECT_THROW(solution.view() = inverse(upper_triangular(U)) * large_rhs.view(), InvalidArgument);
+   EXPECT_THROW(solution.view() = transpose(inverse(upper_triangular(U))) * large_rhs.view(), InvalidArgument);
    // a smaller RHS was read out of bounds by the copy into the solution
    const Vector<double> small_rhs{1.};
-   EXPECT_THROW(solution.view() = inverse(upper_triangular(U)) * small_rhs.view(), std::invalid_argument);
-   EXPECT_THROW(solution.view() = transpose(inverse(upper_triangular(U))) * small_rhs.view(), std::invalid_argument);
+   EXPECT_THROW(solution.view() = inverse(upper_triangular(U)) * small_rhs.view(), InvalidArgument);
+   EXPECT_THROW(solution.view() = transpose(inverse(upper_triangular(U))) * small_rhs.view(), InvalidArgument);
 
    // consistent dimensions: U x = (4, 8) gives x = (1, 2)
    const Vector<double> rhs{4., 8.};

@@ -12,6 +12,7 @@
 #include "switching_methods/filter_methods/WaechterFilterMethod.hpp"
 #include "switching_methods/funnel_methods/FunnelMethod.hpp"
 #include "tools/Logger.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    std::unique_ptr <GlobalizationStrategy> GlobalizationStrategyFactory::create(const Model& model, const Options& options,
@@ -35,6 +36,6 @@ namespace uno {
       else if (strategy_type == "funnel_method") {
          return std::make_unique<FunnelMethod>(options);
       }
-      throw std::invalid_argument("GlobalizationStrategy " + strategy_type + " is not supported");
+      throw InvalidArgument("GlobalizationStrategy " + strategy_type + " is not supported");
    }
 }

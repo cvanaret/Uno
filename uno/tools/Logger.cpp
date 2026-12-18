@@ -3,6 +3,7 @@
 
 #include <stdexcept>
 #include "Logger.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    namespace {
@@ -44,7 +45,7 @@ namespace uno {
       else if (logger_level == "DEBUG3") {
          return DEBUG3;
       }
-      throw std::out_of_range("The logger level " + logger_level + " was not found");
+      throw OutOfRange("The logger level " + logger_level + " was not found");
    }
 
    void Logger::set_logger(const std::string& logger_level) {

@@ -23,6 +23,7 @@
 #include "symbolic/Range.hpp"
 #include "tools/Infinity.hpp"
 #include "tools/Statistics.hpp"
+#include "tools/Exceptions.hpp"
 
 using namespace uno;
 
@@ -234,32 +235,32 @@ TEST(HiGHSSolver, MalformedCOODataIsRejected) {
    {
       SmallQP qp;
       qp.jacobian_column_indices[1] = 2; // out of range
-      EXPECT_THROW(qp.fill(quadratic_program), std::invalid_argument);
+      EXPECT_THROW(qp.fill(quadratic_program), InvalidArgument);
    }
    {
       SmallQP qp;
       qp.jacobian_row_indices[0] = -1; // out of range
-      EXPECT_THROW(qp.fill(quadratic_program), std::invalid_argument);
+      EXPECT_THROW(qp.fill(quadratic_program), InvalidArgument);
    }
    {
       SmallQP qp;
       qp.hessian_row_indices[2] = 5; // out of range
-      EXPECT_THROW(qp.fill(quadratic_program), std::invalid_argument);
+      EXPECT_THROW(qp.fill(quadratic_program), InvalidArgument);
    }
    {
       SmallQP qp;
       qp.jacobian_values = Vector<double>{1.}; // inconsistent lengths
-      EXPECT_THROW(qp.fill(quadratic_program), std::invalid_argument);
+      EXPECT_THROW(qp.fill(quadratic_program), InvalidArgument);
    }
    {
       SmallQP qp;
       qp.hessian_values[0] = std::numeric_limits<double>::quiet_NaN();
-      EXPECT_THROW(qp.fill(quadratic_program), std::invalid_argument);
+      EXPECT_THROW(qp.fill(quadratic_program), InvalidArgument);
    }
    {
       SmallQP qp;
       qp.variables_upper_bounds.pop_back(); // inconsistent bound size
-      EXPECT_THROW(qp.fill(quadratic_program), std::invalid_argument);
+      EXPECT_THROW(qp.fill(quadratic_program), InvalidArgument);
    }
    // valid data can still be filled and solved afterwards
    const SmallQP qp;

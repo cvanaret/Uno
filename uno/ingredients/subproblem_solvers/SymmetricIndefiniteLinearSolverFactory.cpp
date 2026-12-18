@@ -9,6 +9,7 @@
 #include "ScalingStrategy.hpp"
 #include "linear_algebra/Vector.hpp"
 #include "options/Options.hpp"
+#include "tools/Exceptions.hpp"
 
 #if defined(HAS_HSL) || defined(HAS_MA57)
 #include "ingredients/subproblem_solvers/MA57/MA57Solver.hpp"
@@ -92,7 +93,7 @@ namespace uno {
          linear_solver = *default_solver;
       }
       else {
-         throw std::invalid_argument("No linear solver is available in this build of Uno");
+         throw InvalidArgument("No linear solver is available in this build of Uno");
       }
 #if defined(HAS_HSL) || defined(HAS_MA57)
       if (linear_solver == "MA57"
@@ -158,13 +159,13 @@ namespace uno {
       supported_hsl_solver = supported_hsl_solver || (linear_solver == "MA86");
 #endif
       if (supported_hsl_solver) {
-         throw std::invalid_argument("The linear solver " + linear_solver + " was requested, but the HSL library is not "
+         throw InvalidArgument("The linear solver " + linear_solver + " was requested, but the HSL library is not "
             "functional or does not provide it (with runtime loading, check libhsl_path or the UNO_HSL_LIBRARY environment variable)");
       }
       std::string message = "The linear solver ";
       message.append(linear_solver).append(" is unknown").append("\n").append("The following values are available: ")
             .append(join(SymmetricIndefiniteLinearSolverFactory::available_solvers(), ", "));
-      throw std::invalid_argument(message);
+      throw InvalidArgument(message);
    }
    } // namespace
 

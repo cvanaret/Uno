@@ -22,6 +22,7 @@
 #include "symbolic/Transpose.hpp"
 #include "symbolic/Triangular.hpp"
 #include "symbolic/UnaryNegation.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    // types with contiguous storage (data() and size())
@@ -127,7 +128,7 @@ namespace uno {
                                                         decltype(std::declval<const Vector&>().size())>>
       View& operator=(const Vector& other) {
          if (other.size() != this->size()) {
-            throw std::invalid_argument("Dimension mismatch");
+            throw InvalidArgument("Dimension mismatch");
          }
          // dispatch copy function on type of elements
          if constexpr (std::is_same_v<value_type, double>) {
@@ -168,7 +169,7 @@ namespace uno {
          const auto& z = expression.get_right();
          const Aliasing z_aliasing = this->aliasing(z);
          if (z_aliasing == Aliasing::PARTIAL || this->aliasing(x) == Aliasing::PARTIAL) {
-            throw std::invalid_argument("View::operator=: the operands of y = x - z partially overlap y");
+            throw InvalidArgument("View::operator=: the operands of y = x - z partially overlap y");
          }
          // y = x - y: compute -y + x in place (x is read after y is overwritten, so x must not alias y either)
          if (z_aliasing == Aliasing::EXACT) {
@@ -180,7 +181,7 @@ namespace uno {
                *this += x;
             }
             else {
-               throw std::invalid_argument("View::operator=: y = x - y with an expression x is not supported");
+               throw InvalidArgument("View::operator=: y = x - y with an expression x is not supported");
             }
             return *this;
          }
@@ -194,14 +195,14 @@ namespace uno {
       View& operator=(Multiplication<Matrix, Vector>&& expression) {
          const auto& x = expression.get_right();
          if (this->aliasing(x) != Aliasing::NONE) {
-            throw std::invalid_argument("View::operator=: y = A x cannot be computed in place (x overlaps y)");
+            throw InvalidArgument("View::operator=: y = A x cannot be computed in place (x overlaps y)");
          }
          const auto& A = expression.get_left();
          if (A.number_columns != x.size()) {
-            throw std::invalid_argument("Dimension mismatch");
+            throw InvalidArgument("Dimension mismatch");
          }
          if (A.number_rows != this->size()) {
-            throw std::invalid_argument("Dimension mismatch");
+            throw InvalidArgument("Dimension mismatch");
          }
          blas2::matrix_vector_product('N', A.number_rows, A.number_columns, 1., A.data(), A.leading_dimension, x.data(),
             0., this->data());
@@ -214,7 +215,7 @@ namespace uno {
          const auto& a = expression.get_factor();
          const auto& x = expression.get_expression();
          if (x.size() != this->size()) {
-            throw std::invalid_argument("Dimension mismatch");
+            throw InvalidArgument("Dimension mismatch");
          }
          blas1::add(this->size(), a, x.data(), this->data());
          return *this;
@@ -224,7 +225,7 @@ namespace uno {
       template <typename Vector>
       View& operator+=(const Vector& other) {
          if (other.size() != this->size()) {
-            throw std::invalid_argument("Dimension mismatch");
+            throw InvalidArgument("Dimension mismatch");
          }
          blas1::add(this->size(), 1., other.data(), this->data());
          return *this;
@@ -260,7 +261,7 @@ namespace uno {
       template <typename Vector>
       View& operator-=(const Vector& other) {
          if (other.size() != this->size()) {
-            throw std::invalid_argument("Dimension mismatch");
+            throw InvalidArgument("Dimension mismatch");
          }
          blas1::add(this->size(), -1., other.data(), this->data());
          return *this;
@@ -298,13 +299,13 @@ namespace uno {
          const auto& A = expression.get_left().get_matrix();
          const auto& x = expression.get_right();
          if (this->aliasing(x) != Aliasing::NONE) {
-            throw std::invalid_argument("View::operator=: y = Aᵀ x cannot be computed in place (x overlaps y)");
+            throw InvalidArgument("View::operator=: y = Aᵀ x cannot be computed in place (x overlaps y)");
          }
          if (A.number_rows != x.size()) {
-            throw std::invalid_argument("Dimension mismatch");
+            throw InvalidArgument("Dimension mismatch");
          }
          if (A.number_columns != this->size()) {
-            throw std::invalid_argument("Dimension mismatch");
+            throw InvalidArgument("Dimension mismatch");
          }
          blas2::matrix_vector_product('T', A.number_rows, A.number_columns, 1., A.data(), A.leading_dimension, x.data(),
             0., this->data());
@@ -317,10 +318,10 @@ namespace uno {
          const auto& A = expression.get_left();
          const auto& x = expression.get_right();
          if (A.number_columns != x.size()) {
-            throw std::invalid_argument("Dimension mismatch");
+            throw InvalidArgument("Dimension mismatch");
          }
          if (A.number_rows != this->size()) {
-            throw std::invalid_argument("Dimension mismatch");
+            throw InvalidArgument("Dimension mismatch");
          }
          blas2::matrix_vector_product('N', A.number_rows, A.number_columns, 1., A.data(), A.leading_dimension, x.data(),
             1., this->data());
@@ -333,10 +334,10 @@ namespace uno {
          const auto& A = expression.get_left();
          const auto& x = expression.get_right();
          if (A.number_columns != x.size()) {
-            throw std::invalid_argument("Dimension mismatch");
+            throw InvalidArgument("Dimension mismatch");
          }
          if (A.number_rows != this->size()) {
-            throw std::invalid_argument("Dimension mismatch");
+            throw InvalidArgument("Dimension mismatch");
          }
          blas2::matrix_vector_product('N', A.number_rows, A.number_columns, -1., A.data(), A.leading_dimension, x.data(),
             1., this->data());
@@ -362,7 +363,7 @@ namespace uno {
          const Aliasing x_aliasing = this->aliasing(x);
          const Aliasing y_aliasing = this->aliasing(y);
          if (x_aliasing == Aliasing::PARTIAL || y_aliasing == Aliasing::PARTIAL) {
-            throw std::invalid_argument("View::operator=: the operands of z = x + a y partially overlap z");
+            throw InvalidArgument("View::operator=: the operands of z = x + a y partially overlap z");
          }
          if (y_aliasing == Aliasing::EXACT) {
             if (x_aliasing == Aliasing::EXACT) { // z = (1 + a) z
@@ -373,7 +374,7 @@ namespace uno {
                *this += x;
             }
             else {
-               throw std::invalid_argument("View::operator=: z = x + a z with an expression x is not supported");
+               throw InvalidArgument("View::operator=: z = x + a z with an expression x is not supported");
             }
             return;
          }
@@ -385,10 +386,10 @@ namespace uno {
       template <typename Matrix, typename Vector>
       void check_triangular_solve_operands(const Matrix& U, const Vector& y) const {
          if (U.number_rows != U.number_columns || this->size() != U.number_columns || y.size() != this->size()) {
-            throw std::invalid_argument("Dimension mismatch in triangular solve");
+            throw InvalidArgument("Dimension mismatch in triangular solve");
          }
          if (this->aliasing(y) == Aliasing::PARTIAL) {
-            throw std::invalid_argument("View::operator=: the RHS of the triangular solve partially overlaps the solution");
+            throw InvalidArgument("View::operator=: the RHS of the triangular solve partially overlaps the solution");
          }
       }
    };
@@ -397,7 +398,7 @@ namespace uno {
    template <typename Container>
    auto view(Container& container, size_t start, size_t end) {
       if (start > end || end > container.size()) {
-         throw std::out_of_range("invalid vector view");
+         throw OutOfRange("invalid vector view");
       }
       return View{container.data() + start, end - start};
    }
@@ -410,7 +411,7 @@ namespace uno {
    template <typename T>
    auto view(T* pointer, size_t start, size_t end) {
       if (start > end) {
-         throw std::out_of_range("invalid vector view");
+         throw OutOfRange("invalid vector view");
       }
       return View{pointer + start, end - start};
    }
@@ -431,7 +432,7 @@ namespace uno {
    template <typename Vector1, typename Vector2>
    double dot(const Vector1& x, const Vector2& y) {
       if (x.size() != y.size()) {
-         throw std::invalid_argument("Dimension mismatch");
+         throw InvalidArgument("Dimension mismatch");
       }
       return blas1::dot(x.size(), x.data(), y.data());
    }

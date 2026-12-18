@@ -6,6 +6,7 @@
 #include "LPSolver.hpp"
 #include "linear_algebra/Vector.hpp"
 #include "options/Options.hpp"
+#include "tools/Exceptions.hpp"
 
 #ifdef HAS_BQPD
 #include "ingredients/subproblem_solvers/BQPD/BQPDSolver.hpp"
@@ -32,12 +33,12 @@ namespace uno {
          std::string message = "The LP solver ";
          message.append(LP_solver_name).append(" is unknown").append("\n").append("The following values are available: ")
                .append(join(LPSolverFactory::available_solvers, ", "));
-         throw std::invalid_argument(message);
+         throw InvalidArgument(message);
       }
-      catch (const std::out_of_range& exception) {
+      catch (const OutOfRange& exception) {
          std::string message = exception.what();
          message.append("\n").append("The following values are available: ").append(join(LPSolverFactory::available_solvers, ", "));
-         throw std::out_of_range(message);
+         throw OutOfRange(message);
       }
    }
 } // namespace

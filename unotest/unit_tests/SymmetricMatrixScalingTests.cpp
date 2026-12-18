@@ -10,6 +10,7 @@
 #include <vector>
 #include <gtest/gtest.h>
 #include "ingredients/subproblem_solvers/SymmetricMatrixScaling.hpp"
+#include "tools/Exceptions.hpp"
 
 using namespace uno;
 
@@ -108,7 +109,7 @@ namespace {
 TEST(SymmetricMatrixScaling, MethodFromString) {
    EXPECT_EQ(linear_system_scaling_method_from_string("none"), LinearSystemScalingMethod::NONE);
    EXPECT_EQ(linear_system_scaling_method_from_string("ruiz"), LinearSystemScalingMethod::RUIZ);
-   EXPECT_THROW((void)linear_system_scaling_method_from_string("mc64"), std::invalid_argument);
+   EXPECT_THROW((void)linear_system_scaling_method_from_string("mc64"), InvalidArgument);
 }
 
 TEST(SymmetricMatrixScaling, ComputeRequiresInitialization) {
@@ -170,7 +171,7 @@ TEST(SymmetricMatrixScaling, FortranIndexing) {
 TEST(SymmetricMatrixScaling, IndexOutOfRange) {
    SymmetricMatrixScaling scaling_method;
    const uno_int rows[1] = {2}, columns[1] = {0};
-   EXPECT_THROW(scaling_method.initialize(2, rows, columns, 1, 0), std::out_of_range);
+   EXPECT_THROW(scaling_method.initialize(2, rows, columns, 1, 0), OutOfRange);
 }
 
 TEST(SymmetricMatrixScaling, NonFiniteValuesLeaveMatrixUnscaled) {

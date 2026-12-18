@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <vector>
 #include "../interfaces/C/uno_int.h"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    // forward declarations
@@ -71,7 +72,7 @@ namespace uno {
 
    protected:
       // validate the data of the COO fill() before any native storage is written: consistent array lengths, indices
-      // within the dimensions (C indexing), finite coefficients and non-NaN bounds. Throws std::invalid_argument
+      // within the dimensions (C indexing), finite coefficients and non-NaN bounds. Throws InvalidArgument
       static void validate_coo_data(const Vector<double>& linear_objective,
          const Vector<uno_int>& jacobian_row_indices, const Vector<uno_int>& jacobian_column_indices,
          const Vector<double>& jacobian_values,

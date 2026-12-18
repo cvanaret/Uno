@@ -11,6 +11,7 @@
 #include "optimization/Iterate.hpp"
 #include "optimization/WarmstartInformation.hpp"
 #include "symbolic/Range.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    void HiGHSQuadraticProgram::initialize_memory(const Subproblem& subproblem) {
@@ -208,14 +209,14 @@ namespace uno {
       const size_t number_jacobian_nonzeros = jacobian_row_indices.size();
       // the column starts are written based on the column indices: check them (and the row indices) first
       if (jacobian_column_indices.size() != number_jacobian_nonzeros) {
-         throw std::invalid_argument("HiGHSQuadraticProgram: inconsistent lengths of the Jacobian COO arrays");
+         throw InvalidArgument("HiGHSQuadraticProgram: inconsistent lengths of the Jacobian COO arrays");
       }
       for (size_t nonzero_index: Range(number_jacobian_nonzeros)) {
          const uno_int constraint_index = jacobian_row_indices[nonzero_index];
          const uno_int variable_index = jacobian_column_indices[nonzero_index];
          if (constraint_index < 0 || number_constraints <= static_cast<size_t>(constraint_index) ||
                variable_index < 0 || number_variables <= static_cast<size_t>(variable_index)) {
-            throw std::out_of_range("HiGHSQuadraticProgram: Jacobian entry (" + std::to_string(constraint_index) + ", " +
+            throw OutOfRange("HiGHSQuadraticProgram: Jacobian entry (" + std::to_string(constraint_index) + ", " +
                std::to_string(variable_index) + ") is out of range");
          }
       }
@@ -269,14 +270,14 @@ namespace uno {
       const size_t number_hessian_nonzeros = this->hessian_row_indices.size();
       // the column starts are written based on the column indices: check them (and the row indices) first
       if (this->hessian_column_indices.size() != number_hessian_nonzeros || this->hessian_values.size() != number_hessian_nonzeros) {
-         throw std::invalid_argument("HiGHSQuadraticProgram: inconsistent lengths of the Hessian COO arrays");
+         throw InvalidArgument("HiGHSQuadraticProgram: inconsistent lengths of the Hessian COO arrays");
       }
       for (size_t nonzero_index: Range(number_hessian_nonzeros)) {
          uno_int& row_index = this->hessian_row_indices[nonzero_index];
          uno_int& column_index = this->hessian_column_indices[nonzero_index];
          if (row_index < 0 || number_variables <= static_cast<size_t>(row_index) ||
                column_index < 0 || number_variables <= static_cast<size_t>(column_index)) {
-            throw std::out_of_range("HiGHSQuadraticProgram: Hessian entry (" + std::to_string(row_index) + ", " +
+            throw OutOfRange("HiGHSQuadraticProgram: Hessian entry (" + std::to_string(row_index) + ", " +
                std::to_string(column_index) + ") is out of range");
          }
          // HiGHS expects the lower triangle: an entry of the upper triangle is mirrored (the Hessian is symmetric)

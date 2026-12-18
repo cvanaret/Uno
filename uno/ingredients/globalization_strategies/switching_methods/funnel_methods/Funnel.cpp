@@ -7,6 +7,7 @@
 #include "Funnel.hpp"
 #include "tools/Logger.hpp"
 #include "options/Options.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    Funnel::Funnel(const Options& options):
@@ -25,7 +26,7 @@ namespace uno {
       else if (update_strategy == "margin") {
          return FunnelUpdateStrategy::MARGIN;
       }
-      throw std::invalid_argument("The funnel update strategy " + update_strategy + " is unknown");
+      throw InvalidArgument("The funnel update strategy " + update_strategy + " is unknown");
    }
 
    void Funnel::set_infeasibility_upper_bound(double new_upper_bound) {

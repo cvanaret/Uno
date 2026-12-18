@@ -14,36 +14,36 @@
 #include <variant>
 #include <vector>
 #include "../interfaces/C/uno_int.h"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    enum class OptionType {INTEGER, DOUBLE, BOOL, STRING};
 
    using OptionValue = std::variant<uno_int, double, bool, std::string>;
 
-   // errors raised when options are set. They derive from the standard exceptions previously thrown, so that existing
-   // handlers keep working
+   // errors raised when options are set. They derive from Uno's exception types (see tools/Exceptions.hpp)
    // no option has this name
-   class OptionNotFound: public std::out_of_range {
+   class OptionNotFound: public OutOfRange {
    public:
-      using std::out_of_range::out_of_range;
+      using OutOfRange::OutOfRange;
    };
 
    // the option exists, but has a different type
-   class OptionWrongType: public std::invalid_argument {
+   class OptionWrongType: public InvalidArgument {
    public:
-      using std::invalid_argument::invalid_argument;
+      using InvalidArgument::InvalidArgument;
    };
 
    // the value is not valid for this option (e.g. not a number, or not one of the possible values of a string option)
-   class InvalidOptionValue: public std::invalid_argument {
+   class InvalidOptionValue: public InvalidArgument {
    public:
-      using std::invalid_argument::invalid_argument;
+      using InvalidArgument::InvalidArgument;
    };
 
    // the option file cannot be opened or is malformed
-   class InvalidOptionFile: public std::invalid_argument {
+   class InvalidOptionFile: public InvalidArgument {
    public:
-      using std::invalid_argument::invalid_argument;
+      using InvalidArgument::InvalidArgument;
    };
 
    class OptionOverride {
@@ -136,16 +136,15 @@ namespace uno {
 
       template <typename T>
       const T& get(const std::string& option_name) const {
-         try {
-            const OptionValue& value = this->values.at(option_name);
-            if (const T* typed_value = std::get_if<T>(&value)) {
-               return *typed_value;
-            }
-            throw std::runtime_error("The option " + option_name + " is not a " + option_type_name<T>() + " option");
+         // no std::map::at: its std::out_of_range must not be thrown (see tools/Exceptions.hpp)
+         const auto entry = this->values.find(option_name);
+         if (entry == this->values.end()) {
+            throw OutOfRange(std::string("The ") + option_type_name<T>() + " option " + option_name + " is not available");
          }
-         catch (const std::out_of_range&) {
-            throw std::out_of_range(std::string("The ") + option_type_name<T>() + " option " + option_name + " is not available");
+         if (const T* typed_value = std::get_if<T>(&entry->second)) {
+            return *typed_value;
          }
+         throw std::runtime_error("The option " + option_name + " is not a " + option_type_name<T>() + " option");
       }
 
       template <typename T>

@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include "tools/DynamicLoader.hpp"
 #include "tools/Logger.hpp"
+#include "tools/Exceptions.hpp"
 
 // default library name: libhsl.<platform shared-lib extension>
 #if defined(_WIN32)
@@ -84,14 +85,14 @@ namespace uno {
             // an explicit request for another library is never silently ignored. Another explicit library cannot be
             // replaced (HSL solvers may use it)
             if (hsl_loaded_explicitly) {
-               throw std::invalid_argument("The HSL library '" + name + "' (libhsl_path) was requested, but the HSL library '" +
+               throw InvalidArgument("The HSL library '" + name + "' (libhsl_path) was requested, but the HSL library '" +
                   hsl_loaded_name + "' was already loaded with libhsl_path: only one HSL library can be used in a process");
             }
             // the loaded library was not requested explicitly (e.g. the default library, loaded when the available solvers
             // were probed): switch to the requested one, unless an HSL solver is using it. A solver in use keeps calling the
             // function pointers of the library, which would be replaced (and, on Windows, unmapped by close_library)
             if (0 < hsl_number_users) {
-               throw std::invalid_argument("The HSL library '" + name + "' (libhsl_path) was requested, but the HSL library '" +
+               throw InvalidArgument("The HSL library '" + name + "' (libhsl_path) was requested, but the HSL library '" +
                   hsl_loaded_name + "' is in use by another solver: only one HSL library can be used at a time");
             }
          }
@@ -100,7 +101,7 @@ namespace uno {
          if (handle == nullptr) {
             // an explicit library is never silently replaced by another one (e.g. the default library)
             if (explicit_request) {
-               throw std::invalid_argument("The HSL library '" + name + "' (libhsl_path) could not be loaded");
+               throw InvalidArgument("The HSL library '" + name + "' (libhsl_path) could not be loaded");
             }
             DEBUG << "Uno: could not load the HSL library '" << name << "' at runtime\n";
             return false;

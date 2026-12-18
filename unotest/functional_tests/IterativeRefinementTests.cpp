@@ -35,6 +35,7 @@
 #include "symbolic/IntegerRange.hpp"
 #include "tools/Infinity.hpp"
 #include "tools/Statistics.hpp"
+#include "tools/Exceptions.hpp"
 
 using namespace uno;
 
@@ -377,15 +378,15 @@ TEST_P(IterativeRefinement, MinimumNumberOfSteps) {
 }
 
 TEST_P(IterativeRefinement, InconsistentOptions) {
-   EXPECT_THROW(EQPSolver<NoLowRankCorrection> solver(make_options(GetParam(), 2, 1)), std::invalid_argument);
+   EXPECT_THROW(EQPSolver<NoLowRankCorrection> solver(make_options(GetParam(), 2, 1)), InvalidArgument);
    Options options = make_options(GetParam(), 1, 10);
    options.set_double("iterative_refinement_improvement_factor", 0.);
-   EXPECT_THROW(EQPSolver<NoLowRankCorrection> solver(options), std::invalid_argument);
+   EXPECT_THROW(EQPSolver<NoLowRankCorrection> solver(options), InvalidArgument);
    options.set_double("iterative_refinement_improvement_factor", 1.5);
-   EXPECT_THROW(EQPSolver<NoLowRankCorrection> solver(options), std::invalid_argument);
+   EXPECT_THROW(EQPSolver<NoLowRankCorrection> solver(options), InvalidArgument);
    options = make_options(GetParam(), 1, 10);
    options.set_double("iterative_refinement_residual_ratio_max", -1.);
-   EXPECT_THROW(EQPSolver<NoLowRankCorrection> solver(options), std::invalid_argument);
+   EXPECT_THROW(EQPSolver<NoLowRankCorrection> solver(options), InvalidArgument);
 }
 
 // failure path inside the solver: the pivoting tolerance is increased (if supported) and the matrix refactorized with an

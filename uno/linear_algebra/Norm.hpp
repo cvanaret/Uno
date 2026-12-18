@@ -12,6 +12,7 @@
 #include <type_traits>
 #include <utility>
 #include "symbolic/Range.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    // norms of any array with elements of any type, or of dematerialized vectors given as (indices, component function)
@@ -31,7 +32,7 @@ namespace uno {
       else if (norm_string == "INF") {
          return Norm::INF;
       }
-      throw std::invalid_argument("The norm " + norm_string + " is not known");
+      throw InvalidArgument("The norm " + norm_string + " is not known");
    }
 
    // norm of the concatenation of two vectors, given the norms of the vectors
@@ -199,7 +200,7 @@ namespace uno {
       else if (norm == Norm::INF) {
          return norm_inf(arguments...);
       }
-      throw std::invalid_argument("The norm is not known");
+      throw InvalidArgument("The norm is not known");
    }
 } // namespace
 

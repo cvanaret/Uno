@@ -8,6 +8,7 @@
 #include "model/Model.hpp"
 #include "options/Options.hpp"
 #include "tools/Logger.hpp"
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    std::unique_ptr<ConstraintRelaxationStrategy> ConstraintRelaxationStrategyFactory::create(const Model& model,
@@ -25,6 +26,6 @@ namespace uno {
          DEBUG << "Picking feasibility restoration\n";
          return std::make_unique<FeasibilityRestoration>(model, use_trust_region, options, option_overrides);
       }
-      throw std::invalid_argument("ConstraintRelaxationStrategy " + constraint_relaxation_type + " is not supported");
+      throw InvalidArgument("ConstraintRelaxationStrategy " + constraint_relaxation_type + " is not supported");
    }
 } // namespace

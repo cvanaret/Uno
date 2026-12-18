@@ -10,6 +10,7 @@
 // the user supplies libhsl at runtime.
 
 #include <string>
+#include "tools/Exceptions.hpp"
 
 namespace uno {
    extern "C" {
@@ -82,10 +83,10 @@ namespace uno {
 
    // dlopen the HSL library (default name per platform, overridable via the
    // UNO_HSL_LIBRARY environment variable) and resolve the symbols. Idempotent. Returns whether a library is loaded.
-   // An explicit library name (libhsl_path) is never silently replaced by another library: throws std::invalid_argument
+   // An explicit library name (libhsl_path) is never silently replaced by another library: throws InvalidArgument
    // if it cannot be loaded, or if another library was already loaded with an explicit name. A library loaded without
    // an explicit name is replaced by an explicitly requested one, unless an HSL solver is using it (HSLLibraryUse):
-   // then throws std::invalid_argument. Thread-safe.
+   // then throws InvalidArgument. Thread-safe.
    bool load_hsl_library(const std::string& user_library_name = "");
    // close the HSL library (if loaded) and reset the symbols, so that a later load starts afresh.
    // Not thread-safe: no HSL solver may be alive.
