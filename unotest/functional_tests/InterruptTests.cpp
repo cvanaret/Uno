@@ -76,7 +76,7 @@ namespace {
    const char* available_preset() {
 #if defined(HAS_BQPD)
       return "filtersqp";
-#elif defined(HAS_HSL) || defined(HAS_MA57) || defined(HAS_MA27) || defined(HAS_MUMPS) || defined(HAS_SPRAL)
+#elif defined(HAS_HSL) || defined(HAS_MA57) || defined(HAS_MA27) || defined(HAS_MUMPS) || defined(HAS_SPRAL) || defined(HAS_SMF)
       return "ipopt";
 #elif defined(HAS_HIGHS)
       return "filterslp";

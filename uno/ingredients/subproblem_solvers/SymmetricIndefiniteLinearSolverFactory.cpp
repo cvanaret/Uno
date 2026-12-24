@@ -48,6 +48,10 @@ namespace uno {
 #include "ingredients/subproblem_solvers/HiPO/HiPOSolver.hpp"
 #endif
 
+#ifdef HAS_SMF
+#include "ingredients/subproblem_solvers/SMF/SMFSolver.hpp"
+#endif
+
 namespace uno {
    namespace {
       std::unique_ptr<DirectSymmetricIndefiniteLinearSolver<double>> create_solver(const Options& options);
@@ -147,6 +151,11 @@ namespace uno {
          return std::make_unique<HiPOSolver>();
       }
 #endif
+#ifdef HAS_SMF
+      if (linear_solver == "SMF") {
+         return std::make_unique<SMFSolver>();
+      }
+#endif
       // the HSL solver is supported by this build, but the HSL library is not functional
       bool supported_hsl_solver = false;
 #if defined(HAS_HSL) || defined(HAS_MA57)
@@ -221,6 +230,10 @@ namespace uno {
 
 #ifdef HAS_HIPO
          solvers.emplace_back("HIPO");
+#endif
+
+#ifdef HAS_SMF
+         solvers.emplace_back("SMF");
 #endif
          return solvers;
       }

@@ -654,7 +654,7 @@ TEST(CAPIOptimize, UnavailableLinearSolverIsReportedByTheOptimizationStatus) {
       GTEST_SKIP() << "no linear solver available for the ipopt preset";
    }
    const char* unavailable_solver{nullptr};
-   for (const char* linear_solver: {"MA57", "MA27", "MA86", "SSIDS", "MUMPS"}) {
+   for (const char* linear_solver: {"MA57", "MA27", "MA86", "SSIDS", "MUMPS", "SMF"}) {
       if (std::find(available_solvers.begin(), available_solvers.end(), linear_solver) == available_solvers.end()) {
          unavailable_solver = linear_solver;
          break;

@@ -159,7 +159,7 @@ namespace {
    }
 
    bool supports_pivoting_tolerance_increase(const std::string& linear_solver) {
-      return linear_solver == "MA27" || linear_solver == "MA57" || linear_solver == "MUMPS";
+      return linear_solver == "MA27" || linear_solver == "MA57" || linear_solver == "MUMPS" || linear_solver == "SMF";
    }
 
    // the linear system scaling is switched on when iterative refinement fails (before the pivoting tolerance is increased)

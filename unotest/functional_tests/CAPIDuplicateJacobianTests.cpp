@@ -148,7 +148,7 @@ TEST(CAPIDuplicateJacobianTests, HiGHSSumsDuplicateEntries) {
 }
 #endif
 
-#if defined(HAS_HSL) || defined(HAS_MA57) || defined(HAS_MA27) || defined(HAS_MUMPS) || defined(HAS_SPRAL)
+#if defined(HAS_HSL) || defined(HAS_MA57) || defined(HAS_MA27) || defined(HAS_MUMPS) || defined(HAS_SPRAL) || defined(HAS_SMF)
 TEST(CAPIDuplicateJacobianTests, InteriorPointSumsDuplicateEntries) {
    solve_all_layouts("ipopt", nullptr);
 }

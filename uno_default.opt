@@ -33,7 +33,7 @@
 # QP solver (BQPD|HiGHS)
 #LP_solver BQPD
 
-# linear solver (MA57|MA27|MA86|MUMPS|SSIDS|HIPO). Default: the first available solver, picked when the solve starts
+# linear solver (MA57|MA27|MA86|MUMPS|SSIDS|HIPO|SMF). Default: the first available solver, picked when the solve starts
 # (the HSL solvers of libhsl_path first)
 #linear_solver MA57
 
