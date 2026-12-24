@@ -233,7 +233,7 @@ def test_default_linear_solver_is_picked_at_the_solve(solver):
 	assert solver.get_option("linear_solver") is None
 	result = solver.optimize(hs015())
 	assert result.optimization_status == unopy.OptimizationStatus.SUCCESS
-	assert solver.get_option("linear_solver") in ("MA57", "MA27", "MA86", "MUMPS", "SSIDS", "HIPO")
+	assert solver.get_option("linear_solver") in ("MA57", "MA27", "MA86", "MUMPS", "SSIDS", "HIPO", "SMF")
 	# a value set by the user is kept
 	solver.set_option("linear_solver", "MUMPS")
 	assert solver.get_option("linear_solver") == "MUMPS"
