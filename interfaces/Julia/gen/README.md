@@ -1,8 +1,10 @@
 # Wrapping headers and generating wrappers
 
-This directory contains scripts `wrapper_julia.jl` and `wrapper_fortran.jl` that can be used
-to automatically generate Julia and Fortran wrappers from the C headers of Uno.
+This directory contains scripts `wrapper_julia.jl` and `wrapper_fortran.jl`
+that can be used to automatically generate Julia and Fortran wrappers from the C headers of Uno.
 This is done using [Clang.jl](https://github.com/JuliaInterop/Clang.jl).
+The Rust bindings are generated with [bindgen](https://github.com/rust-lang/rust-bindgen) by
+`interfaces/Rust/uno-solver-sys/generate_bindings.sh`.
 
 # Usage
 
@@ -17,7 +19,7 @@ julia> ]
 
 ## Julia
 
-Regenerate the Julia wrappers with the following commands:
+Regenerate the Julia wrappers (`interfaces/Julia/src/libuno.jl`) with the following commands:
 ```julia
 julia> include("wrapper_julia.jl")
 julia> main_julia()
@@ -32,7 +34,7 @@ Note that if new constants are added to `Uno_C_API.h`, a manual update of `prolo
 
 ## Fortran
 
-Regenerate the Fortran wrappers with the following commands:
+Regenerate the Fortran wrappers (`interfaces/Fortran/uno_c.f90` and `interfaces/Fortran/uno_fortran.f90`) with the following commands:
 ```julia
 julia> include("wrapper_fortran.jl")
 julia> main_fortran()
