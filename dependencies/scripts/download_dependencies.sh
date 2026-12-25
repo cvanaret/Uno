@@ -76,11 +76,14 @@ if [[ "$OS" == "w64-mingw32" && "${UNO_TOOLCHAIN:-mingw}" == "mingw" ]]; then
 		cp -a "${HIGHS_CACHE_U}/include/." include
 	else
 
-	# The toolchain is C:/mingw64 via the pinned CMAKE_*_COMPILER/CC/CXX;
-	# /mingw64/bin supplies only cmake/make
-	export PATH="$PATH:/mingw64/bin"
+	# The toolchain is C:/mingw64 via the pinned CMAKE_*_COMPILER/CC/CXX; cmake is a native Windows cmake
+	# (MSYS2's MINGW64 environment is deprecated: its packages are not used). An MSYS2 login shell
+	# ("bash -lc", as in cibuildwheel's before_all) drops the Windows PATH: fall back to the default install location
+	if ! command -v cmake >/dev/null 2>&1 && [[ -x "/c/Program Files/CMake/bin/cmake.exe" ]]; then
+		export PATH="$PATH:/c/Program Files/CMake/bin"
+	fi
 	if ! command -v cmake >/dev/null 2>&1; then
-		pacman -Sy --needed --noconfirm mingw-w64-x86_64-cmake
+		echo "cmake not found: put a native Windows cmake on PATH"; exit 1
 	fi
 
 	# fetch HiGHS source

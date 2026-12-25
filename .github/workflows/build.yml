@@ -135,17 +135,34 @@ jobs:
         version: '2025.0'
 
     # ----- MinGW -----
+    # The compilers are those of the runner's C:/mingw64 (as in the wheel and release workflows);
+    # cmake is the runner's. MSYS2 only provides bash and the POSIX tools: its MINGW64 environment is
+    # deprecated and no longer ships gcc-fortran.
+    - name: Put C:/mingw64 first on PATH (MinGW)
+      if: matrix.toolchain == 'mingw'
+      shell: pwsh
+      run: |
+        "C:\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
     - name: Setup MSYS2
       if: matrix.toolchain == 'mingw'
       uses: msys2/setup-msys2@v2
       with:
         path-type: inherit
-        msystem: MINGW64
+        msystem: MSYS
         update: true
-        install: |
-          mingw-w64-x86_64-gcc-fortran
-          mingw-w64-x86_64-cmake
-          mingw-w64-x86_64-make
+
+    - name: Check the MinGW toolchain
+      if: matrix.toolchain == 'mingw'
+      run: |
+        for tool in gcc g++ gfortran mingw32-make objdump cmake; do
+          echo "${tool}: $(command -v ${tool})"
+        done
+        gfortran --version
+        gfortran -dumpmachine
+        # C runtime targeted by the toolchain: "_UCRT" is defined for UCRT, not for msvcrt
+        echo | gcc -dM -E - | grep -w _UCRT || echo "msvcrt (no _UCRT)"
+        cmake --version
 
     # =========================================================
     # DEPENDENCIES
@@ -420,7 +437,7 @@ jobs:
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     # the MinGW build has the third-party solvers: both C examples are linked against libuno.dll and run. Like Uno, they
-    # are built with the C:/mingw64 toolchain, and run with its runtime DLLs (not those of MSYS2's /mingw64/bin)
+    # are built with the C:/mingw64 toolchain, and run with its runtime DLLs
     - name: Install Uno (MinGW)
       if: matrix.toolchain == 'mingw'
       shell: cmd
