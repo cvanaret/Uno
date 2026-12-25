@@ -160,27 +160,53 @@ jobs:
           fi
 
       # ----- MinGW -----
+      # The compilers are those of the runner's C:/mingw64 (as in the wheel and release workflows);
+      # cmake is the runner's. MSYS2 only provides bash and the POSIX tools: its MINGW64 environment is
+      # deprecated and no longer ships gcc-fortran.
+      - name: Put C:/mingw64 first on PATH (MinGW)
+        if: matrix.toolchain == 'mingw'
+        shell: pwsh
+        run: |
+          "C:\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
       - name: Setup MSYS2
         if: matrix.toolchain == 'mingw'
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          path-type: inherit
+          msystem: MSYS
           update: true
-          suppress-deprecation-warnings: msystem-mingw64
-          install: |
-            git
-            make
-            mingw-w64-x86_64-gcc-fortran
-            mingw-w64-x86_64-libgomp
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-make
+
+      - name: Check the MinGW toolchain
+        if: matrix.toolchain == 'mingw'
+        run: |
+          for tool in gcc g++ gfortran mingw32-make cmake; do
+            echo "${tool}: $(command -v ${tool})"
+          done
+          gfortran --version
+          gfortran -dumpmachine
+          # C runtime targeted by the toolchain: "_UCRT" is defined for UCRT, not for msvcrt
+          echo | gcc -dM -E - | grep -w _UCRT || echo "msvcrt (no _UCRT)"
+          cmake --version
 
       # =========================================================
       # DEPENDENCIES
       # =========================================================
 
-      - name: Download dependencies
+      - name: Download dependencies (not MinGW)
+        if: matrix.toolchain != 'mingw'
         run: bash dependencies/scripts/download_dependencies.sh
+
+      # HiGHS is compiled with the same C:/mingw64 compilers as Uno
+      - name: Download dependencies (MinGW)
+        if: matrix.toolchain == 'mingw'
+        run: bash dependencies/scripts/download_dependencies.sh
+        env:
+          CC:  C:/mingw64/bin/gcc.exe
+          CXX: C:/mingw64/bin/g++.exe
+          CMAKE_C_COMPILER:   C:/mingw64/bin/gcc.exe
+          CMAKE_CXX_COMPILER: C:/mingw64/bin/g++.exe
+          CMAKE_MAKE_PROGRAM: C:/mingw64/bin/mingw32-make.exe
 
 
       # =========================================================
@@ -285,6 +311,8 @@ jobs:
             -DBUILD_STATIC_LIBS=ON \
             -DBUILD_SHARED_LIBS=OFF
 
+      # METIS is linked as a DLL (like build.yml and the wheels): the static libmetis.a of UnoUtils is built against
+      # msvcrt and references _setjmp, which the C:/mingw64 runtime does not provide (undefined reference at link time)
       - name: Configure (MinGW)
         if: matrix.toolchain == 'mingw'
         shell: msys2 {0}
@@ -293,17 +321,18 @@ jobs:
             -B build \
             -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
             -DENABLE_TESTS=ON \
-            -DCMAKE_C_COMPILER=gcc \
-            -DCMAKE_CXX_COMPILER=g++ \
+            -DCMAKE_C_COMPILER=C:/mingw64/bin/gcc.exe \
+            -DCMAKE_CXX_COMPILER=C:/mingw64/bin/g++.exe \
             -DCMAKE_CXX_FLAGS="${UNO_CXX_FLAGS}" \
-            -DCMAKE_Fortran_COMPILER=gfortran \
+            -DCMAKE_Fortran_COMPILER=C:/mingw64/bin/gfortran.exe \
+            -DCMAKE_MAKE_PROGRAM=C:/mingw64/bin/mingw32-make.exe \
             -DMUMPS_INCLUDE_DIR=${GITHUB_WORKSPACE}/dependencies/include \
             -DMETIS_INCLUDE_DIR=${GITHUB_WORKSPACE}/dependencies/include \
             -DHIGHS_INCLUDE_DIR=${GITHUB_WORKSPACE}/dependencies/include/highs \
             -DSPRAL_INCLUDE_DIR=${GITHUB_WORKSPACE}/dependencies/include \
             -DAMPLSOLVER=${GITHUB_WORKSPACE}/dependencies/lib/libasl2.dll.a \
             -DBQPD=${GITHUB_WORKSPACE}/dependencies/lib/libbqpd.a \
-            -DMETIS_LIBRARY=${GITHUB_WORKSPACE}/dependencies/lib/libmetis.a \
+            -DMETIS_LIBRARY=${GITHUB_WORKSPACE}/dependencies/bin/libmetis.dll \
             -DMUMPS_LIBRARY=${GITHUB_WORKSPACE}/dependencies/lib/libdmumps.a \
             -DMUMPS_COMMON_LIBRARY=${GITHUB_WORKSPACE}/dependencies/lib/libmumps_common.a \
             -DMUMPS_PORD_LIBRARY=${GITHUB_WORKSPACE}/dependencies/lib/libpord.a \
