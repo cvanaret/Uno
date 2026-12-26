@@ -51,6 +51,8 @@ jobs:
                                                -DMETIS_INCLUDE_DIR=${{github.workspace}}/dependencies/include \
                                                -DSPRAL_INCLUDE_DIR=${{github.workspace}}/dependencies/include \
                                                -DBQPD=${{github.workspace}}/dependencies/lib/libbqpd.a \
+                                               -DSMF=${{github.workspace}}/dependencies/lib/libsmf_c.so \
+                                               -DSMF_INCLUDE_DIR=${{github.workspace}}/dependencies/include \
                                                -DMETIS=${{github.workspace}}/dependencies/lib/libmetis.a \
                                                -DSPRAL=${{github.workspace}}/dependencies/lib/libspral.a \
                                                -DLAPACK_LIBRARIES=${{github.workspace}}/dependencies/lib/liblapack.a \

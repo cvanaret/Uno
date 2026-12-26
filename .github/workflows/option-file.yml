@@ -45,6 +45,8 @@ jobs:
           cmake -B ${{ github.workspace }}/build -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} \
                 -DAMPLSOLVER=${DEPS}/lib/libasl2.so \
                 -DBQPD=${DEPS}/lib/libbqpd.a \
+                -DSMF=${DEPS}/lib/libsmf_c.so \
+                -DSMF_INCLUDE_DIR=${DEPS}/include \
                 -DMETIS_INCLUDE_DIR=${DEPS}/include \
                 -DSPRAL_INCLUDE_DIR=${DEPS}/include \
                 -DMETIS=${DEPS}/lib/libmetis.a \
