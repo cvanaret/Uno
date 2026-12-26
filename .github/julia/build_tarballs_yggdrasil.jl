@@ -33,6 +33,13 @@ else
     OMP=gomp
 fi
 
+# smf_jll is not built for the cxx03 string ABI
+if [[ -f "${libdir}/libsmf_c.${dlext}" ]]; then
+    SMF_FLAGS="-DSMF=${libdir}/libsmf_c.${dlext} -DSMF_INCLUDE_DIR=${includedir}"
+else
+    SMF_FLAGS=""
+fi
+
 if [[ "${target}" == *-linux-gnu* ]]; then
     SANITIZER_FLAGS="-fsanitize=undefined,null,vptr,bounds -fno-omit-frame-pointer -fno-sanitize-recover=all -D_GLIBCXX_ASSERTIONS -O1"
 else
@@ -64,6 +71,7 @@ cmake \
     -DMUMPS_PORD_LIBRARY="${libdir}/libpord.${dlext}" \
     -DMUMPS_MPISEQ_LIBRARY="${libdir}/libmpiseq.${dlext}" \
     -DSPRAL="${libdir}/libspral.${dlext}" \
+    ${SMF_FLAGS} \
     -DHIGHS_WITH_HIPO=ON \
     -DBLAS_LIBRARIES="${libdir}/lib${LBT}.${dlext}" \
     -DLAPACK_LIBRARIES="${libdir}/lib${LBT}.${dlext}" \
@@ -102,6 +110,9 @@ dependencies = [
     Dependency(PackageSpec(name="ASL2_jll", uuid="2f3db21a-0c85-5023-a422-9ffa9a70cfd3"), compat="2026.11.11"),
     Dependency(PackageSpec(name="MUMPS_seq_jll", uuid="d7ed1dd3-d0ae-5e8e-bfb4-87a502085b8d"), compat="~500.900.100"),
     Dependency(PackageSpec(name="SPRAL_jll", uuid="319450e9-13b8-58e8-aa9f-8fd1420848ab")),
+    # smf_jll (libsmf_c) is only built for the cxx11 string ABI and requires Julia 1.11
+    Dependency(PackageSpec(name="smf_jll", uuid="8d1d99c7-2dd6-5927-88c9-894423b22a97"), compat="0.3.4";
+               platforms=filter(p -> cxxstring_abi(p) != "cxx03", platforms)),
     Dependency(PackageSpec(name="libblastrampoline_jll", uuid="8e850b90-86db-534c-a0d3-1478176c7d93"), compat="5.4.0"),
     # For OpenMP we use libomp from `LLVMOpenMP_jll` where we use LLVM as compiler (BSD systems),
     # and libgomp from `CompilerSupportLibraries_jll` everywhere else.
@@ -122,7 +133,7 @@ build_tarballs(
     platforms,
     products,
     dependencies;
-    julia_compat = "1.9",
+    julia_compat = "1.11",
     preferred_gcc_version = v"11",
     clang_use_lld=false,
 )

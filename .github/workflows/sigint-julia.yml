@@ -73,10 +73,10 @@ jobs:
           julia --color=yes -e 'using Pkg; Pkg.update(); Pkg.add("BinaryBuilder")'
           julia --color=yes .github/julia/build_tarballs_yggdrasil.jl x86_64-linux-gnu-cxx11 --verbose --deploy="local"
 
-      # Julia 1.10 (LTS) to run UnoSolver.jl
+      # Julia 1.11 (oldest version supported by smf_jll, a dependency of Uno_jll) to run UnoSolver.jl
       - uses: julia-actions/setup-julia@v2
         with:
-          version: "1.10"
+          version: "1.11"
           arch: x64
 
       # instantiate and precompile outside the timed test
