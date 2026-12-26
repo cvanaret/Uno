@@ -94,10 +94,10 @@ jobs:
         os: [ubuntu-latest, macos-26, windows-latest]
         preset: [filtersqp, ipopt]
         include:
-          # Linux: Long-Term Support (LTS) version of Julia
+          # Linux: oldest version of Julia supported by smf_jll (a dependency of Uno_jll)
           - os: ubuntu-latest
             platform: x86_64-linux-gnu-cxx11
-            version: "1.10"
+            version: "1.11"
           # macOS and Windows: latest stable version of Julia
           - os: macos-26
             platform: aarch64-apple-darwin-libgfortran5
