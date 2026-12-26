@@ -46,6 +46,8 @@ jobs:
                 -DMETIS_INCLUDE_DIR=$D/include \
                 -DSPRAL_INCLUDE_DIR=$D/include \
                 -DBQPD=$D/lib/libbqpd.a \
+                -DSMF=$D/lib/libsmf_c.so \
+                -DSMF_INCLUDE_DIR=$D/include \
                 -DMETIS=$D/lib/libmetis.a \
                 -DSPRAL=$D/lib/libspral.a \
                 -DHIGHS_WITH_HIPO=ON \

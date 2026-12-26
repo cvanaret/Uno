@@ -3,7 +3,7 @@ name: CUTEst benchmark
 # Builds Uno as a shared library (HSL, BQPD), compiles CUTEst (classic
 # ARCHDefs/make build, the one the `runcutest -p uno` interface relies on) and
 # solves test problems in their original SIF format with a given Uno `preset`,
-# `linear_solver` (default MA57; MUMPS, SSIDS and HIPO are linked from the
+# `linear_solver` (default MA57; MUMPS, SSIDS, HIPO and SMF are linked from the
 # downloaded dependencies only when requested) and `hessian_model` (default:
 # that of the preset; e.g. LBFGS), giving each one a given `time_limit`. Prints a per-instance summary
 # (tickmark = solved, cross = failed) and the number of solved instances.
@@ -62,7 +62,7 @@ on:
         required: false
         default: 'MA57'
         type: choice
-        options: [MA57, MA27, MA86, MUMPS, SSIDS, HIPO]
+        options: [MA57, MA27, MA86, MUMPS, SSIDS, HIPO, SMF]
       compare_pr:
         description: 'PR number to compare against (optional; uses its latest CUTEst benchmark results with the same preset and compare_linear_solver)'
         required: false
@@ -73,7 +73,7 @@ on:
         required: false
         default: 'same'
         type: choice
-        options: [same, MA57, MA27, MA86, MUMPS, SSIDS, HIPO]
+        options: [same, MA57, MA27, MA86, MUMPS, SSIDS, HIPO, SMF]
       hessian_model:
         description: 'Hessian model (preset: that of the preset, not passed to Uno)'
         required: false
@@ -181,8 +181,8 @@ jobs:
           [[ "$PRESET" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "::error::preset must be a preset name (e.g. filtersqp)"; exit 1; }
           for solver in "$LINEAR_SOLVER" "$COMPARE_LINEAR_SOLVER"; do
             case "$solver" in
-              MA57|MA27|MA86|MUMPS|SSIDS|HIPO) ;;
-              *) echo "::error::linear solvers must be among MA57, MA27, MA86, MUMPS, SSIDS, HIPO, got '$solver'"; exit 1 ;;
+              MA57|MA27|MA86|MUMPS|SSIDS|HIPO|SMF) ;;
+              *) echo "::error::linear solvers must be among MA57, MA27, MA86, MUMPS, SSIDS, HIPO, SMF, got '$solver'"; exit 1 ;;
             esac
           done
           for model in "$HESSIAN_MODEL" "$COMPARE_HESSIAN_MODEL"; do
@@ -206,7 +206,7 @@ jobs:
       - name: Download Uno solver dependencies
         run: bash dependencies/scripts/download_dependencies.sh
 
-      - name: Configure Uno (libhsl [+ MUMPS, SPRAL or HiGHS], shared library)
+      - name: Configure Uno (libhsl [+ MUMPS, SPRAL, HiGHS or smf], shared library)
         run: |
           set -euo pipefail
           LIBBLAS_PATH="/usr/lib/x86_64-linux-gnu/libblas.so"
@@ -225,6 +225,9 @@ jobs:
             SSIDS)
               SOLVER_FLAGS=("-DSPRAL_INCLUDE_DIR=${DEPS}/include" "-DSPRAL=${DEPS}/lib/libspral.a" "-DMETIS=${DEPS}/lib/libmetis.a")
               FOUND="Found SPRAL" ;;
+            SMF)
+              SOLVER_FLAGS=("-DSMF_INCLUDE_DIR=${DEPS}/include" "-DSMF=${DEPS}/lib/libsmf_c.so")
+              FOUND="Found smf" ;;
             HIPO)
               SOLVER_FLAGS=("-DHIGHS_INCLUDE_DIR=${DEPS}/include/highs"
                             "-DHIGHS=${DEPS}/lib/libhighs.a;${DEPS}/lib/libhighs_extras.a" -DHIGHS_WITH_HIPO=ON)
