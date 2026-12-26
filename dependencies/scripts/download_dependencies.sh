@@ -151,6 +151,92 @@ if [[ "$OS" == "w64-mingw32" && "${UNO_TOOLCHAIN:-mingw}" == "mingw" ]]; then
 	fi # HiGHS cache
 fi
 
+# compile the sparse symmetric indefinite linear solver smf on the fly: its C library libsmf_c (shared) and the header
+# smf/smf_c.h are installed into dependencies/{lib,bin,include}, to be passed to Uno's CMake with -DSMF and
+# -DSMF_INCLUDE_DIR (lib/libsmf_c.so on Linux, lib/libsmf_c.dylib on macOS, lib/libsmf_c.dll.a on Windows).
+# - smf is built against its own portable reference BLAS/LAPACK (the external BLAS and LAPACK packages are disabled):
+#   libsmf_c is self-contained and does not depend on a Fortran runtime
+# - its vendored METIS is linked statically and hidden inside libsmf_c: no clash with the METIS of UnoUtils
+# - skipped with UNO_SMF=OFF, and on Windows with a toolchain other than MinGW (smf would need its own BLAS for MSVC)
+SMF_VERSION="v0.3.4"
+if [[ "${UNO_SMF:-ON}" == "OFF" ]]; then
+	echo "Skipping smf (UNO_SMF=OFF)"
+elif [[ "$OS" == "w64-mingw32" && "${UNO_TOOLCHAIN:-mingw}" != "mingw" ]]; then
+	echo "Skipping smf (toolchain ${UNO_TOOLCHAIN})"
+else
+	SMF_PREFIX="$PWD"
+	SMF_ROOT="$(mktemp -d)"
+	mkdir "${SMF_ROOT}/smf"
+	ASSET_URL="https://github.com/danlil240/smf-solver/archive/refs/tags/${SMF_VERSION}.tar.gz"
+	echo "Downloading: ${ASSET_URL}"
+	curl -fL -o "${SMF_ROOT}/smf-src.tar.gz" "$ASSET_URL"
+	tar -xzf "${SMF_ROOT}/smf-src.tar.gz" -C "${SMF_ROOT}/smf" --strip-components=1
+
+	SMF_SRC="${SMF_ROOT}/smf/solver"
+	SMF_BUILD="${SMF_ROOT}/build"
+	SMF_ARGS=()
+	if [[ "$OS" == "w64-mingw32" ]]; then
+		# as for HiGHS: the same C:/mingw64 compilers as Uno, a native Windows cmake and Windows paths
+		if ! command -v cmake >/dev/null 2>&1 && [[ -x "/c/Program Files/CMake/bin/cmake.exe" ]]; then
+			export PATH="$PATH:/c/Program Files/CMake/bin"
+		fi
+		towin() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+		CC_BIN="${CMAKE_C_COMPILER:-${CC:-$(command -v gcc || true)}}"
+		CXX_BIN="${CMAKE_CXX_COMPILER:-${CXX:-$(command -v g++ || true)}}"
+		MAKE_BIN="${CMAKE_MAKE_PROGRAM:-$(command -v mingw32-make || command -v make || true)}"
+		if [[ -z "$CC_BIN" || -z "$CXX_BIN" || -z "$MAKE_BIN" ]]; then
+			echo "No MinGW toolchain found to build smf; set CMAKE_{C,CXX}_COMPILER/CMAKE_MAKE_PROGRAM or put gcc/g++/make on PATH"; exit 1
+		fi
+		SMF_ARGS+=(-G "Unix Makefiles"
+			-DCMAKE_MAKE_PROGRAM="$(towin "$MAKE_BIN")"
+			-DCMAKE_C_COMPILER="$(towin "$CC_BIN")"
+			-DCMAKE_CXX_COMPILER="$(towin "$CXX_BIN")")
+		SMF_SRC="$(towin "$SMF_SRC")"
+		SMF_BUILD="$(towin "$SMF_BUILD")"
+		SMF_PREFIX="$(towin "$SMF_PREFIX")"
+	fi
+	# OpenMP: Apple Clang has no OpenMP runtime of its own; smf's persistent thread pool does not need OpenMP
+	if [[ "$OS" == "apple-darwin" ]]; then
+		SMF_ARGS+=(-DSMF_ENABLE_OPENMP=OFF)
+		# absolute install name: Uno's binaries and delocate find libsmf_c.dylib without an rpath
+		SMF_ARGS+=(-DCMAKE_INSTALL_NAME_DIR="${SMF_PREFIX}/lib")
+	else
+		SMF_ARGS+=(-DSMF_ENABLE_OPENMP=ON)
+	fi
+
+	cmake -S "$SMF_SRC" -B "$SMF_BUILD" \
+		"${SMF_ARGS[@]}" \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_INSTALL_PREFIX="$SMF_PREFIX" \
+		-DCMAKE_INSTALL_LIBDIR=lib \
+		-DCMAKE_INSTALL_BINDIR=bin \
+		-DCMAKE_INSTALL_INCLUDEDIR=include \
+		-DCMAKE_DISABLE_FIND_PACKAGE_BLAS=ON \
+		-DCMAKE_DISABLE_FIND_PACKAGE_LAPACK=ON \
+		-DSMF_USE_MKL=OFF \
+		-DSMF_USE_SUITESPARSE_AMD=OFF \
+		-DSMF_USE_METIS=ON \
+		-DSMF_VENDORED_METIS=ON \
+		-DSMF_BUILD_C_API=ON \
+		-DSMF_INSTALL_STATIC_LIBS=OFF \
+		-DSMF_BUILD_MA97_PLUGIN=OFF \
+		-DSMF_BUILD_IPOPT_ADAPTER=OFF \
+		-DSMF_BUILD_BATCH=OFF \
+		-DSMF_BUILD_TESTS=OFF \
+		-DSMF_BUILD_BENCHMARKS=OFF \
+		-DSMF_MARCH=none
+
+	if [[ "$OS" == "apple-darwin" ]]; then
+		SMF_JOBS="$(sysctl -n hw.logicalcpu)"
+	else
+		SMF_JOBS="$(nproc)"
+	fi
+	cmake --build "$SMF_BUILD" --config Release --parallel "$SMF_JOBS"
+	cmake --install "$SMF_BUILD" --config Release
+	rm -rf "${SMF_ROOT}"
+	pwd
+fi
+
 # delete unwanted directories
 # rm -rf lib/cmake/cblas* lib/cmake/lapack* lib/pkgconfig
 rm -rf lib/cmake lib/pkgconfig

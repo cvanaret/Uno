@@ -389,6 +389,13 @@ find_library(SMF NAMES smf_c)
 find_path(SMF_INCLUDE_DIR NAMES smf/smf_c.h)
 if(SMF AND SMF_INCLUDE_DIR)
    target_link_libraries(uno_dependencies INTERFACE ${SMF})
+   # libsmf_c is a shared library: the installed libuno, uno_ampl and unopy keep the path to it in their rpath (on
+   # Linux) once the install step has stripped the build rpath. Not when cross-compiling (e.g. BinaryBuilder), where
+   # the library is found through the JLL dependencies
+   if(NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT APPLE)
+      get_filename_component(SMF_LIBRARY_DIRECTORY ${SMF} DIRECTORY)
+      list(APPEND CMAKE_INSTALL_RPATH ${SMF_LIBRARY_DIRECTORY})
+   endif()
    target_compile_definitions(uno_dependencies INTERFACE HAS_SMF)
 
    target_include_directories(uno_dependencies SYSTEM INTERFACE ${SMF_INCLUDE_DIR})
