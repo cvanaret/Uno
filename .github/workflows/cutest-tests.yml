@@ -64,6 +64,8 @@ jobs:
             -DMETIS_INCLUDE_DIR=${{ github.workspace }}/dependencies/include \
             -DHIGHS_INCLUDE_DIR=${{ github.workspace }}/dependencies/include/highs \
             -DBQPD=${{ github.workspace }}/dependencies/lib/libbqpd.a \
+            -DSMF=${{ github.workspace }}/dependencies/lib/libsmf_c.so \
+            -DSMF_INCLUDE_DIR=${{ github.workspace }}/dependencies/include \
             -DMETIS_LIBRARY=${{ github.workspace }}/dependencies/lib/libmetis.a \
             -DMUMPS_LIBRARY=${{ github.workspace }}/dependencies/lib/libdmumps.a \
             -DMUMPS_COMMON_LIBRARY=${{ github.workspace }}/dependencies/lib/libmumps_common.a \

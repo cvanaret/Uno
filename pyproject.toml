@@ -1,6 +1,6 @@
 [build-system]
 requires = [
-    "scikit-build-core>=0.8",
+    "scikit-build-core>=0.9",
     "pybind11>=2.11"
 ]
 build-backend = "scikit_build_core.build"
@@ -70,3 +70,21 @@ HIGHS_WITH_HIPO = "ON"
 # SPRAL
 SPRAL = "dependencies/lib/libspral.a"
 SPRAL_INCLUDE_DIR = "dependencies/include"
+# smf (shared library libsmf_c: its file name depends on the platform, see the overrides below)
+SMF_INCLUDE_DIR = "dependencies/include"
+
+# the overrides add SMF to the definitions above ("append", scikit-build-core >= 0.9) instead of replacing them
+[[tool.scikit-build.overrides]]
+if.platform-system = "^linux"
+inherit.cmake.define = "append"
+cmake.define.SMF = "dependencies/lib/libsmf_c.so"
+
+[[tool.scikit-build.overrides]]
+if.platform-system = "^darwin"
+inherit.cmake.define = "append"
+cmake.define.SMF = "dependencies/lib/libsmf_c.dylib"
+
+[[tool.scikit-build.overrides]]
+if.platform-system = "^win32"
+inherit.cmake.define = "append"
+cmake.define.SMF = "dependencies/lib/libsmf_c.dll.a"

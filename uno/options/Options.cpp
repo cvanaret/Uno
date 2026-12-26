@@ -194,7 +194,7 @@ namespace uno {
          {"BQPD_kmax_heuristic", {"filtersqp", "minotaur"}},
          {"QP_solver", {"BQPD", "HIGHS", "HiGHS"}},
          {"LP_solver", {"BQPD", "HIGHS", "HiGHS"}},
-         {"linear_solver", {"MA57", "MA27", "MA86", "MUMPS", "SSIDS", "HIPO", "HiPO"}},
+         {"linear_solver", {"MA57", "MA27", "MA86", "MUMPS", "SSIDS", "HIPO", "HiPO", "SMF"}},
          {"preset", {"auto", "filtersqp", "ipopt", "funnelsqp", "filterslp"}},
          {"linear_system_scaling", {"none", "ruiz", "matching"}},
       };

@@ -61,6 +61,8 @@ jobs:
             -DHIGHS_INCLUDE_DIR=${DEPS}/include/highs \
             -DSPRAL_INCLUDE_DIR=${DEPS}/include \
             -DBQPD=${DEPS}/lib/libbqpd.a \
+            -DSMF=${DEPS}/lib/libsmf_c.so \
+            -DSMF_INCLUDE_DIR=${DEPS}/include \
             -DMETIS_LIBRARY=${DEPS}/lib/libmetis.a \
             -DMUMPS_LIBRARY=${DEPS}/lib/libdmumps.a \
             -DMUMPS_COMMON_LIBRARY=${DEPS}/lib/libmumps_common.a \

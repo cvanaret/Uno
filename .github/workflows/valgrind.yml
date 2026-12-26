@@ -49,6 +49,8 @@ jobs:
         run: |
           cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} \
                                                -DBQPD=${{github.workspace}}/dependencies/lib/libbqpd.a \
+                                               -DSMF=${{github.workspace}}/dependencies/lib/libsmf_c.so \
+                                               -DSMF_INCLUDE_DIR=${{github.workspace}}/dependencies/include \
                                                -DLAPACK_LIBRARIES=${{github.workspace}}/dependencies/lib/liblapack.a \
                                                -DBLAS_LIBRARIES="${{github.workspace}}/dependencies/lib/libblas.a;${{github.workspace}}/dependencies/lib/libcblas.a" \
                                                -DBUILD_STATIC_LIBS=OFF \

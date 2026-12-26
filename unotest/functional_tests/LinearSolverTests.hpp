@@ -17,7 +17,7 @@ namespace uno {
 template <typename SolverType>
 constexpr size_t number_pivoting_tolerance_increases = 0;
 
-// Type-parameterized test suite shared by every sparse indefinite linear solver interface (MA27, MA57, MA86, MUMPS, SSIDS)
+// Type-parameterized test suite shared by every sparse indefinite linear solver interface (MA27, MA57, MA86, MUMPS, SSIDS, smf)
 template <typename SolverType>
 class LinearSolverTest : public testing::Test {};
 

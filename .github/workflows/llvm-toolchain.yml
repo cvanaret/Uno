@@ -7,8 +7,8 @@ name: LLVM toolchain
 #
 # The runtimes of different Fortran compilers must not be mixed, so the Fortran dependencies are built with flang
 # (reference BLAS/LAPACK, sequential MUMPS) and only flang's runtime is linked (CMake adds it automatically, from the
-# implicit link libraries of the Fortran compiler). The dependencies without Fortran (METIS, HiGHS) are the prebuilt
-# ones. BQPD (whose source is not public, and the binary is built with gfortran) and SPRAL are not used, so the
+# implicit link libraries of the Fortran compiler). The dependencies without Fortran (METIS, HiGHS, smf) are the
+# prebuilt ones. BQPD (whose source is not public, and the binary is built with gfortran) and SPRAL are not used, so the
 # Fortran example runs with the ipopt preset (MUMPS) instead of filtersqp (BQPD).
 
 on:
@@ -149,6 +149,8 @@ jobs:
             -DHIGHS_INCLUDE_DIR=${DEPS}/include/highs \
             -DHIGHS="${DEPS}/lib/libhighs.a;${DEPS}/lib/libhighs_extras.a" \
             -DHIGHS_WITH_HIPO=ON \
+            -DSMF=${DEPS}/lib/libsmf_c.so \
+            -DSMF_INCLUDE_DIR=${DEPS}/include \
             -DBUILD_STATIC_LIBS=OFF \
             -DBUILD_SHARED_LIBS=ON
           grep -E "CMAKE_Fortran_COMPILER_ID |CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES" build/CMakeFiles/*/CMakeFortranCompiler.cmake
