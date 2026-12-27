@@ -23,13 +23,10 @@
 #include "ingredients/subproblem_solvers/MA86/MA86Solver.hpp"
 #endif
 
-// LIBHSL_isfunctional is exported by the linked libhsl (not with runtime loading)
+// linked libhsl (not with runtime loading): LIBHSL_isfunctional is optional, the libhsl may be swapped with a library
+// that does not provide it (e.g. libcoinhsl)
 #if defined(HAS_HSL) && !defined(HSL_RUNTIME_LOADING)
-namespace uno {
-   extern "C" {
-      bool LIBHSL_isfunctional();
-   }
-}
+#include "ingredients/subproblem_solvers/HSL/LinkedHSL.hpp"
 #endif
 
 #ifdef HSL_RUNTIME_LOADING
@@ -100,7 +97,7 @@ namespace uno {
    #if defined(HSL_RUNTIME_LOADING)
          && ma57_symbols_available()
    #elif defined(HAS_HSL)
-         && LIBHSL_isfunctional()
+         && linked_hsl_is_functional()
    #endif
             ) {
          return std::make_unique<MA57Solver>(options.get_bool_optional("MA57_use_scaling").value_or(false));
@@ -112,7 +109,7 @@ namespace uno {
    #if defined(HSL_RUNTIME_LOADING)
          && ma27_symbols_available()
    #elif defined(HAS_HSL)
-         && LIBHSL_isfunctional()
+         && linked_hsl_is_functional()
    #endif
       ) {
          return std::make_unique<MA27Solver>();
@@ -124,7 +121,7 @@ namespace uno {
    #if defined(HSL_RUNTIME_LOADING)
          && ma86_symbols_available()
    #elif defined(HAS_HSL)
-         && LIBHSL_isfunctional()
+         && linked_hsl_is_functional()
    #endif
       ) {
          return std::make_unique<MA86Solver>(Indexing::C_indexing);
@@ -184,7 +181,7 @@ namespace uno {
             solvers.emplace_back("MA27");
          }
 #elif defined(HAS_HSL)
-         if (LIBHSL_isfunctional()) {
+         if (linked_hsl_is_functional()) {
             solvers.emplace_back("MA57");
             solvers.emplace_back("MA27");
          }
@@ -203,7 +200,7 @@ namespace uno {
             solvers.emplace_back("MA86");
          }
    #elif defined(HAS_HSL)
-         if (LIBHSL_isfunctional()) {
+         if (linked_hsl_is_functional()) {
             solvers.emplace_back("MA86");
          }
    #else

@@ -8,6 +8,9 @@
 #include <string>
 #include <vector>
 #include "MA86Solver.hpp"
+#if defined(HAS_HSL) && !defined(HSL_RUNTIME_LOADING)
+#include "ingredients/subproblem_solvers/HSL/LinkedHSL.hpp"
+#endif
 #include "linear_algebra/View.hpp"
 #include "tools/Logger.hpp"
 #include "tools/Exceptions.hpp"
@@ -35,7 +38,6 @@
 namespace uno {
 #ifndef HSL_RUNTIME_LOADING
    extern "C" {
-      void LIBHSL_version(int *major, int *minor, int *patch);
       void MA86_default_control(ma86_control* control);
       void MA86_analyse(const int n, const int ptr[], const int row[], int order[], void** keep,
          const ma86_control* control, ma86_info* info);
@@ -57,17 +59,19 @@ namespace uno {
    constexpr int MA86_SOLVE_FULL_SYSTEM = 0;
 
    static void print_version() {
-#if defined(HAS_HSL)
-   #if defined(HSL_RUNTIME_LOADING)
+#if defined(HSL_RUNTIME_LOADING)
       if (LIBHSL_version != nullptr) {
-   #endif
          int major, minor, patch;
          LIBHSL_version(&major, &minor, &patch);
          INFO << "Running MA86 v" << major << "." << minor << "." << patch << '\n';
          return;
-   #if defined(HSL_RUNTIME_LOADING)
       }
-   #endif
+#elif defined(HAS_HSL)
+      // LIBHSL_version is optional: the linked libhsl may be swapped with a library that does not provide it
+      if (int major, minor, patch; linked_hsl_version(major, minor, patch)) {
+         INFO << "Running MA86 v" << major << "." << minor << "." << patch << '\n';
+         return;
+      }
 #endif
       INFO << "Running MA86\n";
    }

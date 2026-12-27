@@ -218,6 +218,16 @@ else()
    find_library(HSL hsl)
    if(HSL)
       link_to_uno(hsl ${HSL})
+      # the libHSL extensions (LIBHSL_isfunctional, LIBHSL_version) are optional: a shared libhsl may be hot-swapped
+      # with a library that does not provide them (e.g. libcoinhsl), so they are looked up at runtime.
+      # A static libhsl cannot be swapped: they are called directly
+      target_sources(compiled_uno_files PRIVATE uno/ingredients/subproblem_solvers/HSL/LinkedHSL.cpp)
+      if(HSL MATCHES "\\.a$" AND NOT HSL MATCHES "\\.dll\\.a$")
+         message(STATUS "HSL: static libhsl, LIBHSL_isfunctional is called directly")
+         target_compile_definitions(compiled_uno_files PRIVATE HSL_STATIC_LINKING)
+      else()
+         target_link_libraries(uno_dependencies INTERFACE ${CMAKE_DL_LIBS})
+      endif()
       set(_compile_ma57 ON)
       set(_compile_ma27 ON)
       set(_compile_ma86 ON)
