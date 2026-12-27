@@ -10,9 +10,14 @@
 # Each replacement library is swapped in turn, then the placeholder is restored.
 #
 # If UNO_HOTSWAP_RTLD_LOCAL_DRIVER is the path of hsl_rtld_local_driver (built from hsl_rtld_local_driver.c), libuno is
-# also checked when loaded with RTLD_LOCAL (as by Python or Julia), before and after each swap
+# also checked when loaded with RTLD_LOCAL (as by Python or Julia), before and after each swap: the driver solves HS015,
+# written with the C API
 set -euo pipefail
 
+if (( $# < 3 )); then
+   echo "usage: $(basename "$0") <Uno directory> <replacement libhsl.so> <hs015.nl> [<other replacement libhsl.so>...]" >&2
+   exit 2
+fi
 uno_directory=$(realpath "$1")
 model=$(realpath "$3")
 replacement_libraries=("$(realpath "$2")")
@@ -31,20 +36,45 @@ fail() {
    exit 1
 }
 
+# the logs, removed on exit. The placeholder libhsl, once swapped, is also restored on exit, even after a failure (the
+# directory may be reused)
+work_directory=$(mktemp -d)
+placeholder_backup=""
+cleanup() {
+   if [[ -n "${placeholder_backup}" && -f "${placeholder_backup}" ]]; then
+      mv -f "${placeholder_backup}" "${shipped_libhsl}"
+   fi
+   rm -rf "${work_directory}"
+}
+trap cleanup EXIT
+
 # the libhsl that the dynamic linker resolves for uno_ampl
 resolved_libhsl() {
    ldd "${uno_ampl}" | awk '/libhsl/ { print $3 }' | head -n 1
 }
 
 # solves hs015 with uno_ampl and the given options; the log is written to $log
+log="${work_directory}/uno_ampl.log"
 solve() {
-   log=$(mktemp)
    (cd "$(dirname "${model}")" && "${uno_ampl}" "$(basename "${model}")" logger=INFO "$@") > "${log}" 2>&1 || true
 }
 
-# whether a library defines the libHSL extensions LIBHSL_isfunctional and LIBHSL_version
+# reads the dynamic symbols (defined or undefined) of a binary into $symbols. A failure to read them stops the script:
+# it is not taken as their absence. Called as a plain command (not in a condition or a subshell, where fail would not
+# stop the script)
+read_dynamic_symbols() {
+   symbols=$(nm -D "--$1-only" "$2") || fail "nm cannot read the dynamic symbols of $2"
+}
+
+# whether the defined symbols of a library ($symbols) include both libHSL extensions LIBHSL_isfunctional and
+# LIBHSL_version
 provides_libhsl_extensions() {
-   nm -D --defined-only "$1" | grep -Eq '\bLIBHSL_isfunctional\b'
+   grep -Eq '\bLIBHSL_isfunctional\b' <<< "${symbols}" && grep -Eq '\bLIBHSL_version\b' <<< "${symbols}"
+}
+
+# whether the undefined symbols of a binary ($symbols) include either libHSL extension
+imports_libhsl_extensions() {
+   grep -Eq '\bLIBHSL_(isfunctional|version)\b' <<< "${symbols}"
 }
 
 # libuno loaded with RTLD_LOCAL (if the driver is given) solves hs015 with the given default linear solver
@@ -52,8 +82,7 @@ check_rtld_local() {
    local expected_linear_solver=$1
    [[ -n "${UNO_HOTSWAP_RTLD_LOCAL_DRIVER:-}" ]] || return 0
    [[ -n "${libuno}" ]] || fail "UNO_HOTSWAP_RTLD_LOCAL_DRIVER is set, but there is no libuno in ${uno_directory}/lib"
-   local driver_log
-   driver_log=$(mktemp)
+   local driver_log="${work_directory}/rtld_local_driver.log"
    "${UNO_HOTSWAP_RTLD_LOCAL_DRIVER}" "${libuno}" > "${driver_log}" 2>&1 ||
       { cat "${driver_log}"; fail "libuno loaded with RTLD_LOCAL does not solve hs015 (expected: ${expected_linear_solver})"; }
    cat "${driver_log}"
@@ -85,11 +114,13 @@ echo "the placeholder libhsl is ${shipped_libhsl}"
 # provide them (e.g. libcoinhsl). Checked only if a replacement lacks them: the binaries of releases up to v3.0.0 import
 # them, and can still be swapped with the official libHSL
 for library in "${replacement_libraries[@]}"; do
-   if ! provides_libhsl_extensions "${library}"; then
-      echo "${library} does not provide the libHSL extensions: the binaries must not import them"
+   read_dynamic_symbols defined "${library}"
+   if ! provides_libhsl_extensions; then
+      echo "${library} does not provide both libHSL extensions: the binaries must not import them"
       for binary in "${uno_ampl}" "${uno_directory}"/lib/libuno*.so*; do
          [[ -f "${binary}" ]] || continue
-         if nm -D --undefined-only "${binary}" | grep -Eq '\bLIBHSL_(isfunctional|version)\b'; then
+         read_dynamic_symbols undefined "${binary}"
+         if imports_libhsl_extensions; then
             fail "$(basename "${binary}") imports LIBHSL_isfunctional or LIBHSL_version: libhsl cannot be swapped with ${library}"
          fi
       done
@@ -115,9 +146,9 @@ succeeded || fail "uno_ampl (default linear solver) does not solve hs015 with th
 grep -q "Running MUMPS" "${log}" || fail "MUMPS is not the default linear solver with the placeholder libhsl"
 check_rtld_local MUMPS
 
-# the placeholder is restored on exit, even after a failure (the directory may be reused)
-cp "${shipped_libhsl}" "${shipped_libhsl}.placeholder"
-trap 'mv -f "${shipped_libhsl}.placeholder" "${shipped_libhsl}"' EXIT
+# the placeholder is restored on exit (cleanup)
+placeholder_backup="${shipped_libhsl}.placeholder"
+cp "${shipped_libhsl}" "${placeholder_backup}"
 
 for library in "${replacement_libraries[@]}"; do
    echo "== 2. hot swap: ${library} is copied under the same name in the same directory"

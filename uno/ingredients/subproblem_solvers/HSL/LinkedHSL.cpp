@@ -3,8 +3,22 @@
 
 #include "LinkedHSL.hpp"
 
-#ifdef HSL_STATIC_LINKING
-// a static libhsl is part of Uno and cannot be swapped: the libHSL extensions are called directly
+#if defined(HSL_STATIC_LINKING) && defined(HSL_STATIC_WITHOUT_EXTENSIONS)
+// a static HSL library without the libHSL extensions (e.g. a static libcoinhsl), detected at configure time: it provides
+// the HSL routines, and does not report its version
+namespace uno {
+   bool linked_hsl_is_functional() {
+      return true;
+   }
+
+   bool linked_hsl_version(int& /*major*/, int& /*minor*/, int& /*patch*/) {
+      return false;
+   }
+} // namespace
+
+#elif defined(HSL_STATIC_LINKING)
+// a static libhsl is part of Uno and cannot be swapped: the libHSL extensions (detected at configure time) are called
+// directly
 extern "C" {
    bool LIBHSL_isfunctional();
    void LIBHSL_version(int* major, int* minor, int* patch);
@@ -32,6 +46,8 @@ namespace uno {
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <cstdint>
+#include <cstring>
 #else
 #include <dlfcn.h>
 #endif
@@ -69,10 +85,11 @@ namespace uno {
          return reinterpret_cast<void*>(procedure);
       }
 
-      // the DLL in the import table of a module that exports a given symbol. The DLLs of the import table are loaded
-      // with the module. GetProcAddress, unlike dlsym, does not search the dependencies of a module.
-      // A delay-loaded DLL (/DELAYLOAD) is not in the import table: it is not found
-      HMODULE find_imported_module(HMODULE module, const char* symbol) {
+      // the module that defines the routine to which a given import of a module is bound. The import address table (IAT)
+      // of the module, filled by the loader, holds the address of the routine that the module calls: the module that
+      // contains this address is the one that defines it, even if the imported DLL forwards it to another DLL.
+      // Only the import directory is searched: a delay-loaded DLL (/DELAYLOAD) is not found
+      HMODULE find_bound_module(HMODULE module, const char* symbol) {
          const auto* base = reinterpret_cast<const unsigned char*>(module);
          const auto* dos_header = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
          if (dos_header->e_magic != IMAGE_DOS_SIGNATURE) {
@@ -89,10 +106,27 @@ namespace uno {
          }
          for (const auto* descriptor = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR*>(base + import_directory.VirtualAddress);
                descriptor->Name != 0; ++descriptor) {
-            const char* dll_name = reinterpret_cast<const char*>(base + descriptor->Name);
-            const HMODULE dll = GetModuleHandleA(dll_name);
-            if (dll != nullptr && GetProcAddress(dll, symbol) != nullptr) {
-               return dll;
+            // the import name table (INT) gives the names of the imports, the IAT their addresses, in the same order
+            if (descriptor->OriginalFirstThunk == 0) {
+               continue;
+            }
+            const auto* name_entry = reinterpret_cast<const IMAGE_THUNK_DATA*>(base + descriptor->OriginalFirstThunk);
+            const auto* address_entry = reinterpret_cast<const IMAGE_THUNK_DATA*>(base + descriptor->FirstThunk);
+            for (; name_entry->u1.AddressOfData != 0; ++name_entry, ++address_entry) {
+               if (IMAGE_SNAP_BY_ORDINAL(name_entry->u1.Ordinal)) {
+                  continue;
+               }
+               const auto* import = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base + name_entry->u1.AddressOfData);
+               if (std::strcmp(reinterpret_cast<const char*>(import->Name), symbol) != 0) {
+                  continue;
+               }
+               const auto bound_address = static_cast<std::uintptr_t>(address_entry->u1.Function);
+               HMODULE defining_module = nullptr;
+               if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                     reinterpret_cast<LPCSTR>(bound_address), &defining_module) == 0) {
+                  return nullptr;
+               }
+               return defining_module;
             }
          }
          return nullptr;
@@ -105,7 +139,7 @@ namespace uno {
                &module_marker, &self) == 0) {
             return extensions;
          }
-         const HMODULE hsl = find_imported_module(self, hsl_anchor_symbol);
+         const HMODULE hsl = find_bound_module(self, hsl_anchor_symbol);
          if (hsl == nullptr) {
             return extensions;
          }
@@ -118,7 +152,9 @@ namespace uno {
          return extensions;
       }
 #else
-      // a symbol of a given object (dlsym with a handle also searches the dependencies of the object)
+      // a symbol defined by a given object. dlsym with a handle also searches the dependencies of the object: a symbol
+      // found in a dependency is rejected. The libHSL extensions must be exported by the HSL library itself, which
+      // excludes a library that would delegate them to one of its dependencies
       void* own_symbol(void* handle, const Dl_info& object, const char* symbol) {
          void* address = dlsym(handle, symbol);
          Dl_info symbol_info{};
@@ -151,6 +187,8 @@ namespace uno {
          if (hsl_info.dli_fname == nullptr || hsl_info.dli_fbase == self_info.dli_fbase) {
             return nullptr;
          }
+         // the library is reopened by the file name that dladdr reports. This holds for an ordinary load-time dependency
+         // (DT_NEEDED), not necessarily for a library loaded in another linker namespace (dlmopen)
          return dlopen(hsl_info.dli_fname, RTLD_LAZY | RTLD_NOLOAD);
       }
 

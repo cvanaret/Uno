@@ -220,7 +220,7 @@ else()
       link_to_uno(hsl ${HSL})
       # the libHSL extensions (LIBHSL_isfunctional, LIBHSL_version) are optional: a shared libhsl may be hot-swapped
       # with a library that does not provide them (e.g. libcoinhsl), so they are looked up at runtime.
-      # A static libhsl cannot be swapped: they are called directly
+      # A static libhsl cannot be swapped: they are called directly if it provides them (checked at configure time)
       target_sources(compiled_uno_files PRIVATE uno/ingredients/subproblem_solvers/HSL/LinkedHSL.cpp)
       # static or shared: guessed from the file name (auto), which is ambiguous for a .lib on MSVC (static library or
       # import library of a DLL, assumed). HSL_LINKING=static or shared overrides the guess
@@ -243,9 +243,49 @@ else()
          message(FATAL_ERROR "HSL_LINKING must be auto, static or shared (got \"${HSL_LINKING}\")")
       endif()
       if(_hsl_is_static)
-         message(STATUS "HSL: static libhsl, LIBHSL_isfunctional is called directly")
          target_compile_definitions(compiled_uno_files PRIVATE HSL_STATIC_LINKING)
+         # whether the static library provides the libHSL extensions (a static libcoinhsl does not): a program is
+         # linked against it, first with an HSL routine only (the check is possible), then with the extensions. Only
+         # the members of the archive that the program references are linked, with the Fortran runtime
+         include(CheckCSourceCompiles)
+         set(_hsl_check_libraries ${HSL})
+         if(NOT MSVC)
+            foreach(_directory ${CMAKE_Fortran_IMPLICIT_LINK_DIRECTORIES})
+               list(APPEND _hsl_check_libraries "-L${_directory}")
+            endforeach()
+         endif()
+         list(APPEND _hsl_check_libraries ${CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES})
+         set(CMAKE_REQUIRED_INCLUDES ${CMAKE_BINARY_DIR}/include)
+         set(CMAKE_REQUIRED_LIBRARIES ${_hsl_check_libraries})
+         set(CMAKE_REQUIRED_QUIET ON)
+         # checked again at each configuration (HSL may have changed)
+         unset(UNO_HSL_STATIC_LINKS CACHE)
+         unset(UNO_HSL_STATIC_HAS_EXTENSIONS CACHE)
+         check_c_source_compiles("
+            #include \"fortran_interface.h\"
+            void FC_GLOBAL(ma27id, MA27ID)(int* icntl, double* cntl);
+            int main(void) { FC_GLOBAL(ma27id, MA27ID)(0, 0); return 0; }" UNO_HSL_STATIC_LINKS)
+         check_c_source_compiles("
+            #include <stdbool.h>
+            #include \"fortran_interface.h\"
+            void FC_GLOBAL(ma27id, MA27ID)(int* icntl, double* cntl);
+            bool LIBHSL_isfunctional(void);
+            void LIBHSL_version(int* major, int* minor, int* patch);
+            int main(void) { int a, b, c; FC_GLOBAL(ma27id, MA27ID)(0, 0); LIBHSL_version(&a, &b, &c); return LIBHSL_isfunctional() ? 0 : 1; }"
+            UNO_HSL_STATIC_HAS_EXTENSIONS)
+         unset(CMAKE_REQUIRED_INCLUDES)
+         unset(CMAKE_REQUIRED_LIBRARIES)
+         unset(CMAKE_REQUIRED_QUIET)
+         if(UNO_HSL_STATIC_LINKS AND NOT UNO_HSL_STATIC_HAS_EXTENSIONS)
+            message(STATUS "HSL: static ${HSL} without the libHSL extensions (e.g. CoinHSL): assumed to provide the HSL routines")
+            target_compile_definitions(compiled_uno_files PRIVATE HSL_STATIC_WITHOUT_EXTENSIONS)
+         elseif(UNO_HSL_STATIC_LINKS)
+            message(STATUS "HSL: static ${HSL}: LIBHSL_isfunctional and LIBHSL_version are called directly")
+         else()
+            message(STATUS "HSL: static ${HSL}: could not link a test program, assumed to provide LIBHSL_isfunctional and LIBHSL_version")
+         endif()
       else()
+         message(STATUS "HSL: shared ${HSL}: LIBHSL_isfunctional and LIBHSL_version are optional, looked up at runtime")
          target_link_libraries(uno_dependencies INTERFACE ${CMAKE_DL_LIBS})
       endif()
       set(_compile_ma57 ON)

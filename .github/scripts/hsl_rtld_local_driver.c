@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Charlie Vanaret
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
-// Loads libuno with RTLD_LOCAL, as Python (ctypes) and Julia do, and solves hs015 with the ipopt preset and the default
+// Loads libuno with RTLD_LOCAL, as Python (ctypes) and Julia do, and solves HS015 (Hock-Schittkowski problem 15, the
+// problem of hs015.nl, written here with the C API: no AMPL model is read) with the ipopt preset and the default
 // linear solver (logger INFO: the log names the linear solver). Checks the lookup of the libHSL extensions in the library
 // that libuno links (test_hsl_hotswap.sh): uno_ampl, an executable, takes another path.
 // usage: hsl_rtld_local_driver <libuno.so>

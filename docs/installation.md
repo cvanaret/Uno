@@ -17,6 +17,8 @@ We provide precompiled Uno libraries and executables in the [releases tab](https
 > The routine symbols are identical, allowing seamless hot-swapping of the library.
 > It can also be replaced with [CoinHSL](https://licences.stfc.ac.uk/products/Software/CoinHSL) (`libcoinhsl.so` / `libcoinhsl.dylib` / `libcoinhsl.dll`), renamed to the name of the dummy library.
 > CoinHSL does not report its version, so the log shows e.g. `Running MA57` instead of `Running MA57 v4.0.x`.
+> This applies to the shared libraries (hot swap). When Uno is built from source with an HSL library linked (`-DHSL`), the library may be libHSL or CoinHSL, shared or static (see `HSL_LINKING`).
+> Uno detects the dummy libHSL through the `LIBHSL_isfunctional` routine; a library that does not export it (e.g. CoinHSL) is assumed to provide all the HSL linear solvers. The routine must be exported by the HSL library itself, not by one of its dependencies.
 
 On some platforms, the dynamic linker needs to know where to look for libraries at runtime.
 You might need to set the following environment variables:
@@ -158,6 +160,7 @@ You can pass the following options as `-DOPTION=value`:
 | `MA86`                 | path to the MA86 library                                                                                   | `path_to_libma86`           |
 | `HSL`                  | path to the HSL library                                                                                    | `path_to_libhsl`            |
 | `HSL_RUNTIME_LOADING`  | load HSL linear solvers at runtime via `dlopen`; requires `BUILD_SHARED_LIBS=ON`                           | `ON`, `OFF`                 |
+| `HSL_LINKING`          | how the library given in `HSL` is linked; `auto` guesses from the file name (a `.lib` is assumed to be the import library of a DLL: set `static` for a static `.lib`) | `auto`, `static`, `shared` |
 | `HIGHS`                | path to the HiGHS libraries (typically `libhighs` and `libhighs_extras`); overrides the autodetection      | `path_to_libhighs`          |
 | `HIGHS_INCLUDE_DIR`    | path to HiGHS include directory (used together with `HIGHS`)                                               | `path_to_highs_include_dir` |
 | `HIGHS_WITH_HIPO`      | enable the HiPO linear solver; requires a HiGHS built with HiPO support                                    | `ON`, `OFF`                 |
