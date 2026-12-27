@@ -12,7 +12,8 @@
 
 namespace uno {
    // LIBHSL_isfunctional() if the linked HSL library provides it, true otherwise (the library provides the HSL
-   // routines, e.g. libcoinhsl)
+   // routines, e.g. libcoinhsl). The library is the one to which the calls of Uno are bound. If it cannot be located,
+   // a warning is printed and true is returned
    [[nodiscard]] bool linked_hsl_is_functional();
 
    // LIBHSL_version() if the linked HSL library provides it. Returns false otherwise (the arguments are not modified)

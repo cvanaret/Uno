@@ -158,8 +158,25 @@ jobs:
               { echo "::error::$(basename "${binary}") does not link libhsl"; exit 1; }
           done
 
+      # the CoinHSL leg tests a library without the libHSL extensions: if a future CoinHSL provided them, the job would
+      # pass without testing anything
+      - name: Check that libcoinhsl does not provide the libHSL extensions
+        run: |
+          if nm -D --defined-only "${LIBCOINHSL_PATH}" | grep -E '\bLIBHSL_(isfunctional|version)\b'; then
+            echo "::error::${LIBCOINHSL_PATH} provides the libHSL extensions: pick a library without them"
+            exit 1
+          fi
+
+      # libuno loaded with RTLD_LOCAL (as by Python and Julia) looks up the extensions through another path than uno_ampl
+      - name: Build the RTLD_LOCAL driver
+        run: |
+          gcc -I"${{ github.workspace }}/interfaces/C" -o "${RUNNER_TEMP}/hsl_rtld_local_driver" \
+            .github/scripts/hsl_rtld_local_driver.c -ldl -lm
+          echo "UNO_HOTSWAP_RTLD_LOCAL_DRIVER=${RUNNER_TEMP}/hsl_rtld_local_driver" >> "$GITHUB_ENV"
+
       # the script checks that the binaries do not import LIBHSL_isfunctional/LIBHSL_version, that the HSL solvers are
-      # unavailable with the dummy, and that they are available (MA57 by default) after each swap
+      # unavailable with the dummy, and that they are available (MA57 by default) after each swap, in uno_ampl and in
+      # libuno loaded with RTLD_LOCAL
       - name: Hot-swap libhsl with libHSL, then with CoinHSL
         run: |
           bash .github/scripts/test_hsl_hotswap.sh "${UNO_DIR}" "${LIBHSL_PATH}" \
@@ -167,4 +184,4 @@ jobs:
 
       - name: Clean up
         if: always()
-        run: rm -rf "${UNO_DIR}" "${BUILD_DIR}"
+        run: rm -rf "${UNO_DIR}" "${BUILD_DIR}" "${RUNNER_TEMP}/hsl_rtld_local_driver"

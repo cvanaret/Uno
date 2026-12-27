@@ -7,7 +7,10 @@
 #
 # usage: test_hsl_hotswap.sh <Uno directory> <replacement libhsl.so> <hs015.nl> [<other replacement libhsl.so>...]
 # The Uno directory has the layout of the archive: bin/uno_ampl, lib/ (libuno) and deps/ (the libhsl placeholder).
-# Each replacement library is swapped in turn, then the placeholder is restored
+# Each replacement library is swapped in turn, then the placeholder is restored.
+#
+# If UNO_HOTSWAP_RTLD_LOCAL_DRIVER is the path of hsl_rtld_local_driver (built from hsl_rtld_local_driver.c), libuno is
+# also checked when loaded with RTLD_LOCAL (as by Python or Julia), before and after each swap
 set -euo pipefail
 
 uno_directory=$(realpath "$1")
@@ -17,6 +20,7 @@ for library in "${@:4}"; do
    replacement_libraries+=("$(realpath "${library}")")
 done
 uno_ampl="${uno_directory}/bin/uno_ampl"
+libuno=$(find "${uno_directory}/lib" -maxdepth 1 -name 'libuno.so*' 2>/dev/null | sort | head -n 1) || true
 
 # as documented: the library directories on LD_LIBRARY_PATH. The archive ships libuno in lib/ and the libraries of the
 # dependencies (including the libhsl placeholder) in deps/
@@ -36,6 +40,25 @@ resolved_libhsl() {
 solve() {
    log=$(mktemp)
    (cd "$(dirname "${model}")" && "${uno_ampl}" "$(basename "${model}")" logger=INFO "$@") > "${log}" 2>&1 || true
+}
+
+# whether a library defines the libHSL extensions LIBHSL_isfunctional and LIBHSL_version
+provides_libhsl_extensions() {
+   nm -D --defined-only "$1" | grep -Eq '\bLIBHSL_isfunctional\b'
+}
+
+# libuno loaded with RTLD_LOCAL (if the driver is given) solves hs015 with the given default linear solver
+check_rtld_local() {
+   local expected_linear_solver=$1
+   [[ -n "${UNO_HOTSWAP_RTLD_LOCAL_DRIVER:-}" ]] || return 0
+   [[ -n "${libuno}" ]] || fail "UNO_HOTSWAP_RTLD_LOCAL_DRIVER is set, but there is no libuno in ${uno_directory}/lib"
+   local driver_log
+   driver_log=$(mktemp)
+   "${UNO_HOTSWAP_RTLD_LOCAL_DRIVER}" "${libuno}" > "${driver_log}" 2>&1 ||
+      { cat "${driver_log}"; fail "libuno loaded with RTLD_LOCAL does not solve hs015 (expected: ${expected_linear_solver})"; }
+   cat "${driver_log}"
+   grep -q "Running ${expected_linear_solver}" "${driver_log}" ||
+      fail "libuno loaded with RTLD_LOCAL does not run ${expected_linear_solver} by default"
 }
 
 succeeded() {
@@ -59,11 +82,18 @@ shipped_libhsl=$(resolved_libhsl)
    fail "uno_ampl resolves libhsl to ${shipped_libhsl}, which is not shipped in ${uno_directory}"
 echo "the placeholder libhsl is ${shipped_libhsl}"
 # the libHSL extensions are optional (looked up at runtime): libhsl can also be swapped with a library that does not
-# provide them (e.g. libcoinhsl)
-for binary in "${uno_ampl}" "${uno_directory}"/lib/libuno*.so*; do
-   [[ -f "${binary}" ]] || continue
-   if nm -D --undefined-only "${binary}" | grep -Eq '\bLIBHSL_(isfunctional|version)\b'; then
-      fail "$(basename "${binary}") imports LIBHSL_isfunctional or LIBHSL_version: libhsl cannot be swapped with libcoinhsl"
+# provide them (e.g. libcoinhsl). Checked only if a replacement lacks them: the binaries of releases up to v3.0.0 import
+# them, and can still be swapped with the official libHSL
+for library in "${replacement_libraries[@]}"; do
+   if ! provides_libhsl_extensions "${library}"; then
+      echo "${library} does not provide the libHSL extensions: the binaries must not import them"
+      for binary in "${uno_ampl}" "${uno_directory}"/lib/libuno*.so*; do
+         [[ -f "${binary}" ]] || continue
+         if nm -D --undefined-only "${binary}" | grep -Eq '\bLIBHSL_(isfunctional|version)\b'; then
+            fail "$(basename "${binary}") imports LIBHSL_isfunctional or LIBHSL_version: libhsl cannot be swapped with ${library}"
+         fi
+      done
+      break
    fi
 done
 
@@ -83,6 +113,7 @@ solve preset=ipopt
 cat "${log}"
 succeeded || fail "uno_ampl (default linear solver) does not solve hs015 with the placeholder libhsl"
 grep -q "Running MUMPS" "${log}" || fail "MUMPS is not the default linear solver with the placeholder libhsl"
+check_rtld_local MUMPS
 
 # the placeholder is restored on exit, even after a failure (the directory may be reused)
 cp "${shipped_libhsl}" "${shipped_libhsl}.placeholder"
@@ -109,5 +140,6 @@ for library in "${replacement_libraries[@]}"; do
    cat "${log}"
    succeeded || fail "uno_ampl (default linear solver) does not solve hs015 after the hot swap with ${library}"
    grep -q "Running MA57" "${log}" || fail "MA57 is not the default linear solver after the hot swap with ${library}"
+   check_rtld_local MA57
    echo "== the hot swap with ${library} works"
 done

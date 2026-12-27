@@ -15,6 +15,8 @@ We provide precompiled Uno libraries and executables in the [releases tab](https
 > The shared library `libhsl.so` / `libhsl.dylib` / `libhsl.dll` provided in the precompiled archive is a dummy version that does not include the official HSL linear solvers such as `MA27` or `MA57`.
 > However, it can be safely replaced with the official precompiled [libHSL](https://licences.stfc.ac.uk/products/Software/HSL/LibHSL) library without the need to recompile anything.
 > The routine symbols are identical, allowing seamless hot-swapping of the library.
+> It can also be replaced with [CoinHSL](https://licences.stfc.ac.uk/products/Software/CoinHSL) (`libcoinhsl.so` / `libcoinhsl.dylib` / `libcoinhsl.dll`), renamed to the name of the dummy library.
+> CoinHSL does not report its version, so the log shows e.g. `Running MA57` instead of `Running MA57 v4.0.x`.
 
 On some platforms, the dynamic linker needs to know where to look for libraries at runtime.
 You might need to set the following environment variables:
