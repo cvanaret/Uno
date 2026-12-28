@@ -113,7 +113,8 @@ dependencies = [
     # smf_jll (libsmf_c) is only built for the cxx11 string ABI and requires Julia 1.11
     Dependency(PackageSpec(name="smf_jll", uuid="8d1d99c7-2dd6-5927-88c9-894423b22a97"), compat="0.3.4";
                platforms=filter(p -> cxxstring_abi(p) != "cxx03", platforms)),
-    Dependency(PackageSpec(name="libblastrampoline_jll", uuid="8e850b90-86db-534c-a0d3-1478176c7d93"), compat="5.4.0"),
+    # 5.11.0: that of Julia 1.11, and SuiteSparse32_jll 7 (a dependency of smf_jll) requires 5.8.0 or later
+    Dependency(PackageSpec(name="libblastrampoline_jll", uuid="8e850b90-86db-534c-a0d3-1478176c7d93"), compat="5.11.0"),
     # For OpenMP we use libomp from `LLVMOpenMP_jll` where we use LLVM as compiler (BSD systems),
     # and libgomp from `CompilerSupportLibraries_jll` everywhere else.
     Dependency(PackageSpec(name="CompilerSupportLibraries_jll", uuid="e66e0078-7015-5450-92f7-15fbd957f2ae"); platforms=filter(!Sys.isbsd, platforms)),
