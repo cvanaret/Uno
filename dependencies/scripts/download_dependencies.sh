@@ -194,6 +194,12 @@ else
 		SMF_SRC="$(towin "$SMF_SRC")"
 		SMF_BUILD="$(towin "$SMF_BUILD")"
 		SMF_PREFIX="$(towin "$SMF_PREFIX")"
+	# explicit generator: CMAKE_GENERATOR may name one that is not installed here (e.g. Ninja in the cibuildwheel
+	# environment, which only scikit-build-core's isolated build environment provides)
+	elif command -v ninja >/dev/null 2>&1; then
+		SMF_ARGS+=(-G Ninja)
+	else
+		SMF_ARGS+=(-G "Unix Makefiles")
 	fi
 	# OpenMP: Apple Clang has no OpenMP runtime of its own; smf's persistent thread pool does not need OpenMP
 	if [[ "$OS" == "apple-darwin" ]]; then
