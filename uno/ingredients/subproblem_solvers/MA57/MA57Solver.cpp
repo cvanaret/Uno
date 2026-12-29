@@ -12,6 +12,9 @@
 #include <utility>
 #include <vector>
 #include "MA57Solver.hpp"
+#if defined(HAS_HSL) && !defined(HSL_RUNTIME_LOADING)
+#include "ingredients/subproblem_solvers/HSL/LinkedHSL.hpp"
+#endif
 #include "tools/Logger.hpp"
 
 #ifdef HSL_RUNTIME_LOADING
@@ -36,8 +39,6 @@
 namespace uno {
 #ifndef HSL_RUNTIME_LOADING
    extern "C" {
-      void LIBHSL_version(int *major, int *minor, int *patch);
-
       void MA57_set_default_parameters(double cntl[], int icntl[]);
 
       void MA57_symbolic_analysis(const int* n, const int* ne, const int irn[], const int jcn[], const int* lkeep,
@@ -98,17 +99,19 @@ namespace uno {
    }  // anonymous namespace
 
    static void print_version() {
-#if defined(HAS_HSL)
-   #if defined(HSL_RUNTIME_LOADING)
+#if defined(HSL_RUNTIME_LOADING)
       if (LIBHSL_version != nullptr) {
-   #endif
          int major, minor, patch;
          LIBHSL_version(&major, &minor, &patch);
          INFO << "Running MA57 v" << major << "." << minor << "." << patch << '\n';
          return;
-   #if defined(HSL_RUNTIME_LOADING)
       }
-   #endif
+#elif defined(HAS_HSL)
+      // LIBHSL_version is optional: the linked libhsl may be swapped with a library that does not provide it
+      if (int major, minor, patch; linked_hsl_version(major, minor, patch)) {
+         INFO << "Running MA57 v" << major << "." << minor << "." << patch << '\n';
+         return;
+      }
 #endif
       INFO << "Running MA57\n";
    }

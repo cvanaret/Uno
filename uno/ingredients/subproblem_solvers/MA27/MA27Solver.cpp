@@ -8,6 +8,9 @@
 #include <limits>
 #include <stdexcept>
 #include "MA27Solver.hpp"
+#if defined(HAS_HSL) && !defined(HSL_RUNTIME_LOADING)
+#include "ingredients/subproblem_solvers/HSL/LinkedHSL.hpp"
+#endif
 
 #include "tools/Logger.hpp"
 #ifdef HSL_RUNTIME_LOADING
@@ -26,8 +29,6 @@
 #define MA27_linear_solve FC_GLOBAL(ma27cd, MA27CD)
 
 extern "C" {
-   void LIBHSL_version(int *major, int *minor, int *patch);
-
    void MA27_set_default_parameters(int ICNTL[], double CNTL[]);
 
    void MA27_symbolic_analysis(int* N, int* NZ, int IRN[], int ICN[], int IW[], int* LIW, int IKEEP[], int IW1[],
@@ -75,17 +76,19 @@ namespace uno {
    }
 
    static void print_version() {
-#if defined(HAS_HSL)
-   #if defined(HSL_RUNTIME_LOADING)
+#if defined(HSL_RUNTIME_LOADING)
       if (LIBHSL_version != nullptr) {
-   #endif
          int major, minor, patch;
          LIBHSL_version(&major, &minor, &patch);
          INFO << "Running MA27 v" << major << "." << minor << "." << patch << '\n';
          return;
-   #if defined(HSL_RUNTIME_LOADING)
       }
-   #endif
+#elif defined(HAS_HSL)
+      // LIBHSL_version is optional: the linked libhsl may be swapped with a library that does not provide it
+      if (int major, minor, patch; linked_hsl_version(major, minor, patch)) {
+         INFO << "Running MA27 v" << major << "." << minor << "." << patch << '\n';
+         return;
+      }
 #endif
       INFO << "Running MA27\n";
    }

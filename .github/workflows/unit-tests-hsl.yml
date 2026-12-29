@@ -78,3 +78,110 @@ jobs:
       - name: Run tests
         working-directory: build
         run: ctest --output-on-failure -C ${{env.BUILD_TYPE}}
+
+  # Uno built with the dummy libhsl linked (that of HSL_jll, as in the precompiled binaries), then hot-swapped (replaced
+  # under the same name in the same directory, without recompiling) with the official libHSL and with libcoinhsl. The
+  # latter does not provide the libHSL extensions (LIBHSL_isfunctional, LIBHSL_version): Uno must not import them
+  hsl-hotswap-linked:
+    name: Dummy libhsl linked, hot swap with libHSL and CoinHSL
+    runs-on: self-hosted
+    env:
+      BUILD_TYPE: Release
+      HSL_JLL_VERSION: "4.0.8"
+      HSL_JLL_SHA256: "2de98d8e4bf292cb47ee9f45e8e978fde232f724c888528e9f50483441b2ceea"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download dependencies
+        run: bash dependencies/scripts/download_dependencies.sh
+
+      # UNO_DIR has the layout of the archive of the precompiled binaries: bin/uno_ampl, lib/ (libuno) and deps/ (libhsl)
+      - name: Set the paths
+        run: |
+          echo "UNO_DIR=${RUNNER_TEMP}/uno_linked_dummy" >> "$GITHUB_ENV"
+          echo "BUILD_DIR=${{ github.workspace }}/build_linked_dummy" >> "$GITHUB_ENV"
+          echo "LIBHSL_PATH=${HOME}/libhsl/builddir/libhsl.so" >> "$GITHUB_ENV"
+          echo "LIBCOINHSL_PATH=${HOME}/coinhsl-2024.05.15/build/libcoinhsl.so" >> "$GITHUB_ENV"
+          rm -rf "${RUNNER_TEMP}/uno_linked_dummy" "${{ github.workspace }}/build_linked_dummy"
+          mkdir -p "${RUNNER_TEMP}/uno_linked_dummy/bin" "${RUNNER_TEMP}/uno_linked_dummy/lib" \
+            "${RUNNER_TEMP}/uno_linked_dummy/deps"
+
+      - name: Download the dummy libhsl (HSL_jll)
+        run: |
+          ASSET="HSL.v${HSL_JLL_VERSION}.x86_64-linux-gnu-libgfortran5.tar.gz"
+          URL="https://github.com/JuliaBinaryWrappers/HSL_jll.jl/releases/download/HSL-v${HSL_JLL_VERSION}%2B0/${ASSET}"
+          echo "Downloading: ${URL}"
+          curl -fL -o "${RUNNER_TEMP}/${ASSET}" "${URL}"
+          echo "${HSL_JLL_SHA256}  ${RUNNER_TEMP}/${ASSET}" | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/hsl_jll"
+          tar -xzf "${RUNNER_TEMP}/${ASSET}" -C "${RUNNER_TEMP}/hsl_jll" lib/libhsl.so
+          cp "${RUNNER_TEMP}/hsl_jll/lib/libhsl.so" "${UNO_DIR}/deps/libhsl.so"
+          rm -rf "${RUNNER_TEMP}/${ASSET}" "${RUNNER_TEMP}/hsl_jll"
+          # the dummy provides the libHSL extensions: Uno must look them up at runtime, not import them
+          nm -D --defined-only "${UNO_DIR}/deps/libhsl.so" | grep -E '\bLIBHSL_(isfunctional|version)\b'
+
+      # libhsl is linked at build time (-DHSL), not loaded at runtime (HSL_RUNTIME_LOADING=OFF). MUMPS is the linear
+      # solver of the binaries before the swap
+      - name: Configure with the dummy libhsl linked
+        run: |
+          DEPENDENCIES="${{ github.workspace }}/dependencies"
+          cmake -B "${BUILD_DIR}" \
+            -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} \
+            -DCMAKE_C_COMPILER=gcc \
+            -DCMAKE_CXX_COMPILER=g++ \
+            -DCMAKE_Fortran_COMPILER=gfortran \
+            -DBLAS_LIBRARIES="${DEPENDENCIES}/lib/libcblas.a;${DEPENDENCIES}/lib/libblas.a" \
+            -DLAPACK_LIBRARIES="${DEPENDENCIES}/lib/liblapack.a" \
+            -DMUMPS_INCLUDE_DIR="${DEPENDENCIES}/include" \
+            -DMUMPS_LIBRARY="${DEPENDENCIES}/lib/libdmumps.a" \
+            -DMUMPS_COMMON_LIBRARY="${DEPENDENCIES}/lib/libmumps_common.a" \
+            -DMUMPS_PORD_LIBRARY="${DEPENDENCIES}/lib/libpord.a" \
+            -DMUMPS_MPISEQ_LIBRARY="${DEPENDENCIES}/lib/libmpiseq.a" \
+            -DMETIS_INCLUDE_DIR="${DEPENDENCIES}/include" \
+            -DMETIS_LIBRARY="${DEPENDENCIES}/lib/libmetis.a" \
+            -DHSL="${UNO_DIR}/deps/libhsl.so" \
+            -DHSL_RUNTIME_LOADING=OFF \
+            -DAMPLSOLVER="${DEPENDENCIES}/lib/libasl2.so" \
+            -DBUILD_STATIC_LIBS=OFF \
+            -DBUILD_SHARED_LIBS=ON
+
+      # uno_ampl links the object files of Uno, not libuno.so: build libuno.so explicitly (its imports are checked too)
+      - name: Build
+        run: cmake --build "${BUILD_DIR}" --target uno_ampl uno_shared --config ${{ env.BUILD_TYPE }} --parallel
+
+      - name: Stage the binaries
+        run: |
+          cp -L "${BUILD_DIR}/uno_ampl" "${UNO_DIR}/bin/"
+          cp -P "${BUILD_DIR}"/libuno.so* "${UNO_DIR}/lib/"
+          for binary in "${UNO_DIR}/bin/uno_ampl" "${UNO_DIR}"/lib/libuno.so; do
+            readelf -d "${binary}" | grep -q 'NEEDED.*\[libhsl\.so\]' ||
+              { echo "::error::$(basename "${binary}") does not link libhsl"; exit 1; }
+          done
+
+      # the CoinHSL leg tests a library without the libHSL extensions: if a future CoinHSL provided them, the job would
+      # pass without testing anything
+      - name: Check that libcoinhsl does not provide the libHSL extensions
+        run: |
+          if nm -D --defined-only "${LIBCOINHSL_PATH}" | grep -E '\bLIBHSL_(isfunctional|version)\b'; then
+            echo "::error::${LIBCOINHSL_PATH} provides the libHSL extensions: pick a library without them"
+            exit 1
+          fi
+
+      # libuno loaded with RTLD_LOCAL (as by Python and Julia) looks up the extensions through another path than uno_ampl
+      - name: Build the RTLD_LOCAL driver
+        run: |
+          gcc -I"${{ github.workspace }}/interfaces/C" -o "${RUNNER_TEMP}/hsl_rtld_local_driver" \
+            .github/scripts/hsl_rtld_local_driver.c -ldl -lm
+          echo "UNO_HOTSWAP_RTLD_LOCAL_DRIVER=${RUNNER_TEMP}/hsl_rtld_local_driver" >> "$GITHUB_ENV"
+
+      # the script checks that the binaries do not import LIBHSL_isfunctional/LIBHSL_version, that the HSL solvers are
+      # unavailable with the dummy, and that they are available (MA57 by default) after each swap, in uno_ampl and in
+      # libuno loaded with RTLD_LOCAL
+      - name: Hot-swap libhsl with libHSL, then with CoinHSL
+        run: |
+          bash .github/scripts/test_hsl_hotswap.sh "${UNO_DIR}" "${LIBHSL_PATH}" \
+            "${{ github.workspace }}/interfaces/AMPL/examples/hs015.nl" "${LIBCOINHSL_PATH}"
+
+      - name: Clean up
+        if: always()
+        run: rm -rf "${UNO_DIR}" "${BUILD_DIR}" "${RUNNER_TEMP}/hsl_rtld_local_driver"

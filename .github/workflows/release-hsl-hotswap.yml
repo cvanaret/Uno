@@ -1,8 +1,10 @@
 name: Release HSL hot swap
 
 # Checks that the libhsl placeholder shipped in the precompiled binaries (Linux x86_64) can be hot-swapped with the
-# official libHSL, as documented in the installation guide: replaced under the same name in the same directory, without
-# recompiling. Runs on the self-hosted runner, which has the official libhsl.
+# official libHSL and with CoinHSL, as documented in the installation guide: replaced under the same name in the same
+# directory, without recompiling. Runs on the self-hosted runner, which has the official libhsl and libcoinhsl.
+# CoinHSL does not provide the libHSL extensions (LIBHSL_isfunctional, LIBHSL_version): binaries that import them
+# (releases up to v3.0.0) are only swapped with libHSL.
 # - called by the Release workflow, on the binaries it built (before they are published);
 # - called by the BinaryBuilder.jl workflow (build-cross-compiler.yml), on the binaries of each push and pull request;
 # - on demand, on the binaries of a published release.
@@ -34,6 +36,7 @@ jobs:
       - name: Set the paths
         run: |
           echo "LIBHSL_PATH=${HOME}/libhsl/builddir/libhsl.so" >> "$GITHUB_ENV"
+          echo "LIBCOINHSL_PATH=${HOME}/coinhsl-2024.05.15/build/libcoinhsl.so" >> "$GITHUB_ENV"
           echo "DOWNLOAD_DIR=${RUNNER_TEMP}/uno_download" >> "$GITHUB_ENV"
           echo "UNO_DIR=${RUNNER_TEMP}/uno_hotswap" >> "$GITHUB_ENV"
           rm -rf "${RUNNER_TEMP}/uno_download" "${RUNNER_TEMP}/uno_hotswap"
@@ -65,11 +68,55 @@ jobs:
           tar -xzf "${ARCHIVE}" -C "${UNO_DIR}"
           ls -R "${UNO_DIR}" | head -n 100
 
+      # the CoinHSL leg tests a library without the libHSL extensions: if a future CoinHSL provided them, the job would
+      # pass without testing anything
+      - name: Check that libcoinhsl does not provide the libHSL extensions
+        run: |
+          if nm -D --defined-only "${LIBCOINHSL_PATH}" | grep -E '\bLIBHSL_(isfunctional|version)\b'; then
+            echo "::error::${LIBCOINHSL_PATH} provides the libHSL extensions: pick a library without them"
+            exit 1
+          fi
+
+      # binaries that import the libHSL extensions cannot be swapped with CoinHSL. Built from the current source
+      # (artifact), they must not import them; a published release up to v3.0.0 does, and is only swapped with libHSL
+      - name: Choose the replacement libraries
+        env:
+          FROM_ARTIFACT: ${{ inputs.artifact != '' }}
+        run: |
+          IMPORTS_EXTENSIONS=false
+          for binary in "${UNO_DIR}/bin/uno_ampl" "${UNO_DIR}"/lib/libuno*.so*; do
+            [[ -f "${binary}" ]] || continue
+            if nm -D --undefined-only "${binary}" | grep -Eq '\bLIBHSL_(isfunctional|version)\b'; then
+              echo "$(basename "${binary}") imports the libHSL extensions"
+              IMPORTS_EXTENSIONS=true
+            fi
+          done
+          if [[ "${IMPORTS_EXTENSIONS}" == true ]]; then
+            if [[ "${FROM_ARTIFACT}" == true ]]; then
+              echo "::error::the binaries import LIBHSL_isfunctional or LIBHSL_version: libhsl cannot be swapped with CoinHSL"
+              exit 1
+            fi
+            echo "::notice::the binaries of ${{ inputs.tag }} import the libHSL extensions: CoinHSL is not tested"
+            echo "REPLACEMENT_LIBRARIES=${LIBHSL_PATH}" >> "$GITHUB_ENV"
+          else
+            echo "REPLACEMENT_LIBRARIES=${LIBHSL_PATH} ${LIBCOINHSL_PATH}" >> "$GITHUB_ENV"
+          fi
+
+      # libuno loaded with RTLD_LOCAL (as by Python and Julia) looks up the extensions through another path than
+      # uno_ampl. Only for binaries built from the current source: the C API of the checkout may not match an older release
+      - name: Build the RTLD_LOCAL driver
+        if: inputs.artifact != ''
+        run: |
+          gcc -I"${{ github.workspace }}/interfaces/C" -o "${RUNNER_TEMP}/hsl_rtld_local_driver" \
+            .github/scripts/hsl_rtld_local_driver.c -ldl -lm
+          echo "UNO_HOTSWAP_RTLD_LOCAL_DRIVER=${RUNNER_TEMP}/hsl_rtld_local_driver" >> "$GITHUB_ENV"
+
       - name: Hot-swap libhsl and solve with MA27/MA57
         run: |
-          bash .github/scripts/test_hsl_hotswap.sh "${UNO_DIR}" "${LIBHSL_PATH}" \
-            "${{ github.workspace }}/interfaces/AMPL/examples/hs015.nl"
+          read -r -a LIBRARIES <<< "${REPLACEMENT_LIBRARIES}"
+          bash .github/scripts/test_hsl_hotswap.sh "${UNO_DIR}" "${LIBRARIES[0]}" \
+            "${{ github.workspace }}/interfaces/AMPL/examples/hs015.nl" "${LIBRARIES[@]:1}"
 
       - name: Clean up
         if: always()
-        run: rm -rf "${DOWNLOAD_DIR}" "${UNO_DIR}"
+        run: rm -rf "${DOWNLOAD_DIR}" "${UNO_DIR}" "${RUNNER_TEMP}/hsl_rtld_local_driver"
