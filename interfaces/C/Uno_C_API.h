@@ -148,7 +148,7 @@ extern "C" {
    // current Uno version (preprocessor macros: the version can be tested with #if)
 #define UNO_VERSION_MAJOR 3
 #define UNO_VERSION_MINOR 0
-#define UNO_VERSION_PATCH 0
+#define UNO_VERSION_PATCH 1
 
    // opaque handles of an optimization model, of a Uno solver, of an iterate (passed to the solver callbacks) and of an
    // evaluation context (passed to the evaluation callbacks)

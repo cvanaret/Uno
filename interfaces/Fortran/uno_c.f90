@@ -108,7 +108,7 @@ integer(uno_int), parameter :: UNO_SOLUTION_UNBOUNDED_OBJECTIVE         = 7
 !---------------------------------------------
 integer(uno_int), parameter :: UNO_VERSION_MAJOR = 3
 integer(uno_int), parameter :: UNO_VERSION_MINOR = 0
-integer(uno_int), parameter :: UNO_VERSION_PATCH = 0
+integer(uno_int), parameter :: UNO_VERSION_PATCH = 1
 
 !---------------------------------------------
 ! uno_objective_callback
