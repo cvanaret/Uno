@@ -48,9 +48,17 @@ namespace uno {
    private:
       Direction direction;
       std::unique_ptr<LPSolver> qp_solver;
-      // second-order corrections: shift s = c(x + d) - c(x) - J(x) d of the linearized constraints
+      // second-order corrections: shift s = c(x + d) - c(x) - J(x) d of the linearized constraints, where d is the last
+      // rejected step (the original step, then the successive corrections)
       Direction direction_SOC{};
       Vector<double> constraints_shift_SOC{}, constraints_buffer_SOC{};
+      // c(x) and the evaluations at x (Jacobian J(x)), set by initialize_second_order_corrections(). The evaluations are
+      // owned by the caller and outlive the SOC loop (initialize, then compute/update pairs at the same current iterate)
+      Vector<double> current_constraints_SOC{};
+      const Evaluations* current_evaluations_SOC{nullptr};
+
+      // s <- s - c(x) - J(x) d
+      void subtract_linearized_constraints(const Subproblem& subproblem, const Vector<double>& step);
 
       static void compute_dual_direction(const Subproblem& subproblem, const Iterate& current_iterate, Multipliers& direction_multipliers);
    };

@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project directory for details.
 
 #include "IQPSolver.hpp"
+#include <stdexcept>
 #include "LPSolver.hpp"
 #include "QuadraticProgram.hpp"
 #include "ingredients/subproblem/Subproblem.hpp"
@@ -67,17 +68,15 @@ namespace uno {
       const size_t number_constraints = subproblem.number_constraints;
       this->constraints_shift_SOC.resize(number_constraints);
       this->constraints_buffer_SOC.resize(number_constraints);
+      this->current_constraints_SOC.resize(number_constraints);
       if (this->direction_SOC.primals.size() != subproblem.number_variables) {
          this->direction_SOC = Direction(subproblem.number_variables, number_constraints);
       }
       // s = c(x + d) - c(x) - J(x) d
       subproblem.problem.evaluate_constraints(trial_iterate, this->constraints_shift_SOC.view(), trial_evaluations);
-      subproblem.problem.evaluate_constraints(current_iterate, this->constraints_buffer_SOC.view(), current_evaluations);
-      this->constraints_shift_SOC -= this->constraints_buffer_SOC;
-      this->constraints_buffer_SOC.fill(0.);
-      subproblem.problem.add_jacobian_vector_product(view(this->direction.primals, 0, subproblem.number_variables),
-         this->constraints_buffer_SOC.view(), current_evaluations);
-      this->constraints_shift_SOC -= this->constraints_buffer_SOC;
+      subproblem.problem.evaluate_constraints(current_iterate, this->current_constraints_SOC.view(), current_evaluations);
+      this->current_evaluations_SOC = &current_evaluations;
+      this->subtract_linearized_constraints(subproblem, this->direction.primals);
    }
 
    const Direction& IQPSolver::compute_second_order_correction(Statistics& statistics, const Subproblem& subproblem,
@@ -110,9 +109,14 @@ namespace uno {
 
    void IQPSolver::update_second_order_corrections(const Subproblem& subproblem, const Iterate& trial_iterate,
          Evaluations& trial_evaluations) {
-      // s <- s + c(x + d_soc) (as in the line search, the shift accumulates the residuals of the successive corrections)
-      subproblem.problem.evaluate_constraints(trial_iterate, this->constraints_buffer_SOC.view(), trial_evaluations);
-      this->constraints_shift_SOC += this->constraints_buffer_SOC;
+      // s = c(x + d_soc) - c(x) - J(x) d_soc: curvature of the constraints along the last (rejected) correction.
+      // IPOPT's recursion c_soc <- alpha c_soc + c(x + d_soc) cannot be used here: it relies on J(x) d = -c(x), which does not
+      // hold for the linearized constraints l <= c(x) + J(x) d <= u (nonzero or inactive bounds, trust region)
+      if (this->current_evaluations_SOC == nullptr) {
+         throw std::runtime_error("IQPSolver::update_second_order_corrections: the SOCs were not initialized");
+      }
+      subproblem.problem.evaluate_constraints(trial_iterate, this->constraints_shift_SOC.view(), trial_evaluations);
+      this->subtract_linearized_constraints(subproblem, this->direction_SOC.primals);
    }
 
    const SolverWorkspace& IQPSolver::get_workspace() const {
@@ -120,6 +124,15 @@ namespace uno {
    }
 
    // protected member functions
+
+   // s <- s - c(x) - J(x) d
+   void IQPSolver::subtract_linearized_constraints(const Subproblem& subproblem, const Vector<double>& step) {
+      this->constraints_shift_SOC -= this->current_constraints_SOC;
+      this->constraints_buffer_SOC.fill(0.);
+      subproblem.problem.add_jacobian_vector_product(view(step, 0, subproblem.number_variables),
+         this->constraints_buffer_SOC.view(), *this->current_evaluations_SOC);
+      this->constraints_shift_SOC -= this->constraints_buffer_SOC;
+   }
 
    // because of the way we form LPs/QPs, we get the new *multipliers* back from the solver. To get the dual
    // displacements/direction, we need to subtract the current multipliers
