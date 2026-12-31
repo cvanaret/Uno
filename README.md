@@ -10,7 +10,7 @@ $$
 \begin{align}
 \min_{x \in \mathbb{R}^n}  & ~f(x) \\
 \text{s.t.}                & ~c_L \le c(x) \le c_U \\
-& ~x_L \le x \le x_U \\
+                           & ~x_L \le x \le x_U \\
 \end{align}
 $$
 
