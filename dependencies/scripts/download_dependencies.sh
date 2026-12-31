@@ -158,7 +158,7 @@ fi
 #   libsmf_c is self-contained and does not depend on a Fortran runtime
 # - its vendored METIS is linked statically and hidden inside libsmf_c: no clash with the METIS of UnoUtils
 # - skipped with UNO_SMF=OFF, and on Windows with a toolchain other than MinGW (smf would need its own BLAS for MSVC)
-SMF_VERSION="v0.3.4"
+SMF_VERSION="v0.3.7"
 if [[ "${UNO_SMF:-ON}" == "OFF" ]]; then
 	echo "Skipping smf (UNO_SMF=OFF)"
 elif [[ "$OS" == "w64-mingw32" && "${UNO_TOOLCHAIN:-mingw}" != "mingw" ]]; then
