@@ -26,7 +26,7 @@ jobs:
           julia --color=no --project wrapper_fortran.jl
           cd ../../Fortran
           git diff --quiet uno_c.f90 uno_fortran.f90 || {
-          echo "❌ The Fortran wrappers in uno_c.f90 / uno_fortran.f90 are out of date. ❌";
+          echo "❌ The Fortran wrappers in interfaces/Fortran/uno_c.f90 and interfaces/Fortran/uno_fortran.f90 are out of date. ❌";
           echo "Please run wrapper_fortran.jl in interfaces/Julia/gen to regenerate them:";
           echo "";
           echo "cd interfaces/Julia/gen";
