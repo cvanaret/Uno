@@ -11,6 +11,7 @@ $$
 $$
 
 Uno's Rust interface consists of two crates:
+
 - **[uno-solver](https://crates.io/crates/uno-solver)** (recommended): a safe API. Build a `Problem` from ordinary closures, and solve it with a `Solver`. The FFI plumbing (function pointers, `user_data`, raw slices, error codes) is handled by the crate. See [hs015.rs](https://github.com/cvanaret/Uno/blob/main/interfaces/Rust/uno-solver/examples/hs015.rs);
 - **[uno-solver-sys](https://crates.io/crates/uno-solver-sys)**: the raw bindings to the C API, generated from [Uno_C_API.h](https://github.com/cvanaret/Uno/blob/main/interfaces/C/Uno_C_API.h). They mirror the [C interface](https://github.com/cvanaret/Uno/blob/main/interfaces/C/README.md) one-to-one, and are re-exported as `uno_solver::ffi`. See [hs015_ffi.rs](https://github.com/cvanaret/Uno/blob/main/interfaces/Rust/uno-solver-sys/examples/hs015_ffi.rs). Use them only if you need full control over the FFI boundary.
 
@@ -24,6 +25,7 @@ uno-solver = "0.2"
 That's it: by default (feature `download`), the prebuilt Uno binaries of the [GitHub release](https://github.com/cvanaret/Uno/releases) that matches the bindings are downloaded at build time (Linux x86_64/aarch64, macOS x86_64/aarch64, Windows x86_64). `cargo run` and `cargo test` find them at runtime.
 
 The Uno shared library (libuno) is found in this order:
+
 1. `UNO_LIB_DIR`: the directory (absolute path) that contains libuno, for example your own build of Uno (see the [installation instructions](https://github.com/cvanaret/Uno/blob/main/docs/installation.md)), e.g. with HSL linear solvers;
 2. pkg-config: an installed Uno (`uno.pc`, installed with the shared library) whose version is that of the bindings. Set `PKG_CONFIG_PATH` if it is installed in a non-standard prefix;
 3. with the `download` feature: the prebuilt binaries, downloaded with `curl`. For an offline build, download the archive `Uno_binaries.<version>.<platform>` of the release manually and set `UNO_BINARIES` to its absolute path.
@@ -54,6 +56,7 @@ let mut problem = Problem::unbounded(ProblemType::Nonlinear, 2)?;
 ```
 
 The following elements can then be added to the model:
+
 - the objective function and its gradient (they are set together). The objective returns its value, the gradient fills its output slice:
 ```rust
 problem.set_objective(
@@ -65,6 +68,7 @@ problem.set_objective(
     },
 )?;
 ```
+
 - the $m$ constraints $c_L \le c(x) \le c_U$ and their Jacobian, whose sparsity pattern is given in COOrdinate format (row indices in `0..m`, column indices in `0..n`). The Jacobian closure fills the nonzero values in the order of the pattern:
 ```rust
 problem.set_constraints(
@@ -79,6 +83,7 @@ problem.set_constraints(
     |x, jacobian, _context| jacobian.copy_from_slice(&[x[1], 1.0, x[0], 2.0 * x[1]]),
 )?;
 ```
+
 - the Lagrangian Hessian $\rho \nabla^2 f(x) - \sum_j y_j \nabla^2 c_j(x)$ (lower or upper triangle; an empty pattern is the zero matrix), used when the option `hessian_model` is `exact`. The closure receives $x$, the objective multiplier $\rho$ and the constraint multipliers $y$ (of length $m$):
 ```rust
 problem.set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], |x, rho, y, hessian, _context| {
@@ -87,21 +92,25 @@ problem.set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], |x, rho,
     hessian[2] = 200.0 * rho - 2.0 * y[1];
 })?;
 ```
+
 - matrix-free operators: Jacobian-vector products, transposed Jacobian-vector products, and Hessian-vector products:
 ```rust
 problem.set_jacobian_operator(|x, v, result, _context| { /* result = J(x) v */ })?;
 problem.set_jacobian_transposed_operator(|x, v, result, _context| { /* result = J(x)ᵀ v */ })?;
 problem.set_lagrangian_hessian_operator(|x, rho, y, v, result, _context| { /* result = ∇²L(x, y) v */ })?;
 ```
+
 - the Lagrangian sign convention (default: `LagrangianSignConvention::Negative`, that is $\rho f(x) - y^T c(x)$):
 ```rust
 problem.set_lagrangian_sign_convention(LagrangianSignConvention::Positive)?;
 ```
+
 - an initial primal point (default: 0) and an initial dual point (default: 0):
 ```rust
 problem.set_initial_primal_iterate(&[-2.0, 1.0])?;
 problem.set_initial_dual_iterate(&[0.0, 0.0])?;
 ```
+
 - the bounds can be modified with `set_variables_lower_bounds`, `set_variable_upper_bound`, `set_constraints_lower_bounds`, `set_constraint_upper_bound`, ..., and the name of the model with `set_name`.
 
 #### Closures
@@ -179,6 +188,7 @@ let solution = solver.solve(&mut problem)?;
 ```
 
 `solve` returns an error (`UnoError::Optimize`) if the optimization could not be carried out, for example if the model has neither an objective nor constraints. Otherwise, it returns a `Solution`, whose fields describe the result of the optimization:
+
 - the optimization status (`OptimizationStatus::Success`, `IterationLimit`, `TimeLimit`, `EvaluationError`, `AlgorithmicError`, `UserTermination`, `UserInterruption` or `Stagnation`): `solution.optimization_status`;
 - the solution status (`SolutionStatus::FeasibleKktPoint`, `FeasibleFjPoint`, `InfeasibleStationaryPoint`, `FeasibleSmallStep`, `InfeasibleSmallStep`, `DivergingIterate`, `UnboundedObjective` or `NotOptimal`): `solution.solution_status`. `solution.is_optimal()` checks for a successful optimization at a feasible KKT point;
 - the objective value: `solution.objective`;
@@ -197,6 +207,7 @@ A solver can solve several problems, and a problem can be solved several times.
 Some subproblem solvers of Uno (BQPD, MUMPS) have global state, so all the calls to the C API are serialized by a global lock: solves running in several threads are carried out one after the other. Each solver has its own logger stream, so the output of solvers used from different threads does not get mixed up. `Problem` and `Solver` are neither `Send` nor `Sync`: create them on the thread that uses them.
 
 The lock is reentrant on the solving thread, so the closures may use the API (e.g. build and drop another `Problem`), with two exceptions:
+
 - a solve cannot be started from a callback (`UnoError::SolveInProgress`);
 - a thread spawned by a closure must not use the API while the closure waits for it (e.g. joins it, or a parallel iterator): this deadlocks.
 
