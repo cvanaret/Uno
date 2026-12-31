@@ -318,7 +318,9 @@ impl<'a> Problem<'a> {
     /// [`LagrangianSignConvention`]).
     ///
     /// * the sparsity pattern is given in COOrdinate format by `rows` / `columns` (0-based, in `0..n`), for the
-    ///   `triangle` part only (row ≥ column for [`Triangle::Lower`], row ≤ column for [`Triangle::Upper`]);
+    ///   `triangle` part (row ≥ column for [`Triangle::Lower`], row ≤ column for [`Triangle::Upper`]). An entry given
+    ///   in the other triangle is mirrored (the matrix is symmetric), but a pattern that contains both an off-diagonal
+    ///   entry and its mirror is rejected: Uno would sum them (both triangles given);
     /// * `hessian(x, objective_multiplier, multipliers, values)` fills `values` (length `nnz`) in the order of the
     ///   sparsity pattern; `multipliers` has length `m`. It returns `()` or a `Result<(), EvaluationError>`.
     ///
@@ -336,13 +338,15 @@ impl<'a> Problem<'a> {
     {
         let n = self.number_variables;
         let (uno_rows, uno_columns) = convert_sparsity(rows, columns, n, n, "Hessian")?;
-        if let Some((row, column)) = rows.iter().zip(columns).find(|&(row, column)| match triangle {
-            Triangle::Lower => row < column,
-            Triangle::Upper => row > column,
-        }) {
+        // an entry in the other triangle is mirrored by Uno: an off-diagonal entry given with its mirror would be summed
+        // with it (both triangles given)
+        let entries: std::collections::HashSet<(usize, usize)> =
+            rows.iter().copied().zip(columns.iter().copied()).collect();
+        if let Some((row, column)) =
+            entries.iter().find(|&&(row, column)| row < column && entries.contains(&(column, row)))
+        {
             return Err(invalid_argument(format!(
-                "Hessian: the entry ({row}, {column}) is not in the {} triangle",
-                if triangle == Triangle::Lower { "lower" } else { "upper" }
+                "Hessian: the entries ({row}, {column}) and ({column}, {row}) are both given: give one triangle only"
             )));
         }
         // SAFETY: valid model; the arrays have the length given to Uno (which copies them); the trampoline matches

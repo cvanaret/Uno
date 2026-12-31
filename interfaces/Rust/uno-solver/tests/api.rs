@@ -640,10 +640,13 @@ fn invalid_model_arguments() {
     assert_eq!(problem.number_constraints(), 1);
 
     let hessian = |_x: &[f64], _rho: f64, _y: &[f64], h: &mut [f64], _context: &mut EvaluationContext| h.fill(1.0);
-    // entry (0, 1) is not in the lower triangle, (1, 0) not in the upper triangle
-    assert!(invalid(problem.set_lagrangian_hessian(Triangle::Lower, &[0], &[1], hessian).map(|_| ())));
-    assert!(invalid(problem.set_lagrangian_hessian(Triangle::Upper, &[1], &[0], hessian).map(|_| ())));
-    assert!(problem.set_lagrangian_hessian(Triangle::Upper, &[0], &[1], hessian).is_ok());
+    // an entry in the other triangle is mirrored, but not given with its mirror (both triangles)
+    assert!(problem.set_lagrangian_hessian(Triangle::Lower, &[0], &[1], hessian).is_ok());
+    assert!(problem.set_lagrangian_hessian(Triangle::Upper, &[1], &[0], hessian).is_ok());
+    assert!(invalid(problem.set_lagrangian_hessian(Triangle::Lower, &[1, 0], &[0, 1], hessian).map(|_| ())));
+    assert!(invalid(problem.set_lagrangian_hessian(Triangle::Upper, &[0, 1, 1], &[1, 1, 0], hessian).map(|_| ())));
+    // duplicate entries of the same triangle are summed by Uno: accepted
+    assert!(problem.set_lagrangian_hessian(Triangle::Upper, &[0, 0], &[1, 1], hessian).is_ok());
 
     // lengths and indices
     assert!(invalid(problem.set_initial_primal_iterate(&[1.0]).map(|_| ())));
@@ -765,6 +768,44 @@ fn option_file() {
     std::fs::remove_file(&path).unwrap();
     assert_eq!(solver.get_integer_option("max_iterations").unwrap(), 77);
     assert_eq!(solver.get_double_option("primal_tolerance").unwrap(), 1e-7);
+}
+
+// on Unix, the path is passed as is: a file name that is not valid UTF-8 is opened (not a lossy copy of its name)
+#[cfg(unix)]
+#[test]
+fn option_file_with_a_non_utf8_name() {
+    use std::os::unix::ffi::OsStrExt;
+    // "é" in Latin-1 (0xE9): not valid UTF-8
+    let mut name = b"uno_solver_options_\xE9_".to_vec();
+    name.extend_from_slice(format!("{}.opt", std::process::id()).as_bytes());
+    let path = std::env::temp_dir().join(std::ffi::OsStr::from_bytes(&name));
+    assert!(path.to_str().is_none());
+    std::fs::write(&path, "max_iterations 78\n").unwrap();
+    let mut solver = Solver::new();
+    let result = solver.load_option_file(&path).map(|_| ());
+    std::fs::remove_file(&path).unwrap();
+    result.unwrap();
+    assert_eq!(solver.get_integer_option("max_iterations").unwrap(), 78);
+}
+
+// an entry of the Hessian given in the other triangle is mirrored: HS015 with the lower triangle declared and its
+// off-diagonal entry given as (0, 1)
+#[test]
+fn hessian_entry_in_the_other_triangle_is_mirrored() {
+    let mut problem = hs015(LagrangianSignConvention::Negative, false);
+    problem
+        .set_lagrangian_hessian(Triangle::Lower, &[0, 0, 1], &[0, 1, 1], |x, rho, y, h, _context| {
+            h[0] = rho * (1200.0 * x[0] * x[0] - 400.0 * x[1] + 2.0);
+            h[1] = -400.0 * rho * x[0] - y[0];
+            h[2] = 200.0 * rho - 2.0 * y[1];
+        })
+        .unwrap();
+    let mut solver = quiet_solver("ipopt");
+    solver.set_option("hessian_model", "exact").unwrap();
+    let solution = solver.solve(&mut problem).unwrap();
+    assert!(solution.is_optimal(), "{solution:?}");
+    assert!(solution.hessian_evaluations > 0);
+    assert_close(&solution.primals, &[0.5, 2.0], 1e-6);
 }
 
 #[test]

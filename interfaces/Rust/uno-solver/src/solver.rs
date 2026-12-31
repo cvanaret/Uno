@@ -222,6 +222,21 @@ fn to_c_string(value: &str, what: &str) -> Result<CString> {
     CString::new(value).map_err(|_| invalid_argument(format!("{what} contains a NUL byte")))
 }
 
+// a path as a C string, without lossy conversion: the bytes of the path on Unix, its UTF-8 encoding elsewhere
+fn path_to_c_string(path: &Path) -> Result<CString> {
+    #[cfg(unix)]
+    let bytes = {
+        use std::os::unix::ffi::OsStrExt;
+        path.as_os_str().as_bytes()
+    };
+    #[cfg(not(unix))]
+    let bytes = path
+        .to_str()
+        .ok_or_else(|| invalid_argument(format!("the option file name {} is not valid Unicode", path.display())))?
+        .as_bytes();
+    CString::new(bytes).map_err(|_| invalid_argument("the option file name contains a NUL byte"))
+}
+
 impl<'a> Solver<'a> {
     /// Creates a solver with the default options.
     ///
@@ -334,10 +349,12 @@ impl<'a> Solver<'a> {
     }
 
     /// Loads the options of an option file (they overwrite the options already set).
+    ///
+    /// On Unix, the path is passed to Uno as is (any bytes); elsewhere, it must be valid Unicode.
     pub fn load_option_file(&mut self, path: impl AsRef<Path>) -> Result<&mut Self> {
         let path = path.as_ref();
-        let name = path.to_string_lossy();
-        let c_path = to_c_string(&name, "the option file name")?;
+        let name = path.display().to_string();
+        let c_path = path_to_c_string(path)?;
         // SAFETY: valid solver and C string
         check_option(self.call(|solver| unsafe { ffi::uno_load_solver_option_file(solver, c_path.as_ptr()) }), &name)?;
         Ok(self)
