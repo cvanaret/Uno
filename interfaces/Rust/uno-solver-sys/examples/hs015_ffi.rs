@@ -19,8 +19,8 @@ use uno_solver_sys::{self as ffi, uno_int};
 unsafe extern "C" fn objective_function(
     _n: uno_int,
     x: *const f64,
-    _new_x: bool,
     objective_value: *mut f64,
+    _context: *mut ffi::uno_evaluation_context,
     _user_data: *mut c_void,
 ) -> uno_int {
     let x = std::slice::from_raw_parts(x, 2);
@@ -31,8 +31,8 @@ unsafe extern "C" fn objective_function(
 unsafe extern "C" fn objective_gradient(
     _n: uno_int,
     x: *const f64,
-    _new_x: bool,
     gradient: *mut f64,
+    _context: *mut ffi::uno_evaluation_context,
     _user_data: *mut c_void,
 ) -> uno_int {
     let x = std::slice::from_raw_parts(x, 2);
@@ -46,8 +46,8 @@ unsafe extern "C" fn constraint_functions(
     _n: uno_int,
     _m: uno_int,
     x: *const f64,
-    _new_x: bool,
     constraint_values: *mut f64,
+    _context: *mut ffi::uno_evaluation_context,
     _user_data: *mut c_void,
 ) -> uno_int {
     let x = std::slice::from_raw_parts(x, 2);
@@ -64,8 +64,8 @@ unsafe extern "C" fn jacobian(
     _m: uno_int,
     _nnz: uno_int,
     x: *const f64,
-    _new_x: bool,
     jacobian_values: *mut f64,
+    _context: *mut ffi::uno_evaluation_context,
     _user_data: *mut c_void,
 ) -> uno_int {
     let x = std::slice::from_raw_parts(x, 2);
@@ -81,10 +81,10 @@ unsafe extern "C" fn lagrangian_hessian(
     _m: uno_int,
     _nnz: uno_int,
     x: *const f64,
-    _new_x: bool,
     rho: f64,
     multipliers: *const f64,
     hessian_values: *mut f64,
+    _context: *mut ffi::uno_evaluation_context,
     _user_data: *mut c_void,
 ) -> uno_int {
     let x = std::slice::from_raw_parts(x, 2);
@@ -212,10 +212,10 @@ fn main() {
         println!("\nMethod used: {}", method_description(solver));
         println!("Solution objective = {}", check_solution(solver));
         let mut primals = [0.0; 2];
-        check(ffi::uno_get_primal_solution(solver, primals.as_mut_ptr()), "uno_get_primal_solution");
+        check(ffi::uno_get_primal_solution(solver, 2, primals.as_mut_ptr()), "uno_get_primal_solution");
         let mut constraint_duals = [0.0; 2];
         check(
-            ffi::uno_get_constraint_dual_solution(solver, constraint_duals.as_mut_ptr()),
+            ffi::uno_get_constraint_dual_solution(solver, 2, constraint_duals.as_mut_ptr()),
             "uno_get_constraint_dual_solution",
         );
         let mut iterations: uno_int = 0;

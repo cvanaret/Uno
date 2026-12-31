@@ -17,9 +17,8 @@ type EvaluationResult = std::result::Result<(), EvaluationError>;
 type ObjectiveFn<'a> = dyn FnMut(&[f64]) -> std::result::Result<f64, EvaluationError> + 'a;
 type VectorFn<'a> = dyn FnMut(&[f64], &mut [f64]) -> EvaluationResult + 'a;
 type HessianFn<'a> = dyn FnMut(&[f64], f64, &[f64], &mut [f64]) -> EvaluationResult + 'a;
-// the operators receive the flag new_x of the C API (the other closures do not)
-type JacobianOperatorFn<'a> = dyn FnMut(&[f64], bool, &[f64], &mut [f64]) -> EvaluationResult + 'a;
-type HessianOperatorFn<'a> = dyn FnMut(&[f64], bool, f64, &[f64], &[f64], &mut [f64]) -> EvaluationResult + 'a;
+type JacobianOperatorFn<'a> = dyn FnMut(&[f64], &[f64], &mut [f64]) -> EvaluationResult + 'a;
+type HessianOperatorFn<'a> = dyn FnMut(&[f64], f64, &[f64], &[f64], &mut [f64]) -> EvaluationResult + 'a;
 
 // The closures of a model. Its address is registered as the user_data of the C model.
 #[derive(Default)]
@@ -350,15 +349,11 @@ impl<'a> Problem<'a> {
         Ok(self)
     }
 
-    /// Sets the Jacobian operator: `operator(x, new_x, v, result)` computes the Jacobian-vector product
+    /// Sets the Jacobian operator: `operator(x, v, result)` computes the Jacobian-vector product
     /// `result = J(x) v` (`v` of length `n`, `result` of length `m`).
-    ///
-    /// `new_x` is false if the previous evaluation, by any of the closures of the problem, was at the same `x`, and
-    /// true otherwise (as in Ipopt): quantities computed at `x` and stored by the closures can then be reused. It says
-    /// nothing about `v`, and does not mean that the Jacobian itself was computed at `x`.
     pub fn set_jacobian_operator<O, S>(&mut self, mut operator: O) -> Result<&mut Self>
     where
-        O: FnMut(&[f64], bool, &[f64], &mut [f64]) -> S + 'a,
+        O: FnMut(&[f64], &[f64], &mut [f64]) -> S + 'a,
         S: IntoEvaluationResult,
     {
         // SAFETY: valid model; the trampoline matches the callback type
@@ -367,16 +362,15 @@ impl<'a> Problem<'a> {
             "uno_set_jacobian_operator",
         )?;
         self.callbacks().jacobian_operator =
-            Some(Box::new(move |x, new_x, v, result| operator(x, new_x, v, result).into_evaluation_result()));
+            Some(Box::new(move |x, v, result| operator(x, v, result).into_evaluation_result()));
         Ok(self)
     }
 
-    /// Sets the transposed Jacobian operator: `operator(x, new_x, v, result)` computes the product
-    /// `result = J(x)ᵀ v` (`v` of length `m`, `result` of length `n`). See
-    /// [`set_jacobian_operator`](Self::set_jacobian_operator) for `new_x`.
+    /// Sets the transposed Jacobian operator: `operator(x, v, result)` computes the product
+    /// `result = J(x)ᵀ v` (`v` of length `m`, `result` of length `n`).
     pub fn set_jacobian_transposed_operator<O, S>(&mut self, mut operator: O) -> Result<&mut Self>
     where
-        O: FnMut(&[f64], bool, &[f64], &mut [f64]) -> S + 'a,
+        O: FnMut(&[f64], &[f64], &mut [f64]) -> S + 'a,
         S: IntoEvaluationResult,
     {
         // SAFETY: valid model; the trampoline matches the callback type
@@ -387,18 +381,16 @@ impl<'a> Problem<'a> {
             "uno_set_jacobian_transposed_operator",
         )?;
         self.callbacks().jacobian_transposed_operator =
-            Some(Box::new(move |x, new_x, v, result| operator(x, new_x, v, result).into_evaluation_result()));
+            Some(Box::new(move |x, v, result| operator(x, v, result).into_evaluation_result()));
         Ok(self)
     }
 
-    /// Sets the Lagrangian Hessian operator: `operator(x, new_x, objective_multiplier, multipliers, v, result)`
-    /// computes the Hessian-vector product `result = ∇²ₓₓL(x, y) v` (`multipliers` of length `m`, `v` and `result` of
-    /// length `n`). See [`set_jacobian_operator`](Self::set_jacobian_operator) for `new_x`, which says nothing about
-    /// the multipliers. The operator may be given without [`set_lagrangian_hessian`](Self::set_lagrangian_hessian)
-    /// (matrix-free).
+    /// Sets the Lagrangian Hessian operator: `operator(x, objective_multiplier, multipliers, v, result)` computes the
+    /// Hessian-vector product `result = ∇²ₓₓL(x, y) v` (`multipliers` of length `m`, `v` and `result` of length `n`).
+    /// The operator may be given without [`set_lagrangian_hessian`](Self::set_lagrangian_hessian) (matrix-free).
     pub fn set_lagrangian_hessian_operator<O, S>(&mut self, mut operator: O) -> Result<&mut Self>
     where
-        O: FnMut(&[f64], bool, f64, &[f64], &[f64], &mut [f64]) -> S + 'a,
+        O: FnMut(&[f64], f64, &[f64], &[f64], &mut [f64]) -> S + 'a,
         S: IntoEvaluationResult,
     {
         // SAFETY: valid model; the trampoline matches the callback type
@@ -408,9 +400,8 @@ impl<'a> Problem<'a> {
             }),
             "uno_set_lagrangian_hessian_operator",
         )?;
-        self.callbacks().hessian_operator = Some(Box::new(move |x, new_x, rho, y, v, result| {
-            operator(x, new_x, rho, y, v, result).into_evaluation_result()
-        }));
+        self.callbacks().hessian_operator =
+            Some(Box::new(move |x, rho, y, v, result| operator(x, rho, y, v, result).into_evaluation_result()));
         Ok(self)
     }
 
@@ -584,8 +575,8 @@ fn missing_closure() -> EvaluationResult {
 unsafe extern "C" fn objective_trampoline(
     number_variables: uno_int,
     x: *const f64,
-    _new_x: bool,
     objective_value: *mut f64,
+    _context: *mut ffi::uno_evaluation_context,
     user_data: *mut c_void,
 ) -> uno_int {
     let callbacks = model_callbacks(user_data);
@@ -604,8 +595,8 @@ unsafe extern "C" fn objective_trampoline(
 unsafe extern "C" fn objective_gradient_trampoline(
     number_variables: uno_int,
     x: *const f64,
-    _new_x: bool,
     gradient: *mut f64,
+    _context: *mut ffi::uno_evaluation_context,
     user_data: *mut c_void,
 ) -> uno_int {
     let callbacks = model_callbacks(user_data);
@@ -618,8 +609,8 @@ unsafe extern "C" fn constraints_trampoline(
     number_variables: uno_int,
     number_constraints: uno_int,
     x: *const f64,
-    _new_x: bool,
     constraint_values: *mut f64,
+    _context: *mut ffi::uno_evaluation_context,
     user_data: *mut c_void,
 ) -> uno_int {
     let callbacks = model_callbacks(user_data);
@@ -633,8 +624,8 @@ unsafe extern "C" fn jacobian_trampoline(
     _number_constraints: uno_int,
     number_jacobian_nonzeros: uno_int,
     x: *const f64,
-    _new_x: bool,
     jacobian_values: *mut f64,
+    _context: *mut ffi::uno_evaluation_context,
     user_data: *mut c_void,
 ) -> uno_int {
     let callbacks = model_callbacks(user_data);
@@ -649,10 +640,10 @@ unsafe extern "C" fn hessian_trampoline(
     number_constraints: uno_int,
     number_hessian_nonzeros: uno_int,
     x: *const f64,
-    _new_x: bool,
     objective_multiplier: f64,
     multipliers: *const f64,
     hessian_values: *mut f64,
+    _context: *mut ffi::uno_evaluation_context,
     user_data: *mut c_void,
 ) -> uno_int {
     let callbacks = model_callbacks(user_data);
@@ -668,16 +659,16 @@ unsafe extern "C" fn jacobian_operator_trampoline(
     number_variables: uno_int,
     number_constraints: uno_int,
     x: *const f64,
-    new_x: bool,
     vector: *const f64,
     result: *mut f64,
+    _context: *mut ffi::uno_evaluation_context,
     user_data: *mut c_void,
 ) -> uno_int {
     let callbacks = model_callbacks(user_data);
     let x = slice(x, number_variables);
     let (v, result) = (slice(vector, number_variables), slice_mut(result, number_constraints));
     let ModelCallbacks { jacobian_operator, panic, .. } = callbacks;
-    panic.evaluate(|| jacobian_operator.as_mut().map_or_else(missing_closure, |f| f(x, new_x, v, result)))
+    panic.evaluate(|| jacobian_operator.as_mut().map_or_else(missing_closure, |f| f(x, v, result)))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -685,16 +676,16 @@ unsafe extern "C" fn jacobian_transposed_operator_trampoline(
     number_variables: uno_int,
     number_constraints: uno_int,
     x: *const f64,
-    new_x: bool,
     vector: *const f64,
     result: *mut f64,
+    _context: *mut ffi::uno_evaluation_context,
     user_data: *mut c_void,
 ) -> uno_int {
     let callbacks = model_callbacks(user_data);
     let x = slice(x, number_variables);
     let (v, result) = (slice(vector, number_constraints), slice_mut(result, number_variables));
     let ModelCallbacks { jacobian_transposed_operator, panic, .. } = callbacks;
-    panic.evaluate(|| jacobian_transposed_operator.as_mut().map_or_else(missing_closure, |f| f(x, new_x, v, result)))
+    panic.evaluate(|| jacobian_transposed_operator.as_mut().map_or_else(missing_closure, |f| f(x, v, result)))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -702,11 +693,11 @@ unsafe extern "C" fn hessian_operator_trampoline(
     number_variables: uno_int,
     number_constraints: uno_int,
     x: *const f64,
-    new_x: bool,
     objective_multiplier: f64,
     multipliers: *const f64,
     vector: *const f64,
     result: *mut f64,
+    _context: *mut ffi::uno_evaluation_context,
     user_data: *mut c_void,
 ) -> uno_int {
     let callbacks = model_callbacks(user_data);
@@ -715,6 +706,6 @@ unsafe extern "C" fn hessian_operator_trampoline(
     let (v, result) = (slice(vector, number_variables), slice_mut(result, number_variables));
     let ModelCallbacks { hessian_operator, panic, .. } = callbacks;
     panic.evaluate(|| {
-        hessian_operator.as_mut().map_or_else(missing_closure, |f| f(x, new_x, objective_multiplier, y, v, result))
+        hessian_operator.as_mut().map_or_else(missing_closure, |f| f(x, objective_multiplier, y, v, result))
     })
 }

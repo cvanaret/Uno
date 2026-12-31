@@ -45,9 +45,11 @@ type NotifyFn<'a> = dyn FnMut(&Iterate<'_>) + 'a;
 type TerminationFn<'a> = dyn FnMut(&Iterate<'_>) -> bool + 'a;
 
 // The vectors of the iterate passed to the closures, copied from the iterate handle of the C API (reused from one
-// iterate to the next)
+// iterate to the next), and the dimensions of the model being solved (the sizes of the vectors)
 #[derive(Default)]
 struct IterateBuffers {
+    number_variables: usize,
+    number_constraints: usize,
     primals: Vec<f64>,
     lower_bound_multipliers: Vec<f64>,
     upper_bound_multipliers: Vec<f64>,
@@ -556,6 +558,12 @@ impl<'a> Solver<'a> {
     /// A panic of the logger closure (which does not stop the optimization) is also resumed.
     pub fn solve(&mut self, problem: &mut Problem<'_>) -> Result<Solution> {
         let guard = SolveGuard::acquire()?;
+        if let Some(callbacks) = self.callbacks {
+            // SAFETY: owned by the Solver, not accessed by Uno outside a solve
+            let buffers = unsafe { &mut (*callbacks.as_ptr()).buffers };
+            buffers.number_variables = problem.number_variables();
+            buffers.number_constraints = problem.number_constraints();
+        }
         // SAFETY: valid solver and model, borrowed mutably for the whole optimization
         let status = locked(|| unsafe { ffi::uno_optimize(self.as_ptr(), problem.as_ptr()) });
         drop(guard);
@@ -593,8 +601,10 @@ impl<'a> Solver<'a> {
         macro_rules! vector {
             ($getter:ident, $size:expr) => {{
                 let mut values = vec![0.0; $size];
+                // the size fits in uno_int: it was converted when the model was created
+                let size = $size as uno_int;
                 check_result(
-                    self.call(|solver| unsafe { ffi::$getter(solver, values.as_mut_ptr()) }),
+                    self.call(|solver| unsafe { ffi::$getter(solver, size, values.as_mut_ptr()) }),
                     stringify!($getter),
                 )?;
                 values
@@ -669,24 +679,17 @@ pub fn available_options() -> Vec<(String, OptionType)> {
 // ─────────────────────────────────────────────────────────────────────────
 
 // copies the vectors of the iterate handle into the buffers, and builds the Iterate passed to the closures. The
-// queries fail only with a null pointer: a vector that cannot be queried is left empty
+// vectors have the dimensions of the model being solved, stored in the buffers by Solver::solve. The queries fail only
+// with a null pointer or a wrong size: a vector that cannot be queried is left empty
 unsafe fn make_iterate<'b>(iterate: *const ffi::uno_iterate, buffers: &'b mut IterateBuffers) -> Iterate<'b> {
-    let mut number_variables: uno_int = 0;
-    let mut number_constraints: uno_int = 0;
-    if ffi::uno_iterate_get_number_variables(iterate, &mut number_variables) != ffi::UNO_STATUS_SUCCESS {
-        number_variables = 0;
-    }
-    if ffi::uno_iterate_get_number_constraints(iterate, &mut number_constraints) != ffi::UNO_STATUS_SUCCESS {
-        number_constraints = 0;
-    }
-    let n = usize::try_from(number_variables).unwrap_or(0);
-    let m = usize::try_from(number_constraints).unwrap_or(0);
+    let (n, m) = (buffers.number_variables, buffers.number_constraints);
     let fill = |buffer: &mut Vec<f64>,
                 size: usize,
-                getter: unsafe extern "C" fn(*const ffi::uno_iterate, *mut f64) -> uno_int| {
+                getter: unsafe extern "C" fn(*const ffi::uno_iterate, uno_int, *mut f64) -> uno_int| {
         buffer.clear();
         buffer.resize(size, 0.0);
-        if getter(iterate, buffer.as_mut_ptr()) != ffi::UNO_STATUS_SUCCESS {
+        // the size fits in uno_int: it was converted when the model was created
+        if getter(iterate, size as uno_int, buffer.as_mut_ptr()) != ffi::UNO_STATUS_SUCCESS {
             buffer.clear();
         }
     };

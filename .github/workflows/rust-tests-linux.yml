@@ -96,7 +96,7 @@ jobs:
         working-directory: ${{github.workspace}}/interfaces/Rust
         run: |
           mkdir -p "${{runner.temp}}/binaries/lib" "${{runner.temp}}/binaries/deps"
-          # libuno.so -> libuno.so.2 (SONAME, needed at runtime) -> libuno.so.2.x.y: the symbolic links are kept
+          # libuno.so -> libuno.so.3 (SONAME, needed at runtime) -> libuno.so.3.x.y: the symbolic links are kept
           cp -P ${{github.workspace}}/build/libuno.so* "${{runner.temp}}/binaries/lib/"
           tar -czf "${{runner.temp}}/Uno_binaries.tar.gz" -C "${{runner.temp}}/binaries" lib deps
           cargo clean

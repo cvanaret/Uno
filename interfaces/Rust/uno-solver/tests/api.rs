@@ -207,7 +207,7 @@ fn hessian_operator_without_hessian_matrix() {
     let products = Cell::new(0);
     let mut problem = hs015(LagrangianSignConvention::Negative, false);
     problem
-        .set_lagrangian_hessian_operator(|x, _new_x, rho, y, v, result| {
+        .set_lagrangian_hessian_operator(|x, rho, y, v, result| {
             products.set(products.get() + 1);
             let h00 = rho * (1200.0 * x[0] * x[0] - 400.0 * x[1] + 2.0);
             let h10 = -400.0 * rho * x[0] - y[0];

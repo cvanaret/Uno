@@ -3,9 +3,9 @@
 // Generated from interfaces/C/Uno_C_API.h by generate_bindings.sh: do not edit.
 
 pub const UNO_INFINITY: f64 = 100000000000000000000.0;
-pub const UNO_VERSION_MAJOR: u32 = 2;
-pub const UNO_VERSION_MINOR: u32 = 9;
-pub const UNO_VERSION_PATCH: u32 = 3;
+pub const UNO_VERSION_MAJOR: u32 = 3;
+pub const UNO_VERSION_MINOR: u32 = 0;
+pub const UNO_VERSION_PATCH: u32 = 1;
 pub type uno_int = i32;
 pub const UNO_MINIMIZE: uno_optimization_sense = 1;
 pub const UNO_MAXIMIZE: uno_optimization_sense = -1;
@@ -78,12 +78,17 @@ pub struct uno_solver {
 pub struct uno_iterate {
     _unused: [u8; 0],
 }
+#[repr(C)]
+#[derive(Debug)]
+pub struct uno_evaluation_context {
+    _unused: [u8; 0],
+}
 pub type uno_objective_callback = ::std::option::Option<
     unsafe extern "C" fn(
         number_variables: uno_int,
         x: *const f64,
-        new_x: bool,
         objective_value: *mut f64,
+        context: *mut uno_evaluation_context,
         user_data: *mut ::std::os::raw::c_void,
     ) -> uno_int,
 >;
@@ -92,8 +97,8 @@ pub type uno_constraints_callback = ::std::option::Option<
         number_variables: uno_int,
         number_constraints: uno_int,
         x: *const f64,
-        new_x: bool,
         constraint_values: *mut f64,
+        context: *mut uno_evaluation_context,
         user_data: *mut ::std::os::raw::c_void,
     ) -> uno_int,
 >;
@@ -101,8 +106,8 @@ pub type uno_objective_gradient_callback = ::std::option::Option<
     unsafe extern "C" fn(
         number_variables: uno_int,
         x: *const f64,
-        new_x: bool,
         gradient: *mut f64,
+        context: *mut uno_evaluation_context,
         user_data: *mut ::std::os::raw::c_void,
     ) -> uno_int,
 >;
@@ -112,8 +117,8 @@ pub type uno_constraints_jacobian_callback = ::std::option::Option<
         number_constraints: uno_int,
         number_jacobian_nonzeros: uno_int,
         x: *const f64,
-        new_x: bool,
         jacobian_values: *mut f64,
+        context: *mut uno_evaluation_context,
         user_data: *mut ::std::os::raw::c_void,
     ) -> uno_int,
 >;
@@ -123,10 +128,10 @@ pub type uno_lagrangian_hessian_callback = ::std::option::Option<
         number_constraints: uno_int,
         number_hessian_nonzeros: uno_int,
         x: *const f64,
-        new_x: bool,
         objective_multiplier: f64,
         multipliers: *const f64,
         hessian_values: *mut f64,
+        context: *mut uno_evaluation_context,
         user_data: *mut ::std::os::raw::c_void,
     ) -> uno_int,
 >;
@@ -135,9 +140,9 @@ pub type uno_constraints_jacobian_operator_callback = ::std::option::Option<
         number_variables: uno_int,
         number_constraints: uno_int,
         x: *const f64,
-        new_x: bool,
         vector: *const f64,
         result: *mut f64,
+        context: *mut uno_evaluation_context,
         user_data: *mut ::std::os::raw::c_void,
     ) -> uno_int,
 >;
@@ -146,9 +151,9 @@ pub type uno_constraints_jacobian_transposed_operator_callback = ::std::option::
         number_variables: uno_int,
         number_constraints: uno_int,
         x: *const f64,
-        new_x: bool,
         vector: *const f64,
         result: *mut f64,
+        context: *mut uno_evaluation_context,
         user_data: *mut ::std::os::raw::c_void,
     ) -> uno_int,
 >;
@@ -157,13 +162,16 @@ pub type uno_lagrangian_hessian_operator_callback = ::std::option::Option<
         number_variables: uno_int,
         number_constraints: uno_int,
         x: *const f64,
-        new_x: bool,
         objective_multiplier: f64,
         multipliers: *const f64,
         vector: *const f64,
         result: *mut f64,
+        context: *mut uno_evaluation_context,
         user_data: *mut ::std::os::raw::c_void,
     ) -> uno_int,
+>;
+pub type uno_evaluation_workspace_destructor = ::std::option::Option<
+    unsafe extern "C" fn(workspace: *mut ::std::os::raw::c_void, user_data: *mut ::std::os::raw::c_void),
 >;
 pub type uno_notify_acceptable_iterate_callback =
     ::std::option::Option<unsafe extern "C" fn(iterate: *const uno_iterate, user_data: *mut ::std::os::raw::c_void)>;
@@ -252,6 +260,10 @@ extern "C" {
     ) -> uno_int;
     pub fn uno_set_lagrangian_sign_convention(model: *mut uno_model, lagrangian_sign_convention: uno_int) -> uno_int;
     pub fn uno_set_user_data(model: *mut uno_model, user_data: *mut ::std::os::raw::c_void) -> uno_int;
+    pub fn uno_set_evaluation_workspace_destructor(
+        model: *mut uno_model,
+        workspace_destructor: uno_evaluation_workspace_destructor,
+    ) -> uno_int;
     pub fn uno_set_initial_primal_iterate_component(
         model: *mut uno_model,
         index: uno_int,
@@ -264,6 +276,8 @@ extern "C" {
     ) -> uno_int;
     pub fn uno_set_initial_primal_iterate(model: *mut uno_model, initial_primal_iterate: *const f64) -> uno_int;
     pub fn uno_set_initial_dual_iterate(model: *mut uno_model, initial_dual_iterate: *const f64) -> uno_int;
+    pub fn uno_get_model_number_variables(model: *const uno_model, number_variables: *mut uno_int) -> uno_int;
+    pub fn uno_get_model_number_constraints(model: *const uno_model, number_constraints: *mut uno_int) -> uno_int;
     pub fn uno_create_solver(solver: *mut *mut uno_solver) -> uno_int;
     pub fn uno_set_solver_integer_option(
         solver: *mut uno_solver,
@@ -300,20 +314,20 @@ extern "C" {
         termination_callback: uno_termination_callback,
         user_data: *mut ::std::os::raw::c_void,
     ) -> uno_int;
-    pub fn uno_iterate_get_number_variables(iterate: *const uno_iterate, number_variables: *mut uno_int) -> uno_int;
-    pub fn uno_iterate_get_number_constraints(iterate: *const uno_iterate, number_constraints: *mut uno_int)
-        -> uno_int;
-    pub fn uno_iterate_get_primals(iterate: *const uno_iterate, primals: *mut f64) -> uno_int;
+    pub fn uno_iterate_get_primals(iterate: *const uno_iterate, size: uno_int, primals: *mut f64) -> uno_int;
     pub fn uno_iterate_get_constraint_multipliers(
         iterate: *const uno_iterate,
+        size: uno_int,
         constraint_multipliers: *mut f64,
     ) -> uno_int;
     pub fn uno_iterate_get_lower_bound_multipliers(
         iterate: *const uno_iterate,
+        size: uno_int,
         lower_bound_multipliers: *mut f64,
     ) -> uno_int;
     pub fn uno_iterate_get_upper_bound_multipliers(
         iterate: *const uno_iterate,
+        size: uno_int,
         upper_bound_multipliers: *mut f64,
     ) -> uno_int;
     pub fn uno_iterate_get_objective_multiplier(iterate: *const uno_iterate, objective_multiplier: *mut f64)
@@ -321,6 +335,14 @@ extern "C" {
     pub fn uno_iterate_get_primal_feasibility(iterate: *const uno_iterate, primal_feasibility: *mut f64) -> uno_int;
     pub fn uno_iterate_get_stationarity(iterate: *const uno_iterate, stationarity: *mut f64) -> uno_int;
     pub fn uno_iterate_get_complementarity(iterate: *const uno_iterate, complementarity: *mut f64) -> uno_int;
+    pub fn uno_evaluation_context_get_workspace(
+        context: *const uno_evaluation_context,
+        workspace: *mut *mut ::std::os::raw::c_void,
+    ) -> uno_int;
+    pub fn uno_evaluation_context_set_workspace(
+        context: *mut uno_evaluation_context,
+        workspace: *mut ::std::os::raw::c_void,
+    ) -> uno_int;
     pub fn uno_set_logger_stream_callback(
         logger_stream_callback: uno_logger_stream_callback,
         user_data: *mut ::std::os::raw::c_void,
@@ -380,13 +402,27 @@ extern "C" {
         index: uno_int,
         upper_bound_dual_component: *mut f64,
     ) -> uno_int;
-    pub fn uno_get_primal_solution(solver: *const uno_solver, primal_solution: *mut f64) -> uno_int;
-    pub fn uno_get_constraint_dual_solution(solver: *const uno_solver, constraint_dual_solution: *mut f64) -> uno_int;
-    pub fn uno_get_lower_bound_dual_solution(solver: *const uno_solver, lower_bound_dual_solution: *mut f64)
-        -> uno_int;
-    pub fn uno_get_upper_bound_dual_solution(solver: *const uno_solver, upper_bound_dual_solution: *mut f64)
-        -> uno_int;
-    pub fn uno_get_solution_constraints(solver: *const uno_solver, constraint_values: *mut f64) -> uno_int;
+    pub fn uno_get_primal_solution(solver: *const uno_solver, size: uno_int, primal_solution: *mut f64) -> uno_int;
+    pub fn uno_get_constraint_dual_solution(
+        solver: *const uno_solver,
+        size: uno_int,
+        constraint_dual_solution: *mut f64,
+    ) -> uno_int;
+    pub fn uno_get_lower_bound_dual_solution(
+        solver: *const uno_solver,
+        size: uno_int,
+        lower_bound_dual_solution: *mut f64,
+    ) -> uno_int;
+    pub fn uno_get_upper_bound_dual_solution(
+        solver: *const uno_solver,
+        size: uno_int,
+        upper_bound_dual_solution: *mut f64,
+    ) -> uno_int;
+    pub fn uno_get_solution_constraints(
+        solver: *const uno_solver,
+        size: uno_int,
+        constraint_values: *mut f64,
+    ) -> uno_int;
     pub fn uno_get_solution_primal_feasibility(solver: *const uno_solver, primal_feasibility: *mut f64) -> uno_int;
     pub fn uno_get_solution_stationarity(solver: *const uno_solver, stationarity: *mut f64) -> uno_int;
     pub fn uno_get_solution_complementarity(solver: *const uno_solver, complementarity: *mut f64) -> uno_int;
