@@ -1,4 +1,5 @@
 preset ipopt
 linear_solver MA57
+barrier_theta_mu 1.1
 max_iterations 20000
 print_extended_statistics true
