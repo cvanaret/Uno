@@ -5,6 +5,7 @@ The file `Uno_C_API.cpp` is compiled as part of `libuno` (static or shared) via 
 The functions of the C API (marked `UNO_API` in the header) are the only symbols exported by the shared library (`libuno.so`, `libuno.dylib`, `uno.dll`): a program that uses Uno has nothing to define, and links against `uno.lib` (MSVC) or `libuno.dll.a` (MinGW) on Windows.
 
 Two examples are available:
+
 - [example_hs015.c](https://github.com/cvanaret/Uno/blob/main/interfaces/C/example/example_hs015.c): the Hock-Schittkowski model hs015, solved with the `filtersqp` preset (requires the third-party QP solver BQPD), and also with HiGHS as LP solver if configured with `-DUNO_EXAMPLE_HIGHS=ON`;
 - [example_box_lp.c](https://github.com/cvanaret/Uno/blob/main/interfaces/C/example/example_box_lp.c): a box-constrained LP, solved by Uno's own box LP solver (requires no third-party solver).
 
@@ -68,83 +69,102 @@ Bounds (of the variables and of the constraints) whose magnitude is at least `UN
 `NULL` array of bounds means infinite bounds.
 
 The following optional elements can be added or set to the model separately:
+
 - a name for the model (used in Uno's logs and outputs):
 ```c
 uno_set_model_name(model, name)
 ```
+
 - lower bounds for the variables:
 ```c
 uno_set_variables_lower_bounds(model, variables_lower_bounds)
 ```
+
 - upper bounds for the variables:
 ```c
 uno_set_variables_upper_bounds(model, variables_upper_bounds)
 ```
+
 - a lower bound for a given variable:
 ```c
 uno_set_variable_lower_bound(model, variable_index, lower_bound)
 ```
+
 - an upper bound for a given variable:
 ```c
 uno_set_variable_upper_bound(model, variable_index, upper_bound)
 ```
+
 - the objective function (and its gradient). It is 0 otherwise;
 ```c
 uno_set_objective(model, optimization_sense, objective_function, objective_gradient);
 ```
+
 - constraint functions (and their Jacobian);
 ```c
 uno_set_constraints(model, number_constraints, constraint_functions,
    constraints_lower_bounds, constraints_upper_bounds, number_jacobian_nonzeros,
    jacobian_row_indices, jacobian_column_indices, jacobian);
 ```
+
 - lower bounds for the constraints:
 ```c
 uno_set_constraints_lower_bounds(model, constraints_lower_bounds)
 ```
+
 - upper bounds for the constraints:
 ```c
 uno_set_constraints_upper_bounds(model, constraints_upper_bounds)
 ```
+
 - a lower bound for a given constraint:
 ```c
 uno_set_constraint_lower_bound(model, constraint_index, lower_bound)
 ```
+
 - an upper bound for a given constraint:
 ```c
 uno_set_constraint_upper_bound(model, constraint_index, upper_bound)
 ```
+
 - the Lagrangian Hessian;
 ```c
 uno_set_lagrangian_hessian(model, number_hessian_nonzeros, hessian_triangular_part, 
    hessian_row_indices, hessian_column_indices, lagrangian_hessian);
 ```
 where `hessian_triangular_part` is `UNO_LOWER_TRIANGLE` or `UNO_UPPER_TRIANGLE`;
+
 - a Jacobian operator (performs Jacobian-vector products);
 ```c
 uno_set_jacobian_operator(model, jacobian_operator);
 ```
+
 - a Jacobian-transposed operator (performs Jacobian-transposed-vector products);
 ```c
 uno_set_jacobian_transposed_operator(model, jacobian_transposed_operator);
 ```
+
 - a Hessian operator (performs Hessian-vector products);
 ```c
 uno_set_lagrangian_hessian_operator(model, lagrangian_hessian_operator);
 ```
+
 - a Lagrangian sign convention (default is `UNO_MULTIPLIER_NEGATIVE`);
 ```c
 uno_set_lagrangian_sign_convention(model, lagrangian_sign_convention);
 ```
+
 - user data of an arbitrary type (`void*`);
 ```c
 uno_set_user_data(model, user_data);
 ```
+
 - an initial primal point;
 ```c
 uno_set_initial_primal_iterate(model, initial_primal_iterate);
 uno_set_initial_primal_iterate_component(model, index, initial_primal_component); // a single component
 ```
+
 - an initial dual point.
 ```c
 uno_set_initial_dual_iterate(model, initial_dual_iterate);
@@ -193,6 +213,7 @@ uno_set_evaluation_workspace_destructor(model, destroy_workspace);
 ```
 
 Each evaluation callback returns:
+
 - 0 if the evaluation succeeded;
 - a positive integer if the evaluation failed: Uno handles the error (for example, by backtracking to a closer point);
 - a negative integer to stop the optimization immediately: the optimization status is then `UNO_OPTIMIZATION_USER_TERMINATION`, and the
@@ -240,6 +261,7 @@ uno_load_solver_option_file(solver, "uno.opt");
 ```
 
 The option setters and `uno_optimize` never throw. The functions that set options (including `uno_load_solver_option_file` and `uno_set_solver_preset`) return a status code:
+
 - `UNO_STATUS_SUCCESS`: the option was set;
 - `UNO_STATUS_INVALID_ARGUMENT`: the solver, the option name, the option value or the file name is null;
 - `UNO_STATUS_NOT_FOUND`: no option has this name;
@@ -384,6 +406,7 @@ uno_reset_logger_stream();
 ### Thread safety
 
 Different solvers may optimize different models concurrently on different threads, provided that:
+
 - each solver has its own logger stream (the default logger stream is shared and not synchronized), and the callbacks
   of the models and solvers are thread-safe;
 - a solver is used by one optimization at a time, and a model is not modified while another thread starts an
@@ -408,6 +431,7 @@ The model can then be solved by Uno:
 uno_int status = uno_optimize(solver, model);
 ```
 `uno_optimize` returns a status code:
+
 - `UNO_STATUS_SUCCESS`: the optimization was carried out and a result is available. Its outcome (success, iteration limit, evaluation error...) is described by the optimization status below;
 - `UNO_STATUS_INVALID_ARGUMENT`: the solver or the model is null;
 - `UNO_STATUS_INVALID_MODEL`: the model is incomplete (neither an objective nor constraints, or a missing callback) or invalid (a NaN bound, a lower bound greater than the upper bound, a lower bound of +inf, an upper bound of -inf, or a component of the initial point that is not finite);
@@ -420,6 +444,7 @@ In all cases, the result of a previous optimization is discarded. The optimizati
 ### Inspecting the result
 
 A set of functions allows you to inspect the result of the optimization. They write the value into their last argument and return a status code:
+
 - `UNO_STATUS_SUCCESS`: the value was written;
 - `UNO_STATUS_INVALID_ARGUMENT`: the solver or the pointer to the value is null;
 - `UNO_STATUS_NOT_AVAILABLE`: there is no result (no optimization yet, or `uno_optimize` failed). No message is printed in this case;
@@ -433,41 +458,49 @@ The value is written only if the status is `UNO_STATUS_SUCCESS`.
 uno_int optimization_status;
 uno_int status = uno_get_optimization_status(solver, &optimization_status);
 ```
+
 - the solution status (`UNO_SOLUTION_NOT_OPTIMAL`, `UNO_SOLUTION_FEASIBLE_KKT_POINT`, `UNO_SOLUTION_FEASIBLE_FJ_POINT`, `UNO_SOLUTION_INFEASIBLE_STATIONARY_POINT`, `UNO_SOLUTION_FEASIBLE_SMALL_STEP`, `UNO_SOLUTION_INFEASIBLE_SMALL_STEP`, `UNO_SOLUTION_DIVERGING_ITERATE`, `UNO_SOLUTION_UNBOUNDED_OBJECTIVE`):
 ```c
 uno_int solution_status;
 status = uno_get_solution_status(solver, &solution_status);
 ```
+
 - the objective value of the solution:
 ```c
 double solution_objective;
 status = uno_get_solution_objective(solver, &solution_objective);
 ```
+
 - the primal solution, or one of its components (the size of an array passed to a vector getter must equal the
   corresponding dimension of the solved model, otherwise `UNO_STATUS_INVALID_ARGUMENT` is returned and nothing is written):
 ```c
 status = uno_get_primal_solution(solver, number_variables, primal_solution); // array of size number_variables
 status = uno_get_primal_solution_component(solver, index, &primal_component);
 ```
+
 - the dual solution associated with the general constraints, or one of its components:
 ```c
 status = uno_get_constraint_dual_solution(solver, number_constraints, constraint_dual_solution); // array of size number_constraints
 status = uno_get_constraint_dual_solution_component(solver, index, &constraint_dual_component);
 ```
+
 - the dual solution associated with the lower bounds, or one of its components:
 ```c
 status = uno_get_lower_bound_dual_solution(solver, number_variables, lower_bound_dual_solution); // array of size number_variables
 status = uno_get_lower_bound_dual_solution_component(solver, index, &lower_bound_dual_component);
 ```
+
 - the dual solution associated with the upper bounds, or one of its components:
 ```c
 status = uno_get_upper_bound_dual_solution(solver, number_variables, upper_bound_dual_solution); // array of size number_variables
 status = uno_get_upper_bound_dual_solution_component(solver, index, &upper_bound_dual_component);
 ```
+
 - the constraint values at the solution:
 ```c
 status = uno_get_solution_constraints(solver, number_constraints, constraint_values); // array of size number_constraints
 ```
+
 - the primal feasibility, stationarity and complementarity measures at the solution:
 ```c
 double primal_feasibility, stationarity, complementarity;
@@ -475,6 +508,7 @@ status = uno_get_solution_primal_feasibility(solver, &primal_feasibility);
 status = uno_get_solution_stationarity(solver, &stationarity);
 status = uno_get_solution_complementarity(solver, &complementarity);
 ```
+
 - the statistics of the solve:
 ```c
 uno_int number_iterations, number_evaluations;
@@ -485,6 +519,7 @@ status = uno_get_number_objective_evaluations(solver, &number_evaluations);
 // also: uno_get_number_constraint_evaluations, uno_get_number_objective_gradient_evaluations,
 // uno_get_number_jacobian_evaluations, uno_get_number_hessian_evaluations, uno_get_number_subproblems_solved
 ```
+
 - the description of the method used by Uno (the string is owned by the solver). Like the other getters, it returns `UNO_STATUS_NOT_AVAILABLE` if there is no result:
 ```c
 const char* method_description;
