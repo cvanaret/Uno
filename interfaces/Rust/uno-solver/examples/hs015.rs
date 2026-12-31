@@ -77,5 +77,24 @@ fn main() -> Result<(), UnoError> {
     println!("Iterations: {}, wall-clock time: {:.4} s", solution.iterations, solution.wall_clock_time);
     assert!(solution.is_optimal());
     assert!((solution.primals[0] - 0.5).abs() < 1e-6 && (solution.primals[1] - 2.0).abs() < 1e-6);
+
+    // run 3: filterSQP (trust-region filter SQP) with the active-set QP solver BQPD, exact Hessian
+    let mut solver = Solver::new();
+    solver
+        .set_preset("filtersqp")?
+        .set_option("QP_solver", "BQPD")?
+        .set_option("hessian_model", "exact")?
+        .set_option("print_solution", true)?;
+    let solution = solver.solve(&mut problem)?;
+    println!("\nMethod used: {}", solution.method_description);
+    println!("{} ({}), objective = {}", solution.optimization_status, solution.solution_status, solution.objective);
+    println!("Primal solution: {:?}", solution.primals);
+    println!("Constraint dual solution: {:?}", solution.constraint_duals);
+    println!(
+        "Iterations: {}, QP subproblems solved: {}, wall-clock time: {:.4} s",
+        solution.iterations, solution.subproblems_solved, solution.wall_clock_time
+    );
+    assert!(solution.is_optimal());
+    assert!((solution.primals[0] - 0.5).abs() < 1e-6 && (solution.primals[1] - 2.0).abs() < 1e-6);
     Ok(())
 }
