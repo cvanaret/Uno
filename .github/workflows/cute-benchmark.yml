@@ -345,7 +345,7 @@ jobs:
 
       # uno_ampl is EXCLUDE_FROM_ALL, so it must be requested explicitly.
       - name: Build uno_ampl
-        run: cmake --build ${{ github.workspace }}/build --target uno_ampl --config ${{ env.BUILD_TYPE }} --parallel
+        run: cmake --build ${{ github.workspace }}/build --target uno_ampl --config ${{ env.BUILD_TYPE }} --parallel "$(nproc)" -- -l "$(nproc)"
 
       # uno_ampl links the object files of Uno, not the shared libuno. Should it link libuno
       # again, LD_LIBRARY_PATH would take precedence over its RUNPATH, and another libuno

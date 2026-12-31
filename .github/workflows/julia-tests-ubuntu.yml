@@ -42,13 +42,18 @@ jobs:
         with:
           version: "1.7"
           arch: x64
+      # BinaryBuilder's compiler shards and downloads (depot's artifacts and scratchspaces) weigh 3+ GB per job: caching
+      # them evicted every other cache of the repository at each push (MinGW HiGHS, oneAPI, flang dependencies, ...).
+      # They are downloaded instead, and the packages and their precompiled files are shared by the BinaryBuilder jobs
       - uses: julia-actions/cache@v2
+        with:
+          cache-name: julia-binarybuilder
+          include-matrix: false
+          cache-artifacts: false
+          cache-scratchspaces: false
 
-      - name: Set the environment variables for OpenMP
-        shell: bash
-        run: |
-          echo "OMP_CANCELLATION=TRUE" >> "$GITHUB_ENV"
-          echo "OMP_PROC_BIND=TRUE"    >> "$GITHUB_ENV"
+      # no OpenMP variables here: OMP_PROC_BIND would bind Julia (which loads libgomp) to core 0, and the BinaryBuilder
+      # sandbox it starts with it. They are set in the test jobs, where the solvers run
 
       - name: Set the environment variables for BinaryBuilder
         run: |
@@ -87,57 +92,36 @@ jobs:
           path: uno_jll.tar.gz
           retention-days: 1
 
+  # The test scripts run in groups, one job per group: the scripts of a group run concurrently in the job, one per core
+  # (.github/julia/run_tests_in_parallel.sh), after a single instantiation and precompilation of the test environment.
+  # This runs the same tests as one job per script, with a fraction of the jobs (and of the time spent queuing for a
+  # runner and setting up Julia). <name>:<argument> runs .github/julia/runtests_<name>.jl with the argument <argument>
   test:
-    name: Julia tests of ${{matrix.UNO_TEST}} ${{matrix.ARGS}} - ${{ github.event_name }}
+    name: Julia tests of ${{ matrix.group }} - ${{ github.event_name }}
     needs: build
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        UNO_TEST: [uno_filterslp_bqpd, uno_filterslp_highs, uno_filtersqp_bqpd, uno_filtersqp_highs,
-                   uno_filtersqp_bqpd_identity, uno_filtersqp_bqpd_lsr1, uno_filtersqp_bqpd_regularization_tr,
-                   uno_filtersqp_bqpd_regularization_ls, uno_filtersqp_bqpd_ls_lbfgs]
         include:
-          - UNO_TEST: uno_ipopt
-            ARGS: MUMPS
-          - UNO_TEST: uno_ipopt
-            ARGS: SSIDS
-          - UNO_TEST: uno_ipopt
-            ARGS: HIPO
-          - UNO_TEST: uno_ipopt_bfpc
-            ARGS: MUMPS
-          - UNO_TEST: uno_ipopt_bfpc
-            ARGS: SSIDS
-          - UNO_TEST: uno_ipopt_bfpc
-            ARGS: HIPO
-          - UNO_TEST: uno_ipopt_lbfgs
-            ARGS: MUMPS
-          - UNO_TEST: uno_ipopt_lbfgs
-            ARGS: SSIDS
-          - UNO_TEST: uno_ipopt_lbfgs
-            ARGS: HIPO
-          - UNO_TEST: uno_pure_sqp
-            ARGS: MUMPS
-          - UNO_TEST: uno_pure_sqp
-            ARGS: SSIDS
-          - UNO_TEST: uno_pure_sqp
-            ARGS: HIPO
-          - UNO_TEST: uno_unconstrained
-            ARGS: MUMPS
-          - UNO_TEST: uno_unconstrained
-            ARGS: SSIDS
-          - UNO_TEST: uno_unconstrained
-            ARGS: HIPO
-          - UNO_TEST: uno_unconstrained_lbfgs
-            ARGS: MUMPS
-          - UNO_TEST: uno_unconstrained_lbfgs
-            ARGS: SSIDS
-          - UNO_TEST: uno_unconstrained_lbfgs
-            ARGS: HIPO
-          - UNO_TEST: uno_charlies_instances
-            ARGS: filtersqp
-          - UNO_TEST: uno_charlies_instances
-            ARGS: ipopt
+          - group: filterSLP and Charlie's instances
+            runs: uno_filterslp_bqpd uno_filterslp_highs uno_charlies_instances:filtersqp uno_charlies_instances:ipopt
+          - group: filterSQP
+            runs: uno_filtersqp_bqpd uno_filtersqp_highs uno_filtersqp_bqpd_identity uno_filtersqp_bqpd_lsr1
+          - group: filterSQP (regularization, L-BFGS)
+            runs: uno_filtersqp_bqpd_regularization_tr uno_filtersqp_bqpd_regularization_ls uno_filtersqp_bqpd_ls_lbfgs
+          - group: uno_ipopt (MUMPS, SSIDS, HIPO)
+            runs: uno_ipopt:MUMPS uno_ipopt:SSIDS uno_ipopt:HIPO
+          - group: uno_ipopt_bfpc (MUMPS, SSIDS, HIPO)
+            runs: uno_ipopt_bfpc:MUMPS uno_ipopt_bfpc:SSIDS uno_ipopt_bfpc:HIPO
+          - group: uno_ipopt_lbfgs (MUMPS, SSIDS, HIPO)
+            runs: uno_ipopt_lbfgs:MUMPS uno_ipopt_lbfgs:SSIDS uno_ipopt_lbfgs:HIPO
+          - group: uno_pure_sqp (MUMPS, SSIDS, HIPO)
+            runs: uno_pure_sqp:MUMPS uno_pure_sqp:SSIDS uno_pure_sqp:HIPO
+          - group: uno_unconstrained (MUMPS, SSIDS, HIPO)
+            runs: uno_unconstrained:MUMPS uno_unconstrained:SSIDS uno_unconstrained:HIPO
+          - group: uno_unconstrained_lbfgs (MUMPS, SSIDS, HIPO)
+            runs: uno_unconstrained_lbfgs:MUMPS uno_unconstrained_lbfgs:SSIDS uno_unconstrained_lbfgs:HIPO
 
     steps:
       - uses: actions/checkout@v4
@@ -162,20 +146,21 @@ jobs:
           mkdir -p "$HOME/.julia"
           tar xzf uno_jll.tar.gz -C "$HOME/.julia"
 
-      # OpenMP knobs affect the solver at run time, so they belong with the tests.
-      - name: Set the environment variables for OpenMP
-        run: |
-          echo "OMP_CANCELLATION=TRUE" >> $GITHUB_ENV
-          echo "OMP_PROC_BIND=TRUE" >> $GITHUB_ENV
-
-      - name: Test ${{matrix.UNO_TEST}} ${{matrix.ARGS}}
-        env:
-          UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
+      # once for all the scripts of the group, on all the cores (without the OpenMP variables, see below)
+      - name: Instantiate and precompile the test environment
         shell: julia --color=yes --project=.github/julia {0}
         run: |
           using Pkg
           Pkg.instantiate()
-          Pkg.develop(path="/home/runner/.julia/dev/Uno_jll")
-          test_args = "${{ matrix.ARGS }}"
-          isempty(test_args) || push!(ARGS, test_args)
-          include("/home/runner/work/Uno/Uno/.github/julia/runtests_${{matrix.UNO_TEST}}.jl")
+          Pkg.develop(path=joinpath(first(DEPOT_PATH), "dev", "Uno_jll"))
+          Pkg.precompile()
+
+      # OpenMP knobs affect the solver at run time, so they belong with the tests. With OMP_PROC_BIND, libgomp binds the
+      # initial thread of every process to the first place: the script gives each test process (Julia and the uno_ampl
+      # processes it launches) its own core through OMP_PLACES
+      - name: Test ${{ matrix.group }}
+        env:
+          UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
+          OMP_CANCELLATION: "TRUE"
+          OMP_PROC_BIND: "TRUE"
+        run: bash .github/julia/run_tests_in_parallel.sh ${{ matrix.runs }}

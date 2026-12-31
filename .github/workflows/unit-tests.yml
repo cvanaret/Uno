@@ -128,6 +128,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Set up ccache
+        id: ccache
+        uses: ./.github/actions/ccache
+        with:
+          key: unit-tests-${{ matrix.os }}-${{ matrix.toolchain }}-${{ matrix.build_type }}
+
       # =========================================================
       # TOOLCHAIN SETUP
       # =========================================================
@@ -169,13 +175,15 @@ jobs:
         run: |
           "C:\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
+      # the MSYS2 installation of the runner (release: false), not updated: only bash and the POSIX tools are used
       - name: Setup MSYS2
         if: matrix.toolchain == 'mingw'
         uses: msys2/setup-msys2@v2
         with:
           path-type: inherit
           msystem: MSYS
-          update: true
+          release: false
+          update: false
 
       - name: Check the MinGW toolchain
         if: matrix.toolchain == 'mingw'
@@ -196,6 +204,23 @@ jobs:
       - name: Download dependencies (not MinGW)
         if: matrix.toolchain != 'mingw'
         run: bash dependencies/scripts/download_dependencies.sh
+
+      # HiGHS is compiled from source on MinGW (dependencies/scripts/download_dependencies.sh): the build is cached,
+      # keyed by the compiler version and the script (same key as in the wheel workflow)
+      - name: HiGHS cache key (MinGW)
+        if: matrix.toolchain == 'mingw'
+        id: highs-key
+        shell: pwsh
+        run: |
+          "gxx=$(& C:/mingw64/bin/g++.exe -dumpfullversion)" >> $env:GITHUB_OUTPUT
+          "UNO_HIGHS_CACHE=$($env:GITHUB_WORKSPACE -replace '\\','/')/.highs-mingw" >> $env:GITHUB_ENV
+
+      - name: Restore the MinGW HiGHS build
+        if: matrix.toolchain == 'mingw'
+        uses: actions/cache@v4
+        with:
+          path: .highs-mingw
+          key: highs-mingw-${{ steps.highs-key.outputs.gxx }}-${{ hashFiles('dependencies/scripts/download_dependencies.sh') }}
 
       # HiGHS is compiled with the same C:/mingw64 compilers as Uno
       - name: Download dependencies (MinGW)
@@ -364,3 +389,11 @@ jobs:
             export PATH="${PWD}/../dependencies/bin:${PATH}"
           fi
           ctest --output-on-failure -C ${{env.BUILD_TYPE}}
+
+      # on push events only: pull requests restore the caches of main/develop
+      - name: Save the ccache cache
+        if: github.event_name == 'push' && !cancelled()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.key }}

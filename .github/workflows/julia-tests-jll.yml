@@ -42,6 +42,13 @@ jobs:
         run: |
           echo "OMP_CANCELLATION=TRUE" >> "$GITHUB_ENV"
           echo "OMP_PROC_BIND=TRUE"    >> "$GITHUB_ENV"
+          # With OMP_PROC_BIND set, libgomp binds the initial thread of every process to the first place, by default core 0.
+          # Every Julia process loads libgomp (CompilerSupportLibraries_jll), so Julia, its precompilation workers, the
+          # BinaryBuilder sandbox and the solvers it launches would all run on core 0: one place with all the cores
+          # (Linux only: neither Windows nor macOS has thread affinity)
+          if [ "${RUNNER_OS}" = "Linux" ]; then
+            echo "OMP_PLACES={0:$(nproc)}" >> "$GITHUB_ENV"
+          fi
 
       - name: Symlink gfortran (macOS)
         if: runner.os == 'macOS'

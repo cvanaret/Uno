@@ -242,7 +242,7 @@ jobs:
 
       # uno_ampl is EXCLUDE_FROM_ALL, so it must be requested explicitly.
       - name: Build uno_ampl
-        run: cmake --build ${{ github.workspace }}/build --target uno_ampl --config ${{ env.BUILD_TYPE }} --parallel
+        run: cmake --build ${{ github.workspace }}/build --target uno_ampl --config ${{ env.BUILD_TYPE }} --parallel "$(nproc)" -- -l "$(nproc)"
 
       - name: Run Mittelmann instances and summarize
         env:

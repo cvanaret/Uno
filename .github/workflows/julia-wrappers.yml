@@ -4,6 +4,11 @@ on:
     branches: ["main", "develop"]
   pull_request:
     types: [opened, synchronize, reopened]
+# a new push to a pull request cancels the run of the previous one
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Check for updates

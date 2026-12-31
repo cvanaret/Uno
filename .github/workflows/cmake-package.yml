@@ -83,7 +83,7 @@ jobs:
 
       - name: Build and install Uno
         run: |
-          cmake --build build --parallel
+          cmake --build build --parallel "$(getconf _NPROCESSORS_ONLN)"
           cmake --install build
           find ${PREFIX} -path '*cmake*' -type f
 

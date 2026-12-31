@@ -52,7 +52,15 @@ jobs:
           version: "1.7"
           arch: x64
 
+      # BinaryBuilder's compiler shards and downloads (depot's artifacts and scratchspaces) weigh 3+ GB per job: caching
+      # them evicted every other cache of the repository at each push (MinGW HiGHS, oneAPI, flang dependencies, ...).
+      # They are downloaded instead, and the packages and their precompiled files are shared by the BinaryBuilder jobs
       - uses: julia-actions/cache@v2
+        with:
+          cache-name: julia-binarybuilder
+          include-matrix: false
+          cache-artifacts: false
+          cache-scratchspaces: false
 
       - name: Set environment variables
         run: |

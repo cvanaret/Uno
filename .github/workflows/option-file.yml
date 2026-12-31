@@ -56,7 +56,7 @@ jobs:
 
       # uno_ampl is EXCLUDE_FROM_ALL
       - name: Build uno_ampl
-        run: cmake --build ${{ github.workspace }}/build --target uno_ampl --parallel
+        run: cmake --build ${{ github.workspace }}/build --target uno_ampl --parallel "$(getconf _NPROCESSORS_ONLN)"
 
       - name: Solve hs015 with uno_default.opt
         run: |

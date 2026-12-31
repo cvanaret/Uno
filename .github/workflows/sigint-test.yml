@@ -129,7 +129,7 @@ jobs:
             -DBUILD_SHARED_LIBS=OFF
 
       - name: Build uno_ampl
-        run: cmake --build build --target uno_ampl --config ${{ env.BUILD_TYPE }} --parallel
+        run: cmake --build build --target uno_ampl --config ${{ env.BUILD_TYPE }} --parallel "$(getconf _NPROCESSORS_ONLN)"
 
       # =========================================================
       # TEST

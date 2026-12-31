@@ -83,20 +83,43 @@ jobs:
         run: pip install delvewheel
         shell: pwsh
 
-      - name: Install ccache (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          choco install ccache -y --no-progress
-          # forward-slash paths (cibuildwheel's env parser treats '\' as an escape)
-          "UNO_PROJECT_DIR=$($env:GITHUB_WORKSPACE -replace '\\','/')" >> $env:GITHUB_ENV
-          # absolute path: the MSYS2 login shell used by CIBW_BEFORE_ALL drops chocolatey from PATH
-          "UNO_CCACHE=$((Get-Command ccache).Source -replace '\\','/')" >> $env:GITHUB_ENV
+      # official ccache binaries on macOS and Windows (Homebrew would build ccache from source on macOS Intel), with the
+      # cache of the previous runs on main/develop
+      - name: Set up ccache (macOS, Windows)
+        if: runner.os != 'Linux'
+        id: ccache
+        uses: ./.github/actions/ccache
+        with:
+          key: wheels-${{ matrix.sys.os }}
+          max-size: 400M
+          # the pybind11 binding TUs use a precompiled header
+          sloppiness: pch_defines,time_macros,include_file_mtime,include_file_ctime
 
-      # Homebrew no longer builds bottles for macOS Intel: "brew install libomp ccache" would build
-      # them (and their dependencies) from source. Uno has no OpenMP code of its own and the prebuilt
+      # Linux: the wheels are built in a manylinux container, whose own ccache (installed in CIBW_BEFORE_ALL_LINUX)
+      # uses the restored directory through the mount of the runner's root under /host
+      - name: Restore the ccache cache (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-wheels-${{ matrix.sys.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-wheels-${{ matrix.sys.os }}-
+
+      - name: Set the ccache variables of cibuildwheel (macOS, Windows)
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          # absolute path with forward slashes: cibuildwheel's env parser treats '\' as an escape, and the MSYS2 login
+          # shell used by CIBW_BEFORE_ALL on Windows drops the PATH
+          echo "UNO_CCACHE=${{ steps.ccache.outputs.ccache }}" >> "$GITHUB_ENV"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            echo "UNO_PROJECT_DIR=$(cygpath -m "${GITHUB_WORKSPACE}")" >> "$GITHUB_ENV"
+          fi
+
+      # Homebrew no longer builds bottles for macOS Intel: "brew install libomp" would build it (and
+      # its dependencies) from source. Uno has no OpenMP code of its own and the prebuilt
       # x86_64-apple-darwin dependencies do not need an OpenMP runtime, so the Intel wheels are built
-      # with USE_OPENMP=OFF and without ccache (UNO_CCACHE is empty: no compiler launcher).
+      # with USE_OPENMP=OFF. ccache comes from its official binaries on both architectures (step "Set up ccache").
       - name: Set up toolchain (macOS)
         if: startsWith(matrix.sys.os, 'macos')
         run: |
@@ -104,11 +127,9 @@ jobs:
           echo "LIBGFORTRAN_FOLDER=$LIBGFORTRAN_FOLDER" >> $GITHUB_ENV
           if [[ "${{ matrix.sys.os }}" == *-intel ]]; then
             echo "USE_OPENMP=OFF" >> $GITHUB_ENV
-            echo "UNO_CCACHE=" >> $GITHUB_ENV
           else
-            brew install libomp ccache
+            brew install libomp
             echo "USE_OPENMP=ON" >> $GITHUB_ENV
-            echo "UNO_CCACHE=ccache" >> $GITHUB_ENV
             echo "OPENMP_LIB=$(brew --prefix libomp)/lib/libomp.dylib" >> $GITHUB_ENV
           fi
 
@@ -118,13 +139,18 @@ jobs:
         env:
           CIBW_BUILD: ${{ matrix.sys.build }}
           CIBW_SKIP: cp*-*_i686 *-win32
-          # the project is copied to /project inside the manylinux container
+          # the project is copied to /project inside the manylinux container, and the root of the runner is mounted
+          # under /host: the container's ccache uses (and fills) the cache directory restored on the runner
           CIBW_ENVIRONMENT_LINUX: >
             CMAKE_GENERATOR=Ninja
             CMAKE_BUILD_PARALLEL_LEVEL=$(nproc)
             SKBUILD_BUILD_DIR=build/{wheel_tag}
             CMAKE_C_COMPILER_LAUNCHER=ccache
             CMAKE_CXX_COMPILER_LAUNCHER=ccache
+            CCACHE_DIR=/host${{ runner.temp }}/ccache
+            CCACHE_COMPRESS=1
+            CCACHE_MAXSIZE=400M
+            CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime
             CCACHE_BASEDIR=/project
             CCACHE_NOHASHDIR=true
           # ccache is in EPEL on the AlmaLinux-based manylinux images
@@ -214,8 +240,6 @@ jobs:
             CMAKE_CXX_COMPILER_LAUNCHER=$UNO_CCACHE
             CCACHE_BASEDIR=$UNO_PROJECT_DIR
             CCACHE_NOHASHDIR=true
-            CCACHE_DEBUG=1
-            CCACHE_DEBUGDIR=$UNO_PROJECT_DIR/ccache-debug
           CIBW_CONFIG_SETTINGS_WINDOWS: >
             cmake.define.METIS_LIBRARY=dependencies/bin/libmetis.dll
 
@@ -224,6 +248,19 @@ jobs:
         with:
           name: cibw-wheels-${{ matrix.sys.os }}-${{ strategy.job-index }}
           path: wheelhouse/*.whl
+
+      # the container (root) created the cache files: make them readable for the cache upload
+      - name: Take ownership of the ccache files (Linux)
+        if: runner.os == 'Linux' && github.event_name == 'push' && !cancelled()
+        run: sudo chown -R "$(id -u):$(id -g)" "${{ runner.temp }}/ccache" || true
+
+      # on push events only: pull requests restore the caches of main/develop
+      - name: Save the ccache cache
+        if: github.event_name == 'push' && !cancelled()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-wheels-${{ matrix.sys.os }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   build_sdist:
     name: Build source distribution
