@@ -4,8 +4,8 @@ use std::cell::Cell;
 use std::sync::{Arc, Mutex};
 
 use uno_solver::{
-    available_options, EvaluationError, LagrangianSignConvention, OptimizationStatus, OptionErrorKind, OptionType,
-    Problem, ProblemType, Sense, SolutionStatus, Solver, Triangle, UnoError,
+    available_options, EvaluationContext, EvaluationError, LagrangianSignConvention, OptimizationStatus,
+    OptionErrorKind, OptionType, Problem, ProblemType, Sense, SolutionStatus, Solver, Triangle, UnoError,
 };
 
 const INF: f64 = f64::INFINITY;
@@ -29,15 +29,15 @@ fn hs015<'a>(convention: LagrangianSignConvention, exact_hessian: bool) -> Probl
     problem
         .set_objective(
             Sense::Minimize,
-            |x| 100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2),
-            |x, g| {
+            |x, _context| 100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2),
+            |x, g, _context| {
                 g[0] = 400.0 * x[0].powi(3) - 400.0 * x[0] * x[1] + 2.0 * x[0] - 2.0;
                 g[1] = 200.0 * (x[1] - x[0] * x[0]);
             },
         )
         .unwrap()
         .set_constraints(
-            |x, c| {
+            |x, c, _context| {
                 c[0] = x[0] * x[1];
                 c[1] = x[0] + x[1] * x[1];
             },
@@ -45,7 +45,7 @@ fn hs015<'a>(convention: LagrangianSignConvention, exact_hessian: bool) -> Probl
             &[INF, INF],
             &[0, 1, 0, 1],
             &[0, 0, 1, 1],
-            |x, j| j.copy_from_slice(&[x[1], 1.0, x[0], 2.0 * x[1]]),
+            |x, j, _context| j.copy_from_slice(&[x[1], 1.0, x[0], 2.0 * x[1]]),
         )
         .unwrap()
         .set_lagrangian_sign_convention(convention)
@@ -56,7 +56,7 @@ fn hs015<'a>(convention: LagrangianSignConvention, exact_hessian: bool) -> Probl
         // the constraint part of the Hessian is -y (negative convention) or +y (positive convention)
         let sign = if convention == LagrangianSignConvention::Negative { -1.0 } else { 1.0 };
         problem
-            .set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], move |x, rho, y, h| {
+            .set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], move |x, rho, y, h, _context| {
                 h[0] = rho * (1200.0 * x[0] * x[0] - 400.0 * x[1] + 2.0);
                 h[1] = -400.0 * rho * x[0] + sign * y[0];
                 h[2] = 200.0 * rho + sign * 2.0 * y[1];
@@ -141,14 +141,14 @@ fn maximization() {
     problem
         .set_objective(
             Sense::Maximize,
-            |x| 5.0 - (x[0] - 1.0).powi(2) - (x[1] + 2.0).powi(2),
-            |x, g| {
+            |x, _context| 5.0 - (x[0] - 1.0).powi(2) - (x[1] + 2.0).powi(2),
+            |x, g, _context| {
                 g[0] = -2.0 * (x[0] - 1.0);
                 g[1] = -2.0 * (x[1] + 2.0);
             },
         )
         .unwrap()
-        .set_lagrangian_hessian(Triangle::Lower, &[0, 1], &[0, 1], |_x, rho, _y, h| {
+        .set_lagrangian_hessian(Triangle::Lower, &[0, 1], &[0, 1], |_x, rho, _y, h, _context| {
             h[0] = -2.0 * rho;
             h[1] = -2.0 * rho;
         })
@@ -169,27 +169,27 @@ fn equality_constraint_and_upper_triangle() {
     problem
         .set_objective(
             Sense::Minimize,
-            |x| (1.0 - x[0]).powi(2),
-            |x, g| {
+            |x, _context| (1.0 - x[0]).powi(2),
+            |x, g, _context| {
                 g[0] = -2.0 * (1.0 - x[0]);
                 g[1] = 0.0;
             },
         )
         .unwrap()
         .set_constraints(
-            |x, c| c[0] = 10.0 * (x[1] - x[0] * x[0]),
+            |x, c, _context| c[0] = 10.0 * (x[1] - x[0] * x[0]),
             &[0.0],
             &[0.0],
             &[0, 0],
             &[0, 1],
-            |x, j| {
+            |x, j, _context| {
                 j[0] = -20.0 * x[0];
                 j[1] = 10.0;
             },
         )
         .unwrap()
         // a single (diagonal) entry, given as the upper triangle
-        .set_lagrangian_hessian(Triangle::Upper, &[0], &[0], |_x, rho, y, h| h[0] = 2.0 * rho + 20.0 * y[0])
+        .set_lagrangian_hessian(Triangle::Upper, &[0], &[0], |_x, rho, y, h, _context| h[0] = 2.0 * rho + 20.0 * y[0])
         .unwrap()
         .set_initial_primal_iterate(&[-1.2, 1.0])
         .unwrap();
@@ -207,7 +207,7 @@ fn hessian_operator_without_hessian_matrix() {
     let products = Cell::new(0);
     let mut problem = hs015(LagrangianSignConvention::Negative, false);
     problem
-        .set_lagrangian_hessian_operator(|x, rho, y, v, result| {
+        .set_lagrangian_hessian_operator(|x, rho, y, v, result, _context| {
             products.set(products.get() + 1);
             let h00 = rho * (1200.0 * x[0] * x[0] - 400.0 * x[1] + 2.0);
             let h10 = -400.0 * rho * x[0] - y[0];
@@ -229,10 +229,10 @@ fn linear_problem() {
     // min -x0 - x1 s.t. x0 + 2 x1 <= 4, 3 x0 + x1 <= 6, x >= 0. Solution: (1.6, 1.2)
     let mut problem = Problem::new(ProblemType::Linear, &[0.0, 0.0], &[INF, INF]).unwrap();
     problem
-        .set_objective(Sense::Minimize, |x| -x[0] - x[1], |_x, g| g.copy_from_slice(&[-1.0, -1.0]))
+        .set_objective(Sense::Minimize, |x, _context| -x[0] - x[1], |_x, g, _context| g.copy_from_slice(&[-1.0, -1.0]))
         .unwrap()
         .set_constraints(
-            |x, c| {
+            |x, c, _context| {
                 c[0] = x[0] + 2.0 * x[1];
                 c[1] = 3.0 * x[0] + x[1];
             },
@@ -240,7 +240,7 @@ fn linear_problem() {
             &[4.0, 6.0],
             &[0, 0, 1, 1],
             &[0, 1, 0, 1],
-            |_x, j| j.copy_from_slice(&[1.0, 2.0, 3.0, 1.0]),
+            |_x, j, _context| j.copy_from_slice(&[1.0, 2.0, 3.0, 1.0]),
         )
         .unwrap();
     let mut solver = quiet_solver("filtersqp");
@@ -254,18 +254,18 @@ fn infeasible_problem() {
     // x0 >= 1 and x0 <= 0 (as two constraints)
     let mut problem = Problem::unbounded(ProblemType::Nonlinear, 1).unwrap();
     problem
-        .set_objective(Sense::Minimize, |x| x[0] * x[0], |x, g| g[0] = 2.0 * x[0])
+        .set_objective(Sense::Minimize, |x, _context| x[0] * x[0], |x, g, _context| g[0] = 2.0 * x[0])
         .unwrap()
         .set_constraints(
-            |x, c| c.copy_from_slice(&[x[0], x[0]]),
+            |x, c, _context| c.copy_from_slice(&[x[0], x[0]]),
             &[1.0, -INF],
             &[INF, 0.0],
             &[0, 1],
             &[0, 0],
-            |_x, j| j.copy_from_slice(&[1.0, 1.0]),
+            |_x, j, _context| j.copy_from_slice(&[1.0, 1.0]),
         )
         .unwrap()
-        .set_lagrangian_hessian(Triangle::Lower, &[0], &[0], |_x, rho, _y, h| h[0] = 2.0 * rho)
+        .set_lagrangian_hessian(Triangle::Lower, &[0], &[0], |_x, rho, _y, h, _context| h[0] = 2.0 * rho)
         .unwrap();
     let mut solver = quiet_solver("filtersqp");
     let solution = solver.solve(&mut problem).unwrap();
@@ -314,11 +314,11 @@ fn closures_borrow_their_environment() {
     problem
         .set_objective(
             Sense::Minimize,
-            |p| {
+            |p, _context| {
                 evaluations.set(evaluations.get() + 1);
                 0.5 * residuals(p).iter().map(|r| r * r).sum::<f64>()
             },
-            |p, g| {
+            |p, g, _context| {
                 let r = residuals(p);
                 g[0] = r.iter().zip(&t).map(|(r, ti)| r * ti).sum();
                 g[1] = r.iter().sum();
@@ -333,14 +333,14 @@ fn closures_borrow_their_environment() {
 
 #[test]
 fn fallible_closures_and_function_items() {
-    fn objective(x: &[f64]) -> Result<f64, EvaluationError> {
+    fn objective(x: &[f64], _context: &mut EvaluationContext) -> Result<f64, EvaluationError> {
         if x[0] <= 0.0 {
             Err(EvaluationError::Failed)
         } else {
             Ok(x[0] - x[0].ln())
         }
     }
-    fn gradient(x: &[f64], g: &mut [f64]) -> Result<(), EvaluationError> {
+    fn gradient(x: &[f64], g: &mut [f64], _context: &mut EvaluationContext) -> Result<(), EvaluationError> {
         if x[0] <= 0.0 {
             return Err(EvaluationError::Failed);
         }
@@ -352,7 +352,7 @@ fn fallible_closures_and_function_items() {
     problem
         .set_objective(Sense::Minimize, objective, gradient)
         .unwrap()
-        .set_lagrangian_hessian(Triangle::Lower, &[0], &[0], |x, rho, _y, h| -> Result<(), EvaluationError> {
+        .set_lagrangian_hessian(Triangle::Lower, &[0], &[0], |x, rho, _y, h, _context| -> Result<(), EvaluationError> {
             if x[0] <= 0.0 {
                 return Err(EvaluationError::Failed);
             }
@@ -373,7 +373,11 @@ fn fallible_closures_and_function_items() {
 fn evaluation_failure_at_the_initial_point() {
     let mut problem = Problem::unbounded(ProblemType::Nonlinear, 1).unwrap();
     problem
-        .set_objective(Sense::Minimize, |_x| Err(EvaluationError::Failed), |_x, _g| Err(EvaluationError::Failed))
+        .set_objective(
+            Sense::Minimize,
+            |_x, _context| Err(EvaluationError::Failed),
+            |_x, _g, _context| Err(EvaluationError::Failed),
+        )
         .unwrap();
     let solution = quiet_solver("ipopt").solve(&mut problem).unwrap();
     assert!(!solution.is_optimal());
@@ -387,7 +391,7 @@ fn closure_requests_termination() {
     problem
         .set_objective(
             Sense::Minimize,
-            |x| {
+            |x, _context| {
                 evaluations.set(evaluations.get() + 1);
                 if evaluations.get() > 3 {
                     Err(EvaluationError::Terminate)
@@ -395,7 +399,7 @@ fn closure_requests_termination() {
                     Ok(100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2))
                 }
             },
-            |x, g| {
+            |x, g, _context| {
                 g[0] = 400.0 * x[0].powi(3) - 400.0 * x[0] * x[1] + 2.0 * x[0] - 2.0;
                 g[1] = 200.0 * (x[1] - x[0] * x[0]);
             },
@@ -418,8 +422,8 @@ fn panics_in_other_closures_are_propagated() {
         problem
             .set_objective(
                 Sense::Minimize,
-                |x| 100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2),
-                move |x, g| {
+                |x, _context| 100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2),
+                move |x, g, _context| {
                     panicking("gradient");
                     g[0] = 400.0 * x[0].powi(3) - 400.0 * x[0] * x[1] + 2.0 * x[0] - 2.0;
                     g[1] = 200.0 * (x[1] - x[0] * x[0]);
@@ -427,7 +431,7 @@ fn panics_in_other_closures_are_propagated() {
             )
             .unwrap()
             .set_constraints(
-                move |x, c| {
+                move |x, c, _context| {
                     panicking("constraints");
                     c[0] = x[0] * x[1];
                     c[1] = x[0] + x[1] * x[1];
@@ -436,13 +440,13 @@ fn panics_in_other_closures_are_propagated() {
                 &[INF, INF],
                 &[0, 1, 0, 1],
                 &[0, 0, 1, 1],
-                move |x, j| {
+                move |x, j, _context| {
                     panicking("jacobian");
                     j.copy_from_slice(&[x[1], 1.0, x[0], 2.0 * x[1]]);
                 },
             )
             .unwrap()
-            .set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], move |x, rho, y, h| {
+            .set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], move |x, rho, y, h, _context| {
                 panicking("hessian");
                 h[0] = rho * (1200.0 * x[0] * x[0] - 400.0 * x[1] + 2.0);
                 h[1] = -400.0 * rho * x[0] - y[0];
@@ -464,13 +468,13 @@ fn problem_is_reusable_after_a_panic() {
     problem
         .set_objective(
             Sense::Minimize,
-            |x| {
+            |x, _context| {
                 if panic_once.replace(false) {
                     panic!("first evaluation");
                 }
                 100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2)
             },
-            |x, g| {
+            |x, g, _context| {
                 g[0] = 400.0 * x[0].powi(3) - 400.0 * x[0] * x[1] + 2.0 * x[0] - 2.0;
                 g[1] = 200.0 * (x[1] - x[0] * x[0]);
             },
@@ -529,7 +533,9 @@ fn notify_and_termination_callbacks() {
 fn notify_callback_of_unconstrained_problem() {
     // empty constraint multipliers (null pointer in C)
     let mut problem = Problem::unbounded(ProblemType::Nonlinear, 1).unwrap();
-    problem.set_objective(Sense::Minimize, |x| (x[0] - 3.0).powi(2), |x, g| g[0] = 2.0 * (x[0] - 3.0)).unwrap();
+    problem
+        .set_objective(Sense::Minimize, |x, _context| (x[0] - 3.0).powi(2), |x, g, _context| g[0] = 2.0 * (x[0] - 3.0))
+        .unwrap();
     let mut solver = quiet_solver("ipopt");
     solver
         .set_notify_callback(|iterate| assert!(iterate.constraint_multipliers.is_empty()))
@@ -572,17 +578,19 @@ fn solve_from_a_callback_is_rejected() {
     problem
         .set_objective(
             Sense::Minimize,
-            |x| {
+            |x, _context| {
                 if inner_result.get().is_none() {
                     // the API can be used from a callback (the lock is reentrant)...
                     let mut inner = Problem::unbounded(ProblemType::Nonlinear, 1).unwrap();
-                    inner.set_objective(Sense::Minimize, |x| x[0] * x[0], |x, g| g[0] = 2.0 * x[0]).unwrap();
+                    inner
+                        .set_objective(Sense::Minimize, |x, _context| x[0] * x[0], |x, g, _context| g[0] = 2.0 * x[0])
+                        .unwrap();
                     // ...but not to solve
                     inner_result.set(Some(Solver::new().solve(&mut inner) == Err(UnoError::SolveInProgress)));
                 }
                 (x[0] - 1.0).powi(2)
             },
-            |x, g| g[0] = 2.0 * (x[0] - 1.0),
+            |x, g, _context| g[0] = 2.0 * (x[0] - 1.0),
         )
         .unwrap();
     let solution = quiet_solver("ipopt").solve(&mut problem).unwrap();
@@ -617,8 +625,8 @@ fn invalid_model_arguments() {
     assert!(invalid(Problem::unbounded(ProblemType::Nonlinear, 0).map(|_| ())));
 
     let mut problem = Problem::unbounded(ProblemType::Nonlinear, 2).unwrap();
-    let constraints = |x: &[f64], c: &mut [f64]| c[0] = x[0];
-    let jacobian = |_x: &[f64], j: &mut [f64]| j[0] = 1.0;
+    let constraints = |x: &[f64], c: &mut [f64], _context: &mut EvaluationContext| c[0] = x[0];
+    let jacobian = |_x: &[f64], j: &mut [f64], _context: &mut EvaluationContext| j[0] = 1.0;
     // no constraint
     assert!(invalid(problem.set_constraints(constraints, &[], &[], &[], &[], jacobian).map(|_| ())));
     // bounds of different lengths
@@ -631,7 +639,7 @@ fn invalid_model_arguments() {
     problem.set_constraints(constraints, &[0.0], &[1.0], &[0], &[0], jacobian).unwrap();
     assert_eq!(problem.number_constraints(), 1);
 
-    let hessian = |_x: &[f64], _rho: f64, _y: &[f64], h: &mut [f64]| h.fill(1.0);
+    let hessian = |_x: &[f64], _rho: f64, _y: &[f64], h: &mut [f64], _context: &mut EvaluationContext| h.fill(1.0);
     // entry (0, 1) is not in the lower triangle, (1, 0) not in the upper triangle
     assert!(invalid(problem.set_lagrangian_hessian(Triangle::Lower, &[0], &[1], hessian).map(|_| ())));
     assert!(invalid(problem.set_lagrangian_hessian(Triangle::Upper, &[1], &[0], hessian).map(|_| ())));
@@ -662,11 +670,18 @@ fn bound_and_iterate_setters() {
         .unwrap()
         .set_objective(
             Sense::Minimize,
-            |x| (x[0] - 3.0).powi(2) + (x[1] + 3.0).powi(2) + (x[2] - 1.0).powi(2),
-            |x, g| g.copy_from_slice(&[2.0 * (x[0] - 3.0), 2.0 * (x[1] + 3.0), 2.0 * (x[2] - 1.0)]),
+            |x, _context| (x[0] - 3.0).powi(2) + (x[1] + 3.0).powi(2) + (x[2] - 1.0).powi(2),
+            |x, g, _context| g.copy_from_slice(&[2.0 * (x[0] - 3.0), 2.0 * (x[1] + 3.0), 2.0 * (x[2] - 1.0)]),
         )
         .unwrap()
-        .set_constraints(|x, c| c[0] = x[0] + x[1] + x[2], &[-INF], &[INF], &[0, 0, 0], &[0, 1, 2], |_x, j| j.fill(1.0))
+        .set_constraints(
+            |x, c, _context| c[0] = x[0] + x[1] + x[2],
+            &[-INF],
+            &[INF],
+            &[0, 0, 0],
+            &[0, 1, 2],
+            |_x, j, _context| j.fill(1.0),
+        )
         .unwrap()
         .set_variables_lower_bounds(&[-INF, -1.0, -INF])
         .unwrap()
@@ -806,11 +821,11 @@ fn closure_drop_may_use_the_api_from_another_thread() {
     problem
         .set_objective(
             Sense::Minimize,
-            move |x| {
+            move |x, _context| {
                 let _ = &on_drop;
                 x[0] * x[0]
             },
-            |x, g| g[0] = 2.0 * x[0],
+            |x, g, _context| g[0] = 2.0 * x[0],
         )
         .unwrap();
     let on_drop = UsesApiOnDrop;
@@ -832,16 +847,16 @@ fn problem_and_solver_dropped_inside_a_callback() {
     problem
         .set_objective(
             Sense::Minimize,
-            |x| {
+            |x, _context| {
                 let mut inner = Problem::unbounded(ProblemType::Nonlinear, 1).unwrap();
-                inner.set_objective(Sense::Minimize, |x| x[0], |_x, g| g[0] = 1.0).unwrap();
+                inner.set_objective(Sense::Minimize, |x, _context| x[0], |_x, g, _context| g[0] = 1.0).unwrap();
                 let mut solver = Solver::new();
                 solver.set_notify_callback(|_| {}).unwrap();
                 drop(inner);
                 drop(solver);
                 (x[0] - 1.0).powi(2)
             },
-            |x, g| g[0] = 2.0 * (x[0] - 1.0),
+            |x, g, _context| g[0] = 2.0 * (x[0] - 1.0),
         )
         .unwrap();
     assert!(quiet_solver("ipopt").solve(&mut problem).unwrap().is_optimal());
@@ -882,4 +897,79 @@ fn stagnation() {
     );
     assert!(solution.iterations < 1000);
     assert!(!solution.is_optimal());
+}
+
+// ── evaluation contexts ──────────────────────────────────────────────────
+
+#[test]
+fn evaluation_context_workspaces() {
+    use std::rc::Rc;
+
+    // the workspace of a context: the point and the residual r(x) = x₀ − 2 computed at that point
+    struct Workspace {
+        x: Vec<f64>,
+        residual: f64,
+        alive: Rc<Cell<i64>>,
+    }
+    impl Drop for Workspace {
+        fn drop(&mut self) {
+            self.alive.set(self.alive.get() - 1);
+        }
+    }
+
+    let alive = Rc::new(Cell::new(0_i64));
+    let created = Cell::new(0_usize);
+    let reused = Cell::new(0_usize);
+    // the residual at x, from the workspace of the context if it was computed at x
+    let residual = |x: &[f64], context: &mut EvaluationContext| -> f64 {
+        let workspace = context.workspace_or_insert_with(|| {
+            created.set(created.get() + 1);
+            alive.set(alive.get() + 1);
+            Workspace { x: Vec::new(), residual: f64::NAN, alive: Rc::clone(&alive) }
+        });
+        if workspace.x == x {
+            reused.set(reused.get() + 1);
+        } else {
+            workspace.x = x.to_vec();
+            workspace.residual = x[0] - 2.0;
+        }
+        workspace.residual
+    };
+
+    // min (x₀ − 2)² + x₁²: solution (2, 0)
+    let mut problem = Problem::unbounded(ProblemType::Nonlinear, 2).unwrap();
+    problem
+        .set_objective(
+            Sense::Minimize,
+            |x, context| residual(x, context).powi(2) + x[1] * x[1],
+            |x, gradient, context| {
+                gradient[0] = 2.0 * residual(x, context);
+                gradient[1] = 2.0 * x[1];
+            },
+        )
+        .unwrap()
+        .set_lagrangian_hessian(Triangle::Lower, &[0, 1], &[0, 1], |_x, rho, _y, hessian, context| {
+            // another type than the workspace of the other closures is not attached
+            assert!(context.workspace::<String>().is_none());
+            hessian.copy_from_slice(&[2.0 * rho, 2.0 * rho]);
+        })
+        .unwrap()
+        .set_initial_primal_iterate(&[0.0, 1.0])
+        .unwrap();
+    let mut solver = Solver::new();
+    solver
+        .set_preset("ipopt")
+        .unwrap()
+        .set_option("hessian_model", "exact")
+        .unwrap()
+        .set_option("logger", "SILENT")
+        .unwrap();
+    let solution = solver.solve(&mut problem).unwrap();
+    assert!(solution.is_optimal());
+    assert_close(&solution.primals, &[2.0, 0.0], 1e-6);
+    assert!(created.get() > 0);
+    // the gradient is evaluated at points where the objective was evaluated in the same context
+    assert!(reused.get() > 0);
+    // all the workspaces were dropped when Uno destroyed its contexts
+    assert_eq!(alive.get(), 0);
 }

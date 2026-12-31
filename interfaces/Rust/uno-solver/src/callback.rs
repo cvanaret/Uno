@@ -75,6 +75,13 @@ impl PanicSlot {
         }
     }
 
+    /// Runs a closure that must run even after a panic (e.g. a destructor); stores its panic if none is stored.
+    pub(crate) fn run_always(&mut self, closure: impl FnOnce()) {
+        if let Err(payload) = panic::catch_unwind(AssertUnwindSafe(closure)) {
+            self.0.get_or_insert(payload);
+        }
+    }
+
     /// Runs a user closure that returns a value; on panic, stores the payload and returns `on_panic`.
     pub(crate) fn run<T>(&mut self, on_panic: T, closure: impl FnOnce() -> T) -> T {
         if self.is_set() {

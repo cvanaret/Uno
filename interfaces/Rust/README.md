@@ -58,8 +58,8 @@ The following elements can then be added to the model:
 ```rust
 problem.set_objective(
     Sense::Minimize,
-    |x| 100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2),
-    |x, gradient| {
+    |x, _context| 100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2),
+    |x, gradient, _context| {
         gradient[0] = 400.0 * x[0].powi(3) - 400.0 * x[0] * x[1] + 2.0 * x[0] - 2.0;
         gradient[1] = 200.0 * (x[1] - x[0] * x[0]);
     },
@@ -68,7 +68,7 @@ problem.set_objective(
 - the $m$ constraints $c_L \le c(x) \le c_U$ and their Jacobian, whose sparsity pattern is given in COOrdinate format (row indices in `0..m`, column indices in `0..n`). The Jacobian closure fills the nonzero values in the order of the pattern:
 ```rust
 problem.set_constraints(
-    |x, c| {
+    |x, c, _context| {
         c[0] = x[0] * x[1];
         c[1] = x[0] + x[1] * x[1];
     },
@@ -76,12 +76,12 @@ problem.set_constraints(
     &[inf, inf],   // c_U
     &[0, 1, 0, 1], // Jacobian row indices
     &[0, 0, 1, 1], // Jacobian column indices
-    |x, jacobian| jacobian.copy_from_slice(&[x[1], 1.0, x[0], 2.0 * x[1]]),
+    |x, jacobian, _context| jacobian.copy_from_slice(&[x[1], 1.0, x[0], 2.0 * x[1]]),
 )?;
 ```
 - the Lagrangian Hessian $\rho \nabla^2 f(x) - \sum_j y_j \nabla^2 c_j(x)$ (lower or upper triangle, nonempty pattern), used when the option `hessian_model` is `exact`. The closure receives $x$, the objective multiplier $\rho$ and the constraint multipliers $y$ (of length $m$):
 ```rust
-problem.set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], |x, rho, y, hessian| {
+problem.set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], |x, rho, y, hessian, _context| {
     hessian[0] = rho * (1200.0 * x[0] * x[0] - 400.0 * x[1] + 2.0);
     hessian[1] = -400.0 * rho * x[0] - y[0];
     hessian[2] = 200.0 * rho - 2.0 * y[1];
@@ -89,9 +89,9 @@ problem.set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], |x, rho,
 ```
 - matrix-free operators: Jacobian-vector products, transposed Jacobian-vector products, and Hessian-vector products:
 ```rust
-problem.set_jacobian_operator(|x, v, result| { /* result = J(x) v */ })?;
-problem.set_jacobian_transposed_operator(|x, v, result| { /* result = J(x)ᵀ v */ })?;
-problem.set_lagrangian_hessian_operator(|x, rho, y, v, result| { /* result = ∇²L(x, y) v */ })?;
+problem.set_jacobian_operator(|x, v, result, _context| { /* result = J(x) v */ })?;
+problem.set_jacobian_transposed_operator(|x, v, result, _context| { /* result = J(x)ᵀ v */ })?;
+problem.set_lagrangian_hessian_operator(|x, rho, y, v, result, _context| { /* result = ∇²L(x, y) v */ })?;
 ```
 - the Lagrangian sign convention (default: `LagrangianSignConvention::Negative`, that is $\rho f(x) - y^T c(x)$):
 ```rust
@@ -106,6 +106,8 @@ problem.set_initial_dual_iterate(&[0.0, 0.0])?;
 
 #### Closures
 
+Every closure receives as its last argument the evaluation context of the evaluated point (`&mut EvaluationContext`). Uno evaluates the points it holds at the same time (e.g. the current and the trial iterates) in different contexts, and a closure can attach a workspace to a context (`set_workspace`, `workspace_or_insert_with`, `workspace`, `workspace_mut`) to keep the quantities computed at that point and share them with the other closures. A context may be reused for another point: store `x` in the workspace and compare it with the `x` of the evaluation. Closures that do not need the context ignore it (`_context`).
+
 The closures are ordinary Rust closures (or functions): they may capture and borrow data from their environment, for example measurements of a data-fitting problem or an evaluation counter (declared before the `Problem` that borrows them). They are owned by the `Problem`.
 
 A closure may also signal that it cannot evaluate a function at a given point, by returning a `Result`:
@@ -114,8 +116,8 @@ use uno_solver::EvaluationError;
 
 problem.set_objective(
     Sense::Minimize,
-    |x| if x[0] > 0.0 { Ok(x[0] - x[0].ln()) } else { Err(EvaluationError::Failed) },
-    |x, gradient| { gradient[0] = 1.0 - 1.0 / x[0]; },
+    |x, _context| if x[0] > 0.0 { Ok(x[0] - x[0].ln()) } else { Err(EvaluationError::Failed) },
+    |x, gradient, _context| { gradient[0] = 1.0 - 1.0 / x[0]; },
 )?;
 ```
 `EvaluationError::Failed` lets Uno try another point (e.g. a shorter step), while `EvaluationError::Terminate` stops the optimization (status `OptimizationStatus::UserTermination`).

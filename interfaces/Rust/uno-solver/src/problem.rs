@@ -6,6 +6,7 @@ use std::os::raw::c_void;
 use std::ptr::NonNull;
 
 use crate::callback::{locked, slice, slice_mut, PanicPayload, PanicSlot};
+use crate::context::{drop_workspace, EvaluationContext};
 use crate::error::{check_model, invalid_argument, Result, UnoError};
 use crate::ffi;
 use crate::ffi::uno_int;
@@ -14,11 +15,13 @@ use crate::types::{
 };
 
 type EvaluationResult = std::result::Result<(), EvaluationError>;
-type ObjectiveFn<'a> = dyn FnMut(&[f64]) -> std::result::Result<f64, EvaluationError> + 'a;
-type VectorFn<'a> = dyn FnMut(&[f64], &mut [f64]) -> EvaluationResult + 'a;
-type HessianFn<'a> = dyn FnMut(&[f64], f64, &[f64], &mut [f64]) -> EvaluationResult + 'a;
-type JacobianOperatorFn<'a> = dyn FnMut(&[f64], &[f64], &mut [f64]) -> EvaluationResult + 'a;
-type HessianOperatorFn<'a> = dyn FnMut(&[f64], f64, &[f64], &[f64], &mut [f64]) -> EvaluationResult + 'a;
+// every closure receives the evaluation context of the point as its last argument
+type Context<'c> = &'c mut EvaluationContext;
+type ObjectiveFn<'a> = dyn FnMut(&[f64], Context) -> std::result::Result<f64, EvaluationError> + 'a;
+type VectorFn<'a> = dyn FnMut(&[f64], &mut [f64], Context) -> EvaluationResult + 'a;
+type HessianFn<'a> = dyn FnMut(&[f64], f64, &[f64], &mut [f64], Context) -> EvaluationResult + 'a;
+type JacobianOperatorFn<'a> = dyn FnMut(&[f64], &[f64], &mut [f64], Context) -> EvaluationResult + 'a;
+type HessianOperatorFn<'a> = dyn FnMut(&[f64], f64, &[f64], &[f64], &mut [f64], Context) -> EvaluationResult + 'a;
 
 // The closures of a model. Its address is registered as the user_data of the C model.
 #[derive(Default)]
@@ -46,6 +49,9 @@ struct ModelCallbacks<'a> {
 /// Each closure either returns its value directly (`f64` for the objective, `()` for the closures that fill an
 /// output slice), or a `Result` whose error is an [`EvaluationError`] if the evaluation may fail. A panic in a
 /// closure stops the optimization and is propagated by [`crate::Solver::solve`].
+///
+/// Every closure receives as its last argument the [`EvaluationContext`] of the evaluated point (see its
+/// documentation); the signatures below omit it.
 ///
 /// The setters check their arguments (lengths, sparsity indices) and return an error if they are invalid: the
 /// indices are not checked by the C API, and invalid indices would corrupt the memory of Uno.
@@ -163,6 +169,13 @@ impl<'a> Problem<'a> {
             locked(|| unsafe { ffi::uno_set_user_data(problem.model.as_ptr(), callbacks.as_ptr().cast()) }),
             "uno_set_user_data",
         )?;
+        // SAFETY: valid model; the destructor matches the callback type
+        check_model(
+            locked(|| unsafe {
+                ffi::uno_set_evaluation_workspace_destructor(problem.model.as_ptr(), Some(workspace_destructor))
+            }),
+            "uno_set_evaluation_workspace_destructor",
+        )?;
         Ok(problem)
     }
 
@@ -208,8 +221,8 @@ impl<'a> Problem<'a> {
     /// # let mut problem = Problem::unbounded(ProblemType::Nonlinear, 2)?;
     /// problem.set_objective(
     ///     Sense::Minimize,
-    ///     |x| 100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2),
-    ///     |x, gradient| {
+    ///     |x, _context| 100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2),
+    ///     |x, gradient, _context| {
     ///         gradient[0] = -400.0 * x[0] * (x[1] - x[0] * x[0]) - 2.0 * (1.0 - x[0]);
     ///         gradient[1] = 200.0 * (x[1] - x[0] * x[0]);
     ///     },
@@ -218,9 +231,9 @@ impl<'a> Problem<'a> {
     /// ```
     pub fn set_objective<F, R, G, S>(&mut self, sense: Sense, mut objective: F, mut gradient: G) -> Result<&mut Self>
     where
-        F: FnMut(&[f64]) -> R + 'a,
+        F: FnMut(&[f64], &mut EvaluationContext) -> R + 'a,
         R: IntoObjectiveValue,
-        G: FnMut(&[f64], &mut [f64]) -> S + 'a,
+        G: FnMut(&[f64], &mut [f64], &mut EvaluationContext) -> S + 'a,
         S: IntoEvaluationResult,
     {
         // SAFETY: valid model; the trampolines match the callback types
@@ -236,8 +249,9 @@ impl<'a> Problem<'a> {
             "uno_set_objective",
         )?;
         let callbacks = self.callbacks();
-        callbacks.objective = Some(Box::new(move |x| objective(x).into_objective_value()));
-        callbacks.objective_gradient = Some(Box::new(move |x, g| gradient(x, g).into_evaluation_result()));
+        callbacks.objective = Some(Box::new(move |x, context| objective(x, context).into_objective_value()));
+        callbacks.objective_gradient =
+            Some(Box::new(move |x, g, context| gradient(x, g, context).into_evaluation_result()));
         Ok(self)
     }
 
@@ -260,9 +274,9 @@ impl<'a> Problem<'a> {
         mut jacobian: J,
     ) -> Result<&mut Self>
     where
-        C: FnMut(&[f64], &mut [f64]) -> S + 'a,
+        C: FnMut(&[f64], &mut [f64], &mut EvaluationContext) -> S + 'a,
         S: IntoEvaluationResult,
-        J: FnMut(&[f64], &mut [f64]) -> T + 'a,
+        J: FnMut(&[f64], &mut [f64], &mut EvaluationContext) -> T + 'a,
         T: IntoEvaluationResult,
     {
         let number_constraints = lower_bounds.len();
@@ -293,8 +307,10 @@ impl<'a> Problem<'a> {
         )?;
         self.number_constraints = number_constraints;
         let callbacks = self.callbacks();
-        callbacks.constraints = Some(Box::new(move |x, c| constraints(x, c).into_evaluation_result()));
-        callbacks.jacobian = Some(Box::new(move |x, values| jacobian(x, values).into_evaluation_result()));
+        callbacks.constraints =
+            Some(Box::new(move |x, c, context| constraints(x, c, context).into_evaluation_result()));
+        callbacks.jacobian =
+            Some(Box::new(move |x, values, context| jacobian(x, values, context).into_evaluation_result()));
         Ok(self)
     }
 
@@ -315,7 +331,7 @@ impl<'a> Problem<'a> {
         mut hessian: H,
     ) -> Result<&mut Self>
     where
-        H: FnMut(&[f64], f64, &[f64], &mut [f64]) -> S + 'a,
+        H: FnMut(&[f64], f64, &[f64], &mut [f64], &mut EvaluationContext) -> S + 'a,
         S: IntoEvaluationResult,
     {
         let n = self.number_variables;
@@ -344,8 +360,9 @@ impl<'a> Problem<'a> {
             }),
             "uno_set_lagrangian_hessian",
         )?;
-        self.callbacks().hessian =
-            Some(Box::new(move |x, rho, y, values| hessian(x, rho, y, values).into_evaluation_result()));
+        self.callbacks().hessian = Some(Box::new(move |x, rho, y, values, context| {
+            hessian(x, rho, y, values, context).into_evaluation_result()
+        }));
         Ok(self)
     }
 
@@ -353,7 +370,7 @@ impl<'a> Problem<'a> {
     /// `result = J(x) v` (`v` of length `n`, `result` of length `m`).
     pub fn set_jacobian_operator<O, S>(&mut self, mut operator: O) -> Result<&mut Self>
     where
-        O: FnMut(&[f64], &[f64], &mut [f64]) -> S + 'a,
+        O: FnMut(&[f64], &[f64], &mut [f64], &mut EvaluationContext) -> S + 'a,
         S: IntoEvaluationResult,
     {
         // SAFETY: valid model; the trampoline matches the callback type
@@ -362,7 +379,7 @@ impl<'a> Problem<'a> {
             "uno_set_jacobian_operator",
         )?;
         self.callbacks().jacobian_operator =
-            Some(Box::new(move |x, v, result| operator(x, v, result).into_evaluation_result()));
+            Some(Box::new(move |x, v, result, context| operator(x, v, result, context).into_evaluation_result()));
         Ok(self)
     }
 
@@ -370,7 +387,7 @@ impl<'a> Problem<'a> {
     /// `result = J(x)ᵀ v` (`v` of length `m`, `result` of length `n`).
     pub fn set_jacobian_transposed_operator<O, S>(&mut self, mut operator: O) -> Result<&mut Self>
     where
-        O: FnMut(&[f64], &[f64], &mut [f64]) -> S + 'a,
+        O: FnMut(&[f64], &[f64], &mut [f64], &mut EvaluationContext) -> S + 'a,
         S: IntoEvaluationResult,
     {
         // SAFETY: valid model; the trampoline matches the callback type
@@ -381,7 +398,7 @@ impl<'a> Problem<'a> {
             "uno_set_jacobian_transposed_operator",
         )?;
         self.callbacks().jacobian_transposed_operator =
-            Some(Box::new(move |x, v, result| operator(x, v, result).into_evaluation_result()));
+            Some(Box::new(move |x, v, result, context| operator(x, v, result, context).into_evaluation_result()));
         Ok(self)
     }
 
@@ -390,7 +407,7 @@ impl<'a> Problem<'a> {
     /// The operator may be given without [`set_lagrangian_hessian`](Self::set_lagrangian_hessian) (matrix-free).
     pub fn set_lagrangian_hessian_operator<O, S>(&mut self, mut operator: O) -> Result<&mut Self>
     where
-        O: FnMut(&[f64], f64, &[f64], &[f64], &mut [f64]) -> S + 'a,
+        O: FnMut(&[f64], f64, &[f64], &[f64], &mut [f64], &mut EvaluationContext) -> S + 'a,
         S: IntoEvaluationResult,
     {
         // SAFETY: valid model; the trampoline matches the callback type
@@ -400,8 +417,9 @@ impl<'a> Problem<'a> {
             }),
             "uno_set_lagrangian_hessian_operator",
         )?;
-        self.callbacks().hessian_operator =
-            Some(Box::new(move |x, rho, y, v, result| operator(x, rho, y, v, result).into_evaluation_result()));
+        self.callbacks().hessian_operator = Some(Box::new(move |x, rho, y, v, result, context| {
+            operator(x, rho, y, v, result, context).into_evaluation_result()
+        }));
         Ok(self)
     }
 
@@ -572,19 +590,33 @@ fn missing_closure() -> EvaluationResult {
     Err(EvaluationError::Terminate)
 }
 
+// an evaluation without context (cannot happen: Uno passes the context of every evaluated point)
+fn missing_context() -> uno_int {
+    EvaluationError::Terminate.to_c()
+}
+
+// drops the workspace of an evaluation context destroyed by Uno (attached by EvaluationContext::set_workspace)
+unsafe extern "C" fn workspace_destructor(workspace: *mut c_void, user_data: *mut c_void) {
+    let callbacks = model_callbacks(user_data);
+    callbacks.panic.run_always(|| drop_workspace(workspace));
+}
+
 unsafe extern "C" fn objective_trampoline(
     number_variables: uno_int,
     x: *const f64,
     objective_value: *mut f64,
-    _context: *mut ffi::uno_evaluation_context,
+    context: *mut ffi::uno_evaluation_context,
     user_data: *mut c_void,
 ) -> uno_int {
     let callbacks = model_callbacks(user_data);
+    let Some(mut context) = EvaluationContext::from_raw(context) else {
+        return missing_context();
+    };
     let x = slice(x, number_variables);
     let ModelCallbacks { objective, panic, .. } = callbacks;
     panic.evaluate(|| match objective.as_mut() {
         Some(objective) => {
-            let value = objective(x)?;
+            let value = objective(x, &mut context)?;
             *objective_value = value;
             Ok(())
         }
@@ -596,13 +628,16 @@ unsafe extern "C" fn objective_gradient_trampoline(
     number_variables: uno_int,
     x: *const f64,
     gradient: *mut f64,
-    _context: *mut ffi::uno_evaluation_context,
+    context: *mut ffi::uno_evaluation_context,
     user_data: *mut c_void,
 ) -> uno_int {
     let callbacks = model_callbacks(user_data);
+    let Some(mut context) = EvaluationContext::from_raw(context) else {
+        return missing_context();
+    };
     let (x, gradient) = (slice(x, number_variables), slice_mut(gradient, number_variables));
     let ModelCallbacks { objective_gradient, panic, .. } = callbacks;
-    panic.evaluate(|| objective_gradient.as_mut().map_or_else(missing_closure, |f| f(x, gradient)))
+    panic.evaluate(|| objective_gradient.as_mut().map_or_else(missing_closure, |f| f(x, gradient, &mut context)))
 }
 
 unsafe extern "C" fn constraints_trampoline(
@@ -610,13 +645,16 @@ unsafe extern "C" fn constraints_trampoline(
     number_constraints: uno_int,
     x: *const f64,
     constraint_values: *mut f64,
-    _context: *mut ffi::uno_evaluation_context,
+    context: *mut ffi::uno_evaluation_context,
     user_data: *mut c_void,
 ) -> uno_int {
     let callbacks = model_callbacks(user_data);
+    let Some(mut context) = EvaluationContext::from_raw(context) else {
+        return missing_context();
+    };
     let (x, c) = (slice(x, number_variables), slice_mut(constraint_values, number_constraints));
     let ModelCallbacks { constraints, panic, .. } = callbacks;
-    panic.evaluate(|| constraints.as_mut().map_or_else(missing_closure, |f| f(x, c)))
+    panic.evaluate(|| constraints.as_mut().map_or_else(missing_closure, |f| f(x, c, &mut context)))
 }
 
 unsafe extern "C" fn jacobian_trampoline(
@@ -625,13 +663,16 @@ unsafe extern "C" fn jacobian_trampoline(
     number_jacobian_nonzeros: uno_int,
     x: *const f64,
     jacobian_values: *mut f64,
-    _context: *mut ffi::uno_evaluation_context,
+    context: *mut ffi::uno_evaluation_context,
     user_data: *mut c_void,
 ) -> uno_int {
     let callbacks = model_callbacks(user_data);
+    let Some(mut context) = EvaluationContext::from_raw(context) else {
+        return missing_context();
+    };
     let (x, values) = (slice(x, number_variables), slice_mut(jacobian_values, number_jacobian_nonzeros));
     let ModelCallbacks { jacobian, panic, .. } = callbacks;
-    panic.evaluate(|| jacobian.as_mut().map_or_else(missing_closure, |f| f(x, values)))
+    panic.evaluate(|| jacobian.as_mut().map_or_else(missing_closure, |f| f(x, values, &mut context)))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -643,15 +684,20 @@ unsafe extern "C" fn hessian_trampoline(
     objective_multiplier: f64,
     multipliers: *const f64,
     hessian_values: *mut f64,
-    _context: *mut ffi::uno_evaluation_context,
+    context: *mut ffi::uno_evaluation_context,
     user_data: *mut c_void,
 ) -> uno_int {
     let callbacks = model_callbacks(user_data);
+    let Some(mut context) = EvaluationContext::from_raw(context) else {
+        return missing_context();
+    };
     let x = slice(x, number_variables);
     let y = slice(multipliers, number_constraints);
     let values = slice_mut(hessian_values, number_hessian_nonzeros);
     let ModelCallbacks { hessian, panic, .. } = callbacks;
-    panic.evaluate(|| hessian.as_mut().map_or_else(missing_closure, |f| f(x, objective_multiplier, y, values)))
+    panic.evaluate(|| {
+        hessian.as_mut().map_or_else(missing_closure, |f| f(x, objective_multiplier, y, values, &mut context))
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -661,14 +707,17 @@ unsafe extern "C" fn jacobian_operator_trampoline(
     x: *const f64,
     vector: *const f64,
     result: *mut f64,
-    _context: *mut ffi::uno_evaluation_context,
+    context: *mut ffi::uno_evaluation_context,
     user_data: *mut c_void,
 ) -> uno_int {
     let callbacks = model_callbacks(user_data);
+    let Some(mut context) = EvaluationContext::from_raw(context) else {
+        return missing_context();
+    };
     let x = slice(x, number_variables);
     let (v, result) = (slice(vector, number_variables), slice_mut(result, number_constraints));
     let ModelCallbacks { jacobian_operator, panic, .. } = callbacks;
-    panic.evaluate(|| jacobian_operator.as_mut().map_or_else(missing_closure, |f| f(x, v, result)))
+    panic.evaluate(|| jacobian_operator.as_mut().map_or_else(missing_closure, |f| f(x, v, result, &mut context)))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -678,14 +727,19 @@ unsafe extern "C" fn jacobian_transposed_operator_trampoline(
     x: *const f64,
     vector: *const f64,
     result: *mut f64,
-    _context: *mut ffi::uno_evaluation_context,
+    context: *mut ffi::uno_evaluation_context,
     user_data: *mut c_void,
 ) -> uno_int {
     let callbacks = model_callbacks(user_data);
+    let Some(mut context) = EvaluationContext::from_raw(context) else {
+        return missing_context();
+    };
     let x = slice(x, number_variables);
     let (v, result) = (slice(vector, number_constraints), slice_mut(result, number_variables));
     let ModelCallbacks { jacobian_transposed_operator, panic, .. } = callbacks;
-    panic.evaluate(|| jacobian_transposed_operator.as_mut().map_or_else(missing_closure, |f| f(x, v, result)))
+    panic.evaluate(|| {
+        jacobian_transposed_operator.as_mut().map_or_else(missing_closure, |f| f(x, v, result, &mut context))
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -697,15 +751,20 @@ unsafe extern "C" fn hessian_operator_trampoline(
     multipliers: *const f64,
     vector: *const f64,
     result: *mut f64,
-    _context: *mut ffi::uno_evaluation_context,
+    context: *mut ffi::uno_evaluation_context,
     user_data: *mut c_void,
 ) -> uno_int {
     let callbacks = model_callbacks(user_data);
+    let Some(mut context) = EvaluationContext::from_raw(context) else {
+        return missing_context();
+    };
     let x = slice(x, number_variables);
     let y = slice(multipliers, number_constraints);
     let (v, result) = (slice(vector, number_variables), slice_mut(result, number_variables));
     let ModelCallbacks { hessian_operator, panic, .. } = callbacks;
     panic.evaluate(|| {
-        hessian_operator.as_mut().map_or_else(missing_closure, |f| f(x, objective_multiplier, y, v, result))
+        hessian_operator
+            .as_mut()
+            .map_or_else(missing_closure, |f| f(x, objective_multiplier, y, v, result, &mut context))
     })
 }

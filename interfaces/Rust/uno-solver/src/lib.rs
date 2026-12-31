@@ -23,15 +23,15 @@
 //!     // f(x) = 100 (x₁ − x₀²)² + (1 − x₀)², and its gradient
 //!     .set_objective(
 //!         Sense::Minimize,
-//!         |x| 100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2),
-//!         |x, gradient| {
+//!         |x, _context| 100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2),
+//!         |x, gradient, _context| {
 //!             gradient[0] = 400.0 * x[0].powi(3) - 400.0 * x[0] * x[1] + 2.0 * x[0] - 2.0;
 //!             gradient[1] = 200.0 * (x[1] - x[0] * x[0]);
 //!         },
 //!     )?
 //!     // 1 ≤ x₀x₁ and 0 ≤ x₀ + x₁², and their Jacobian in COOrdinate format
 //!     .set_constraints(
-//!         |x, c| {
+//!         |x, c, _context| {
 //!             c[0] = x[0] * x[1];
 //!             c[1] = x[0] + x[1] * x[1];
 //!         },
@@ -39,10 +39,10 @@
 //!         &[inf, inf],
 //!         &[0, 1, 0, 1],
 //!         &[0, 0, 1, 1],
-//!         |x, jacobian| jacobian.copy_from_slice(&[x[1], 1.0, x[0], 2.0 * x[1]]),
+//!         |x, jacobian, _context| jacobian.copy_from_slice(&[x[1], 1.0, x[0], 2.0 * x[1]]),
 //!     )?
 //!     // lower triangle of the Lagrangian Hessian ρ∇²f(x) − Σ yⱼ∇²cⱼ(x)
-//!     .set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], |x, rho, y, hessian| {
+//!     .set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], |x, rho, y, hessian, _context| {
 //!         hessian[0] = rho * (1200.0 * x[0] * x[0] - 400.0 * x[1] + 2.0);
 //!         hessian[1] = -400.0 * rho * x[0] - y[0];
 //!         hessian[2] = 200.0 * rho - 2.0 * y[1];
@@ -66,6 +66,10 @@
 //! try another point), [`EvaluationError::Terminate`] to stop the optimization. They may borrow data from their
 //! environment. A panic in a closure stops the optimization and is propagated by [`Solver::solve`].
 //!
+//! Every closure receives as its last argument the [`EvaluationContext`] of the evaluated point, to which it can
+//! attach a workspace that keeps the quantities computed at that point (e.g. shared by the objective and the
+//! constraints). Closures that do not need it ignore it (`_context`), as in the example above.
+//!
 //! # Linking
 //!
 //! By default (feature `download`), the prebuilt Uno binaries of the GitHub release that matches the bindings are
@@ -88,12 +92,14 @@
 pub use uno_solver_sys as ffi;
 
 mod callback;
+mod context;
 mod error;
 mod logger;
 mod problem;
 mod solver;
 mod types;
 
+pub use context::EvaluationContext;
 pub use error::{OptimizeErrorKind, OptionErrorKind, Result, UnoError};
 pub use ffi::uno_int;
 pub use logger::{reset_default_logger_stream, set_default_logger_stream};

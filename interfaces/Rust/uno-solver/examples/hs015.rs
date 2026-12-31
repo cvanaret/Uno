@@ -19,8 +19,8 @@ fn main() -> Result<(), UnoError> {
     // objective f(x) = 100 (x1 - x0^2)^2 + (1 - x0)^2, and its gradient
     problem.set_objective(
         Sense::Minimize,
-        |x| 100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2),
-        |x, gradient| {
+        |x, _context| 100.0 * (x[1] - x[0] * x[0]).powi(2) + (1.0 - x[0]).powi(2),
+        |x, gradient, _context| {
             gradient[0] = 400.0 * x[0].powi(3) - 400.0 * x[0] * x[1] + 2.0 * x[0] - 2.0;
             gradient[1] = 200.0 * (x[1] - x[0] * x[0]);
         },
@@ -28,7 +28,7 @@ fn main() -> Result<(), UnoError> {
 
     // constraints c0 = x0 x1 >= 1, c1 = x0 + x1^2 >= 0, and their Jacobian in COOrdinate format
     problem.set_constraints(
-        |x, c| {
+        |x, c, _context| {
             c[0] = x[0] * x[1];
             c[1] = x[0] + x[1] * x[1];
         },
@@ -36,7 +36,7 @@ fn main() -> Result<(), UnoError> {
         &[inf, inf],
         &[0, 1, 0, 1],
         &[0, 0, 1, 1],
-        |x, jacobian| {
+        |x, jacobian, _context| {
             jacobian[0] = x[1]; // (0, 0)
             jacobian[1] = 1.0; // (1, 0)
             jacobian[2] = x[0]; // (0, 1)
@@ -56,7 +56,7 @@ fn main() -> Result<(), UnoError> {
     assert!(solution.is_optimal());
 
     // run 2: exact Hessian (lower triangle of L = rho f(x) - y^T c(x))
-    problem.set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], |x, rho, y, hessian| {
+    problem.set_lagrangian_hessian(Triangle::Lower, &[0, 1, 1], &[0, 0, 1], |x, rho, y, hessian, _context| {
         hessian[0] = rho * (1200.0 * x[0] * x[0] - 400.0 * x[1] + 2.0);
         hessian[1] = -400.0 * rho * x[0] - y[0];
         hessian[2] = 200.0 * rho - 2.0 * y[1];

@@ -17,7 +17,9 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
 
 fn problem<'a>() -> Problem<'a> {
     let mut problem = Problem::unbounded(ProblemType::Nonlinear, 1).unwrap();
-    problem.set_objective(Sense::Minimize, |x| (x[0] - 2.0).powi(2), |x, g| g[0] = 2.0 * (x[0] - 2.0)).unwrap();
+    problem
+        .set_objective(Sense::Minimize, |x, _context| (x[0] - 2.0).powi(2), |x, g, _context| g[0] = 2.0 * (x[0] - 2.0))
+        .unwrap();
     problem
 }
 
@@ -269,11 +271,11 @@ fn default_logger_stream() {
     problem
         .set_objective(
             Sense::Minimize,
-            move |x| {
+            move |x, _context| {
                 result.lock().unwrap().get_or_insert_with(|| set_default_logger_stream(|_| {}));
                 x[0] * x[0]
             },
-            |x, g| g[0] = 2.0 * x[0],
+            |x, g, _context| g[0] = 2.0 * x[0],
         )
         .unwrap();
     solver.solve(&mut problem).unwrap();
