@@ -52,6 +52,22 @@ jobs:
           cache-artifacts: false
           cache-scratchspaces: false
 
+      # ccache inside the BinaryBuilder sandbox (the sources are always built under /workspace/srcdir). The cache of the
+      # same build (x86_64-linux-gnu-cxx11, build_tarballs_yggdrasil.jl) is saved by julia-tests-unosolver.yml
+      - name: Restore the ccache cache of BinaryBuilder
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/bb-ccache
+          key: bb-ccache-yggdrasil-x86_64-linux-gnu-cxx11-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bb-ccache-yggdrasil-x86_64-linux-gnu-cxx11-
+
+      - name: Enable ccache in BinaryBuilder
+        run: |
+          mkdir -p "${RUNNER_TEMP}/bb-ccache"
+          printf 'max_size = 300M\ncompression = true\n' > "${RUNNER_TEMP}/bb-ccache/ccache.conf"
+          echo "BINARYBUILDER_USE_CCACHE=true" >> "$GITHUB_ENV"
+          echo "BINARYBUILDER_CCACHE_DIR=${RUNNER_TEMP}/bb-ccache" >> "$GITHUB_ENV"
+
       # no OpenMP variables here: OMP_PROC_BIND would bind Julia (which loads libgomp) to core 0, and the BinaryBuilder
       # sandbox it starts with it. They are set in the test jobs, where the solvers run
 

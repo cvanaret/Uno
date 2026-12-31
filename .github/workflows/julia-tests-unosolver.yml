@@ -59,6 +59,21 @@ jobs:
           cache-artifacts: false
           cache-scratchspaces: false
 
+      # ccache inside the BinaryBuilder sandbox (the sources are always built under /workspace/srcdir)
+      - name: Restore the ccache cache of BinaryBuilder
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/bb-ccache
+          key: bb-ccache-yggdrasil-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bb-ccache-yggdrasil-${{ matrix.platform }}-
+
+      - name: Enable ccache in BinaryBuilder
+        run: |
+          mkdir -p "${RUNNER_TEMP}/bb-ccache"
+          printf 'max_size = 300M\ncompression = true\n' > "${RUNNER_TEMP}/bb-ccache/ccache.conf"
+          echo "BINARYBUILDER_USE_CCACHE=true" >> "$GITHUB_ENV"
+          echo "BINARYBUILDER_CCACHE_DIR=${RUNNER_TEMP}/bb-ccache" >> "$GITHUB_ENV"
+
       - name: Set the environment variables for BinaryBuilder
         run: |
           git fetch --tags
@@ -86,6 +101,14 @@ jobs:
           mkdir -p uno_jll
           cp -r ~/.julia/dev/Uno_jll uno_jll/Uno_jll
           cp products/Uno.*.tar.gz uno_jll/
+
+      # on push events only: pull requests restore the caches of main/develop
+      - name: Save the ccache cache of BinaryBuilder
+        if: github.event_name == 'push' && !cancelled()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/bb-ccache
+          key: bb-ccache-yggdrasil-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/upload-artifact@v4
         with:

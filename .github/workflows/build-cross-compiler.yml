@@ -62,6 +62,21 @@ jobs:
           cache-artifacts: false
           cache-scratchspaces: false
 
+      # ccache inside the BinaryBuilder sandbox (the sources are always built under /workspace/srcdir)
+      - name: Restore the ccache cache of BinaryBuilder
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/bb-ccache
+          key: bb-ccache-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bb-ccache-${{ matrix.platform }}-
+
+      - name: Enable ccache in BinaryBuilder
+        run: |
+          mkdir -p "${RUNNER_TEMP}/bb-ccache"
+          printf 'max_size = 300M\ncompression = true\n' > "${RUNNER_TEMP}/bb-ccache/ccache.conf"
+          echo "BINARYBUILDER_USE_CCACHE=true" >> "$GITHUB_ENV"
+          echo "BINARYBUILDER_CCACHE_DIR=${RUNNER_TEMP}/bb-ccache" >> "$GITHUB_ENV"
+
       - name: Set environment variables
         run: |
           echo "BINARYBUILDER_AUTOMATIC_APPLE=true" >> $GITHUB_ENV
@@ -84,6 +99,14 @@ jobs:
 
       - name: Archive artifact
         run: julia --color=yes .github/julia/generate_binaries.jl
+
+      # on push events only: pull requests restore the caches of main/develop
+      - name: Save the ccache cache of BinaryBuilder
+        if: github.event_name == 'push' && !cancelled()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/bb-ccache
+          key: bb-ccache-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       # the Linux x86_64 binaries are checked by the hot swap of libhsl (job hsl-hotswap)
       - name: Upload the Linux x86_64 binaries
