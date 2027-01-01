@@ -136,6 +136,9 @@ jobs:
       VENV: /home/optimi/cvanaret/myenv
       HOME: /home/optimi/cvanaret
       OPENBLAS_NUM_THREADS: 1
+      # BLAS and LAPACK of Uno and smf (read by download_dependencies.sh)
+      LIBBLAS_PATH: /usr/lib/x86_64-linux-gnu/libblas.so
+      LIBLAPACK_PATH: /usr/lib/x86_64-linux-gnu/liblapack.so
       OMP_NUM_THREADS: 1
       # workflow-side files (instance archives, report script), from the ref the workflow runs from
       TOOLS: ${{ github.workspace }}/cute-tools
@@ -300,15 +303,10 @@ jobs:
       # ----------------------------------------------------------------
       - name: Download Uno solver dependencies
         run: bash dependencies/scripts/download_dependencies.sh
-        env:
-          # time smf with the system BLAS, not its reference BLAS
-          UNO_SMF_BLAS: ${{ env.LINEAR_SOLVER == 'SMF' && 'system' || 'reference' }}
 
       - name: Configure Uno (ASL + libhsl [+ MUMPS, SPRAL, HiGHS or smf])
         run: |
           set -euo pipefail
-          LIBBLAS_PATH="/usr/lib/x86_64-linux-gnu/libblas.so"
-          LIBLAPACK_PATH="/usr/lib/x86_64-linux-gnu/liblapack.so"
           LIBHSL_PATH="$HOME/libhsl/builddir/libhsl.so"
           LIBAMPL_PATH="${{ github.workspace }}/dependencies/lib/libasl2.so"
           DEPS="${{ github.workspace }}/dependencies"

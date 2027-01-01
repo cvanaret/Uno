@@ -118,6 +118,9 @@ env:
   VENV: /home/optimi/cvanaret/myenv
   HOME: /home/optimi/cvanaret
   OPENBLAS_NUM_THREADS: 1
+  # BLAS and LAPACK of Uno and smf (read by download_dependencies.sh)
+  LIBBLAS_PATH: /usr/lib/x86_64-linux-gnu/libblas.so
+  LIBLAPACK_PATH: /usr/lib/x86_64-linux-gnu/liblapack.so
   OMP_NUM_THREADS: 1
   LINEAR_SOLVER: ${{ inputs.linear_solver || 'MA57' }}
   COMPARE_LINEAR_SOLVER: ${{ (inputs.compare_linear_solver && inputs.compare_linear_solver != 'same') && inputs.compare_linear_solver || inputs.linear_solver || 'MA57' }}
@@ -205,15 +208,10 @@ jobs:
       # ----------------------------------------------------------------
       - name: Download Uno solver dependencies
         run: bash dependencies/scripts/download_dependencies.sh
-        env:
-          # time smf with the system BLAS, not its reference BLAS
-          UNO_SMF_BLAS: ${{ env.LINEAR_SOLVER == 'SMF' && 'system' || 'reference' }}
 
       - name: Configure Uno (libhsl [+ MUMPS, SPRAL, HiGHS or smf], shared library)
         run: |
           set -euo pipefail
-          LIBBLAS_PATH="/usr/lib/x86_64-linux-gnu/libblas.so"
-          LIBLAPACK_PATH="/usr/lib/x86_64-linux-gnu/liblapack.so"
           LIBHSL_PATH="$HOME/libhsl/builddir/libhsl.so"
           DEPS="${{ github.workspace }}/dependencies"
 

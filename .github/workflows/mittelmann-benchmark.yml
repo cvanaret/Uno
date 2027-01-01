@@ -114,6 +114,9 @@ env:
   HOME: /home/optimi/cvanaret
   SCRATCH: /scratch/local/opt-008547/cvanaret
   OPENBLAS_NUM_THREADS: 1
+  # BLAS and LAPACK of Uno and smf (read by download_dependencies.sh)
+  LIBBLAS_PATH: /usr/lib/x86_64-linux-gnu/libblas.so
+  LIBLAPACK_PATH: /usr/lib/x86_64-linux-gnu/liblapack.so
   OMP_NUM_THREADS: 1
   # configuration of the run (defaults: full benchmark, triggered via workflow_dispatch).
   # TITLE, ARTIFACT_PREFIX, COMMENT_HEADER and LOGS_ARTIFACT are derived from
@@ -190,9 +193,6 @@ jobs:
 
       - name: Download Uno solver dependencies
         run: bash dependencies/scripts/download_dependencies.sh
-        env:
-          # time smf with the system BLAS, not its reference BLAS
-          UNO_SMF_BLAS: ${{ env.LINEAR_SOLVER == 'SMF' && 'system' || 'reference' }}
 
       - name: Install Meson, Ninja, and patchelf
         run: |
@@ -204,8 +204,6 @@ jobs:
       - name: Configure Uno (ASL + libhsl [+ MUMPS, SPRAL, HiGHS or smf])
         run: |
           set -euo pipefail
-          LIBBLAS_PATH="/usr/lib/x86_64-linux-gnu/libblas.so"
-          LIBLAPACK_PATH="/usr/lib/x86_64-linux-gnu/liblapack.so"
           LIBHSL_PATH="$HOME/libhsl/builddir/libhsl.so"
           LIBAMPL_PATH="${{ github.workspace }}/dependencies/lib/libasl2.so"
           DEPS="${{ github.workspace }}/dependencies"
