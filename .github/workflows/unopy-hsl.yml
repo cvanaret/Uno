@@ -50,6 +50,10 @@ jobs:
           mkdir -p "$RUN_DIR"
           ${{env.VENV}}/bin/python -m venv "$RUN_VENV"
           CMAKE_BUILD_PARALLEL_LEVEL=$(nproc) "$RUN_VENV/bin/pip" install . -v
+          # unopy links the shared libsmf_c of dependencies/lib, which the checkout of the next jobs deletes (and which
+          # may be on another runner): stage it with the venv
+          mkdir -p "$RUN_DIR/lib"
+          cp -P dependencies/lib/libsmf_c.so* "$RUN_DIR/lib/"
 
   run-example:
     name: Example with ${{matrix.LIBHSL_NAME}}'s ${{matrix.HSL_SOLVER}}
@@ -82,4 +86,5 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
+          export LD_LIBRARY_PATH="${{env.STAGING_ROOT}}/${{github.run_id}}/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           "${{env.STAGING_ROOT}}/${{github.run_id}}/venv/bin/python" example_hs015.py

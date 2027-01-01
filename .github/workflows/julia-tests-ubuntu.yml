@@ -143,10 +143,10 @@ jobs:
       - uses: actions/checkout@v4
 
       # Install a newer version of Julia to actually test Uno_jll.jl.
-      # We choose v1.10 because it is the current Long-Term Support (LTS).
+      # We choose v1.11, the oldest version supported by smf_jll (a dependency of Uno_jll).
       - uses: julia-actions/setup-julia@v2
         with:
-          version: "1.10"
+          version: "1.11"
           arch: x64
 
       - uses: julia-actions/cache@v3

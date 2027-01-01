@@ -155,7 +155,7 @@ With JuMP, `get_attribute(jump_model, "max_iterations")` (or `MOI.get(model, MOI
 
 ## Linear solvers
 
-`UnoSolver.jl` supports a number of linear solvers. If not specified by the user, the default linear solver is picked in this order (if available): MA57, MA27, MA86, MUMPS, SSIDS, HiPO.
+`UnoSolver.jl` supports a number of linear solvers. If not specified by the user, the default linear solver is picked in this order (if available): MA57, MA27, MA86, MUMPS, SSIDS, HiPO, smf.
 
 ### LibHSL
 

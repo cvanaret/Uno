@@ -47,6 +47,8 @@ jobs:
                                                -DHIGHS_INCLUDE_DIR=${{github.workspace}}/dependencies/include/highs \
                                                -DSPRAL_INCLUDE_DIR=${{github.workspace}}/dependencies/include \
                                                -DBQPD=${{github.workspace}}/dependencies/lib/libbqpd.a \
+                                               -DSMF=${{github.workspace}}/dependencies/lib/libsmf_c.so \
+                                               -DSMF_INCLUDE_DIR=${{github.workspace}}/dependencies/include \
                                                -DMUMPS_LIBRARY=${{github.workspace}}/dependencies/lib/libdmumps.a \
                                                -DMUMPS_COMMON_LIBRARY=${{github.workspace}}/dependencies/lib/libmumps_common.a \
                                                -DMUMPS_PORD_LIBRARY=${{github.workspace}}/dependencies/lib/libpord.a \
@@ -71,13 +73,13 @@ jobs:
                                    -L${{github.workspace}}/dependencies/lib \
                                    -Wl,-rpath,${{github.workspace}}/dependencies/lib \
                                    -lhighs -lhighs_extras -ldmumps -lmumps_common -lmpiseq -lpord -lmetis \
-                                   -lbqpd -lspral -llapack -lcblas -lblas -lstdc++
+                                   -lbqpd -lspral -lsmf_c -llapack -lcblas -lblas -lstdc++
           gfortran test_strings.f90 -o test_strings \
                                     -L../../build -luno \
                                     -L${{github.workspace}}/dependencies/lib \
                                     -Wl,-rpath,${{github.workspace}}/dependencies/lib \
                                     -lhighs -lhighs_extras -ldmumps -lmumps_common -lmpiseq -lpord -lmetis \
-                                    -lbqpd -lspral -llapack -lcblas -lblas -lstdc++
+                                    -lbqpd -lspral -lsmf_c -llapack -lcblas -lblas -lstdc++
 
       - name: Run Fortran tests
         working-directory: ${{github.workspace}}/interfaces/Fortran

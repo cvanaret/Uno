@@ -15,7 +15,7 @@ name: Mittelmann benchmark
 # Both are unknown when the run has no optimization summary (crash, timeout).
 #
 # The linear solver is given by `linear_solver` (default MA57). MA27/MA57/MA86
-# come from libhsl; MUMPS, SSIDS (SPRAL) and HIPO (HiGHS) are linked from the
+# come from libhsl; MUMPS, SSIDS (SPRAL), HIPO (HiGHS) and SMF (smf) are linked from the
 # downloaded dependencies only when requested, so the default build is unchanged.
 #
 # Each run uploads its results (results.tsv + meta.json) as the artifact
@@ -51,13 +51,13 @@ on:
         required: false
         default: 'MA57'
         type: choice
-        options: [MA57, MA27, MA86, MUMPS, SSIDS, HIPO]
+        options: [MA57, MA27, MA86, MUMPS, SSIDS, HIPO, SMF]
       compare_linear_solver:
         description: 'Linear solver of the compare_pr results'
         required: false
         default: 'same'
         type: choice
-        options: [same, MA57, MA27, MA86, MUMPS, SSIDS, HIPO]
+        options: [same, MA57, MA27, MA86, MUMPS, SSIDS, HIPO, SMF]
   workflow_call:
     inputs:
       pr_number:
@@ -88,7 +88,7 @@ on:
         default: ''
         type: string
       linear_solver:
-        description: 'Linear solver: MA57, MA27, MA86, MUMPS, SSIDS or HIPO'
+        description: 'Linear solver: MA57, MA27, MA86, MUMPS, SSIDS, HIPO or SMF'
         required: false
         default: 'MA57'
         type: string
@@ -114,6 +114,9 @@ env:
   HOME: /home/optimi/cvanaret
   SCRATCH: /scratch/local/opt-008547/cvanaret
   OPENBLAS_NUM_THREADS: 1
+  # BLAS and LAPACK of Uno and smf (read by download_dependencies.sh)
+  LIBBLAS_PATH: /usr/lib/x86_64-linux-gnu/libblas.so
+  LIBLAPACK_PATH: /usr/lib/x86_64-linux-gnu/liblapack.so
   OMP_NUM_THREADS: 1
   # configuration of the run (defaults: full benchmark, triggered via workflow_dispatch).
   # TITLE, ARTIFACT_PREFIX, COMMENT_HEADER and LOGS_ARTIFACT are derived from
@@ -153,7 +156,7 @@ jobs:
       - name: Configure the run
         run: |
           set -euo pipefail
-          SOLVERS="MA57 MA27 MA86 MUMPS SSIDS HIPO"
+          SOLVERS="MA57 MA27 MA86 MUMPS SSIDS HIPO SMF"
           [ -n "$COMPARE_LINEAR_SOLVER" ] && [ "$COMPARE_LINEAR_SOLVER" != same ] || COMPARE_LINEAR_SOLVER=$LINEAR_SOLVER
           for solver in "$LINEAR_SOLVER" "$COMPARE_LINEAR_SOLVER"; do
             [[ " $SOLVERS " == *" $solver "* ]] \
@@ -198,11 +201,9 @@ jobs:
           ${{env.VENV}}/bin/pip install patchelf
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
-      - name: Configure Uno (ASL + libhsl [+ MUMPS, SPRAL or HiGHS])
+      - name: Configure Uno (ASL + libhsl [+ MUMPS, SPRAL, HiGHS or smf])
         run: |
           set -euo pipefail
-          LIBBLAS_PATH="/usr/lib/x86_64-linux-gnu/libblas.so"
-          LIBLAPACK_PATH="/usr/lib/x86_64-linux-gnu/liblapack.so"
           LIBHSL_PATH="$HOME/libhsl/builddir/libhsl.so"
           LIBAMPL_PATH="${{ github.workspace }}/dependencies/lib/libasl2.so"
           DEPS="${{ github.workspace }}/dependencies"
@@ -218,6 +219,9 @@ jobs:
             SSIDS)
               SOLVER_FLAGS=("-DSPRAL_INCLUDE_DIR=${DEPS}/include" "-DSPRAL=${DEPS}/lib/libspral.a" "-DMETIS=${DEPS}/lib/libmetis.a")
               FOUND="Found SPRAL" ;;
+            SMF)
+              SOLVER_FLAGS=("-DSMF_INCLUDE_DIR=${DEPS}/include" "-DSMF=${DEPS}/lib/libsmf_c.so")
+              FOUND="Found smf" ;;
             HIPO)
               SOLVER_FLAGS=("-DHIGHS_INCLUDE_DIR=${DEPS}/include/highs"
                             "-DHIGHS=${DEPS}/lib/libhighs.a;${DEPS}/lib/libhighs_extras.a" -DHIGHS_WITH_HIPO=ON)

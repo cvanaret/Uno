@@ -29,13 +29,13 @@ on:
         required: false
         default: 'MA57'
         type: choice
-        options: [MA57, MA27, MA86, MUMPS, SSIDS, HIPO]
+        options: [MA57, MA27, MA86, MUMPS, SSIDS, HIPO, SMF]
       compare_linear_solver:
         description: 'Linear solver of the compare_pr results'
         required: false
         default: 'same'
         type: choice
-        options: [same, MA57, MA27, MA86, MUMPS, SSIDS, HIPO]
+        options: [same, MA57, MA27, MA86, MUMPS, SSIDS, HIPO, SMF]
 
 # a called workflow cannot be granted more than its caller
 permissions:
