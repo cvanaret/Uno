@@ -49,12 +49,39 @@ jobs:
         with:
           version: "1.7"
           arch: x64
+      # BinaryBuilder's compiler shards and downloads (depot's artifacts and scratchspaces) weigh 3+ GB per job: caching
+      # them evicted every other cache of the repository at each push (MinGW HiGHS, oneAPI, flang dependencies, ...).
+      # They are downloaded instead (this job also has the packages of UnoSolver.jl: a cache of its own)
       - uses: julia-actions/cache@v2
+        with:
+          cache-name: julia-binarybuilder-sigint
+          include-matrix: false
+          cache-artifacts: false
+          cache-scratchspaces: false
+
+      # ccache inside the BinaryBuilder sandbox (the sources are always built under /workspace/srcdir)
+      - name: Restore the ccache cache of BinaryBuilder
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/bb-ccache
+          key: bb-ccache-yggdrasil-x86_64-linux-gnu-cxx11-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bb-ccache-yggdrasil-x86_64-linux-gnu-cxx11-
+
+      - name: Enable ccache in BinaryBuilder
+        run: |
+          mkdir -p "${RUNNER_TEMP}/bb-ccache"
+          printf 'max_size = 300M\ncompression = true\n' > "${RUNNER_TEMP}/bb-ccache/ccache.conf"
+          echo "BINARYBUILDER_USE_CCACHE=true" >> "$GITHUB_ENV"
+          echo "BINARYBUILDER_CCACHE_DIR=${RUNNER_TEMP}/bb-ccache" >> "$GITHUB_ENV"
 
       - name: Set the environment variables for OpenMP
         run: |
           echo "OMP_CANCELLATION=TRUE" >> "$GITHUB_ENV"
           echo "OMP_PROC_BIND=TRUE"    >> "$GITHUB_ENV"
+          # With OMP_PROC_BIND set, libgomp binds the initial thread of every process to the first place, by default core 0.
+          # Every Julia process loads libgomp (CompilerSupportLibraries_jll), so Julia, its precompilation workers, the
+          # BinaryBuilder sandbox and the solvers it launches would all run on core 0: one place with all the cores
+          echo "OMP_PLACES={0:$(nproc)}" >> "$GITHUB_ENV"
 
       - name: Set the environment variables for BinaryBuilder
         run: |

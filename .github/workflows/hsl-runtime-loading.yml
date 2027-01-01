@@ -129,7 +129,7 @@ jobs:
 
       # run_unotest links the object files of Uno, not libuno.so: build libuno.so explicitly for the check below
       - name: Build
-        run: cmake --build build --target run_unotest uno_shared --parallel
+        run: cmake --build build --target run_unotest uno_shared --parallel "$(nproc)" -- -l "$(nproc)"
 
       - name: Check that libuno does not link libhsl
         run: |

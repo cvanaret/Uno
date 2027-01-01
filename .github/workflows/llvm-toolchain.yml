@@ -88,7 +88,7 @@ jobs:
             -DBUILD_SHARED_LIBS=OFF \
             -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
             -DCMAKE_INSTALL_PREFIX=${FLANG_DEPS}
-          cmake --build ${{ runner.temp }}/lapack-build --parallel
+          cmake --build ${{ runner.temp }}/lapack-build --parallel "$(getconf _NPROCESSORS_ONLN)"
           cmake --install ${{ runner.temp }}/lapack-build
 
       - name: Build sequential MUMPS with flang
@@ -111,7 +111,7 @@ jobs:
             -DLAPACK_ROOT=${FLANG_DEPS} \
             -DMUMPS_find_static=ON \
             -DCMAKE_INSTALL_PREFIX=${FLANG_DEPS}
-          cmake --build ${{ runner.temp }}/mumps-build --parallel
+          cmake --build ${{ runner.temp }}/mumps-build --parallel "$(getconf _NPROCESSORS_ONLN)"
           cmake --install ${{ runner.temp }}/mumps-build
 
       - name: Check that the Fortran dependencies do not use the gfortran runtime
@@ -156,8 +156,8 @@ jobs:
 
       - name: Build
         run: |
-          cmake --build build --parallel
-          cmake --build build --target run_unotest --parallel
+          cmake --build build --parallel "$(getconf _NPROCESSORS_ONLN)"
+          cmake --build build --target run_unotest --parallel "$(getconf _NPROCESSORS_ONLN)"
 
       - name: Check that libuno does not use the gfortran runtime
         run: |

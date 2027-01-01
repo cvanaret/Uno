@@ -94,7 +94,7 @@ jobs:
 
     # uno_ampl links the object files of Uno, not libuno.so: build libuno.so (for Uno_jll) explicitly
     - name: Build -- Uno
-      run: cmake --build ${{github.workspace}}/build --target uno_ampl uno_shared --config ${{env.BUILD_TYPE}}
+      run: cmake --build ${{github.workspace}}/build --target uno_ampl uno_shared --config ${{env.BUILD_TYPE}} --parallel "$(nproc)" -- -l "$(nproc)"
 
     - name: Stage Uno_jll.jl on shared NFS
       run: |

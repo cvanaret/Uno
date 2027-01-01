@@ -1,0 +1,116 @@
+name: Set up ccache
+# The cache is NOT saved by this action (a composite action has no post step). Save it at the end of the job, on push
+# events only, so that pull requests reuse the caches of main/develop without filling the repository cache:
+#
+#   - name: Save the ccache cache
+#     if: github.event_name == 'push' && !cancelled()
+#     uses: actions/cache/save@v4
+#     with:
+#       path: <runner.temp>/ccache
+#       key: <steps.ccache.outputs.key>
+description: >-
+  Installs ccache from its official release binaries (Homebrew no longer builds bottles for macOS Intel, where
+  "brew install ccache" builds it from source), restores the compiler cache of previous runs and, by default, makes
+  ccache the compiler launcher of every CMake project configured afterwards in the job (CMAKE_C_COMPILER_LAUNCHER and
+  CMAKE_CXX_COMPILER_LAUNCHER environment variables).
+
+inputs:
+  key:
+    description: Name of the cache, unique per job configuration (e.g. "unit-tests-ubuntu-latest-gcc-Debug")
+    required: true
+  max-size:
+    description: Maximum size of the cache (ccache's max_size)
+    default: 200M
+  launcher:
+    description: Set ccache as the compiler launcher of CMake through the environment
+    default: 'true'
+  sloppiness:
+    description: ccache's sloppiness (e.g. "pch_defines,time_macros,include_file_mtime,include_file_ctime" for PCH)
+    default: ''
+
+outputs:
+  key:
+    description: Key under which to save the cache at the end of the job
+    value: ${{ steps.keys.outputs.key }}
+  ccache:
+    description: Absolute path of the ccache executable (forward slashes on Windows)
+    value: ${{ steps.install.outputs.ccache }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install ccache
+      id: install
+      shell: bash
+      run: |
+        set -euo pipefail
+        TEMP_DIR="${RUNNER_TEMP}"
+        if [ "${RUNNER_OS}" = "Windows" ]; then TEMP_DIR=$(cygpath -u "${RUNNER_TEMP}"); fi
+        VERSION=4.12.1
+        case "${RUNNER_OS}-${RUNNER_ARCH}" in
+          Linux-X64)   ASSET=linux-x86_64.tar.xz;  SHA256=742e6a6e17c0a060046874eece2949b221c228e1119698a4c6e0b096cbc87152 ;;
+          Linux-ARM64) ASSET=linux-aarch64.tar.xz; SHA256=05d349e8f14aebecce13102e803a441b7466b91c01b943bb744ad1db754434e0 ;;
+          macOS-*)     ASSET=darwin.tar.gz;        SHA256=4cc7353ecfb53102512c1affc09fd52600421c66b8abaeb071a3babd3bf8f530 ;;
+          Windows-X64) ASSET=windows-x86_64.zip;   SHA256=98aea520d66905b8ba7a8e648a4cc0ca941d5e119d441f1e879a4a9045bf18f6 ;;
+          *) echo "::error::No ccache binary for ${RUNNER_OS}-${RUNNER_ARCH}"; exit 1 ;;
+        esac
+        NAME="ccache-${VERSION}-${ASSET%%.*}"
+        ARCHIVE="${TEMP_DIR}/${NAME}.${ASSET#*.}"
+        curl -fsSL --retry 3 -o "${ARCHIVE}" "https://github.com/ccache/ccache/releases/download/v${VERSION}/ccache-${VERSION}-${ASSET}"
+        echo "${SHA256}  ${ARCHIVE}" | sha256sum -c - 2>/dev/null || echo "${SHA256}  ${ARCHIVE}" | shasum -a 256 -c -
+        case "${ASSET}" in
+          *.zip) (cd "${TEMP_DIR}" && (unzip -q "${ARCHIVE}" || 7z x -y "${ARCHIVE}" > /dev/null)) ;;
+          *)     tar -xf "${ARCHIVE}" -C "${TEMP_DIR}" ;;
+        esac
+        DIR="${TEMP_DIR}/${NAME}"
+        if [ "${RUNNER_OS}" = "Windows" ]; then
+          echo "$(cygpath -w "${DIR}")" >> "${GITHUB_PATH}"
+          echo "ccache=$(cygpath -m "${DIR}")/ccache.exe" >> "${GITHUB_OUTPUT}"
+        else
+          echo "${DIR}" >> "${GITHUB_PATH}"
+          echo "ccache=${DIR}/ccache" >> "${GITHUB_OUTPUT}"
+        fi
+        "${DIR}/ccache" --version | head -n 1
+
+    - name: Configure ccache
+      id: keys
+      shell: bash
+      env:
+        CCACHE_KEY: ${{ inputs.key }}
+        CCACHE_MAX_SIZE: ${{ inputs.max-size }}
+        CCACHE_LAUNCHER: ${{ inputs.launcher }}
+        CCACHE_SLOPPY: ${{ inputs.sloppiness }}
+        CCACHE_EXE: ${{ steps.install.outputs.ccache }}
+      run: |
+        set -euo pipefail
+        to_native() { if [ "${RUNNER_OS}" = "Windows" ]; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+        TEMP_DIR="${RUNNER_TEMP}"
+        if [ "${RUNNER_OS}" = "Windows" ]; then TEMP_DIR=$(cygpath -u "${RUNNER_TEMP}"); fi
+        mkdir -p "${TEMP_DIR}/ccache"
+        {
+          echo "CCACHE_DIR=$(to_native "${TEMP_DIR}/ccache")"
+          # paths below the workspace are hashed relative to it: the cache is reusable across checkouts
+          echo "CCACHE_BASEDIR=$(to_native "${GITHUB_WORKSPACE}")"
+          echo "CCACHE_NOHASHDIR=true"
+          echo "CCACHE_COMPRESS=true"
+          echo "CCACHE_MAXSIZE=${CCACHE_MAX_SIZE}"
+          if [ -n "${CCACHE_SLOPPY}" ]; then echo "CCACHE_SLOPPINESS=${CCACHE_SLOPPY}"; fi
+          if [ "${CCACHE_LAUNCHER}" = "true" ]; then
+            echo "CMAKE_C_COMPILER_LAUNCHER=${CCACHE_EXE}"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=${CCACHE_EXE}"
+          fi
+        } >> "${GITHUB_ENV}"
+        # caches are immutable: a new one is saved under a unique key and restored by prefix
+        echo "prefix=ccache-${CCACHE_KEY}-" >> "${GITHUB_OUTPUT}"
+        echo "key=ccache-${CCACHE_KEY}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "${GITHUB_OUTPUT}"
+
+    - name: Restore the ccache cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/ccache
+        key: ${{ steps.keys.outputs.key }}
+        restore-keys: ${{ steps.keys.outputs.prefix }}
+
+    - name: Reset the ccache statistics
+      shell: bash
+      run: '"${{ steps.install.outputs.ccache }}" --zero-stats > /dev/null'

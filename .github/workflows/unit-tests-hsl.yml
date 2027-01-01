@@ -73,7 +73,7 @@ jobs:
             -DBUILD_SHARED_LIBS=ON
 
       - name: Build
-        run: cmake --build build --target run_unotest --config ${{env.BUILD_TYPE}} --parallel
+        run: cmake --build build --target run_unotest --config ${{env.BUILD_TYPE}} --parallel "$(nproc)" -- -l "$(nproc)"
 
       - name: Run tests
         working-directory: build
@@ -147,7 +147,7 @@ jobs:
 
       # uno_ampl links the object files of Uno, not libuno.so: build libuno.so explicitly (its imports are checked too)
       - name: Build
-        run: cmake --build "${BUILD_DIR}" --target uno_ampl uno_shared --config ${{ env.BUILD_TYPE }} --parallel
+        run: cmake --build "${BUILD_DIR}" --target uno_ampl uno_shared --config ${{ env.BUILD_TYPE }} --parallel "$(nproc)" -- -l "$(nproc)"
 
       - name: Stage the binaries
         run: |

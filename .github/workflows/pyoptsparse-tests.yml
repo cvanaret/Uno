@@ -20,6 +20,11 @@ on:
       - '*.yaml'
       - 'docs/**'
 
+# a new push to a pull request cancels the run of the previous one
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
 env:
   BUILD_TYPE: Debug
 

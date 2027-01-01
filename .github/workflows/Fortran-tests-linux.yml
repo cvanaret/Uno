@@ -20,6 +20,11 @@ on:
       - '*.yaml'
       - 'docs/**'
 
+# a new push to a pull request cancels the run of the previous one
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
 env:
   BUILD_TYPE: Debug
 
@@ -61,7 +66,7 @@ jobs:
                                                -DBUILD_SHARED_LIBS=OFF .
 
       - name: Build Uno
-        run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel
+        run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel "$(getconf _NPROCESSORS_ONLN)"
 
       - name: Compile Fortran tests
         working-directory: ${{github.workspace}}/interfaces/Fortran

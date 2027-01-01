@@ -247,7 +247,7 @@ jobs:
             || { echo "::error::linear_solver=${LINEAR_SOLVER}: '${FOUND}' missing from the CMake output"; exit 1; }
 
       - name: Build libuno
-        run: cmake --build ${{ github.workspace }}/build --target uno_shared --config ${{ env.BUILD_TYPE }} --parallel
+        run: cmake --build ${{ github.workspace }}/build --target uno_shared --config ${{ env.BUILD_TYPE }} --parallel "$(nproc)" -- -l "$(nproc)"
 
       # ----------------------------------------------------------------
       # 2) Compile CUTEst (with SIFDecode + ARCHDefs) and get the SIF problems

@@ -52,7 +52,30 @@ jobs:
           version: "1.7"
           arch: x64
 
+      # BinaryBuilder's compiler shards and downloads (depot's artifacts and scratchspaces) weigh 3+ GB per job: caching
+      # them evicted every other cache of the repository at each push (MinGW HiGHS, oneAPI, flang dependencies, ...).
+      # They are downloaded instead, and the packages and their precompiled files are shared by the BinaryBuilder jobs
       - uses: julia-actions/cache@v2
+        with:
+          cache-name: julia-binarybuilder
+          include-matrix: false
+          cache-artifacts: false
+          cache-scratchspaces: false
+
+      # ccache inside the BinaryBuilder sandbox (the sources are always built under /workspace/srcdir)
+      - name: Restore the ccache cache of BinaryBuilder
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/bb-ccache
+          key: bb-ccache-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bb-ccache-${{ matrix.platform }}-
+
+      - name: Enable ccache in BinaryBuilder
+        run: |
+          mkdir -p "${RUNNER_TEMP}/bb-ccache"
+          printf 'max_size = 300M\ncompression = true\n' > "${RUNNER_TEMP}/bb-ccache/ccache.conf"
+          echo "BINARYBUILDER_USE_CCACHE=true" >> "$GITHUB_ENV"
+          echo "BINARYBUILDER_CCACHE_DIR=${RUNNER_TEMP}/bb-ccache" >> "$GITHUB_ENV"
 
       - name: Set environment variables
         run: |
@@ -76,6 +99,14 @@ jobs:
 
       - name: Archive artifact
         run: julia --color=yes .github/julia/generate_binaries.jl
+
+      # on push events only: pull requests restore the caches of main/develop
+      - name: Save the ccache cache of BinaryBuilder
+        if: github.event_name == 'push' && !cancelled()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/bb-ccache
+          key: bb-ccache-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       # the Linux x86_64 binaries are checked by the hot swap of libhsl (job hsl-hotswap)
       - name: Upload the Linux x86_64 binaries
