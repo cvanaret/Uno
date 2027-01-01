@@ -101,14 +101,6 @@ jobs:
           printf '1\n1\nN1\nNyy' > install_sifdecode_config
           ./install_sifdecode < install_sifdecode_config
 
-      # CUTEst's src/uno contains a copy of Uno's Fortran interface and a driver written for the C API of
-      # Uno 2.x. Until it is updated for the status codes of the C API (Uno 3.0), compile CUTEst with the
-      # Fortran interface of this commit and the adapted driver .github/CUTEst/uno_main.F90.
-      - name: Use Uno's Fortran interface and the adapted CUTEst driver
-        run: |
-          cp -v interfaces/Fortran/uno_c.f90 interfaces/Fortran/uno_fortran.f90 "$CUTEST/src/uno/"
-          cp -v .github/CUTEst/uno_main.F90 "$CUTEST/src/uno/"
-
       - name: Compile CUTEst (double precision)
         run: |
           export TERM=xterm
@@ -123,11 +115,11 @@ jobs:
       - name: Get the SIF test set (MASTSIF — contains HS15.SIF and HIMMELBD.SIF)
         run: git clone --depth=1 https://gitlab.com/dpo/mastsif-mirror.git "$MASTSIF"
 
-      #- name: Run HS15 and HIMMELBD with shipped uno.opt
-      #  run: |
-      #    mkdir run-shipped && cd run-shipped
-      #    bash "$GITHUB_WORKSPACE/.github/CUTEst/run_cutest.sh" shipped HS15
-      #    bash "$GITHUB_WORKSPACE/.github/CUTEst/run_cutest.sh" shipped HIMMELBD
+      - name: Run HS15 and HIMMELBD with shipped uno.opt
+        run: |
+          mkdir run-shipped && cd run-shipped
+          bash "$GITHUB_WORKSPACE/.github/CUTEst/run_cutest.sh" shipped HS15
+          bash "$GITHUB_WORKSPACE/.github/CUTEst/run_cutest.sh" shipped HIMMELBD
 
       - name: Run HS15 with custom uno.opt
         if: ${{ !cancelled() }}
