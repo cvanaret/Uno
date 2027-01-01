@@ -157,6 +157,8 @@ fi
 # - smf is built against its own portable reference BLAS/LAPACK (the external BLAS and LAPACK packages are disabled):
 #   libsmf_c is self-contained and does not depend on a Fortran runtime
 # - its vendored METIS is linked statically and hidden inside libsmf_c: no clash with the METIS of UnoUtils
+#   UNO_SMF_BLAS=system links the installed BLAS/LAPACK instead (e.g. OpenBLAS): use it to measure performance, since the
+#   reference BLAS is slow on matrices with large dense blocks
 # - skipped with UNO_SMF=OFF, and on Windows with a toolchain other than MinGW (smf would need its own BLAS for MSVC)
 SMF_VERSION="v0.3.7"
 if [[ "${UNO_SMF:-ON}" == "OFF" ]]; then
@@ -210,6 +212,13 @@ else
 		SMF_ARGS+=(-DSMF_ENABLE_OPENMP=ON)
 	fi
 
+	if [[ "${UNO_SMF_BLAS:-reference}" == "system" ]]; then
+		# fail rather than silently fall back to the reference BLAS
+		SMF_ARGS+=(-DCMAKE_REQUIRE_FIND_PACKAGE_BLAS=ON -DCMAKE_REQUIRE_FIND_PACKAGE_LAPACK=ON)
+	else
+		SMF_ARGS+=(-DCMAKE_DISABLE_FIND_PACKAGE_BLAS=ON -DCMAKE_DISABLE_FIND_PACKAGE_LAPACK=ON)
+	fi
+
 	cmake -S "$SMF_SRC" -B "$SMF_BUILD" \
 		"${SMF_ARGS[@]}" \
 		-DCMAKE_BUILD_TYPE=Release \
@@ -217,8 +226,6 @@ else
 		-DCMAKE_INSTALL_LIBDIR=lib \
 		-DCMAKE_INSTALL_BINDIR=bin \
 		-DCMAKE_INSTALL_INCLUDEDIR=include \
-		-DCMAKE_DISABLE_FIND_PACKAGE_BLAS=ON \
-		-DCMAKE_DISABLE_FIND_PACKAGE_LAPACK=ON \
 		-DSMF_USE_MKL=OFF \
 		-DSMF_USE_SUITESPARSE_AMD=OFF \
 		-DSMF_USE_METIS=ON \

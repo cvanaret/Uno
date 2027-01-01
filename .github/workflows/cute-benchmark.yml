@@ -300,6 +300,9 @@ jobs:
       # ----------------------------------------------------------------
       - name: Download Uno solver dependencies
         run: bash dependencies/scripts/download_dependencies.sh
+        env:
+          # time smf with the system BLAS, not its reference BLAS
+          UNO_SMF_BLAS: ${{ env.LINEAR_SOLVER == 'SMF' && 'system' || 'reference' }}
 
       - name: Configure Uno (ASL + libhsl [+ MUMPS, SPRAL, HiGHS or smf])
         run: |
